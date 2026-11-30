@@ -8,6 +8,9 @@ import { formatARS } from "@/lib/format";
 export function AdminOrderLoss({ endpoint, version, lines, paid, totalUsd, totalArs, suggestedCostUsd }: { endpoint: string; version: number; lines: Array<{ id: number; title: string; remaining: number; deliverable: number }>; paid: { USD: number; ARS: number }; totalUsd: number | null; totalArs: number | null; suggestedCostUsd: number | null }) {
   const router = useRouter(); const [quantities, setQuantities] = useState<Record<number, string>>(Object.fromEntries(lines.map((l) => [l.id, String(l.remaining)]))); const [costCurrency, setCostCurrency] = useState("USD"); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const pending = useRef(false); const attempt = useRef({ signature: "", key: newKey() });
   const field = "min-h-11 w-full rounded border border-ink/30 bg-white px-3 text-base";
+  const [usdCredit, setUsdCredit] = useState(String(paid.USD / 100));
+  const [arsCredit, setArsCredit] = useState(String(paid.ARS / 100));
+  const needsWarning = (parseMoney(usdCredit || "0") ?? 0) > paid.USD || (parseMoney(arsCredit || "0") ?? 0) > paid.ARS;
   return <details className="mt-5 rounded-xl border border-vermilion/30 bg-white p-4" data-testid="registrar-perdida">
     <summary className="cursor-pointer font-semibold text-vermilion">Registrar paquete mayorista perdido</summary>
     <p className="my-3 text-sm">Para una pérdida total dejá seleccionadas todas las unidades pendientes. Se conserva el historial: la venta esperada se da de baja, el costo irrecuperable se registra en el mes de la pérdida y la seña que indiques queda a favor del cliente. No se devuelve stock.</p>
@@ -17,12 +20,12 @@ export function AdminOrderLoss({ endpoint, version, lines, paid, totalUsd, total
       const costMinor = parseMoney(value("cost"));
       const usd = parseMoney(value("usd") || "0"); const ars = parseMoney(value("ars") || "0"); const revenue = parseMoney(value("revenue")); const rate = parseMoney(value("rate"));
       if (costMinor === null || usd === null || ars === null || (value("revenue").trim() && revenue === null)) { setError("Revisá los importes; podés cargar 0 cuando no corresponde un costo o crédito."); return; }
-      if (usd > paid.USD || ars > paid.ARS) { setError(`El saldo debe respetar los pagos disponibles: ${formatUSD(paid.USD)} y ${formatARS(paid.ARS)}. Si la seña se cobró en pesos, conservala en ARS.`); return; }
+      const override = usd > paid.USD || ars > paid.ARS;
       const selected = lines.map((l) => ({ lineId: l.id, quantity: Number(quantities[l.id] || 0) })).filter((l) => l.quantity > 0);
       if (!selected.length) { setError("Seleccioná al menos una unidad perdida."); return; }
-      const body = { action: "loss", expectedVersion: version, lines: selected, occurredAt: dateToMs(value("date")), reason: value("reason"), reference: value("reference"), costCurrency, costMinor, ...(rate ? { exchangeRateMinor: rate } : {}), ...(revenue !== null ? { revenueAmountMinor: revenue } : {}), alreadyInArgentina: fields.get("arrived") === "on", credits: [{ currency: "USD", amountMinor: usd }, { currency: "ARS", amountMinor: ars }] };
+      const body = { action: "loss", expectedVersion: version, lines: selected, occurredAt: dateToMs(value("date")), reason: value("reason"), reference: value("reference"), costCurrency, costMinor, ...(rate ? { exchangeRateMinor: rate } : {}), ...(revenue !== null ? { revenueAmountMinor: revenue } : {}), alreadyInArgentina: fields.get("arrived") === "on", credits: [{ currency: "USD", amountMinor: usd }, { currency: "ARS", amountMinor: ars }], allowCreditOverride: override };
       const signature = JSON.stringify(body); if (attempt.current.signature !== signature) attempt.current = { signature, key: newKey() };
-      if (!window.confirm("¿Registrar estas unidades como perdidas, dar de baja la venta correspondiente y guardar el saldo a favor indicado? Revisá los importes antes de confirmar.")) return;
+      if (!window.confirm(`${override ? "ADVERTENCIA: el saldo supera lo cobrado o usa otra moneda. La diferencia se otorgará como crédito comercial, sin registrar dinero recibido. " : ""}¿Registrar la pérdida y guardar ${formatUSD(usd)} y ${formatARS(ars)} a favor del cliente?`)) return;
       pending.current = true; setBusy(true); setError("");
       try {
         const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, idempotencyKey: attempt.current.key }) });
@@ -42,9 +45,10 @@ export function AdminOrderLoss({ endpoint, version, lines, paid, totalUsd, total
       <label className="grid gap-1 text-sm">Venta a dar de baja en {totalUsd !== null ? "USD" : "ARS"} (opcional)<input name="revenue" inputMode="decimal" className={field} placeholder="Vacío: se calcula por las unidades perdidas" /></label>
       <p className="text-xs">Acuerdo vigente: {totalUsd !== null ? formatUSD(totalUsd) : totalArs !== null ? formatARS(totalArs) : "Sin confirmar"}. Para pérdida total se da de baja todo el acuerdo.</p>
       <h3 className="mt-2 font-semibold">Conservar pagos como saldo a favor</h3>
-      <p className="rounded bg-paper-2 p-3 text-sm" data-testid="saldo-perdida-disponible">Pagos disponibles: <b>{formatUSD(paid.USD)} y {formatARS(paid.ARS)}</b>. Se precarga el total que podés conservar, en la moneda cobrada.</p>
-      <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Saldo a favor en USD<input name="usd" inputMode="decimal" defaultValue={String(paid.USD / 100)} disabled={paid.USD === 0} className={`${field} disabled:bg-paper-2 disabled:text-ink/60`} />{paid.USD === 0 && <span className="text-xs text-ink/70">Sin cobros disponibles en USD.</span>}</label><label className="grid gap-1 text-sm">Saldo a favor en ARS<input name="ars" inputMode="decimal" defaultValue={String(paid.ARS / 100)} disabled={paid.ARS === 0} className={`${field} disabled:bg-paper-2 disabled:text-ink/60`} />{paid.ARS === 0 && <span className="text-xs text-ink/70">Sin cobros disponibles en ARS.</span>}</label></div>
-      <p className="text-xs">Es dinero que el cliente ya pagó, no un ingreso nuevo. Si pagó en pesos, su crédito queda en ARS aunque el pedido esté cotizado en USD. Dejá 0 o vacío si no querés conservar saldo en una moneda.</p>
+      <p className="rounded bg-paper-2 p-3 text-sm" data-testid="saldo-perdida-disponible">Pagos disponibles: <b>{formatUSD(paid.USD)} y {formatARS(paid.ARS)}</b>. Se precargan como referencia; podés modificar el saldo que le otorgás.</p>
+      <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Saldo a favor en USD<input name="usd" inputMode="decimal" value={usdCredit} onChange={(e) => setUsdCredit(e.target.value)} className={field} /></label><label className="grid gap-1 text-sm">Saldo a favor en ARS<input name="ars" inputMode="decimal" value={arsCredit} onChange={(e) => setArsCredit(e.target.value)} className={field} /></label></div>
+      {needsWarning && <p role="status" className="rounded border border-gold bg-gold/15 p-3 text-sm" data-testid="advertencia-saldo-adicional">El saldo supera lo cobrado o está en otra moneda. Podés continuar: se te pedirá confirmación y la diferencia quedará como crédito comercial, sin aumentar lo cobrado.</p>}
+      <p className="text-xs">Podés otorgar un saldo mayor que la seña. No se registra un ingreso de dinero nuevo. Dejá 0 o vacío en la moneda que no quieras usar.</p>
       <button className="min-h-11 rounded bg-vermilion px-4 font-semibold text-white">{busy ? "Guardando…" : "Confirmar pérdida y saldo a favor"}</button>
     </fieldset>{error && <p role="alert" className="text-sm text-vermilion">{error}</p>}</form>
   </details>;

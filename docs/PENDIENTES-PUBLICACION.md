@@ -1,5 +1,12 @@
 # Pendientes concretos para publicar
 
+## Saldo editable con advertencia · 30/11/2026
+
+- El dueño aclaró que el registro anterior no representaba la moneda real del cobro y pidió permitir saldo superior a la seña. La moneda de un registro histórico puede corregirse mediante operación auditada, conservando fecha, referencia y equivalente contable; no se crea un segundo pago.
+- La pérdida admite saldos en ambas monedas sin bloquear entradas. Si superan lo cobrado o usan otra moneda, muestra advertencia y confirmación. Se separa crédito respaldado por pagos y crédito comercial adicional; solo el primero libera pagos del pedido original. Ninguno aumenta los ingresos de caja.
+- Anular una pérdida exige saldo suficiente para la suma de todas sus entradas por moneda y revierte también el crédito adicional. Se conserva trazabilidad de cada parte y de su aplicación.
+- Sin migraciones. Respaldo previo a la corrección de datos en `backups/tienda-20261130-025722`; verificación de tipos/estilo y 21 pruebas de crédito y cobros USD. Esta actualización reemplaza la restricción de moneda y máximo descrita en las entradas históricas siguientes.
+
 ## Corrección de saldos y perfiles · 30/11/2026
 
 - Pérdidas: muestra cobros disponibles por moneda, precarga la seña completa, bloquea monedas sin fondos y admite vacío como cero. Una seña en ARS se conserva en ARS aunque el pedido esté cotizado en USD; los errores detallan la moneda y el máximo disponible. No se convierten cobros ni se crean ingresos implícitos.

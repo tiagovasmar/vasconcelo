@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey } from "@/db/lock";
@@ -18,6 +18,7 @@ const inputSchema = z.object({
   costCurrency: z.enum(["ARS", "USD"]), costMinor: z.number().int().nonnegative().max(100_000_000_000), exchangeRateMinor: z.number().int().positive().max(100_000_000).optional(),
   revenueAmountMinor: z.number().int().nonnegative().max(100_000_000_000).optional(),
   credits: z.array(z.object({ currency: z.enum(["ARS", "USD"]), amountMinor: z.number().int().nonnegative().max(100_000_000_000) })).max(2).default([]),
+  allowCreditOverride: z.boolean().default(false),
   customerId: z.string().optional(), expectedVersion: z.number().int().nonnegative(), idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
 });
 
@@ -29,9 +30,9 @@ export async function recordOrderLoss(db: Db, inquiryId: string, raw: unknown, a
   const input = parsed.data;
   if (input.occurredAt > now + 86_400_000 || new Set(input.lines.map((l) => l.lineId)).size !== input.lines.length || new Set(input.credits.map((c) => c.currency)).size !== input.credits.length) throw new SaleError(400, "invalid_input", "Revisá la fecha y no repitas artículos ni monedas.");
   const id = `loss:${input.idempotencyKey}`;
-  const { expectedVersion: _version, ...hashInput } = input;
+  const { expectedVersion: _version, allowCreditOverride, ...hashInput } = input;
   void _version;
-  const hash = createHash("sha256").update(JSON.stringify(hashInput)).digest("hex");
+  const hash = createHash("sha256").update(JSON.stringify({ ...hashInput, ...(allowCreditOverride ? { allowCreditOverride: true } : {}) })).digest("hex");
   return db.transaction(async (tx) => {
     await lockKey(tx, `inquiry:${inquiryId}`); await lockKey(tx, `track:${inquiryId}`);
     const [again] = await tx.select().from(orderLosses).where(eq(orderLosses.id, id));
@@ -71,22 +72,33 @@ export async function recordOrderLoss(db: Db, inquiryId: string, raw: unknown, a
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.inquiryId, inquiryId), eq(orderPayments.status, "confirmado")));
     const previous = await tx.select().from(customerCreditEntries).where(eq(customerCreditEntries.sourceInquiryId, inquiryId));
     const refunds = await tx.select({ n: sql<string>`coalesce(sum(${orderRefunds.amountMinor}),0)` }).from(orderRefunds).where(and(eq(orderRefunds.inquiryId, inquiryId), eq(orderRefunds.status, "reintegrado")));
-    let availableArs = (await paymentTotals(tx, inquiryId)).confirmedMinor - Number(refunds[0].n);
+    let availableArs = Math.max(0, (await paymentTotals(tx, inquiryId)).confirmedMinor - Number(refunds[0].n));
     const grants = input.credits.filter((c) => c.amountMinor > 0).map((credit) => {
       const paid = payments.filter((p) => p.currency === credit.currency);
       const native = paid.reduce((n, p) => n + (credit.currency === "USD" ? p.amountUsdMinor ?? 0 : p.amountMinor), 0) - previous.filter((p) => p.currency === credit.currency).reduce((n, p) => n + p.amountMinor, 0);
       const booked = paid.reduce((n, p) => n + p.amountMinor, 0) - previous.filter((p) => p.currency === credit.currency).reduce((n, p) => n + p.arsMinor, 0);
-      const ars = credit.currency === "ARS" ? credit.amountMinor : native > 0 ? Math.round(credit.amountMinor * booked / native) : 0;
-      if (credit.amountMinor > native || ars <= 0 || ars > availableArs) {
+      const creditRate = order.fxRate10k;
+      if (credit.currency === "USD" && native <= 0 && !creditRate) throw new SaleError(400, "invalid_input", "El pedido necesita una cotización histórica para registrar saldo en USD.");
+      const ars = credit.currency === "ARS" ? credit.amountMinor : native > 0 ? Math.round(credit.amountMinor * booked / native) : usdToArsExactMinor(credit.amountMinor, creditRate!);
+      if (!Number.isSafeInteger(ars) || ars <= 0 || ars > 100_000_000_000) throw new SaleError(400, "invalid_input", "Revisá el importe y la cotización del saldo a favor.");
+      if ((credit.amountMinor > native || ars > availableArs) && !input.allowCreditOverride) {
         const maxNative = Math.max(0, Math.min(native, booked > 0 ? Math.floor(availableArs * native / booked) : 0));
-        throw new SaleError(409, "order_rule", `El saldo en ${credit.currency} supera los pagos disponibles en esa moneda: ${credit.currency === "USD" ? formatUSD(maxNative) : formatARS(maxNative)}. Conservá la seña en la moneda en que fue cobrada.`);
+        throw new SaleError(409, "order_rule", `El saldo en ${credit.currency} supera los pagos disponibles en esa moneda: ${credit.currency === "USD" ? formatUSD(maxNative) : formatARS(maxNative)}. Podés otorgarlo igualmente confirmando la advertencia de saldo adicional o cambio de moneda.`);
       }
-      availableArs -= ars;
-      return { ...credit, ars };
+      const fundedArs = Math.min(ars, availableArs);
+      const fundedNative = fundedArs === ars ? credit.amountMinor : Math.floor(credit.amountMinor * fundedArs / ars);
+      // Solo la parte respaldada por pagos se libera del pedido original.
+      // El resto es crédito comercial, no dinero recibido ni otro pago.
+      const bookedFunded = fundedNative === 0 ? 0 : fundedArs;
+      availableArs -= bookedFunded;
+      return { ...credit, ars, fundedArs: bookedFunded, fundedNative, extraNative: credit.amountMinor - fundedNative, extraArs: ars - bookedFunded };
     });
     await tx.insert(orderLosses).values({ id, inquiryId, customerId: customer.id, contentHash: hash, occurredAt: input.occurredAt, reason: input.reason, reference: input.reference || null, fullOrder: full, revenueMinor: reversedArs, revenueUsdMinor: reversedUsd, costCurrency: input.costCurrency, costOriginalMinor: input.costMinor, costArsMinor: costArs, exchangeRate10k: rate, createdAt: now, createdByEmail: actor.email });
     await tx.insert(orderLossLines).values(input.lines.map((l) => ({ lossId: id, lineId: l.lineId, quantity: l.quantity, arrivedQuantity: input.alreadyInArgentina ? l.quantity : 0 })));
-    for (const grant of grants) await tx.insert(customerCreditEntries).values({ id: `loss-credit:${id}:${grant.currency}`, customerId: customer.id, kind: "loss_credit", currency: grant.currency, amountMinor: grant.amountMinor, arsMinor: grant.ars, sourceInquiryId: inquiryId, lossId: id, note: `Seña/pago conservado por pérdida. ${input.reason}`, occurredAt: input.occurredAt, createdAt: now, createdByEmail: actor.email });
+    for (const grant of grants) {
+      if (grant.fundedNative > 0) await tx.insert(customerCreditEntries).values({ id: `loss-credit:${id}:${grant.currency}`, customerId: customer.id, kind: "loss_credit", currency: grant.currency, amountMinor: grant.fundedNative, arsMinor: grant.fundedArs, sourceInquiryId: inquiryId, lossId: id, note: `Pago conservado por pérdida${input.allowCreditOverride ? " con moneda/importe confirmado por el dueño" : ""}. ${input.reason}`, occurredAt: input.occurredAt, createdAt: now, createdByEmail: actor.email });
+      if (grant.extraNative > 0) await tx.insert(customerCreditEntries).values({ id: `loss-extra:${id}:${grant.currency}`, customerId: customer.id, kind: "goodwill_credit", currency: grant.currency, amountMinor: grant.extraNative, arsMinor: grant.extraArs, lossId: id, note: `Crédito adicional otorgado sobre lo cobrado; no es un ingreso. Pedido ${inquiryId}. ${input.reason}`, occurredAt: input.occurredAt, createdAt: now, createdByEmail: actor.email });
+    }
     await tx.update(inquiries).set({ customerId: customer.id }).where(eq(inquiries.id, inquiryId));
     await tx.update(orderTracks).set({ agreedMinor: track.agreedMinor - reversedArs, agreedUsdMinor: track.agreedUsdMinor === null ? null : track.agreedUsdMinor - (reversedUsd ?? 0), cancelledAt: full ? input.occurredAt : null, updatedAt: Math.max(now, track.updatedAt + 1) }).where(eq(orderTracks.inquiryId, inquiryId));
     await tx.insert(orderEvents).values({ inquiryId, kind: "loss", publicText: `Registramos la pérdida de ${units} unidades${full ? " del pedido completo" : ""}.${grants.length ? " El importe acordado como saldo a favor quedó guardado para próximos pedidos." : ""}`, internalText: `${input.reason}. Referencia: ${input.reference || "sin referencia"}. Baja comercial ARS ${reversedArs / 100}. Costo perdido ${input.costCurrency} ${input.costMinor / 100}. No se devuelve stock.`, occurredAt: input.occurredAt, createdAt: now, actorEmail: actor.email, opKey: id });
@@ -106,10 +118,10 @@ export async function voidOrderLoss(db: Db, inquiryId: string, raw: unknown, act
     await lockKey(tx, `customer-credit:${loss.customerId}`);
     const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
     if (track.stage === "entregado") throw new SaleError(409, "order_rule", "El pedido ya tiene su entrega cerrada. Revisá las entregas antes de revertir la pérdida.");
-    const grants = await tx.select().from(customerCreditEntries).where(and(eq(customerCreditEntries.lossId, loss.id), eq(customerCreditEntries.kind, "loss_credit")));
+    const grants = await tx.select().from(customerCreditEntries).where(and(eq(customerCreditEntries.lossId, loss.id), inArray(customerCreditEntries.kind, ["loss_credit", "goodwill_credit"])));
     const balances = await creditBalances(tx, loss.customerId);
-    for (const grant of grants) if (balances[grant.currency as "ARS" | "USD"] < grant.amountMinor) throw new SaleError(409, "order_rule", "El saldo a favor ya se usó. Anulá primero su aplicación en el pedido de destino para poder corregir la pérdida.");
-    for (const grant of grants) await tx.insert(customerCreditEntries).values({ id: `loss-reverse:${grant.id}`, customerId: loss.customerId, kind: "loss_credit_reversal", currency: grant.currency, amountMinor: -grant.amountMinor, arsMinor: -grant.arsMinor, sourceInquiryId: inquiryId, lossId: loss.id, reversesId: grant.id, note: input.reason, occurredAt: now, createdAt: now, createdByEmail: actor.email });
+    for (const currency of ["ARS", "USD"] as const) if (balances[currency] < grants.filter((g) => g.currency === currency).reduce((n, g) => n + g.amountMinor, 0)) throw new SaleError(409, "order_rule", "El saldo a favor ya se usó. Anulá primero su aplicación en el pedido de destino para poder corregir la pérdida.");
+    for (const grant of grants) await tx.insert(customerCreditEntries).values({ id: `loss-reverse:${grant.id}`, customerId: loss.customerId, kind: grant.kind === "goodwill_credit" ? "goodwill_credit_reversal" : "loss_credit_reversal", currency: grant.currency, amountMinor: -grant.amountMinor, arsMinor: -grant.arsMinor, sourceInquiryId: grant.sourceInquiryId, lossId: loss.id, reversesId: grant.id, note: input.reason, occurredAt: now, createdAt: now, createdByEmail: actor.email });
     await tx.update(orderLosses).set({ voidedAt: now, voidReason: input.reason, voidedByEmail: actor.email }).where(eq(orderLosses.id, loss.id));
     await tx.update(orderTracks).set({ agreedMinor: (track.agreedMinor ?? 0) + loss.revenueMinor, agreedUsdMinor: track.agreedUsdMinor === null ? null : track.agreedUsdMinor + (loss.revenueUsdMinor ?? 0), cancelledAt: loss.fullOrder && track.cancelledAt === loss.occurredAt ? null : track.cancelledAt, updatedAt: Math.max(now, track.updatedAt + 1) }).where(eq(orderTracks.inquiryId, inquiryId));
     await tx.insert(orderEvents).values({ inquiryId, kind: "loss_reversal", publicText: "Corregimos el registro de una pérdida del pedido.", internalText: input.reason, occurredAt: now, createdAt: now, actorEmail: actor.email, opKey: `loss-reverse:${loss.id}` });

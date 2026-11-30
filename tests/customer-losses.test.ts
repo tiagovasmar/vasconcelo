@@ -33,6 +33,44 @@ async function lossBody(id: string, quantity = 2, amount = 9000, credit = 1000) 
 beforeEach(async () => { db = await openTestDb({ max: 6 }); n = 0; });
 
 describe("pérdidas y cuenta corriente de clientes", () => {
+  it("permite saldo mayor al cobrado con advertencia y separa el adicional para no inventar ingresos", async () => {
+    const source = await funded(); const base = await lossBody(source, 2, 9000, 1500);
+    await expect(recordOrderLoss(db, source, base, actor, lostAt)).rejects.toThrow(/advertencia/);
+    const body = { ...base, allowCreditOverride: true };
+    const result = await recordOrderLoss(db, source, body, actor, lostAt);
+    expect(await recordOrderLoss(db, source, body, actor, lostAt)).toMatchObject({ replayed: true });
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 1500, ARS: 0 });
+    expect((await paymentTotals(db, source)).confirmedMinor).toBe(0);
+    expect((await wholesaleReceipts(db)).totalMinor).toBe(1_500_000);
+    const entries = await db.select().from(customerCreditEntries);
+    expect(entries.find((e) => e.kind === "loss_credit")).toMatchObject({ amountMinor: 1000, arsMinor: 1_500_000, sourceInquiryId: source });
+    expect(entries.find((e) => e.kind === "goodwill_credit")).toMatchObject({ amountMinor: 500, arsMinor: 750_000, sourceInquiryId: null });
+    const target = await order();
+    await applyCustomerCredit(db, target, { currency: "USD", amountMinor: 100, occurredAt: lostAt, note: "Uso parcial del crédito otorgado", idempotencyKey: key() }, actor, lostAt);
+    // 1400 disponibles cubren cada entrada individual, pero no la suma de 1500.
+    await expect(voidOrderLoss(db, source, { lossId: `loss:${body.idempotencyKey}`, reason: "Corregir después de uso parcial" }, actor, lostAt)).rejects.toThrow(/ya se usó/);
+    const [payment] = await db.select().from(orderPayments).where(eq(orderPayments.inquiryId, target));
+    await voidPayment(db, payment.id, { reason: "Deshacer aplicación del saldo" }, actor, lostAt);
+    await voidOrderLoss(db, source, { lossId: `loss:${body.idempotencyKey}`, reason: "Corregir crédito autorizado por error" }, actor, lostAt);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 0, ARS: 0 });
+    expect((await paymentTotals(db, source)).confirmedMinor).toBe(1_500_000);
+  });
+  it("permite cambiar la moneda del crédito con confirmación sin modificar el cobro original", async () => {
+    const source = await funded(); const base = await lossBody(source);
+    const result = await recordOrderLoss(db, source, { ...base, allowCreditOverride: true, credits: [{ currency: "ARS", amountMinor: 1_500_000 }] }, actor, lostAt);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 0, ARS: 1_500_000 });
+    expect((await paymentTotals(db, source)).confirmedMinor).toBe(0);
+    expect((await db.select().from(orderPayments))[0]).toMatchObject({ currency: "USD", amountUsdMinor: 1000 });
+    expect((await wholesaleReceipts(db)).totalMinor).toBe(1_500_000);
+  });
+  it("permite otorgar crédito adicional sin seña cobrada, sin crear un ingreso ni un saldo negativo del pedido", async () => {
+    const source = await order(); const base = await lossBody(source, 2, 0, 1000);
+    const result = await recordOrderLoss(db, source, { ...base, allowCreditOverride: true }, actor, lostAt);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 1000, ARS: 0 });
+    expect((await paymentTotals(db, source)).confirmedMinor).toBe(0);
+    expect((await wholesaleReceipts(db)).totalMinor).toBe(0);
+    expect(await db.select().from(orderPayments)).toHaveLength(0);
+  });
   it("conserva una seña en pesos de un pedido en USD y explica por qué no puede crear crédito en dólares", async () => {
     const id = await order(undefined, 130000);
     await confirmPayment(db, id, { kind: "sena", currency: "ARS", amountMinor: 19_500_000, method: "transferencia", paidAt: at, idempotencyKey: key() }, actor, at);

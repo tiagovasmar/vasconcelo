@@ -22,7 +22,9 @@ Si falta nombre o teléfono, abrir el pedido y seleccionar un perfil existente o
 
 La pérdida queda en el historial con sus unidades, costo, motivo, fecha y autor. No devuelve unidades al stock. También se admiten pérdidas parciales, conservando lo que aún se puede entregar.
 
-El formulario muestra el disponible por moneda y precarga la seña completa. Una seña cobrada en ARS sigue en ARS aunque el acuerdo esté en USD; la entrada en una moneda sin cobros queda deshabilitada. Dejar una entrada vacía equivale a cero. El servidor indica qué moneda e importe disponible impiden conservar un saldo, sin convertir ni agregar dinero de forma implícita.
+El formulario muestra el disponible por moneda y precarga la seña completa. Ambos importes son editables, incluso en una moneda sin cobros. Dejar una entrada vacía equivale a cero. Superar lo cobrado o cambiar la moneda muestra una advertencia y requiere confirmar el otorgamiento; no impide continuar. El servidor exige esa confirmación explícita.
+
+La parte respaldada por pagos se libera del pedido original hasta el equivalente efectivamente cobrado. Cualquier excedente se guarda como «Crédito adicional otorgado», sin ingreso de dinero y sin producir un saldo negativo del pedido de origen. Cambiar la moneda de un crédito no cambia la moneda real del cobro; las correcciones del registro de cobros deben documentarse aparte. Al anular la pérdida se revierten ambas partes, si sigue disponible el total del crédito emitido.
 
 ## Unificación explícita de perfiles
 

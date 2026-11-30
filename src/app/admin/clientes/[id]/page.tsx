@@ -12,7 +12,7 @@ import { requireAdmin } from "@/server/admin";
 
 export const dynamic = "force-dynamic";
 const money = (value: number, currency: string) => currency === "USD" ? formatUSD(value) : formatARS(value);
-const entryName: Record<string, string> = { loss_credit: "Saldo por pérdida", apply_order: "Aplicado a pedido", reverse_application: "Aplicación anulada", loss_credit_reversal: "Saldo por pérdida revertido" };
+const entryName: Record<string, string> = { loss_credit: "Saldo por pérdida", goodwill_credit: "Crédito adicional otorgado", goodwill_credit_reversal: "Crédito adicional revertido", apply_order: "Aplicado a pedido", reverse_application: "Aplicación anulada", loss_credit_reversal: "Saldo por pérdida revertido" };
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; await requireAdmin(`/admin/clientes/${id}`); const db = getDb(); const canonicalId = await canonicalCustomerId(db, id); if (canonicalId !== id) redirect(`/admin/clientes/${canonicalId}`); const d = await customerDetail(db, id); if (!d) notFound();
   const orders = d.orders;
