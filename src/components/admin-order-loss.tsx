@@ -15,8 +15,9 @@ export function AdminOrderLoss({ endpoint, version, lines, paid, totalUsd, total
       event.preventDefault(); if (pending.current) return;
       const fields = new FormData(event.currentTarget); const value = (key: string) => String(fields.get(key) ?? "");
       const costMinor = parseMoney(value("cost"));
-      const usd = parseMoney(value("usd")); const ars = parseMoney(value("ars")); const revenue = parseMoney(value("revenue")); const rate = parseMoney(value("rate"));
+      const usd = parseMoney(value("usd") || "0"); const ars = parseMoney(value("ars") || "0"); const revenue = parseMoney(value("revenue")); const rate = parseMoney(value("rate"));
       if (costMinor === null || usd === null || ars === null || (value("revenue").trim() && revenue === null)) { setError("Revisá los importes; podés cargar 0 cuando no corresponde un costo o crédito."); return; }
+      if (usd > paid.USD || ars > paid.ARS) { setError(`El saldo debe respetar los pagos disponibles: ${formatUSD(paid.USD)} y ${formatARS(paid.ARS)}. Si la seña se cobró en pesos, conservala en ARS.`); return; }
       const selected = lines.map((l) => ({ lineId: l.id, quantity: Number(quantities[l.id] || 0) })).filter((l) => l.quantity > 0);
       if (!selected.length) { setError("Seleccioná al menos una unidad perdida."); return; }
       const body = { action: "loss", expectedVersion: version, lines: selected, occurredAt: dateToMs(value("date")), reason: value("reason"), reference: value("reference"), costCurrency, costMinor, ...(rate ? { exchangeRateMinor: rate } : {}), ...(revenue !== null ? { revenueAmountMinor: revenue } : {}), alreadyInArgentina: fields.get("arrived") === "on", credits: [{ currency: "USD", amountMinor: usd }, { currency: "ARS", amountMinor: ars }] };
@@ -40,8 +41,10 @@ export function AdminOrderLoss({ endpoint, version, lines, paid, totalUsd, total
       <label className="grid gap-1 text-sm">Cotización para el costo USD (ARS por USD, opcional)<input name="rate" inputMode="decimal" className={field} placeholder="Si lo dejás vacío se usa la cotización histórica del pedido" /></label>
       <label className="grid gap-1 text-sm">Venta a dar de baja en {totalUsd !== null ? "USD" : "ARS"} (opcional)<input name="revenue" inputMode="decimal" className={field} placeholder="Vacío: se calcula por las unidades perdidas" /></label>
       <p className="text-xs">Acuerdo vigente: {totalUsd !== null ? formatUSD(totalUsd) : totalArs !== null ? formatARS(totalArs) : "Sin confirmar"}. Para pérdida total se da de baja todo el acuerdo.</p>
-      <h3 className="mt-2 font-semibold">Conservar pagos como saldo a favor</h3><div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Saldo a favor en USD<input name="usd" required inputMode="decimal" defaultValue={String(paid.USD / 100)} className={field} /></label><label className="grid gap-1 text-sm">Saldo a favor en ARS<input name="ars" required inputMode="decimal" defaultValue={String(paid.ARS / 100)} className={field} /></label></div>
-      <p className="text-xs">Es dinero que el cliente ya pagó, no un ingreso nuevo. No puede superar los pagos disponibles de este pedido. Se mantiene la moneda original.</p>
+      <h3 className="mt-2 font-semibold">Conservar pagos como saldo a favor</h3>
+      <p className="rounded bg-paper-2 p-3 text-sm" data-testid="saldo-perdida-disponible">Pagos disponibles: <b>{formatUSD(paid.USD)} y {formatARS(paid.ARS)}</b>. Se precarga el total que podés conservar, en la moneda cobrada.</p>
+      <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Saldo a favor en USD<input name="usd" inputMode="decimal" defaultValue={String(paid.USD / 100)} disabled={paid.USD === 0} className={`${field} disabled:bg-paper-2 disabled:text-ink/60`} />{paid.USD === 0 && <span className="text-xs text-ink/70">Sin cobros disponibles en USD.</span>}</label><label className="grid gap-1 text-sm">Saldo a favor en ARS<input name="ars" inputMode="decimal" defaultValue={String(paid.ARS / 100)} disabled={paid.ARS === 0} className={`${field} disabled:bg-paper-2 disabled:text-ink/60`} />{paid.ARS === 0 && <span className="text-xs text-ink/70">Sin cobros disponibles en ARS.</span>}</label></div>
+      <p className="text-xs">Es dinero que el cliente ya pagó, no un ingreso nuevo. Si pagó en pesos, su crédito queda en ARS aunque el pedido esté cotizado en USD. Dejá 0 o vacío si no querés conservar saldo en una moneda.</p>
       <button className="min-h-11 rounded bg-vermilion px-4 font-semibold text-white">{busy ? "Guardando…" : "Confirmar pérdida y saldo a favor"}</button>
     </fieldset>{error && <p role="alert" className="text-sm text-vermilion">{error}</p>}</form>
   </details>;

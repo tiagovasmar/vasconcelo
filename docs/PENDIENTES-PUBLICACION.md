@@ -1,5 +1,12 @@
 # Pendientes concretos para publicar
 
+## Corrección de saldos y perfiles · 30/11/2026
+
+- Pérdidas: muestra cobros disponibles por moneda, precarga la seña completa, bloquea monedas sin fondos y admite vacío como cero. Una seña en ARS se conserva en ARS aunque el pedido esté cotizado en USD; los errores detallan la moneda y el máximo disponible. No se convierten cobros ni se crean ingresos implícitos.
+- Recuperación de clientes mayoristas excluye pedidos eliminados y rechaza selecciones obsoletas en el servidor. El historial de un perfil conserva la referencia de un pedido eliminado, pero no lo cuenta como pendiente ni muestra saldo exigible.
+- Unificación explícita con auditoría: reúne todas las asociaciones bajo un perfil principal sin alterar importes, conserva el anterior como alias, permite seguir reconociendo sus contactos y redirige sus enlaces. No requiere migración.
+- Verificado: tipos/estilo, 42 pruebas de cuentas y vinculación de ventas, y recorrido en navegador de pérdida con seña en pesos de un pedido en USD. Respaldo previo a la corrección real en `backups/tienda-20261130-024557`; sin cambios a dinero o estado de pedidos reales.
+
 ## Lote autorizado para producción · 30/11/2026
 
 - El dueño autorizó publicar todo el lote pendiente: promociones/cupones, ampliaciones y pagos múltiples de mayoristas, administrador con ocho secciones, ventas dentro de Contabilidad, Facturación separada, perfiles de clientes, recuperación de mayoristas antiguos, pérdidas y saldo a favor, y conexión de Meta Ads.

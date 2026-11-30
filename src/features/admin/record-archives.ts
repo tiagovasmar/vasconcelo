@@ -1,7 +1,7 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { lockKey } from "@/db/lock";
+import { lockKey, type Tx } from "@/db/lock";
 import { adminRecordArchives, costPurchases, orderEvents, orderTracks } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { SaleError } from "@/features/sales/errors";
@@ -18,7 +18,7 @@ export function recordArchiveFilter(kind: RecordKind, recordId: SQL, archived = 
   return archived ? exists : sql`not ${exists}`;
 }
 
-export async function isRecordArchived(db: Db, kind: RecordKind, recordId: string) {
+export async function isRecordArchived(db: Db | Tx, kind: RecordKind, recordId: string) {
   const [row] = await db.select().from(adminRecordArchives).where(and(eq(adminRecordArchives.kind, kind), eq(adminRecordArchives.recordId, recordId)));
   return row?.archivedAt != null;
 }

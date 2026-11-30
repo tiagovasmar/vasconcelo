@@ -9,7 +9,9 @@ import { addWholesaleCost } from "@/features/pedidos/mayorista-admin";
 import { adminOrderDetail, lineProgress, paymentTotals } from "@/features/pedidos/service";
 import { recordOrderLoss, voidOrderLoss } from "@/features/customers/losses";
 import { applyCustomerCredit } from "@/features/customers/credit";
-import { createProfilesFromWholesaleOrders, creditBalances, customerDetail, saveCustomer, wholesaleOrdersWithoutCustomer } from "@/features/customers/service";
+import { createProfilesFromWholesaleOrders, creditBalances, customerDetail, listCustomers, mergeCustomers, saveCustomer, wholesaleOrdersWithoutCustomer } from "@/features/customers/service";
+import { setRecordArchived } from "@/features/admin/record-archives";
+import { canonicalCustomerId } from "@/features/customers/aliases";
 import { profitReport } from "@/features/costos/service";
 import { wholesaleReceipts } from "@/features/contabilidad/service";
 
@@ -31,6 +33,49 @@ async function lossBody(id: string, quantity = 2, amount = 9000, credit = 1000) 
 beforeEach(async () => { db = await openTestDb({ max: 6 }); n = 0; });
 
 describe("pérdidas y cuenta corriente de clientes", () => {
+  it("conserva una seña en pesos de un pedido en USD y explica por qué no puede crear crédito en dólares", async () => {
+    const id = await order(undefined, 130000);
+    await confirmPayment(db, id, { kind: "sena", currency: "ARS", amountMinor: 19_500_000, method: "transferencia", paidAt: at, idempotencyKey: key() }, actor, at);
+    const body = { ...await lossBody(id, 2, 60000, 12900), credits: [{ currency: "USD", amountMinor: 12900 }, { currency: "ARS", amountMinor: 100 }] };
+    await expect(recordOrderLoss(db, id, body, actor, lostAt)).rejects.toThrow(/saldo en USD.*pagos disponibles/);
+    expect(await db.select().from(orderLosses)).toHaveLength(0);
+    const result = await recordOrderLoss(db, id, { ...body, credits: [{ currency: "ARS", amountMinor: 19_500_000 }], idempotencyKey: key() }, actor, lostAt);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 0, ARS: 19_500_000 });
+    expect((await paymentTotals(db, id)).confirmedMinor).toBe(0);
+    expect((await wholesaleReceipts(db)).totalMinor).toBe(19_500_000);
+  });
+  it("excluye eliminados al recuperar clientes y bloquea una selección vieja hasta restaurar el pedido", async () => {
+    const archived = await order(); const active = await order();
+    await db.update(inquiries).set({ customerId: null }); await db.delete(customers);
+    await setRecordArchived(db, { kind: "wholesale", recordId: archived, archived: true }, actor, at);
+    expect((await wholesaleOrdersWithoutCustomer(db)).map((o) => o.id)).toEqual([active]);
+    const result = await createProfilesFromWholesaleOrders(db, { inquiryIds: [active, archived] }, actor.email);
+    expect(result.linked).toBe(1); expect(result.errors).toEqual([{ id: archived, message: expect.stringContaining("eliminado") }]);
+    expect((await db.select().from(inquiries).where(eq(inquiries.id, archived)))[0].customerId).toBeNull();
+    await setRecordArchived(db, { kind: "wholesale", recordId: archived, archived: false }, actor, lostAt);
+    expect((await wholesaleOrdersWithoutCustomer(db)).map((o) => o.id)).toEqual([archived]);
+  });
+  it("unifica perfiles explícitos, conserva las dos monedas y reutiliza ambos contactos sin duplicar ingresos", async () => {
+    const source = await funded(); const lost = await recordOrderLoss(db, source, await lossBody(source), actor, lostAt);
+    const other = await order("+541198765432");
+    const [target] = await db.select().from(inquiries).where(eq(inquiries.id, other));
+    const paymentsBefore = await db.select().from(orderPayments);
+    await setRecordArchived(db, { kind: "wholesale", recordId: source, archived: true }, actor, lostAt);
+    const input = { sourceId: lost.customerId, targetId: target.customerId!, reason: "El dueño confirmó que es la misma persona" };
+    expect(await mergeCustomers(db, input, actor, lostAt)).toMatchObject({ targetId: target.customerId, replayed: false });
+    expect(await mergeCustomers(db, input, actor, lostAt)).toMatchObject({ replayed: true });
+    expect(await canonicalCustomerId(db, lost.customerId)).toBe(target.customerId);
+    expect(await listCustomers(db)).toHaveLength(1);
+    expect((await listCustomers(db, "+541112345678"))[0].id).toBe(target.customerId);
+    expect(await creditBalances(db, target.customerId!)).toEqual({ USD: 1000, ARS: 0 });
+    const profile = (await customerDetail(db, target.customerId!))!;
+    expect(profile.orders).toHaveLength(2); expect(profile.orders.filter((o) => o.archived)).toHaveLength(1);
+    const next = await order();
+    expect((await db.select().from(inquiries).where(eq(inquiries.id, next)))[0].customerId).toBe(target.customerId);
+    expect(await listCustomers(db)).toHaveLength(1);
+    expect(await db.select().from(orderPayments)).toEqual(paymentsBefore);
+    expect(await db.select().from(customers)).toHaveLength(2); // El original se conserva como alias.
+  });
   it("recupera mayoristas anteriores por teléfono sin duplicar perfiles ni cobros ante reintentos concurrentes", async () => {
     const first = await funded(); const second = await order();
     await db.update(inquiries).set({ customerId: null });

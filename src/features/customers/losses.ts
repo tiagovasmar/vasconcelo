@@ -9,6 +9,8 @@ import { SaleError } from "@/features/sales/errors";
 import { toRate10k, usdToArsExactMinor } from "@/features/fx/convert";
 import { lineProgress, paymentTotals } from "@/features/pedidos/service";
 import { creditBalances, resolveCustomer } from "./service";
+import { formatARS } from "@/lib/format";
+import { formatUSD } from "@/features/fx/convert";
 
 const inputSchema = z.object({
   lines: z.array(z.object({ lineId: z.number().int().positive(), quantity: z.number().int().positive().max(9999) })).min(1).max(100),
@@ -75,7 +77,10 @@ export async function recordOrderLoss(db: Db, inquiryId: string, raw: unknown, a
       const native = paid.reduce((n, p) => n + (credit.currency === "USD" ? p.amountUsdMinor ?? 0 : p.amountMinor), 0) - previous.filter((p) => p.currency === credit.currency).reduce((n, p) => n + p.amountMinor, 0);
       const booked = paid.reduce((n, p) => n + p.amountMinor, 0) - previous.filter((p) => p.currency === credit.currency).reduce((n, p) => n + p.arsMinor, 0);
       const ars = credit.currency === "ARS" ? credit.amountMinor : native > 0 ? Math.round(credit.amountMinor * booked / native) : 0;
-      if (credit.amountMinor > native || ars <= 0 || ars > availableArs) throw new SaleError(409, "order_rule", "El saldo a favor supera el dinero cobrado que todavía está disponible en ese pedido.");
+      if (credit.amountMinor > native || ars <= 0 || ars > availableArs) {
+        const maxNative = Math.max(0, Math.min(native, booked > 0 ? Math.floor(availableArs * native / booked) : 0));
+        throw new SaleError(409, "order_rule", `El saldo en ${credit.currency} supera los pagos disponibles en esa moneda: ${credit.currency === "USD" ? formatUSD(maxNative) : formatARS(maxNative)}. Conservá la seña en la moneda en que fue cobrada.`);
+      }
       availableArs -= ars;
       return { ...credit, ars };
     });

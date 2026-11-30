@@ -14,7 +14,7 @@ export function AdminCustomerHistoryImport({ orders }: { orders: Row[] }) {
   const ids = selected.filter((id) => orders.some((o) => o.id === id && eligible(o)));
   return <section className="mt-5 rounded-xl border border-ink/15 bg-white p-4" data-testid="clientes-mayoristas-anteriores">
     <h2 className="font-semibold">Clientes de pedidos mayoristas anteriores</h2>
-    <p className="mt-2 text-sm">Seleccioná los pedidos sin perfil. Se usará el perfil del mismo teléfono o se creará uno, reuniendo pedidos, pagos y ventas vinculadas. No se cambia ningún importe.</p>
+    <p className="mt-2 text-sm">Seleccioná los pedidos sin perfil. Los pedidos eliminados no se incluyen. Se usará el perfil del mismo teléfono o se creará uno, reuniendo pedidos, pagos y ventas vinculadas. No se cambia ningún importe.</p>
     {orders.length > 0 ? <>
       <p className="mt-2 text-xs text-ink/70">Hasta 50 pedidos por vez. Sin nombre o teléfono válido, abrí el pedido para elegir o completar su cliente. No se unen personas solo por su nombre.</p>
       <button type="button" disabled={busy} className="mt-2 min-h-11 text-sm underline" onClick={() => setSelected(orders.filter(eligible).slice(0, 50).map((o) => o.id))}>Seleccionar hasta 50 pedidos con datos completos</button>

@@ -8,6 +8,8 @@ Al crear un pedido mayorista se elige entre «Seleccionar perfil existente» y �
 
 En `/admin/clientes`, la sección «Clientes de pedidos mayoristas anteriores» muestra hasta 100 pedidos sin perfil, incluso entregados o cancelados. Seleccionar hasta 50 y pulsar «Crear o asociar perfiles». Los pedidos del mismo teléfono se reúnen en un perfil, conservando pagos e importes; también se asocian sus ventas vinculadas. Los reintentos y ejecuciones simultáneas no duplican perfiles. Cada pedido se confirma por separado y los errores se muestran con su referencia.
 
+Los pedidos eliminados de la lista se excluyen de esa recuperación, incluso si se intenta enviar una selección antigua. Restaurar un pedido vuelve a habilitar su asociación. Si ya estaba asociado, se conserva en el historial con la indicación de eliminado y no se cuenta como pendiente.
+
 Si falta nombre o teléfono, abrir el pedido y seleccionar un perfil existente o completar los datos. No se unen pedidos solo porque el nombre coincida. Si una venta vinculada ya tiene un perfil, se conserva esa asociación; si varias ventas tienen clientes distintos, el pedido queda para revisión.
 
 ## Pedido completo perdido con seña cobrada
@@ -19,6 +21,12 @@ Si falta nombre o teléfono, abrir el pedido y seleccionar un perfil existente o
 5. Abrir el pedido nuevo, asociar el mismo perfil y usar «Aplicar saldo a este pedido». Esto también funciona si el nuevo pedido ya está en camino y todavía tiene saldo pendiente.
 
 La pérdida queda en el historial con sus unidades, costo, motivo, fecha y autor. No devuelve unidades al stock. También se admiten pérdidas parciales, conservando lo que aún se puede entregar.
+
+El formulario muestra el disponible por moneda y precarga la seña completa. Una seña cobrada en ARS sigue en ARS aunque el acuerdo esté en USD; la entrada en una moneda sin cobros queda deshabilitada. Dejar una entrada vacía equivale a cero. El servidor indica qué moneda e importe disponible impiden conservar un saldo, sin convertir ni agregar dinero de forma implícita.
+
+## Unificación explícita de perfiles
+
+La operación interna `mergeCustomers` reúne pedidos, ventas, registros de pérdida y movimientos de saldo bajo el perfil principal, conservando los importes originales. Guarda auditoría y el perfil anterior como alias en la configuración privada. Su contacto sigue reconociéndose, los enlaces anteriores redirigen al principal y la lista/buscador muestran un solo cliente. No se fusionan personas por coincidencia de nombre ni se generan pagos nuevos. Se respalda la base antes de una corrección real.
 
 ## Qué muestran los importes
 

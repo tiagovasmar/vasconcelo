@@ -117,4 +117,20 @@ test("registra pérdida total, conserva seña y la aplica a otro pedido del clie
   await page.goto(`${ORIGIN}${historicalProfile}`);
   await expect(page.getByText(historicalId, { exact: true })).toBeVisible();
   await expect(page.getByText(nextId, { exact: true })).toBeVisible();
+
+  const pesoSource = await create();
+  await action(pesoSource, { action: "payment", kind: "sena", currency: "ARS", amountMinor: 1_500_000, method: "transferencia", paidAt: Date.now() });
+  await page.goto(`${ORIGIN}/admin/pedidos/${pesoSource}`);
+  const pesoLoss = page.getByTestId("registrar-perdida");
+  await pesoLoss.locator("summary").click();
+  await expect(pesoLoss.getByLabel("Saldo a favor en USD")).toBeDisabled();
+  await expect(pesoLoss.getByLabel("Saldo a favor en USD")).toHaveValue("0");
+  await expect(pesoLoss.getByLabel("Saldo a favor en ARS")).toHaveValue("15000");
+  await expect(pesoLoss.getByTestId("saldo-perdida-disponible")).toContainText("15.000");
+  await pesoLoss.getByLabel("Motivo o constancia de la pérdida").fill("Paquete perdido con seña registrada en pesos");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await pesoLoss.getByRole("button", { name: "Confirmar pérdida y saldo a favor", exact: true }).click();
+  await expect(page.getByTestId("pedido-cliente-saldo")).toContainText("Pedido completo perdido");
+  await page.goto(`${ORIGIN}${profile}`);
+  await expect(page.getByTestId("cliente-saldo")).toContainText("15.000");
 });
