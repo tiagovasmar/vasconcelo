@@ -186,7 +186,7 @@ export async function wholesaleCatalog(db: Db, { includeDrafts = false } = {}): 
     if (p.retired) continue;
     const mine = tiers.filter((t) => t.productId === p.id);
     const img = p.images[0];
-    rows.push({ productId: p.id, slug: p.slug, sku: p.sku, title: p.title, language: p.language, kind: p.kind, image: img && img.status !== "demo" ? { src: img.src, alt: img.alt } : null, tiers: mine.map((t) => ({ minQty: t.minQty, unitUsdMinor: t.unitPriceUsdMinor, unitArsMinor: rate ? usdToArsMinor(t.unitPriceUsdMinor, rate) : null })) });
+    rows.push({ productId: p.id, slug: p.slug, sku: p.sku, title: p.title, game: p.game ?? "pokemon", language: p.language, kind: p.kind, image: img && img.status !== "demo" ? { src: img.src, alt: img.alt } : null, tiers: mine.map((t) => ({ minQty: t.minQty, unitUsdMinor: t.unitPriceUsdMinor, unitArsMinor: rate ? usdToArsMinor(t.unitPriceUsdMinor, rate) : null })) });
   }
   rows.sort((a, b) => Number(hasBasePrice(b)) - Number(hasBasePrice(a)) || a.title.localeCompare(b.title, "es"));
   return { rows, rules, rate10k: rate, fx };

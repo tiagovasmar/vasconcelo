@@ -47,6 +47,7 @@ export function tierFor(tiers: Tier[], qty: number): Tier | null {
 }
 
 export type WholesaleRow = {
+  game?: "pokemon" | "one-piece" | "dragon-ball";
   productId: string; slug: string; sku: string; title: string; language: string; kind: string; image: { src: string; alt: string } | null;
   /** Precios por tramo en USD y en pesos (conversión única del sitio). */
   tiers: Array<{ minQty: number; unitUsdMinor: number; unitArsMinor: number | null }>;

@@ -65,7 +65,7 @@ export function WholesaleExport({ productIds, minBoxes, includeDrafts = false }:
         <button type="button" onClick={() => generate()} disabled={busy || pdfBusy || productIds?.length === 0} className="min-h-11 rounded-md border border-emerald px-4 font-bold text-emerald disabled:opacity-50">{busy ? "Generando láminas…" : "Generar imágenes"}</button>
       </div>
     </div>
-    <p className="mt-2 text-xs text-ink/75">Solo productos con precio. Hasta 6 por lámina, con marca de agua. Descargá PNG individuales o un PDF con todas las láminas. Cada generación consulta los precios vigentes.</p>
+    <p className="mt-2 text-xs text-ink/75">Solo productos con precio. Hasta 6 por lámina, agrupados por tipo de producto y juego, con marca de agua. Cada sección empieza en una lámina nueva. Descargá PNG individuales o un PDF completo con los precios vigentes.</p>
     <p role="status" aria-live="polite" className="mt-2 text-sm">{message}</p>
     {images.length > 0 && <div className="mt-3">{pdf ? <a href={pdf.url} download={pdf.filename} className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 font-bold text-white">Descargar PDF completo</a> : <button type="button" onClick={downloadPdf} disabled={pdfBusy} className="min-h-11 rounded-md bg-emerald px-4 font-bold text-white disabled:opacity-50">{pdfBusy ? "Preparando PDF…" : "Descargar PDF completo"}</button>}</div>}
     {images.length > 0 && <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{images.map((img, i) => <div key={img.url} className="min-w-0">

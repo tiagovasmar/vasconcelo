@@ -3,6 +3,7 @@ import { baseTier, exportDate, exportPages } from "@/features/mayorista/export-i
 import type { WholesaleRow } from "@/features/mayorista/calc";
 import { catalogPdf } from "@/features/mayorista/export-pdf";
 import { PDFDocument } from "pdf-lib";
+import { exportGroup, exportGroupLabel } from "@/features/mayorista/export-groups";
 
 const state = vi.hoisted(() => ({ user: null as null | { id: string }, allowed: false, price: 11000 }));
 vi.mock("@/server/session", () => ({ userFromRequest: async () => state.user }));
@@ -45,6 +46,47 @@ it("separa en láminas sin perder productos y fecha según Buenos Aires", () => 
   expect(exportPages([])).toEqual([]);
   expect(exportPages([...rows, { productId: "pendiente", tiers: [] } as unknown as WholesaleRow]).flat()).toEqual(rows);
   expect(exportDate(Date.parse("2026-11-07T01:00:00Z"))).toBe("06/11/2026");
+});
+
+const exportRow = (productId: string, title: string, kind = "box", language = "zh", game?: WholesaleRow["game"]): WholesaleRow => ({
+  productId, title, kind, language, game, slug: productId, sku: productId, image: null,
+  tiers: [{ minQty: 1, unitUsdMinor: 5500, unitArsMinor: null }],
+});
+
+it("agrupa los tipos de Pokémon y luego One Piece y Dragon Ball, aunque entren mezclados", () => {
+  const ordered = [
+    exportRow("slim", "151 Hope · Caja Slim de 15 sobres"),
+    exportRow("china", "30th Celebration · Caja"),
+    exportRow("japon", "Aura Seeker · Caja", "box", "ja"),
+    exportRow("ball", "Pikachu · Poké Ball roja", "special-box"),
+    exportRow("figure", "30th · Set de figura de Pikachu", "special-box"),
+    exportRow("one-piece-op-02-ja", "Paramount War", "box", "ja"),
+    exportRow("dragon-ball-fb01-ja", "Awakened Pulse", "box", "ja"),
+  ];
+  const pages = exportPages([...ordered].reverse());
+  expect(pages.map((page) => page[0].productId)).toEqual(ordered.map((row) => row.productId));
+  expect(pages.every((page) => page.length === 1)).toBe(true);
+  expect(exportGroupLabel(pages[0][0])).toBe("Pokémon · Cajas Slim");
+});
+
+it("continúa una categoría en otra página y empieza la siguiente sin mezclarlas ni perder cajas", () => {
+  const slim = Array.from({ length: 7 }, (_, i) => exportRow(`slim-${i}`, `Slim ${i}`));
+  const japanese = exportRow("japanese", "VSTAR Universe", "box", "ja");
+  const noPrice = { ...exportRow("pending", "Slim pendiente"), tiers: [] };
+  const input = [japanese, slim[0], noPrice, ...slim.slice(1)];
+  const pages = exportPages(input);
+  expect(pages.map((page) => page.length)).toEqual([6, 1, 1]);
+  expect(pages.flat()).toEqual([...slim, japanese]);
+  expect(pages.every((page) => new Set(page.map(exportGroup)).size === 1)).toBe(true);
+  expect(input[0]).toBe(japanese);
+});
+
+it("clasifica por juego antes que idioma y conserva sets, monedas y sobres fuera de las cajas", () => {
+  expect(exportGroup(exportRow("nuevo", "Caja Slim", "box", "zh", "one-piece"))).toBe("one-piece");
+  expect(exportGroup(exportRow("nuevo", "Caja", "box", "ja", "dragon-ball"))).toBe("dragon-ball");
+  expect(exportGroup(exportRow("super-ball", "Super Ball azul", "special-box"))).toBe("pokeballs");
+  expect(exportGroup(exportRow("coins", "30th · Set con monedas", "special-box"))).toBe("sets");
+  expect(exportGroup(exportRow("pack", "Sobre Slim", "booster"))).toBe("other-pokemon");
 });
 
 it("crea un PDF válido con una página por lámina y la fecha de esa generación", async () => {

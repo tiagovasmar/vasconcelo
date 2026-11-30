@@ -5,13 +5,17 @@ import type { EffectiveRate } from "@/features/fx/convert";
 import { formatUSD } from "@/features/fx/convert";
 import { languageLabel } from "@/content/labels";
 import type { Language } from "@/content/schema";
+import { exportGroup, exportGroupLabel, exportGroups } from "./export-groups";
 
 export type CatalogExport = { rows: WholesaleRow[]; fx: EffectiveRate; generatedAt: number; minBoxes?: number | null };
 export const exportDate = (time: number) => new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", year: "numeric" }).format(time);
 export function exportPages(rows: WholesaleRow[]) {
   rows = rows.filter(hasBasePrice);
   const pages: WholesaleRow[][] = [];
-  for (let i = 0; i < rows.length; i += 6) pages.push(rows.slice(i, i + 6));
+  for (const group of exportGroups) {
+    const section = rows.filter((row) => exportGroup(row) === group.id);
+    for (let i = 0; i < section.length; i += 6) pages.push(section.slice(i, i + 6));
+  }
   return pages;
 }
 
@@ -68,7 +72,7 @@ export async function renderCatalogImages(data: CatalogExport): Promise<{ blobs:
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Tu navegador no permite generar la imagen.");
     ctx.fillStyle = "#f7f5ef"; ctx.fillRect(0, 0, 1080, 1560);
-    ctx.fillStyle = "#0c3e32"; ctx.fillRect(0, 0, 1080, 270);
+    ctx.fillStyle = "#0c3e32"; ctx.fillRect(0, 0, 1080, 308);
     ctx.fillStyle = "#fff"; ctx.font = "italic 54px Anton, sans-serif";
     ctx.fillText("VASCONCELO", 48, 82);
     ctx.font = "bold 27px Figtree, sans-serif"; ctx.fillText("TCG · CATÁLOGO MAYORISTA", 48, 126);
@@ -82,9 +86,11 @@ export async function renderCatalogImages(data: CatalogExport): Promise<{ blobs:
     if (rate && fx.asOf) ctx.fillText(`Cotización del ${exportDate(fx.asOf)}${fx.warn ? " · actualización pendiente" : ""}`, 48, 232);
     ctx.fillStyle = "#fff"; ctx.font = "bold 20px Figtree, sans-serif";
     if (data.minBoxes) ctx.fillText(`Compra mínima mayorista: ${data.minBoxes} cajas en total`, 48, 258);
+    ctx.fillStyle = "#e1c47b"; ctx.font = "bold 24px Figtree, sans-serif";
+    ctx.fillText(exportGroupLabel(rows[0]), 48, 295);
     const images = await Promise.all(rows.map((r) => r.image ? productImage(r.image.src) : null));
     rows.forEach((row, i) => {
-      const x = 40 + (i % 2) * 510, y = 294 + Math.floor(i / 2) * 372;
+      const x = 40 + (i % 2) * 510, y = 326 + Math.floor(i / 2) * 372;
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.roundRect(x, y, 490, 360, 16); ctx.fill();
       const img = images[i];
       if (img) {
@@ -106,10 +112,10 @@ export async function renderCatalogImages(data: CatalogExport): Promise<{ blobs:
       ctx.fillText(tier ? `c/u · desde ${tier.minQty} ${row.kind === "box" ? (tier.minQty === 1 ? "caja" : "cajas") : (tier.minQty === 1 ? "unidad" : "unidades")}` : "Precio pendiente de confirmación", x + 20, priceY + 26);
     });
     ctx.fillStyle = "#263f34"; ctx.font = "20px Figtree, sans-serif";
-    ctx.fillText(`Exclusivamente por pedido${data.minBoxes ? ` · compra mínima: ${data.minBoxes} cajas` : ""}.`, 48, 1453);
+    ctx.fillText(`Exclusivamente por pedido${data.minBoxes ? ` · compra mínima: ${data.minBoxes} cajas` : ""}.`, 48, 1468);
     ctx.font = "18px Figtree, sans-serif";
-    ctx.fillText("Precios sujetos a disponibilidad y confirmación. Pueden variar en origen.", 48, 1485);
-    ctx.fillText(`vasconcelo.shop · Lámina ${pageIndex + 1} de ${pages.length}`, 48, 1520);
+    ctx.fillText("Precios sujetos a disponibilidad y confirmación. Pueden variar en origen.", 48, 1497);
+    ctx.fillText(`vasconcelo.shop · Lámina ${pageIndex + 1} de ${pages.length}`, 48, 1530);
     watermark(ctx);
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("No pudimos guardar el PNG.")), "image/png"));
     blobs.push(blob);
