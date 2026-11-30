@@ -134,6 +134,48 @@
       "when": 1795647882097,
       "tag": "0018_pagos_pedidos_usd",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795743347496,
+      "tag": "0019_cupones_promociones",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795990722961,
+      "tag": "0020_ampliaciones_mayoristas",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795999659397,
+      "tag": "0021_meta_ads_conversiones",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796005080302,
+      "tag": "0022_clientes_perdidas_saldos",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796006522120,
+      "tag": "0023_asociacion_clientes_ventas",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796015554766,
+      "tag": "0024_proteger_tablas_admin",
+      "breakpoints": true
     }
   ]
 }

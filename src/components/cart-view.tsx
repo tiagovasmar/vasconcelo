@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { META_CHANGE, metaCartData, trackMeta } from "@/features/meta/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cartActions, useCart, type DeliveryDraft } from "@/features/cart/store";
@@ -64,6 +65,13 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
   const notices = validation.notices;
   const [attempted, setAttempted] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const checkoutEvent = useRef<string | null>(null);
+  useEffect(() => {
+    checkoutEvent.current ??= crypto.randomUUID();
+    const send = () => { const items = cart.items.filter((i) => i.mode === "buy"); if (items.length) trackMeta("InitiateCheckout", metaCartData(items), checkoutEvent.current!); };
+    send(); window.addEventListener(META_CHANGE, send);
+    return () => window.removeEventListener(META_CHANGE, send);
+  }, [cart.items]);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [submitError, setSubmitError] = useState("");
@@ -108,7 +116,7 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
 
   const view = cart.items.map((item) => ({ item, line: lines?.[item.productId] }));
   const blocking = view.filter(({ line }) => line && line.status !== "ok" && line.status !== "encargo");
-  const verifying = !lines || view.some(({ line }) => !line);
+  const verifying = !validation.fresh || !lines || view.some(({ line }) => !line);
   const unitOf = (v: (typeof view)[number]) => v.line?.unitPriceMinor ?? v.item.priceMinor;
   // Lo que se compra (con precio) y lo que se consulta por encargo (sin precio ni cotización) van separados.
   const stockView = view.filter((v) => v.item.mode !== "encargo");
@@ -122,7 +130,9 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
   const sp = validation.fresh ? pricingFor(validation.data) : null;
   const comboOff = sp?.comboDiscountMinor ?? 0;
   const totalFinal = sp ? sp.totalMinor : subtotal;
-  const anyOff = comboOff > 0;
+  const promotionOff = sp?.promotionDiscountMinor ?? 0;
+  const couponError = validation.fresh ? validation.data?.couponError : null;
+  const anyOff = comboOff + promotionOff > 0;
   const pricedOf = (id: string) => sp?.lines.find((l) => l.productId === id);
 
   const delivery = cart.delivery;
@@ -150,15 +160,15 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
     const method = parsed?.success ? parsed.data : delivery.method === "retiro" ? { method: "retiro" as const } : { method: "moto" as const, locality: "", postalCode: "" };
     let text = buildMessage({
       reference: "(se asigna al preparar la consulta)", contactName: normalizeName(cart.contactName) || undefined,
-      lines: okLines.map((v) => { const pl = pricedOf(v.item.productId); return { quantity: v.item.quantity, title: v.line!.product!.title, language: v.line!.product!.language, sku: v.line!.product!.sku, unitPriceMinor: v.item.mode === "encargo" ? null : unitOf(v), packSize: v.line!.product!.packSize ?? null, comboUnits: pl?.comboUnits ?? 0, comboDiscountMinor: pl?.comboDiscountMinor ?? 0 }; }),
-      subtotalMinor: subtotal, comboDiscountMinor: comboOff, delivery: method, paymentLabel: paymentMethods.find((p) => p.id === cart.payment)?.label ?? "",
+      lines: okLines.map((v) => { const pl = pricedOf(v.item.productId); return { quantity: v.item.quantity, title: v.line!.product!.title, language: v.line!.product!.language, sku: v.line!.product!.sku, unitPriceMinor: v.item.mode === "encargo" ? null : unitOf(v), packSize: v.line!.product!.packSize ?? null, comboUnits: pl?.comboUnits ?? 0, comboDiscountMinor: pl?.comboDiscountMinor ?? 0, promotionDiscountMinor: pl?.promotionDiscountMinor ?? 0 }; }),
+      subtotalMinor: subtotal, comboDiscountMinor: comboOff, promotionDiscountMinor: promotionOff, promotions: sp?.promotions, delivery: method, paymentLabel: paymentMethods.find((p) => p.id === cart.payment)?.label ?? "",
     });
     if (!parsed?.success) text = text.replace(/Entrega: .*/, "Entrega: (completá los datos de entrega)");
     if (!cart.payment) text = text.replace(/Método de pago: .*/, "Método de pago: (elegí cómo preferís pagar)");
     return text;
   })();
 
-  const canContinue = cart.items.length > 0 && !verifying && blocking.length === 0 && !loadError && !submitting;
+  const canContinue = cart.items.length > 0 && !verifying && blocking.length === 0 && !loadError && !couponError && !submitting;
   const scrollToError = () => {
     const id = errors.contactName ? "contactName" : errors.method || !deliveryOk ? "entrega" : "pago-title";
     const el = document.getElementById(id);
@@ -208,17 +218,17 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
             <p className="text-right text-lg font-extrabold" data-testid={`subtotal-${item.productId}`}>
               {porEncargo || pendingPrice ? "—" : (() => {
                 const pl = pricedOf(item.productId);
-                const off = pl?.comboDiscountMinor ?? 0;
+                const off = (pl?.comboDiscountMinor ?? 0) + (pl?.promotionDiscountMinor ?? 0);
                 return off > 0 && pl ? <><s className="mr-1.5 text-sm font-semibold text-ink/75" data-testid={`original-${item.productId}`}>{money(pl.listTotalMinor)}</s>{money(pl.finalTotalMinor)}</> : money(unit * item.quantity);
               })()}
             </p>
             <button type="button" onClick={() => cartActions.remove(item.productId)} className="min-h-11 text-sm font-semibold underline hover:text-vermilion" aria-label={`Quitar ${line?.product?.title ?? "producto"} del carrito`}>Quitar</button>
             {(() => {
               const pl = pricedOf(item.productId);
-              const off = pl?.comboDiscountMinor ?? 0;
+              const off = (pl?.comboDiscountMinor ?? 0) + (pl?.promotionDiscountMinor ?? 0);
               return off > 0 && pl ? (
                 <p className="w-full basis-full text-right text-xs font-semibold text-emerald sm:w-52 sm:basis-auto" data-testid={`ahorro-${item.productId}`}>
-                  Ahorrás {money(off)} · combo caja + sobres: 10% OFF en {pl.comboUnits} {pl.comboUnits === 1 ? "sobre" : "sobres"}
+                  Ahorrás {money(off)} · descuentos aplicados
                 </p>
               ) : null;
             })()}
@@ -262,7 +272,7 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
       return;
     }
     const itemsPayload = cart.items.map((i) => ({ productId: i.productId, quantity: i.quantity, mode: i.mode, ...(i.mode === "buy" ? { expectedPriceMinor: i.priceMinor } : {}) }));
-    const sig = JSON.stringify([[...itemsPayload].sort((a, b) => a.productId.localeCompare(b.productId)).map((i) => [i.productId, i.quantity, i.mode]), parsed.data, cart.payment, normalizeName(cart.contactName), cart.contactPhone.trim()]);
+    const sig = JSON.stringify([[...itemsPayload].sort((a, b) => a.productId.localeCompare(b.productId)).map((i) => [i.productId, i.quantity, i.mode]), parsed.data, cart.payment, normalizeName(cart.contactName), cart.contactPhone.trim(), cart.couponCode]);
     // Misma clave mientras el contenido no cambie; si cambia, clave nueva.
     const key = cart.idem?.sig === sig ? cart.idem.key : crypto.randomUUID().replace(/-/g, "");
     if (cart.idem?.sig !== sig) cartActions.setIdempotency({ sig, key });
@@ -273,10 +283,11 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
       // la MISMA clave de idempotencia (mientras el contenido no cambie) y el servidor devuelve la consulta ya guardada en lugar de crear otra.
       const res = await requestJson<{ reference?: string; error?: { code?: string; message?: string; details?: unknown } }>("/api/inquiries", {
         method: "POST", headers: { "Content-Type": "application/json" }, timeoutMs: SUBMIT_TIMEOUT_MS,
-        body: JSON.stringify({ items: itemsPayload, delivery: parsed.data, payment: cart.payment, contactName: normalizeName(cart.contactName), contactPhone: cart.contactPhone.trim() || undefined, ...(sp ? { expectedTotalMinor: sp.totalMinor } : {}), idempotencyKey: key }),
+        body: JSON.stringify({ couponCode: cart.couponCode, items: itemsPayload, delivery: parsed.data, payment: cart.payment, contactName: normalizeName(cart.contactName), contactPhone: cart.contactPhone.trim() || undefined, ...(sp ? { expectedTotalMinor: sp.totalMinor } : {}), idempotencyKey: key }),
       });
       const data = res.data;
       if (res.ok && data?.reference) {
+        trackMeta("Lead", { ...metaCartData(cart.items.filter((i) => i.mode === "buy")), ...(sp ? { value: sp.totalMinor / 100 } : {}) }, `lead:${data.reference}`, true);
         router.push(`/carrito/consulta/${data.reference}?abrir=1`);
         return; // el carrito se conserva
       }
@@ -434,6 +445,13 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
       <aside id="resumen" className="scroll-mt-4 space-y-4 sm:space-y-6 lg:sticky lg:top-4" aria-label="Resumen del pedido">
         <section className="border border-emerald/40 bg-emerald/10 p-5 sm:p-6" aria-labelledby="resumen-title">
           <h2 id="resumen-title" className="display text-3xl normal-case">Resumen del pedido</h2>
+          <form className="mt-4" onSubmit={(e) => { e.preventDefault(); cartActions.setCouponCode(String(new FormData(e.currentTarget).get("coupon") ?? "")); }}>
+            <label htmlFor="cart-coupon" className="text-sm font-semibold">Cupón de descuento</label>
+            <div className="mt-1 flex flex-wrap gap-2"><input key={cart.couponCode} id="cart-coupon" name="coupon" defaultValue={cart.couponCode} maxLength={32} pattern="[A-Za-z0-9_-]{3,32}" placeholder="Ingresá tu código" className="min-h-11 min-w-0 flex-1 border border-ink/30 bg-white px-3 uppercase" /><button type="submit" className="min-h-11 bg-ink px-4 text-white">Aplicar</button>{cart.couponCode && <button type="button" onClick={() => cartActions.setCouponCode("")} className="min-h-11 px-2 underline">Quitar</button>}</div>
+            {couponError && <p role="alert" className="mt-2 text-sm text-vermilion">{couponError} Podés quitarlo para continuar.</p>}
+            {validation.fresh && validation.data?.couponNotice && <p role="status" className="mt-2 text-sm">{validation.data.couponNotice}</p>}
+            {sp?.promotions?.map((p) => <p key={p.id} className="mt-2 text-sm text-emerald">{p.code || p.name}: −{money(p.discountMinor)}</p>)}
+          </form>
           {stockView.length > 0 ? (
             <>
               <dl className="mt-4 space-y-2 text-base">
@@ -441,6 +459,7 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
                 {comboOff > 0 && <div className="flex justify-between text-emerald"><dt>Descuento combo caja + sobres ({"10"}%)</dt><dd className="font-semibold" data-testid="resumen-descuento-combo">−{money(comboOff)}</dd></div>}
                 <div className="flex justify-between"><dt>Envío</dt><dd className="font-semibold" data-testid="resumen-envio">{envioTexto}</dd></div>
                 <div className="flex items-end justify-between border-t border-ink/20 pt-3"><dt className="text-lg font-bold">{anyOff ? "Subtotal sin descuento" : "Subtotal de productos"}</dt><dd className="text-3xl font-extrabold" data-testid="resumen-subtotal">{money(subtotal)}</dd></div>
+                {promotionOff > 0 && <div className="flex justify-between text-emerald"><dt>Cupones y promociones</dt><dd>−{money(promotionOff)}</dd></div>}
                 {anyOff && <div className="flex items-end justify-between"><dt className="font-bold">Productos con descuento</dt><dd className="text-2xl font-extrabold" data-testid="resumen-total-descuento">{money(totalFinal)}</dd></div>}
               </dl>
               <div className="min-h-[3.1rem]">{fx && stockView.some((v) => v.line?.unitPriceUsdMinor) && <p className="mt-1 text-xs text-ink/70" data-testid="resumen-fx">Precios en pesos calculados con {fx.mode === "manual" ? "la cotización fijada por la tienda" : "el dólar blue (venta)"} a {formatRate(fx.rate10k)} por dólar, redondeados a múltiplos de $100 por unidad. La consulta que prepares guarda esta cotización.</p>}</div>

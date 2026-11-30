@@ -59,7 +59,11 @@
     ".next-preview-pedidos-continuidad/types/**/*.ts",
     ".next-preview-pedidos-continuidad/dev/types/**/*.ts",
     ".next-e2e-resil/types/**/*.ts",
-    ".next-e2e-resil/dev/types/**/*.ts"
+    ".next-e2e-resil/dev/types/**/*.ts",
+    ".next-preview-compras/types/**/*.ts",
+    ".next-preview-compras/dev/types/**/*.ts",
+    ".next-admin-centro/types/**/*.ts",
+    ".next-admin-centro/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

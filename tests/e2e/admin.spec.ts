@@ -237,7 +237,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     let dialogo = "";
     owner.once("dialog", (d) => { dialogo = d.message(); void d.dismiss(); });
     const configuration = owner.getByRole("navigation", { name: "Panel del dueño" }).getByRole("link", { name: "Configuración", exact: true });
-    await expect(configuration).toHaveAttribute("href", "/admin/cotizacion");
+    await expect(configuration).toHaveAttribute("href", "/admin/tienda");
     await configuration.click();
     expect(dialogo).toContain("cambios sin guardar");
     await expect(owner).toHaveURL(/\/admin\/productos\?q=storm-sobre$/);

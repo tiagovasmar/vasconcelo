@@ -1,3 +1,9 @@
+import { CouponCode } from "@/features/promos/campaign-model";
+import { resolveCustomer } from "@/features/customers/service";
+import { listCampaigns, reserveCampaignUses } from "@/features/promos/campaign-service";
+import { priceCampaigns } from "@/features/promos/campaign-pricing";
+import { priceCart, COMBO_OFF } from "@/features/promos/combo";
+import type { ProductKind } from "@/content/schema";
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -189,6 +195,8 @@ export async function wholesaleCatalog(db: Db, { includeDrafts = false } = {}): 
 /* ---------- Pedido mayorista ---------- */
 
 export const WholesaleOrderSchema = z.object({
+  couponCode: CouponCode.optional(),
+  expectedTotalMinor: z.number().int().nonnegative().optional(),
   lines: z.array(z.object({ productId: z.string().min(1).max(80), quantity: z.number({ error: "La cantidad debe ser un número." }).int("La cantidad debe ser un número entero.").min(1, "La cantidad mínima es 1.").max(100_000) })).min(1, "Elegí al menos un producto.").max(60),
   contactName: z.string({ error: "Escribí el nombre y apellido." }).transform(normalizeName).refine(isFullName, "Escribí el nombre y apellido (solo letras)."),
   contactPhone: z.string().trim().max(20).nullish().transform((v) => (v ? v : null)).refine((v) => v === null || (/^[0-9+()\-\s]+$/.test(v) && v.replace(/\D/g, "").length >= 6), "Teléfono: usá solo números, espacios, + y guiones (mínimo 6 dígitos)."),
@@ -201,32 +209,59 @@ export const WholesaleOrderSchema = z.object({
  * Guarda el precio por tramo que se mostró (con la cotización del momento), sin descuentos minoristas. No reserva ni descuenta stock. Idempotente por clave.
  * El importe acordado lo confirma la tienda después (disponibilidad e importe), y recién entonces corresponde la seña mayorista del 10%.
  */
+export async function quoteWholesalePromotions(db: Db, userId: string, body: unknown, now = Date.now()) {
+  const v = parseOr400(WholesaleOrderSchema.pick({ lines: true, couponCode: true }), body);
+  const access = await wholesaleAccess(db, userId);
+  if (!access.ok) return fail(403, "forbidden", "El catálogo mayorista no está habilitado para esta cuenta.");
+  if (new Set(v.lines.map((l) => l.productId)).size !== v.lines.length) return fail(400, "invalid_input", "No repitas productos.");
+  const { rows, rules, rate10k } = await wholesaleCatalog(db);
+  const q = quote(rows, rules, v.lines, rate10k);
+  const pricingInput = q.lines.filter((l) => l.status === "ok").map((l) => ({ productId: l.productId, quantity: l.quantity, unitPriceMinor: l.unitArsMinor!, kind: rows.find((r) => r.productId === l.productId)!.kind as ProductKind }));
+  const result = priceCampaigns(pricingInput, priceCart(pricingInput, COMBO_OFF), await listCampaigns(db), { channel: "mayorista", couponCode: v.couponCode, rate10k, now });
+  const grossUsd = q.lines.reduce((sum, l) => sum + (l.unitUsdMinor ?? 0) * l.quantity, 0);
+  // Conserva la relación entre el total USD original y su equivalente ARS ya redondeado.
+  const totalUsdMinor = q.totalArsMinor ? Math.max(0, Math.round(grossUsd * result.pricing.totalMinor / q.totalArsMinor)) : 0;
+  return { ...q, subtotalArsMinor: q.totalArsMinor, totalArsMinor: result.pricing.totalMinor, totalUsdMinor, pricing: result.pricing, couponError: result.couponError, rate10k };
+}
+
+async function savedWholesaleQuote(db: Db, row: typeof inquiries.$inferSelect): Promise<Quote> {
+  const saved = await db.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, row.id));
+  return { lines: saved.map((l) => ({ productId: l.productId, title: l.title, quantity: l.quantity, tier: null, unitUsdMinor: l.unitPriceUsdMinor, unitArsMinor: l.unitPriceMinor, totalArsMinor: l.lineSubtotalMinor, status: "ok" })),
+    units: saved.reduce((n, l) => n + l.quantity, 0), totalArsMinor: row.subtotalMinor - row.discountMinor - row.comboDiscountMinor - row.promotionDiscountMinor, ok: true, problems: [] };
+}
+
 export async function createWholesaleOrder(db: Db, userId: string, body: unknown, now = Date.now()): Promise<{ reference: string; replayed: boolean; quote: Quote }> {
   const v = parseOr400(WholesaleOrderSchema, body);
   const access = await wholesaleAccess(db, userId);
   if (!access.ok) return fail(403, "forbidden", access.reason === "cerrado" ? "El catálogo mayorista todavía no está habilitado." : "Tu cuenta mayorista no está aprobada.");
   const ids = v.lines.map((l) => l.productId);
   if (new Set(ids).size !== ids.length) return fail(400, "invalid_input", "Un producto no puede repetirse: sumá las cantidades en una sola línea.");
-  const { rows, rules, rate10k } = await wholesaleCatalog(db);
-  const q = quote(rows, rules, v.lines, rate10k);
-  if (!q.ok) return fail(409, "order_rule", q.problems[0] ?? "El pedido no cumple las condiciones mayoristas.", q.problems);
   const key = `mayorista-${v.idempotencyKey}`;
-  const hash = sha(JSON.stringify([userId, v.lines.map((l) => [l.productId, l.quantity]).sort(), v.contactName]));
+  const hash = sha(JSON.stringify([userId, v.lines.map((l) => [l.productId, l.quantity]).sort(), v.contactName, ...(v.couponCode ? [v.couponCode] : [])]));
   const [dup] = await db.select().from(inquiries).where(eq(inquiries.idempotencyKey, key));
-  if (dup) return dup.contentHash === hash && dup.userId === userId ? { reference: dup.id, replayed: true, quote: q } : fail(422, "idempotency_conflict", "Esa clave ya se usó con otro pedido.");
+  if (dup) return dup.contentHash === hash && dup.userId === userId ? { reference: dup.id, replayed: true, quote: await savedWholesaleQuote(db, dup) } : fail(422, "idempotency_conflict", "Esa clave ya se usó con otro pedido.");
+  const promoted = await quoteWholesalePromotions(db, userId, v, now);
+  if (!promoted.ok) return fail(409, "order_rule", promoted.problems[0] ?? "Revisá las condiciones mayoristas.");
+  if (promoted.couponError) return fail(409, "order_rule", promoted.couponError);
+  if (v.expectedTotalMinor !== undefined && v.expectedTotalMinor !== promoted.totalArsMinor) return fail(409, "stale", "Cambió un precio o una promoción. Revisá el total actualizado antes de enviar.");
+  const applied = promoted.pricing;
+  const finalQuote = { ...promoted, totalArsMinor: promoted.totalArsMinor };
+  const rules = await getRules(db);
   const id = newReference();
-  const msg = [`Pedido MAYORISTA ${id} (por pedido: no usa stock minorista).`, ...q.lines.map((l) => `${l.quantity} × ${l.title} — ${formatARS(l.unitArsMinor!)} c/u`), `Total estimado: ${formatARS(q.totalArsMinor)} (a confirmar disponibilidad e importe).`, "Pago: transferencia o efectivo, sin descuento adicional.", ...(rules.delayText ? [`Demora estimada: ${rules.delayText} (${rules.delayFrom}).`] : []), ...(v.note ? [`Nota: ${v.note}`] : [])].join("\n");
+  const msg = [`Pedido MAYORISTA ${id} (por pedido: no usa stock minorista).`, ...promoted.lines.map((l) => `${l.quantity} × ${l.title} — ${formatARS(l.unitArsMinor!)} c/u`), ...(applied.promotionDiscountMinor > 0 ? [`Cupones y promociones (${applied.promotions.map((p) => p.code || p.name).join(", ")}): −${formatARS(applied.promotionDiscountMinor)}`] : []), `Total estimado: ${formatARS(promoted.totalArsMinor)} (a confirmar disponibilidad e importe).`, "Pago: transferencia o efectivo, sin descuento adicional.", ...(rules.delayText ? [`Demora estimada: ${rules.delayText} (${rules.delayFrom}).`] : []), ...(v.note ? [`Nota: ${v.note}`] : [])].join("\n");
   try {
     await db.transaction(async (tx) => {
       await lockKey(tx, `wholesale-order:${key}`);
+      const customer = await resolveCustomer(tx, { customer: { name: v.contactName, phone: v.contactPhone } }, "tienda-web", now);
       await tx.insert(inquiries).values({
-        id, idempotencyKey: key, contentHash: hash, sessionTokenHash: sha(randomBytes(24).toString("hex")), userId, status: "consulta_mayorista", currency: "ARS", subtotalMinor: q.totalArsMinor, discountMinor: 0, comboDiscountMinor: 0,
-        fxRate10k: rate10k, fxMode: null, fxSource: null, fxAsOf: now, deliveryMethod: "a_coordinar", deliveryJson: JSON.stringify({ method: "a_coordinar" }), paymentPreference: "mayorista",
+        id, customerId: customer?.id ?? null, idempotencyKey: key, contentHash: hash, sessionTokenHash: sha(randomBytes(24).toString("hex")), userId, status: "consulta_mayorista", currency: "ARS", subtotalMinor: promoted.subtotalArsMinor, discountMinor: 0, comboDiscountMinor: 0, promotionDiscountMinor: applied.promotionDiscountMinor, promotionsJson: JSON.stringify(applied.promotions),
+        fxRate10k: promoted.rate10k, fxMode: null, fxSource: null, fxAsOf: now, deliveryMethod: "a_coordinar", deliveryJson: JSON.stringify({ method: "a_coordinar" }), paymentPreference: "mayorista",
         contactName: v.contactName, contactPhone: v.contactPhone, message: msg, createdAt: now, source: "web", crmStatus: "pendiente", orderKind: "mayorista",
       });
-      await tx.insert(inquiryLines).values(q.lines.map((l) => {
+      await reserveCampaignUses(tx, id, applied.promotions, now);
+      await tx.insert(inquiryLines).values(promoted.lines.map((l) => {
         const p = catalog.products.find((x) => x.id === l.productId)!;
-        return { inquiryId: id, productId: p.id, sku: p.sku, title: p.title, language: p.language, quantity: l.quantity, fulfillment: "mayorista", unitPriceUsdMinor: l.unitUsdMinor, unitPriceMinor: l.unitArsMinor!, lineSubtotalMinor: l.totalArsMinor!, baseCurrency: "USD" };
+        return { inquiryId: id, productId: p.id, sku: p.sku, title: p.title, language: p.language, quantity: l.quantity, fulfillment: "mayorista", unitPriceUsdMinor: l.unitUsdMinor, unitPriceMinor: l.unitArsMinor!, lineSubtotalMinor: l.totalArsMinor!, promotionDiscountMinor: applied.lines.find((p) => p.productId === l.productId)?.promotionDiscountMinor ?? 0, baseCurrency: "USD" };
       }));
       await tx.insert(inquiryEvents).values({ inquiryId: id, kind: "created", detail: "Pedido mayorista creado desde el catálogo mayorista.", actorEmail: null, createdAt: now });
       await trackLock(tx, id);
@@ -234,10 +269,10 @@ export async function createWholesaleOrder(db: Db, userId: string, body: unknown
     });
   } catch (e) {
     const [raced] = await db.select().from(inquiries).where(eq(inquiries.idempotencyKey, key));
-    if (raced && raced.contentHash === hash && raced.userId === userId) return { reference: raced.id, replayed: true, quote: q };
+    if (raced && raced.contentHash === hash && raced.userId === userId) return { reference: raced.id, replayed: true, quote: await savedWholesaleQuote(db, raced) };
     throw e;
   }
-  return { reference: id, replayed: false, quote: q };
+  return { reference: id, replayed: false, quote: finalQuote };
 }
 
 export async function listTiersForAdmin(db: Db) {

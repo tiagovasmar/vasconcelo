@@ -1,3 +1,4 @@
+import { CustomerInput, resolveCustomer } from "@/features/customers/service";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -18,6 +19,7 @@ const contact = z.object({
     .refine((value) => value === null || (/^[0-9+()\-\s]+$/.test(value) && value.replace(/\D/g, "").length >= 6), "Ingresá un teléfono válido."),
 });
 const createSchema = contact.extend({
+  customerId: z.string().optional(), customer: CustomerInput.optional(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
   amountUsdMinor: z.number().int().positive().max(100_000_000).nullable(),
   rateMinor: z.number().int().positive().max(100_000_000).nullable(),
@@ -51,8 +53,9 @@ export async function createManualWholesaleOrder(db: Db, body: unknown, actor: A
     }
     if (input.amountUsdMinor !== null && (agreedMinor === null || agreedMinor > 100_000_000_000)) throw new SaleError(400, "invalid_input", "Para guardar ese importe en USD ingresá una cotización válida.");
     const reference = newReference();
+    const customer = await resolveCustomer(tx, { customerId: input.customerId, customer: input.customer ?? { name: input.contactName, phone: input.contactPhone } }, actor.email, now);
     await tx.insert(inquiries).values({
-      id: reference, idempotencyKey: key, contentHash: hash, sessionTokenHash: sha(randomBytes(24).toString("hex")),
+      id: reference, customerId: customer?.id ?? null, idempotencyKey: key, contentHash: hash, sessionTokenHash: sha(randomBytes(24).toString("hex")),
       status: "consulta_mayorista", orderKind: "mayorista", source: "manual", currency: "ARS", subtotalMinor: 0,
       fxRate10k: rate, fxAsOf: input.rateMinor === null ? effective?.asOf : now, fxMode: input.rateMinor === null ? effective?.mode : "manual",
       deliveryMethod: "a_coordinar", deliveryJson: JSON.stringify({ method: "a_coordinar" }), paymentPreference: "mayorista",

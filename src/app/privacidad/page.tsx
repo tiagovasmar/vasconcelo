@@ -31,6 +31,7 @@ export default function Privacidad() {
           body: (
             <>
               <p><b>Si no tenés cuenta</b> y preparás una consulta: los productos y cantidades, la modalidad de entrega y los datos mínimos que elegís para coordinarla (localidad, provincia y código postal si es Andreani; localidad y código postal si es moto; si retirás, no pedimos más datos de entrega), tu nombre y apellido (obligatorio para preparar la consulta) y la preferencia de pago. No pedimos DNI, dirección completa ni datos bancarios.</p>
+              <p><b>Como cliente del comercio:</b> el dueño puede conservar tu nombre, contacto, dirección o localidad, compras, entregas pendientes y movimientos de saldo a favor, para gestionar ventas, pérdidas, devoluciones y pagos. Este perfil comercial no crea una cuenta de acceso ni autoriza publicidad.</p>
               <p><b>Si creás una cuenta:</b> tu nombre, tu correo y tu contraseña (que se guarda cifrada con un hash, nunca en texto plano), tus favoritos y las consultas que asociás a tu cuenta.</p>
               <p><b>Si solicitás una cuenta mayorista:</b> además guardamos el nombre comercial o actividad, la localidad y la provincia, la nota opcional sobre artículos o volumen de interés, la fecha y el estado de la solicitud (pendiente, aprobada o rechazada). No pedimos documentos ni identificaciones.</p>
               <p><b>Si consultás por encargo:</b> los productos y cantidades que pedís cotizar se guardan como parte de tu consulta, sin precio hasta que la tienda cotice.</p>
@@ -47,13 +48,14 @@ export default function Privacidad() {
           title: "Cookies y almacenamiento en tu navegador",
           body: (
             <>
-              <p>Usamos solo lo imprescindible para que el sitio funcione:</p>
+              <p>El sitio usa almacenamiento necesario para funcionar:</p>
               <ul className="list-disc space-y-1 pl-5">
                 <li><b>Carrito:</b> se guarda en el almacenamiento local de tu navegador (productos, cantidades y, si lo completás, los datos de entrega del formulario). Al cerrar sesión se borran el nombre y los datos de entrega.</li>
                 <li><b>Sesión de invitado:</b> una cookie técnica que permite que solo tu navegador vea las consultas que preparó.</li>
                 <li><b>Sesión de cuenta:</b> una cookie técnica que mantiene tu sesión iniciada.</li>
               </ul>
-              <p>No usamos analítica de terceros, publicidad ni cookies de seguimiento.</p>
+              <p>Cuando la tienda activa Meta Ads, te pedimos permiso antes de cargar el píxel o usar cookies de publicidad. Si aceptás, Meta puede recibir visitas, búsquedas de productos, identificadores de productos, actividad del carrito y consultas; al confirmarse una compra atribuida, su importe y moneda. El píxel puede procesar datos técnicos del navegador, como la dirección IP y la URL de una página pública. Nuestra integración del servidor usa identificadores publicitarios y un identificador de navegador seudonimizado; no envía nombres, correos, teléfonos, datos de tarjetas ni notas del pedido.</p>
+              <p>Podés rechazar la publicidad sin perder funciones de compra y cambiar tu elección desde «Cookies» en las páginas públicas. Al retirarla dejamos de enviar nuevos eventos y bloqueamos conversiones pendientes asociadas a ese navegador; esto no elimina datos que Meta ya haya recibido. Se respeta la señal Global Privacy Control y la opción de no seguimiento del navegador.</p>
             </>
           ),
         },

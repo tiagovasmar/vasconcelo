@@ -1,4 +1,6 @@
+import { CustomerInput, resolveCustomer } from "@/features/customers/service";
 import type { Tx } from "@/db/lock";
+import { queueMetaPurchase } from "@/features/meta/server";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -40,6 +42,7 @@ export { SaleError, type SaleErrorCode } from "./errors";
 const KEY = z.string().min(16, "Falta la clave de la operación.").max(64).regex(/^[A-Za-z0-9_-]+$/, "La clave de la operación no es válida.");
 
 export const SaleInputSchema = z.object({
+  customerId: z.string().optional(), customer: CustomerInput.optional(),
   items: z
     .array(
       z.object({
@@ -75,6 +78,7 @@ export type PreviewLine = {
 export type SalePreview = { lines: PreviewLine[]; totalMinor: number; totalUsdMinor: number | null; ok: boolean };
 
 export type SaleView = {
+  customerId?: string | null;
   id: string; status: string; paymentMethod: string; paymentLabel: string; note: string | null; totalMinor: number; createdAt: number; createdByEmail: string;
   soldOn: string | null; receivedMinor: number | null; installments: number | null;
   totalUsdMinor?: number | null; receivedUsdMinor?: number | null; fxRate10k?: number | null;
@@ -92,7 +96,7 @@ export function newSaleId(): string {
 }
 
 type Parsed = z.output<typeof SaleInputSchema>;
-const hashOf = (i: Parsed) => sha(JSON.stringify({ items: [...i.items].map((x) => [x.productId, x.quantity, x.unitPriceMinor, x.discountMinor]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), p: i.paymentMethod, n: i.note ?? "", q: i.inquiryId ?? "", fecha: i.soldOn, recibido: i.receivedMinor, cuotas: i.installments, entrega: i.scheduledFor, contacto: i.customerContact, usdRate10k: i.usdRate10k }));
+const hashOf = (i: Parsed) => sha(JSON.stringify({ items: [...i.items].map((x) => [x.productId, x.quantity, x.unitPriceMinor, x.discountMinor]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), p: i.paymentMethod, n: i.note ?? "", q: i.inquiryId ?? "", fecha: i.soldOn, recibido: i.receivedMinor, cuotas: i.installments, entrega: i.scheduledFor, contacto: i.customerContact, usdRate10k: i.usdRate10k, ...(i.customerId ? { customerId: i.customerId } : {}), ...(i.customer ? { customer: i.customer } : {}) }));
 
 function parse(body: unknown): Parsed {
   const r = SaleInputSchema.safeParse(body);
@@ -174,7 +178,7 @@ function toView(s: typeof sales.$inferSelect, lines: Array<typeof saleLines.$inf
     id: s.id, status: s.status, paymentMethod: s.paymentMethod, paymentLabel: paymentLabelOf(s.paymentMethod), note: s.note, totalMinor: s.totalMinor, createdAt: s.createdAt, createdByEmail: s.createdByEmail,
     soldOn: s.soldOn, receivedMinor: s.receivedMinor, installments: s.installments,
     totalUsdMinor: s.totalUsdMinor, receivedUsdMinor: s.receivedUsdMinor, fxRate10k: s.fxRate10k,
-    scheduledFor: s.scheduledFor, customerContact: s.customerContact, stockFromImport: s.stockFromImport,
+    scheduledFor: s.scheduledFor, customerContact: s.customerContact, customerId: s.customerId, stockFromImport: s.stockFromImport,
     voidedAt: s.voidedAt, voidedByEmail: s.voidedByEmail, voidReason: s.voidReason,
     lines: lines.map((l) => ({ productId: l.productId, sku: l.sku, title: l.title, language: l.language as Language, quantity: l.quantity, unitPriceMinor: l.unitPriceMinor, unitPriceUsdMinor: l.unitPriceUsdMinor, catalogPriceMinor: l.catalogPriceMinor, catalogPriceUsdMinor: l.catalogPriceUsdMinor, lineTotalMinor: l.lineTotalMinor, discountMinor: l.discountMinor, discountUsdMinor: l.discountUsdMinor, discountKind: l.discountKind, baseCurrency: l.baseCurrency, packSize: l.packSize })),
   };
@@ -212,13 +216,15 @@ export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { f
         await lockInquiry(tx, input.inquiryId);
         inquiry = await assertConvertible(tx, input.inquiryId);
       }
+      const customer = await resolveCustomer(tx, { customerId: input.customerId ?? inquiry?.customerId, customer: input.customer ?? (inquiry?.contactName ? { name: inquiry.contactName, phone: inquiry.contactPhone } : undefined) }, actor.email, now);
+      if (inquiry?.customerId && customer?.id !== inquiry.customerId) throw new SaleError(409, "order_rule", "La consulta pertenece a otro cliente. Corregí su asociación antes de convertirla en venta.");
       for (const it of ordered) await lockKey(tx, `override:${it.productId}`);
       const rows = new Map((await tx.select().from(productOverrides).where(inArray(productOverrides.productId, ordered.map((i) => i.productId)))).map((r) => [r.productId, r]));
       // Si la venta convierte una consulta, el detalle del descuento sale de ESA consulta (no se recalcula nada): si coincide con lo que se cotizó, conserva su tipo.
       const inquiryLinesByProduct = new Map<string, typeof inquiryLines.$inferSelect>();
       if (inquiry) for (const l of await tx.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, inquiry.id))) inquiryLinesByProduct.set(l.productId, l);
       await tx.insert(sales).values({
-        id, idempotencyKey: input.idempotencyKey, contentHash: hash, paymentMethod: input.paymentMethod, note: input.note ?? null, totalMinor: total,
+        id, customerId: customer?.id ?? null, idempotencyKey: input.idempotencyKey, contentHash: hash, paymentMethod: input.paymentMethod, note: input.note ?? null, totalMinor: total,
         soldOn: input.soldOn ?? null, receivedMinor, receivedUsdMinor, totalUsdMinor, installments: input.installments ?? null,
         scheduledFor: input.scheduledFor ?? null, customerContact: input.customerContact || null,
         fxRate10k: input.usdRate10k ?? fx.rate10k, status: input.scheduledFor ? "agendada" : "registrada", createdAt: now, createdByUserId: actor.id, createdByEmail: actor.email,
@@ -238,10 +244,14 @@ export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { f
         const live = current.get(p.id);
         await tx.insert(saleLines).values({ ...it, saleId: id, sku: p.sku, title, language: p.language, catalogPriceMinor: live?.priceMinor ?? null, catalogPriceUsdMinor: live?.priceUsdMinor ?? null,
           baseCurrency: (live?.priceUsdMinor ?? null) !== null ? "USD" : "ARS", packSize: p.packSize ?? null,
-          discountKind: it.discountMinor === 0 ? null : (() => { const q = inquiryLinesByProduct.get(p.id); return q && q.comboDiscountMinor + q.transferDiscountMinor === it.discountMinor ? discountKindOf(q) : "manual"; })() });
+          discountKind: it.discountMinor === 0 ? null : (() => { const q = inquiryLinesByProduct.get(p.id); return q && q.comboDiscountMinor + q.transferDiscountMinor + q.promotionDiscountMinor === it.discountMinor ? discountKindOf(q) : "manual"; })() });
       }
       if (!input.scheduledFor) await snapshotSaleCosts(tx, id, now, fx.rate10k);
-      if (inquiry) await attachSale(tx, { inquiry, saleId: id, kind: "convertida", totalMinor: total, actor, now });
+      if (inquiry) {
+        if (customer && !inquiry.customerId) await tx.update(inquiries).set({ customerId: customer.id }).where(eq(inquiries.id, inquiry.id));
+        await attachSale(tx, { inquiry, saleId: id, kind: "convertida", totalMinor: total, actor, now });
+        if (!input.scheduledFor) await queueMetaPurchase(tx, inquiry.id, totalUsdMinor ?? total, totalUsdMinor !== null ? "USD" : "ARS", input.soldOn ? Date.parse(`${input.soldOn}T12:00:00-03:00`) : now, now);
+      }
     });
   } catch (e) {
     if (e instanceof Replayed) {
@@ -286,6 +296,8 @@ export async function completeScheduledSale(db: Db, saleId: string, body: unknow
     const receivedMinor = sale.fxRate10k && receivedUsdMinor !== null ? usdToArsExactMinor(receivedUsdMinor, sale.fxRate10k) : received ?? null;
     await tx.update(sales).set({ status: "registrada", soldOn, paymentMethod, receivedMinor, receivedUsdMinor, installments: installments ?? null }).where(eq(sales.id, sale.id));
     await snapshotSaleCosts(tx, sale.id, now, sale.fxRate10k);
+    const [origin] = await tx.select({ inquiryId: inquirySales.inquiryId }).from(inquirySales).where(and(eq(inquirySales.saleId, sale.id), eq(inquirySales.active, true)));
+    if (origin) await queueMetaPurchase(tx, origin.inquiryId, sale.totalUsdMinor ?? sale.totalMinor, sale.totalUsdMinor !== null ? "USD" : "ARS", soldAt, now);
     return { replayed: false };
   });
 }
@@ -371,6 +383,9 @@ export async function linkSaleToInquiry(db: Db, saleId: string, inquiryId: strin
     }
     if (s.status !== "registrada") throw new SaleError(409, "voided", "Elegí una venta confirmada para vincularla a una consulta.");
     const inquiry = await assertConvertible(tx, inquiryId);
+    if (inquiry.customerId && s.customerId && inquiry.customerId !== s.customerId) throw new SaleError(409, "order_rule", "La venta y la consulta pertenecen a clientes distintos.");
+    if (inquiry.customerId && !s.customerId) await tx.update(sales).set({ customerId: inquiry.customerId }).where(eq(sales.id, s.id));
+    if (s.customerId && !inquiry.customerId) await tx.update(inquiries).set({ customerId: s.customerId }).where(eq(inquiries.id, inquiryId));
     await attachSale(tx, { inquiry, saleId, kind: "vinculada", totalMinor: s.totalMinor, actor, now });
     return false;
   });

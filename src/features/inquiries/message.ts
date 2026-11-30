@@ -10,7 +10,7 @@ import type { Delivery } from "./delivery";
 export type MessageLine = {
   quantity: number; title: string; language: Language; sku: string; unitPriceMinor: number | null; /** Precio base en USD (centavos) si el producto lo tiene. */ unitPriceUsdMinor?: number | null;
   /** Unidades por pack (accesorios: 5). Se aclara «pack de N» salvo que el título ya lo diga. */ packSize?: number | null;
-  /** Unidades de la línea con el descuento del combo caja + sobres y descuentos de la línea (centavos). */ comboUnits?: number; comboDiscountMinor?: number; transferDiscountMinor?: number;
+  /** Unidades de la línea con el descuento del combo caja + sobres y descuentos de la línea (centavos). */ comboUnits?: number; comboDiscountMinor?: number; transferDiscountMinor?: number; promotionDiscountMinor?: number;
 };
 export type MessageData = {
   reference: string;
@@ -22,6 +22,8 @@ export type MessageData = {
   discountMinor?: number;
   /** Descuento del combo caja + sobres. 0/ausente = sin combo. */
   comboDiscountMinor?: number;
+  promotionDiscountMinor?: number;
+  promotions?: Array<{ name: string; code: string | null; discountMinor: number }>;
   /** Cotización usada para convertir los precios USD (solo si algún producto tenía precio en USD). */
   fx?: { rate10k: number; mode: "auto" | "manual" } | null;
   delivery: Delivery;
@@ -50,6 +52,7 @@ const lineDiscountText = (l: MessageLine) => {
   const parts: string[] = [];
   if ((l.comboDiscountMinor ?? 0) > 0) parts.push(`combo caja + sobres: 10% OFF en ${l.comboUnits} ${l.comboUnits === 1 ? "sobre" : "sobres"} (-${money(l.comboDiscountMinor!)})`);
   if ((l.transferDiscountMinor ?? 0) > 0) parts.push(`transferencia: -${money(l.transferDiscountMinor!)}`);
+  if ((l.promotionDiscountMinor ?? 0) > 0) parts.push(`promoción: -${money(l.promotionDiscountMinor!)}`);
   return parts.length ? `\nDescuento: ${parts.join(" · ")}` : "";
 };
 
@@ -71,7 +74,8 @@ export function buildMessage(m: MessageData): string {
     out.push(`${bold(`Subtotal: ${money(m.subtotalMinor)}`)}${mixed ? " (sin los productos por encargo)" : ""}`);
     if (combo > 0) out.push(`Descuento combo caja + sobres: -${money(combo)}`);
     if (discount > 0) out.push(`Descuento por transferencia: -${money(discount)}`);
-    out.push(bold(`Total: ${money(m.subtotalMinor - combo - discount)}`));
+    if ((m.promotionDiscountMinor ?? 0) > 0) out.push(`Cupones y promociones${m.promotions?.length ? ` (${m.promotions.map((p) => p.code || p.name).join(", ")})` : ""}: -${money(m.promotionDiscountMinor!)}`);
+    out.push(bold(`Total: ${money(m.subtotalMinor - combo - discount - (m.promotionDiscountMinor ?? 0))}`));
   }
   if (m.fx && stock.length) out.push(`Precios en pesos: ${m.fx.mode === "manual" ? "cotización fijada por la tienda" : "dólar blue (venta)"} ${formatRate(m.fx.rate10k).replace(/[  ]/g, " ")} por dólar, redondeado a múltiplos de $100.`);
   out.push(`Entrega: ${describeDelivery(m.delivery)}`, ...shippingLines(m.delivery), `Método de pago: ${m.paymentLabel}`);
@@ -96,7 +100,7 @@ export function summaryMessage(m: MessageData): string {
     `Referencia: ${m.reference}`,
     ...(m.contactName ? [`Nombre y apellido: ${m.contactName}`] : []),
     `${m.lines.length} productos distintos (${items} unidades)${m.lines.some((l) => l.unitPriceMinor === null) ? " · incluye productos por encargo (sin cotizar)" : ""}`,
-    ...(m.lines.some((l) => l.unitPriceMinor !== null) ? [bold(`Subtotal: ${money(m.subtotalMinor)}`), ...((m.comboDiscountMinor ?? 0) > 0 ? [`Descuento combo caja + sobres: -${money(m.comboDiscountMinor!)}`] : []), ...((m.discountMinor ?? 0) > 0 ? [`Descuento por transferencia: -${money(m.discountMinor!)}`] : []), bold(`Total: ${money(m.subtotalMinor - (m.comboDiscountMinor ?? 0) - (m.discountMinor ?? 0))}`)] : []),
+    ...(m.lines.some((l) => l.unitPriceMinor !== null) ? [bold(`Subtotal: ${money(m.subtotalMinor)}`), ...((m.comboDiscountMinor ?? 0) > 0 ? [`Descuento combo caja + sobres: -${money(m.comboDiscountMinor!)}`] : []), ...((m.discountMinor ?? 0) > 0 ? [`Descuento por transferencia: -${money(m.discountMinor!)}`] : []), ...((m.promotionDiscountMinor ?? 0) > 0 ? [`Cupones y promociones: -${money(m.promotionDiscountMinor!)}`] : []), bold(`Total: ${money(m.subtotalMinor - (m.comboDiscountMinor ?? 0) - (m.discountMinor ?? 0) - (m.promotionDiscountMinor ?? 0))}`)] : []),
     `Entrega: ${describeDelivery(m.delivery)}`,
     ...shippingLines(m.delivery),
     `Método de pago: ${m.paymentLabel}`,

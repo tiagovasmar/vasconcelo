@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
-  inquiries, inquiryLines, lineDeliveries, notificationOutbox, orderEvents, orderIncidents, orderPayments, orderRefunds, orderTracks, paymentReceipts, shipmentItems, shipments,
+  customerCreditEntries, orderLosses, orderLossLines, inquiries, inquiryLines, lineDeliveries, notificationOutbox, orderEvents, orderIncidents, orderPayments, orderRefunds, orderTracks, paymentReceipts, shipmentItems, shipments,
 } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { noticeForOrder, type NoticeEvent } from "@/features/avisos/outbox";
@@ -36,7 +36,6 @@ export const trackLock = (tx: Tx, inquiryId: string) => lockKey(tx, `track:${inq
 /* ---------- Apertura del seguimiento ---------- */
 
 type TrackRow = typeof orderTracks.$inferSelect;
-type LineRow = typeof inquiryLines.$inferSelect;
 
 export function kindOf(inq: { orderKind: string }, lines: Array<{ fulfillment: string }>): TrackKind {
   if (inq.orderKind === "mayorista") return "mayorista";
@@ -69,6 +68,8 @@ export async function openTracking(db: Db, inquiryId: string, now = Date.now()):
 /* ---------- Progreso por artículo (entregas parciales) ---------- */
 
 export type LineProgress = {
+  lost?: number;
+  additionId?: string | null;
   lineId: number; productId: string; sku: string; title: string; language: string; quantity: number; fulfillment: string;
   /** Unidades en envíos que todavía no llegaron a Argentina. */
   inTransit: number;
@@ -88,10 +89,11 @@ export async function lineProgress(q: Db | Tx, inquiryId: string): Promise<LineP
   const lines = await q.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, inquiryId)).orderBy(inquiryLines.id);
   if (!lines.length) return [];
   const ids = lines.map((l) => l.id);
-  const [legacy, dl, imports] = await Promise.all([
+  const [legacy, dl, imports, lostRows] = await Promise.all([
     q.select({ lineId: shipmentItems.lineId, qty: shipmentItems.quantity, id: shipments.id, label: shipments.label, status: shipments.status }).from(shipmentItems).innerJoin(shipments, eq(shipments.id, shipmentItems.shipmentId)).where(inArray(shipmentItems.lineId, ids)),
     q.select({ lineId: lineDeliveries.lineId, qty: sql<number>`sum(${lineDeliveries.quantity})::int` }).from(lineDeliveries).where(inArray(lineDeliveries.lineId, ids)).groupBy(lineDeliveries.lineId),
     importShipmentItems(q, { lineIds: ids }),
+    q.select({ lineId: orderLossLines.lineId, quantity: orderLossLines.quantity, arrived: orderLossLines.arrivedQuantity }).from(orderLossLines).innerJoin(orderLosses, eq(orderLosses.id, orderLossLines.lossId)).where(and(inArray(orderLossLines.lineId, ids), sql`${orderLosses.voidedAt} is null`)),
   ]);
   const sh = [...legacy, ...imports.flatMap((r) => {
     if (r.status !== "recibido_argentina") return [r];
@@ -103,11 +105,13 @@ export async function lineProgress(q: Db | Tx, inquiryId: string): Promise<LineP
   return lines.map((l) => {
     const mine = sh.filter((s) => s.lineId === l.id);
     const delivered = dl.find((d) => d.lineId === l.id)?.qty ?? 0;
-    if (!SHIPPABLE(l.fulfillment)) return { lineId: l.id, productId: l.productId, sku: l.sku, title: l.title, language: l.language, quantity: l.quantity, fulfillment: l.fulfillment, inTransit: 0, arrived: l.quantity, delivered, notShipped: 0, deliverable: l.quantity - delivered, shipments: [] };
-    const arrived = mine.filter((s) => s.status === "recibido_argentina").reduce((n, s) => n + s.qty, 0);
-    const inTransit = mine.filter((s) => s.status !== "recibido_argentina").reduce((n, s) => n + s.qty, 0);
+    const lost = lostRows.filter((r) => r.lineId === l.id).reduce((n, r) => n + r.quantity, 0);
+    const lostArrived = lostRows.filter((r) => r.lineId === l.id).reduce((n, r) => n + r.arrived, 0);
+    if (!SHIPPABLE(l.fulfillment)) return { lineId: l.id, additionId: l.additionId, productId: l.productId, sku: l.sku, title: l.title, language: l.language, quantity: l.quantity, fulfillment: l.fulfillment, inTransit: 0, arrived: l.quantity, delivered, notShipped: 0, deliverable: l.quantity - delivered, shipments: [] };
+    const arrived = Math.min(l.quantity - lost, Math.max(delivered, mine.filter((s) => s.status === "recibido_argentina").reduce((n, s) => n + s.qty, 0) - lostArrived));
+    const inTransit = Math.min(Math.max(0, l.quantity - lost - arrived), Math.max(0, mine.filter((s) => s.status !== "recibido_argentina").reduce((n, s) => n + s.qty, 0) - (lost - lostArrived)));
     const shipped = arrived + inTransit;
-    return { lineId: l.id, productId: l.productId, sku: l.sku, title: l.title, language: l.language, quantity: l.quantity, fulfillment: l.fulfillment, inTransit, arrived, delivered, notShipped: Math.max(l.quantity - shipped, 0), deliverable: Math.max(arrived - delivered, 0), shipments: mine.map((s) => ({ id: s.id, label: s.label, status: s.status, quantity: s.qty })) };
+    return { lineId: l.id, additionId: l.additionId, productId: l.productId, sku: l.sku, title: l.title, language: l.language, quantity: l.quantity, fulfillment: l.fulfillment, lost, inTransit, arrived, delivered, notShipped: Math.max(l.quantity - lost - shipped, 0), deliverable: Math.max(arrived - delivered, 0), shipments: mine.map((s) => ({ id: s.id, label: s.label, status: s.status, quantity: s.qty })) };
   });
 }
 
@@ -116,7 +120,8 @@ export async function lineProgress(q: Db | Tx, inquiryId: string): Promise<LineP
 export async function paymentTotals(q: Db | Tx, inquiryId: string): Promise<{ confirmedMinor: number; pendingReceipts: number }> {
   const [p] = await q.select({ n: sql<number>`coalesce(sum(${orderPayments.amountMinor}), 0)::bigint` }).from(orderPayments).where(and(eq(orderPayments.inquiryId, inquiryId), eq(orderPayments.status, "confirmado")));
   const [r] = await q.select({ n: sql<number>`count(*)::int` }).from(paymentReceipts).where(and(eq(paymentReceipts.inquiryId, inquiryId), eq(paymentReceipts.status, "pendiente_revision")));
-  return { confirmedMinor: Number(p.n), pendingReceipts: r.n };
+  const [released] = await q.select({ n: sql<string>`coalesce(sum(${customerCreditEntries.arsMinor}),0)` }).from(customerCreditEntries).where(eq(customerCreditEntries.sourceInquiryId, inquiryId));
+  return { confirmedMinor: Number(p.n) - Number(released.n), pendingReceipts: r.n };
 }
 
 /* ---------- Cambios de etapa ---------- */

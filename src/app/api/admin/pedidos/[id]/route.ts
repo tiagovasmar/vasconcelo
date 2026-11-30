@@ -1,10 +1,16 @@
+import { assignOrderCustomer } from "@/features/customers/service";
+import { recordOrderLoss, voidOrderLoss } from "@/features/customers/losses";
+import { applyCustomerCredit } from "@/features/customers/credit";
+import type { CustomerDraft } from "@/features/customers/service";
 import { getDb } from "@/db/client";
+import { flushMetaQuietly } from "@/features/meta/server";
 import { flushQuietly } from "@/features/avisos/outbox";
 import { applyLineCost } from "@/features/costos/service";
 import { confirmPayment, markRefunded, openIncident, registerRefund, rejectReceipt, resolveIncident, voidPayment } from "@/features/pedidos/pagos";
 import { recordDelivery } from "@/features/pedidos/envios";
 import { addWholesaleCost, setWholesaleGuide, voidWholesaleCost } from "@/features/pedidos/mayorista-admin";
 import { updateWholesaleContact } from "@/features/pedidos/mayorista-manual";
+import { addWholesaleProducts } from "@/features/pedidos/wholesale-additions";
 import { addNote, cancelOrder, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
@@ -38,15 +44,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "mark_refunded": return markRefunded(db, String(b.refundId ?? ""), b, actor);
         case "delivery": return recordDelivery(db, id, { ...b, lines: b.lines ?? [{ lineId: Number(b.lineId), quantity: b.quantity }] }, actor);
         case "access_link": return issueAccessLink(db, id);
+        case "customer": return assignOrderCustomer(db, id, { customerId: typeof b.customerId === "string" ? b.customerId : undefined, customer: b.customer as CustomerDraft | undefined }, actor.email);
+        case "loss": return recordOrderLoss(db, id, b, actor);
+        case "void_loss": return voidOrderLoss(db, id, b, actor);
+        case "apply_credit": return applyCustomerCredit(db, id, b, actor);
         case "wholesale_cost": return addWholesaleCost(db, id, b, actor);
+        case "wholesale_add_products": return addWholesaleProducts(db, id, b, actor);
         case "wholesale_void_cost": return voidWholesaleCost(db, id, b, actor);
-        case "wholesale_guide": return setWholesaleGuide(db, id, b);
+        case "wholesale_guide": return setWholesaleGuide(db, id, b, Date.now(), actor);
         case "wholesale_contact": return updateWholesaleContact(db, id, b, actor);
         case "apply_cost": return applyLineCost(db, { refKind: "order_line", refId: b.lineId, unitCostMinor: b.unitCostMinor ?? undefined }, actor);
         default: throw new SaleError(400, "invalid_input", "Acción desconocida.");
       }
     })();
     await flushQuietly(db);
+    if (b.action === "payment" || b.action === "apply_credit") await flushMetaQuietly(db);
     return out;
   });
 }

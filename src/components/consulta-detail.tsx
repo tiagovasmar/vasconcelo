@@ -57,6 +57,7 @@ export function ConsultaDetail({ inquiry, autoOpen, links, tracking }: { inquiry
 
         <section aria-labelledby="detalle-title" className="mt-6 border border-ink/25 bg-white/70 p-5">
           <h2 id="detalle-title" className="display text-2xl normal-case">Resumen guardado</h2>
+          {inquiry.hasAdditions && <p className="mt-2 text-sm">Esta es la cotización inicial. Los productos agregados después y el total actualizado figuran en el seguimiento del pedido.</p>}
           <ul className="mt-3 divide-y divide-ink/10 text-sm">
             {inquiry.lines.map((l) => (
               <li key={l.productId} className="flex justify-between gap-4 py-2">
@@ -72,7 +73,8 @@ export function ConsultaDetail({ inquiry, autoOpen, links, tracking }: { inquiry
             {hasStock && <div className="flex justify-between"><dt>Subtotal de productos{hasEncargo ? " (sin los por encargo)" : ""}</dt><dd className="font-extrabold">{formatARS(inquiry.subtotalMinor)}</dd></div>}
             {inquiry.comboDiscountMinor > 0 && <div className="flex justify-between"><dt>Descuento combo caja + sobres</dt><dd className="font-semibold" data-testid="detalle-descuento-combo">−{formatARS(inquiry.comboDiscountMinor)}</dd></div>}
             {inquiry.discountMinor > 0 && <div className="flex justify-between"><dt>Descuento por transferencia</dt><dd className="font-semibold">−{formatARS(inquiry.discountMinor)}</dd></div>}
-            {(inquiry.discountMinor > 0 || inquiry.comboDiscountMinor > 0) && <div className="flex justify-between"><dt>Productos con descuento</dt><dd className="font-extrabold">{formatARS(inquiry.subtotalMinor - inquiry.discountMinor - inquiry.comboDiscountMinor)}</dd></div>}
+            {(inquiry.promotionDiscountMinor ?? 0) > 0 && <div className="flex justify-between"><dt>Cupones y promociones{inquiry.promotions?.length ? ` (${inquiry.promotions.map((p) => p.code || p.name).join(", ")})` : ""}</dt><dd>−{formatARS(inquiry.promotionDiscountMinor!)}</dd></div>}
+            {(inquiry.discountMinor > 0 || inquiry.comboDiscountMinor > 0 || (inquiry.promotionDiscountMinor ?? 0) > 0) && <div className="flex justify-between"><dt>Productos con descuento</dt><dd className="font-extrabold">{formatARS(inquiry.subtotalMinor - inquiry.discountMinor - inquiry.comboDiscountMinor - (inquiry.promotionDiscountMinor ?? 0))}</dd></div>}
             <div className="flex justify-between"><dt>Envío</dt><dd className="font-semibold" data-testid="detalle-envio">{inquiry.delivery.method === "retiro" ? "No aplica: retiro" : "A coordinar"}</dd></div>
             <div className="flex justify-between gap-4"><dt>Entrega</dt><dd className="text-right">{describeDelivery(inquiry.delivery)}</dd></div>
             <div className="flex justify-between"><dt>Preferencia de pago</dt><dd>{inquiry.paymentLabel}</dd></div>

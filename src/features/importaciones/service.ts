@@ -1,4 +1,5 @@
 import { noticeForOrder } from "@/features/avisos/outbox";
+import { CustomerInput, resolveCustomer } from "@/features/customers/service";
 import { holdState, paymentEvidence } from "./hold-state";
 import { paymentTotals } from "@/features/pedidos/service";
 import { senaFor } from "@/features/pedidos/etapas";
@@ -124,6 +125,7 @@ export async function saveDestination(db: Db, body: unknown) {
 }
 
 const CustomerSale = z.object({
+  customerId: z.string().optional(), customer: CustomerInput.optional(),
   purchaseId: ref,
   customerContact: z.string().trim().min(2, "Ingresá el nombre o contacto del cliente.").max(150),
   items: z.array(z.object({ itemId: id, quantity: qty.positive(), unitPriceMinor: z.number().int().positive().max(100_000_000_000) })).min(1).max(100),
@@ -136,7 +138,7 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
   const selected = [...v.items].sort((a, b) => a.itemId - b.itemId);
   if (new Set(selected.map((line) => line.itemId)).size !== selected.length) return conflict("Cargá una sola línea por artículo de la compra.");
   const amounts = saleAmountsInPesos(selected.map((line) => ({ ...line, discountMinor: 0 })), v.usdRate10k);
-  const contentHash = sha(JSON.stringify([v.purchaseId, v.customerContact, selected, ...(v.usdRate10k ? [v.usdRate10k] : [])]));
+  const contentHash = sha(JSON.stringify([v.purchaseId, v.customerContact, selected, ...(v.usdRate10k ? [v.usdRate10k] : []), ...(v.customerId || v.customer ? [{ customerId: v.customerId, customer: v.customer }] : [])]));
   const rate = v.usdRate10k ?? (await getEffectiveRate(db, now)).rate10k;
   return db.transaction(async (tx) => {
     await lockKey(tx, `sale:${v.idempotencyKey}`);
@@ -150,8 +152,9 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
     const items = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, p.id));
     const allocations = await tx.select().from(importAllocations).where(inArray(importAllocations.itemId, items.map((item) => item.id)));
     const saleId = newSaleId();
+    const customer = await resolveCustomer(tx, { customerId: v.customerId, customer: v.customer ?? { name: v.customerContact.slice(0, 120) } }, actor.email, now);
     await tx.insert(sales).values({
-      id: saleId, idempotencyKey: v.idempotencyKey, contentHash, totalMinor: amounts.totalMinor, totalUsdMinor: amounts.totalUsdMinor, customerContact: v.customerContact,
+      id: saleId, customerId: customer?.id ?? null, idempotencyKey: v.idempotencyKey, contentHash, totalMinor: amounts.totalMinor, totalUsdMinor: amounts.totalUsdMinor, customerContact: v.customerContact,
       stockFromImport: true, paymentMethod: "pendiente", status: "agendada", fxRate10k: rate,
       createdAt: now, createdByUserId: actor.id, createdByEmail: actor.email,
     });

@@ -262,7 +262,7 @@ export async function recordDelivery(db: Db, inquiryId: string, body: unknown, a
     const detail = input.lines.map((l) => `${l.quantity} × ${progress.find((x) => x.lineId === l.lineId)!.title}`).join(", ");
     await tx.insert(orderEvents).values({ inquiryId, kind: "delivery", publicText: `${input.method === "retiro" ? "Retiraste" : "Te enviamos"}: ${detail}.${input.publicNote ? ` ${input.publicNote}` : ""}`, internalText: null, occurredAt: input.deliveredAt, createdAt: now, actorEmail: actor.email });
     const after = await lineProgress(tx, inquiryId);
-    const complete = after.every((l) => l.delivered >= l.quantity);
+    const complete = after.every((l) => l.delivered >= l.quantity - (l.lost ?? 0));
     if (complete) {
       await advanceFromFacts(tx, inquiryId, "entregado", input.deliveredAt, actor, now, opKey);
     } else {

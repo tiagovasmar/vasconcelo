@@ -1,4 +1,6 @@
 import { assertHoldActive } from "@/features/importaciones/hold-state";
+import { queueMetaPurchase } from "@/features/meta/server";
+import { creditSourceTotal, reverseCreditApplication } from "@/features/customers/credit";
 import { syncPaidPreorder } from "@/features/importaciones/preorders";
 import { and, eq, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
@@ -207,6 +209,7 @@ export async function confirmPayment(db: Db, inquiryId: string, body: unknown, a
         await advanceFromFacts(tx, inquiryId, "sena_confirmada", input.paidAt, actor, now, id, `Abonaste la seña del ${depositPercent(kind)}%.`);
       }
       if (hold) await syncPaidPreorder(tx, inquiryId, actor, now);
+      if (confirmedMinor < track.agreedMinor && confirmedMinor + amountMinor >= track.agreedMinor) await queueMetaPurchase(tx, inquiryId, track.agreedUsdMinor ?? track.agreedMinor, track.agreedUsdMinor !== null ? "USD" : "ARS", input.paidAt, now);
       return { payment, replayed: false };
     });
   } catch (e) {
@@ -226,6 +229,8 @@ export async function voidPayment(db: Db, paymentId: string, body: unknown, acto
     await trackLock(tx, p0.inquiryId);
     const [p] = await tx.select().from(orderPayments).where(eq(orderPayments.id, paymentId));
     if (p.status === "anulado") return { changed: false };
+    if (await creditSourceTotal(tx, p.inquiryId) > 0) throw new SaleError(409, "order_rule", "Este pedido ya convirtió pagos en saldo a favor. Primero hay que revertir esos movimientos; no se puede anular el dinero que respalda el saldo.");
+    await reverseCreditApplication(tx, p, reason, actor, now);
     await tx.update(orderPayments).set({ status: "anulado", voidedAt: now, voidReason: reason }).where(eq(orderPayments.id, paymentId));
     await tx.insert(orderEvents).values({ inquiryId: p.inquiryId, kind: "payment", internalText: `Pago ${paymentId} anulado: ${reason}`, publicText: "Corregimos el registro de un pago.", occurredAt: now, createdAt: now, actorEmail: actor.email });
     return { changed: true };

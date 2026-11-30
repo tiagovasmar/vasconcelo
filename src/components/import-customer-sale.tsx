@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AdminCustomerPicker, type CustomerSelection } from "./admin-customer-picker";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { newKey, parseMoney } from "./admin-form";
@@ -13,6 +14,8 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
   const router = useRouter();
   const group = useId();
   const operation = useRef(newKey());
+  const signature = useRef("");
+  const [customer, setCustomer] = useState<CustomerSelection>({});
   const [contact, setContact] = useState("");
   const [currency, setCurrency] = useState<"ARS" | "USD">("ARS");
   const [rateText, setRateText] = useState(defaultRate10k ? formatRate(defaultRate10k) : "");
@@ -31,6 +34,9 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
     const lines = chosen.map((item) => ({
       itemId: item.id, quantity: Number(selected[item.id].quantity), unitPriceMinor: parsePrice(selected[item.id].price),
     }));
+    const clientContact = contact.trim() || [customer.customer?.name, customer.customer?.phone].filter(Boolean).join(" · ");
+    const payload = { action: "customer_sale", purchaseId, customerContact: clientContact, ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: lines, usdRate10k: usdRate10k ?? undefined };
+    const nextSignature = JSON.stringify(payload); if (signature.current !== nextSignature) { signature.current = nextSignature; operation.current = newKey(); }
     if (lines.some((line) => !line.unitPriceMinor)) {
       setError("Ingresá un precio por unidad en cada producto seleccionado.");
       return;
@@ -41,13 +47,14 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
     try {
       const res = await fetch("/api/admin/compras", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "customer_sale", purchaseId, customerContact: contact, items: lines, usdRate10k: usdRate10k ?? undefined, idempotencyKey: operation.current }),
+        body: JSON.stringify({ ...payload, idempotencyKey: operation.current }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data?.error?.message ?? "No se pudo crear la venta."); return; }
       setSaved(data.id);
       setSelected({});
       setContact("");
+      setCustomer({});
       operation.current = newKey();
       router.refresh();
     } catch { setError("Se cortó la conexión. Podés reintentar con los mismos datos."); }
@@ -59,8 +66,9 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
     <form className="mt-3 space-y-3" onSubmit={submit}>
       <p className="text-sm">Seleccioná los productos del cliente. Se guardan juntos en una venta pendiente de entrega.</p>
       <fieldset disabled={busy} className="space-y-3">
-        <label className="text-sm font-semibold">Nombre o contacto del cliente
-          <input className={input} value={contact} onChange={(e) => setContact(e.target.value)} required minLength={2} maxLength={150} />
+        <AdminCustomerPicker value={customer} onChange={setCustomer} />
+        <label className="text-sm font-semibold">Referencia de contacto adicional (opcional)
+          <input className={input} value={contact} onChange={(e) => setContact(e.target.value)} maxLength={150} />
         </label>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm font-semibold">Moneda de la venta

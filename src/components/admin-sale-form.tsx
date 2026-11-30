@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AdminCustomerPicker, type CustomerSelection } from "./admin-customer-picker";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { paymentMethods } from "@/content/checkout-options";
@@ -14,7 +15,7 @@ import type { SalePreview } from "@/features/sales/service";
 export type SaleProduct = { id: string; sku: string; title: string; language: string; stock: number | null; priceMinor: number | null; low: boolean; orderOnly: boolean; /** Unidades por pack (accesorios): el stock se cuenta en packs. */ packSize?: number | null };
 type Line = { productId: string; quantity: string; price: string; /** Descuento TOTAL de la línea en pesos (de la consulta: ya calculado; la venta no vuelve a aplicar promociones). */ discount: string; /** Descuento y cantidad de origen (consulta) para ajustar el descuento en proporción si se cambia la cantidad. */ origin?: { discount: number; quantity: number }; touched?: boolean };
 /** Consulta que se está convirtiendo en venta: la venta, el descuento de stock y el vínculo se guardan juntos. Las líneas vienen precargadas y se pueden editar. */
-export type InquiryPrefill = { id: string; name: string; payment: string; lines: Array<{ productId: string; quantity: number; unitPriceMinor: number; discountMinor?: number }> };
+export type InquiryPrefill = { id: string; customerId?: string | null; name: string; payment: string; lines: Array<{ productId: string; quantity: number; unitPriceMinor: number; discountMinor?: number }> };
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const newKey = () => crypto.randomUUID().replace(/-/g, "");
@@ -29,6 +30,7 @@ const pesos = (s: string) => (/^\d{1,9}$/.test(s.trim()) ? Number(s.trim()) : nu
 export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products: SaleProduct[]; inquiry?: InquiryPrefill; defaultRate10k?: number | null }) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(() => (inquiry?.lines ?? []).map((l) => ({ productId: l.productId, quantity: String(l.quantity), price: String(Math.round(l.unitPriceMinor / 100)), discount: String(Math.round((l.discountMinor ?? 0) / 100)), origin: { discount: l.discountMinor ?? 0, quantity: l.quantity } })));
+  const [customer, setCustomer] = useState<CustomerSelection>(inquiry ? { customerId: inquiry.customerId ?? undefined, customer: { name: inquiry.name } } : {});
   const [payment, setPayment] = useState<string>(inquiry?.payment ?? "");
   const [soldOn, setSoldOn] = useState(todayYmd);
   const [scheduled, setScheduled] = useState(false);
@@ -77,7 +79,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const total = parsed.reduce((n, l) => n + (l.qty && l.unit && l.off !== null ? l.qty * l.unit - l.off : 0), 0);
   const discountOk = (l: (typeof parsed)[number]) => l.off !== null && (!l.qty || !l.unit || l.off <= l.qty * l.unit);
   const formOk = parsed.length > 0 && parsed.every((l) => l.qty && l.qty >= 1 && l.unit && discountOk(l)) && (scheduled || Boolean(payment));
-  const body = () => ({ items: parsed.map((l) => ({ productId: l.productId, quantity: l.qty, unitPriceMinor: l.unit, discountMinor: l.off })), usdRate10k: usdRate10k ?? undefined, paymentMethod: scheduled ? "pendiente" : payment, ...(scheduled ? { scheduledFor: soldOn, customerContact: contact.trim() || undefined } : !inquiry ? { soldOn } : {}), ...(externalCard && receivedMinor !== null ? { receivedMinor } : {}), ...(!scheduled && payment === "tarjeta-cuotas" ? { installments: Number(installments) } : {}), note: note.trim() || undefined, ...(inquiry ? { inquiryId: inquiry.id } : {}), idempotencyKey: key.current });
+  const body = () => ({ ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: parsed.map((l) => ({ productId: l.productId, quantity: l.qty, unitPriceMinor: l.unit, discountMinor: l.off })), usdRate10k: usdRate10k ?? undefined, paymentMethod: scheduled ? "pendiente" : payment, ...(scheduled ? { scheduledFor: soldOn, customerContact: contact.trim() || [customer.customer?.name, customer.customer?.phone].filter(Boolean).join(" · ") || undefined } : !inquiry ? { soldOn } : {}), ...(externalCard && receivedMinor !== null ? { receivedMinor } : {}), ...(!scheduled && payment === "tarjeta-cuotas" ? { installments: Number(installments) } : {}), note: note.trim() || undefined, ...(inquiry ? { inquiryId: inquiry.id } : {}), idempotencyKey: key.current });
 
   // Cualquier cambio de contenido es una venta distinta: clave de operación nueva (así no se confunde con un reintento de la anterior).
   const change = (fn: () => void) => { fn(); setError(""); setPreview(null); setStep("armar"); key.current = newKey(); };
@@ -120,7 +122,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   }
 
   function reset() {
-    setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
+    setCustomer({}); setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
   }
 
   if (step === "hecho" && done) {
@@ -139,6 +141,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
 
   return (
     <div className="space-y-5" data-testid="form-venta">
+      {step === "armar" && <AdminCustomerPicker value={customer} onChange={(value) => change(() => setCustomer(value))} />}
       {step === "armar" && (
         <>
           {!inquiry && <label className="flex items-center gap-2 text-sm font-semibold">
@@ -212,7 +215,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                     <div className="mt-2 sm:max-w-md">
                       <label htmlFor={`desc-${l.productId}`} className={labelCls}>Descuento de la línea ({currencyLabel}, total)</label>
                       <input id={`desc-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.discount} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, discount: moneyInput(e.target.value), touched: true } : x))))} aria-invalid={!discountOk(pr)} className={`${inputCls} mt-1`} data-testid={`venta-descuento-${l.productId}`} />
-                      {l.origin && l.origin.discount > 0 && <p className="mt-1 text-xs text-ink/65">Viene de la consulta (combo caja + sobres y/o transferencia): no se vuelve a calcular.</p>}
+                      {l.origin && l.origin.discount > 0 && <p className="mt-1 text-xs text-ink/65">Viene de la consulta (cupones, promociones y/o transferencia): no se vuelve a calcular.</p>}
                       {!discountOk(pr) && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">El descuento no puede superar el importe de la línea.</p>}
                     </div>
                     <p className="mt-1 text-xs text-ink/65">{p.priceMinor ? `Precio de lista hoy: ${formatARS(p.priceMinor)}. ` : ""}{isUsd ? "Ingresá el precio cobrado en dólares." : "Ingresá el precio en pesos enteros."}{p.packSize ? ` Cada unidad es un pack de ${p.packSize}.` : ""}</p>

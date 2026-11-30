@@ -1,3 +1,5 @@
+import { AdminCampaigns } from "@/components/admin-campaigns";
+import { campaignAdminState } from "@/features/promos/campaign-service";
 import { AdminComboSettings, type ComboCandidate } from "@/components/admin-combo-settings";
 import { catalog } from "@/content/catalog";
 import { languageLabel } from "@/content/schema";
@@ -17,7 +19,7 @@ export default async function Promociones() {
   await requireAdmin("/admin/promociones");
   const db = getDb();
   const fx = await currentRate(db);
-  const [products, setting] = await Promise.all([listAllProducts(fx, db), getComboConfig(db)]);
+  const [products, setting, campaigns] = await Promise.all([listAllProducts(fx, db), getComboConfig(db), campaignAdminState(db)]);
   const retired = new Set(catalog.products.filter((p) => p.retired).map((p) => p.id));
   const cand = (kind: "box" | "booster"): ComboCandidate[] =>
     products.filter((p) => p.kind === kind && !retired.has(p.id)).sort((a, b) => a.title.localeCompare(b.title, "es"))
@@ -26,8 +28,16 @@ export default async function Promociones() {
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Promoción caja + sobres</h1>
-      <p className="mt-2 max-w-3xl text-sm text-ink/75">Elegí qué cajas y qué sobres participan y activala cuando quieras. Es solo una lista: no cambia ningún precio ni stock, y cada cambio queda en el historial.</p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Promociones</h1>
+      <p className="mt-2 max-w-3xl text-sm text-ink/75">Administrá los descuentos, sus productos y condiciones. Cada cambio queda en el historial y los pedidos anteriores conservan el beneficio recibido.</p>
+      <nav aria-label="Opciones de promociones" className="mt-5 grid gap-3 sm:grid-cols-3">
+        {[["#cupones-descuentos", "Cupones y descuentos", "Con código o automáticos, para minorista, mayorista o ambos."], ["#caja-sobres", "Caja + sobres", "Activación y selección de las cajas y sobres participantes."], ["#condiciones-promociones", "Condiciones de aplicación", "Vigencia, límites, acumulación y conservación del descuento."]].map(([href, title, detail]) => <a key={href} href={href} className="rounded-xl border border-ink/20 bg-white p-4 hover:border-emerald"><b className="text-emerald">{title}</b><p className="mt-1 text-sm text-ink/75">{detail}</p></a>)}
+      </nav>
+      <div id="cupones-descuentos" className="scroll-mt-4">
+      <AdminCampaigns now={campaigns.now} campaigns={campaigns.campaigns} products={products.filter((p) => !retired.has(p.id)).map((p) => ({ id: p.id, title: p.title, sku: p.sku }))} />
+      </div>
+      <section id="caja-sobres" className="scroll-mt-4" aria-label="Configurar caja más sobres">
+      <h2 className="text-xl font-bold">Promoción caja + sobres</h2>
       <AdminComboSettings
         enabled={setting.config.enabled}
         boxes={cand("box")}
@@ -38,6 +48,13 @@ export default async function Promociones() {
         updatedLabel={setting.updatedAt ? when(setting.updatedAt, setting.updatedByEmail) : null}
         headline={COMBO_HEADLINE}
       />
+      </section>
+      <section id="condiciones-promociones" className="mt-8 scroll-mt-4 rounded-xl border border-ink/20 bg-white p-5" aria-labelledby="condiciones-promociones-title">
+        <h2 id="condiciones-promociones-title" className="text-xl font-semibold">Condiciones de aplicación</h2>
+        <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+          {[["Beneficio", "Porcentaje o importe fijo en USD o ARS. Con código funciona como cupón; sin código se aplica automáticamente."], ["Productos y mínimos", "Todos los productos o una selección. Podés exigir un importe mínimo, una cantidad mínima o que estén todos los productos seleccionados."], ["Canal y fechas", "Minorista, mayorista o ambos. Inicio y fin en hora argentina; la activación respeta esas fechas."], ["Cupos", "Límite total de pedidos que reciben el beneficio. Se consume una vez al generar el pedido; cancelarlo no devuelve el uso."], ["Acumulación", "Solo se acumulan beneficios combinables. Los no combinables compiten y se aplica el mejor descuento; nunca supera el valor de los productos participantes."], ["Cambios", "Podés editar, pausar o archivar. Los pedidos anteriores conservan el descuento que recibieron y cada modificación queda registrada."]].map(([label, text]) => <div key={label}><dt className="font-semibold">{label}</dt><dd className="mt-1 text-ink/75">{text}</dd></div>)}
+        </dl>
+      </section>
     </div>
   );
 }

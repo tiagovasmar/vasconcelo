@@ -19,6 +19,7 @@ export default async function AdminConsultaDetalle({ params, searchParams }: { p
   const d = await getInquiryDetail(db, id);
   if (!d) notFound();
   const { inquiry: i, lines, events, sales } = d;
+  const originalLines = lines.filter((l) => !l.additionId);
   const status = i.crmStatus as CrmStatus;
   const linkable = d.activeSale ? [] : (await listLinkableSales(db)).map((s) => ({ id: s.id, label: `${s.id} · ${formatARS(s.totalMinor)} · ${when(s.createdAt)}` }));
   const name = i.contactName ?? d.accountName ?? "Sin nombre";
@@ -53,7 +54,7 @@ export default async function AdminConsultaDetalle({ params, searchParams }: { p
           <table className="w-full min-w-[480px] text-sm">
             <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 pr-2">Producto</th><th className="pr-2">Cant.</th><th className="pr-2">Precio cotizado</th><th className="text-right">Subtotal</th></tr></thead>
             <tbody>
-              {lines.map((l) => (
+              {originalLines.map((l) => (
                 <tr key={l.id} className="border-t border-ink/10" data-testid="original-linea">
                   <td className="py-1.5 pr-2">{l.title}{l.packSize ? <span className="text-ink/60"> (pack de {l.packSize})</span> : null} <span className="text-ink/60">· <span className="font-mono">{l.sku}</span>{l.baseCurrency ? ` · precio base ${l.baseCurrency}` : ""}</span>{l.fulfillment === "encargo" && <span className="ml-1 rounded bg-gold/30 px-1.5 text-xs font-semibold">por encargo</span>}
                     {l.comboDiscountMinor > 0 && <span className="block text-xs font-semibold text-emerald">Combo caja + sobres: 10% OFF en {l.comboUnits} {l.comboUnits === 1 ? "sobre" : "sobres"} (−{formatARS(l.comboDiscountMinor)})</span>}
@@ -67,10 +68,12 @@ export default async function AdminConsultaDetalle({ params, searchParams }: { p
           </table>
         </div>
         <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {lines.some((l) => l.additionId) && <p className="sm:col-span-2 text-sm">Cotización inicial. <Link href={`/admin/pedidos/${id}`} className="underline">Ver los agregados posteriores y el total actualizado</Link>.</p>}
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatARS(i.subtotalMinor)}</dd></div>
           {i.discountMinor > 0 && <div className="flex justify-between"><dt>Descuento por transferencia</dt><dd>− {formatARS(i.discountMinor)}</dd></div>}
           <div className="flex justify-between"><dt>Descuento combo caja + sobres</dt><dd data-testid="original-combo">{i.comboDiscountMinor ? `− ${formatARS(i.comboDiscountMinor)}` : "—"}</dd></div>
-          <div className="flex justify-between sm:col-span-2 font-semibold"><dt>Total cotizado</dt><dd data-testid="original-total">{formatARS(i.subtotalMinor - i.discountMinor - i.comboDiscountMinor)}</dd></div>
+          {i.promotionDiscountMinor > 0 && <div className="flex justify-between"><dt>Cupones y promociones</dt><dd>−{formatARS(i.promotionDiscountMinor)}</dd></div>}
+          <div className="flex justify-between sm:col-span-2 font-semibold"><dt>Total cotizado</dt><dd data-testid="original-total">{formatARS(i.subtotalMinor - i.discountMinor - i.comboDiscountMinor - i.promotionDiscountMinor)}</dd></div>
           <div className="flex justify-between sm:col-span-2"><dt>Moneda / cotización</dt><dd className="text-right">{i.currency}{fx ? ` · ${fx}` : " · sin conversión de dólar"}</dd></div>
           <div className="flex justify-between sm:col-span-2"><dt>Entrega</dt><dd className="text-right">{deliveryText(i.deliveryJson) || "—"}</dd></div>
           <div className="flex justify-between sm:col-span-2"><dt>Pago</dt><dd className="text-right">{paymentText(i.paymentPreference) || "—"}</dd></div>

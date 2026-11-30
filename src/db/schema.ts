@@ -12,6 +12,13 @@ import { user } from "./auth-schema";
  */
 const ms = (name: string) => bigint(name, { mode: "number" });
 
+/** Perfil comercial independiente de la cuenta de acceso a la web. Nunca se unen clientes solo por nombre. */
+export const customers = pgTable("customers", {
+  id: text("id").primaryKey(), name: text("name").notNull(), phone: text("phone"), email: text("email"),
+  normalizedPhone: text("normalized_phone").unique(), normalizedEmail: text("normalized_email").unique(),
+  address: text("address"), notes: text("notes"), createdAt: ms("created_at").notNull(), updatedAt: ms("updated_at").notNull(), updatedByEmail: text("updated_by_email").notNull(),
+});
+
 /** Consultas preparadas: snapshot inmutable de lo que el servidor validó (no se actualizan precios después). */
 export const inquiries = pgTable(
   "inquiries",
@@ -24,6 +31,7 @@ export const inquiries = pgTable(
     sessionTokenHash: text("session_token_hash").notNull(),
     /** Solo se completa desde la sesión autenticada (hito 4), nunca desde el body. */
     userId: text("user_id"),
+    customerId: text("customer_id").references(() => customers.id),
     status: text("status").notNull().default("consulta_preparada"),
     currency: text("currency").notNull(),
     /** Subtotal de los productos DISPONIBLES (los que se encargan no suman importe) antes de descuentos. */
@@ -32,6 +40,8 @@ export const inquiries = pgTable(
     discountMinor: ms("discount_minor").notNull().default(0),
     /** Descuento del combo caja + sobres (22/10/2026), en centavos. 0 = sin combo. Se suma al de transferencia solo en unidades distintas: nunca se descuenta dos veces la misma unidad. */
     comboDiscountMinor: ms("combo_discount_minor").notNull().default(0),
+    promotionDiscountMinor: ms("promotion_discount_minor").notNull().default(0),
+    promotionsJson: text("promotions_json").notNull().default("[]"),
     /** Cotización con la que se convirtieron los precios USD de esta consulta (instantánea; una actualización del dólar NO la reescribe). */
     fxRate10k: ms("fx_rate_10k"),
     /** auto | manual */
@@ -77,6 +87,37 @@ export const inquiryEvents = pgTable(
   (t) => [index("inquiry_events_inquiry_idx").on(t.inquiryId, t.createdAt)],
 );
 
+/** Ampliaciones mayoristas: conservan el acuerdo anterior y las líneas originales. */
+export const wholesaleAdditions = pgTable("wholesale_additions", {
+  id: text("id").primaryKey(),
+  inquiryId: text("inquiry_id").notNull().references(() => inquiries.id),
+  contentHash: text("content_hash").notNull(),
+  itemsJson: text("items_json").notNull(),
+  addedUsdMinor: ms("added_usd_minor").notNull(),
+  addedArsMinor: ms("added_ars_minor").notNull(),
+  beforeAgreedMinor: ms("before_agreed_minor"), afterAgreedMinor: ms("after_agreed_minor"),
+  beforeAgreedUsdMinor: ms("before_agreed_usd_minor"), afterAgreedUsdMinor: ms("after_agreed_usd_minor"),
+  reason: text("reason").notNull(), occurredAt: ms("occurred_at").notNull(),
+  createdAt: ms("created_at").notNull(), createdByEmail: text("created_by_email").notNull(),
+}, (t) => [index("wholesale_additions_inquiry_idx").on(t.inquiryId, t.createdAt)]);
+
+/** Atribución publicitaria consentida. Nunca contiene nombre, correo, teléfono ni mensajes del pedido. */
+export const metaOrderAttributions = pgTable("meta_order_attributions", {
+  inquiryId: text("inquiry_id").primaryKey().references(() => inquiries.id),
+  browserId: text("browser_id").notNull(), pixelId: text("pixel_id").notNull(),
+  fbp: text("fbp"), fbc: text("fbc"), userAgent: text("user_agent").notNull(),
+  consentedAt: ms("consented_at").notNull(), revokedAt: ms("revoked_at"),
+}, (t) => [index("meta_attribution_browser_idx").on(t.browserId)]);
+
+/** Cola durable: una compra por pedido; no se envía desde el navegador ni desde un carrito sin pagar. */
+export const metaConversionEvents = pgTable("meta_conversion_events", {
+  eventId: text("event_id").primaryKey(), inquiryId: text("inquiry_id").notNull().references(() => inquiries.id),
+  pixelId: text("pixel_id").notNull(), currency: text("currency").notNull(), valueMinor: ms("value_minor").notNull(),
+  productIdsJson: text("product_ids_json").notNull(), occurredAt: ms("occurred_at").notNull(),
+  status: text("status").notNull().default("pending"), attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: ms("next_attempt_at").notNull().default(0), sentAt: ms("sent_at"), lastError: text("last_error"), createdAt: ms("created_at").notNull(),
+}, (t) => [index("meta_events_status_idx").on(t.status, t.nextAttemptAt)]);
+
 export const inquiryLines = pgTable(
   "inquiry_lines",
   {
@@ -85,6 +126,7 @@ export const inquiryLines = pgTable(
       .notNull()
       .references(() => inquiries.id, { onDelete: "cascade" }),
     productId: text("product_id").notNull(),
+    additionId: text("addition_id").references(() => wholesaleAdditions.id),
     sku: text("sku").notNull(),
     title: text("title").notNull(),
     language: text("language").notNull(),
@@ -101,11 +143,35 @@ export const inquiryLines = pgTable(
     comboUnits: integer("combo_units").notNull().default(0),
     comboDiscountMinor: ms("combo_discount_minor").notNull().default(0),
     transferDiscountMinor: ms("transfer_discount_minor").notNull().default(0),
+    promotionDiscountMinor: ms("promotion_discount_minor").notNull().default(0),
     /** Unidades que trae cada unidad de venta (p. ej. 5 en un «Pack de 5 unidades»); null si no es un pack. */
     packSize: integer("pack_size"),
   },
   (t) => [index("inquiry_lines_inquiry_idx").on(t.inquiryId)],
 );
+
+/** Pérdidas documentadas; el costo y la baja comercial son instantáneas históricas. */
+export const orderLosses = pgTable("order_losses", {
+  id: text("id").primaryKey(), inquiryId: text("inquiry_id").notNull().references(() => inquiries.id), customerId: text("customer_id").notNull().references(() => customers.id),
+  contentHash: text("content_hash").notNull(), occurredAt: ms("occurred_at").notNull(), reason: text("reason").notNull(), reference: text("reference"), fullOrder: boolean("full_order").notNull(),
+  revenueMinor: ms("revenue_minor").notNull(), revenueUsdMinor: ms("revenue_usd_minor"),
+  costCurrency: text("cost_currency").notNull(), costOriginalMinor: ms("cost_original_minor").notNull(), costArsMinor: ms("cost_ars_minor").notNull(), exchangeRate10k: ms("exchange_rate_10k"),
+  createdAt: ms("created_at").notNull(), createdByEmail: text("created_by_email").notNull(),
+  voidedAt: ms("voided_at"), voidReason: text("void_reason"), voidedByEmail: text("voided_by_email"),
+}, (t) => [index("order_losses_date_idx").on(t.occurredAt), index("order_losses_inquiry_idx").on(t.inquiryId)]);
+export const orderLossLines = pgTable("order_loss_lines", {
+  id: integer("id").primaryKey().generatedByDefaultAsIdentity(), lossId: text("loss_id").notNull().references(() => orderLosses.id),
+  lineId: integer("line_id").notNull().references(() => inquiryLines.id), quantity: integer("quantity").notNull(), arrivedQuantity: integer("arrived_quantity").notNull().default(0),
+}, (t) => [index("order_loss_lines_line_idx").on(t.lineId), check("order_loss_lines_quantity", sql`${t.quantity} > 0 and ${t.arrivedQuantity} >= 0 and ${t.arrivedQuantity} <= ${t.quantity}`)]);
+
+/** Cuenta corriente: positivos a favor; negativos por aplicación/reversión. El saldo no se convierte automáticamente entre monedas. */
+export const customerCreditEntries = pgTable("customer_credit_entries", {
+  id: text("id").primaryKey(), customerId: text("customer_id").notNull().references(() => customers.id), kind: text("kind").notNull(), currency: text("currency").notNull(),
+  amountMinor: ms("amount_minor").notNull(), arsMinor: ms("ars_minor").notNull(),
+  sourceInquiryId: text("source_inquiry_id").references(() => inquiries.id), targetInquiryId: text("target_inquiry_id").references(() => inquiries.id),
+  lossId: text("loss_id").references(() => orderLosses.id), reversesId: text("reverses_id"),
+  note: text("note").notNull(), occurredAt: ms("occurred_at").notNull(), createdAt: ms("created_at").notNull(), createdByEmail: text("created_by_email").notNull(),
+}, (t) => [index("customer_credit_customer_idx").on(t.customerId, t.currency), index("customer_credit_source_idx").on(t.sourceInquiryId)]);
 
 /** Límites de uso persistentes, compartidos por todas las instancias del servidor. */
 export const rateLimits = pgTable("rate_limits", {
@@ -310,6 +376,7 @@ export const sales = pgTable(
     soldOn: text("sold_on"),
     scheduledFor: text("scheduled_for"),
     customerContact: text("customer_contact"),
+    customerId: text("customer_id").references(() => customers.id),
     stockFromImport: boolean("stock_from_import").notNull().default(false),
     receivedMinor: ms("received_minor"),
     receivedUsdMinor: ms("received_usd_minor"),

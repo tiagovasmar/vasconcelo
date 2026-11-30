@@ -1,4 +1,10 @@
 import Link from "next/link";
+import { AdminOrderCustomer } from "@/components/admin-order-customer";
+import { listOrderLosses } from "@/features/customers/losses";
+import { catalog } from "@/content/catalog";
+import { AdminWholesaleAdditions } from "@/components/admin-wholesale-additions";
+import { listWholesaleAdditions, wholesaleAdditionBlock } from "@/features/pedidos/wholesale-additions";
+import { COST_LABELS } from "@/features/pedidos/mayorista-costos";
 import { notFound } from "next/navigation";
 import { AccessLinkButton } from "@/components/access-link-button";
 import { AdminWholesaleOrder } from "@/components/admin-wholesale-order";
@@ -35,6 +41,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const ep = `/api/admin/pedidos/${id}`;
   const kind = (track?.kind ?? "stock") as TrackKind;
   const archived = kind === "mayorista" && await isRecordArchived(db, "wholesale", id);
+  const lossRecords = kind === "mayorista" ? await listOrderLosses(db, id) : [];
+  const lostWhole = lossRecords.some((l) => l.fullOrder && l.voidedAt === null);
   const pay = summarizePayments({ agreedMinor: track?.agreedMinor ?? null, ...totals });
   const stageOptions = stagesFor(kind).map((s) => ({ value: s, label: STAGE_LABEL[s] }));
   const pendingReceipts = receipts.filter((r) => r.status === "pendiente_revision");
@@ -43,6 +51,15 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const [wholesaleCosts, saleCommission] = track?.kind === "mayorista"
     ? await Promise.all([listWholesaleOrderCosts(db, id), linkedSaleCommission(db, id)])
     : [[], 0] as const;
+  const [additions, additionBlock] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id)]) : [[], null] as const;
+  const additionsById = new Map(additions.map((a) => [a.id, a]));
+  const history = [
+    ...events.map((e) => ({ ...e, id: `event:${e.id}` })),
+    ...wholesaleCosts.flatMap((c) => [
+      { id: `cost:${c.id}`, kind: `Pago de ${COST_LABELS[c.category as keyof typeof COST_LABELS] ?? c.category}`, occurredAt: c.paidAt, createdAt: c.createdAt, publicText: null, internalText: `${c.currency} ${(c.amountMinor / 100).toFixed(2)}${c.note ? ` · ${c.note}` : ""}${c.voidedAt !== null ? " · ANULADO" : ""}`, actorEmail: c.createdByEmail },
+      ...(c.voidedAt !== null ? [{ id: `cost-void:${c.id}`, kind: "Pago de costo anulado", occurredAt: c.voidedAt, createdAt: c.voidedAt, publicText: null, internalText: c.voidReason, actorEmail: c.voidedByEmail }] : []),
+    ]),
+  ].sort((a, b) => b.occurredAt - a.occurredAt || b.createdAt - a.createdAt);
   const paidRefunds = refunds.filter((r) => r.status === "reintegrado").reduce((sum, r) => sum + r.amountMinor, 0);
   const wholesaleRate = kind === "mayorista" ? i.fxRate10k : null;
   const confirmedUsd = kind === "mayorista" && track?.agreedUsdMinor && track.agreedMinor
@@ -68,7 +85,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const stageSection = track && (
           <section className={card} id="entrega" data-testid="admin-etapa">
             <h2 className={h2}>Etapa del pedido</h2>
-            <p className="mt-1 text-lg font-bold" data-testid="admin-etapa-actual">{track.cancelledAt ? "Cancelado" : STAGE_LABEL[track.stage as Stage]}</p>
+            <p className="mt-1 text-lg font-bold" data-testid="admin-etapa-actual">{track.cancelledAt ? lostWhole ? "Pedido completo perdido" : "Cancelado" : STAGE_LABEL[track.stage as Stage]}</p>
             <details className="mt-2" open={kind !== "mayorista"}><summary className="cursor-pointer text-sm font-semibold underline">Ver etapas del pedido</summary>
             <ol className="mt-2 flex flex-wrap gap-2 text-xs" aria-label="Etapas">
               {stagesFor(kind).map((s) => { const done = events.some((e) => e.kind === "stage" && e.stage === s); return <li key={s} className={`rounded-full px-2.5 py-1 ring-1 ${s === track.stage ? "bg-emerald text-paper ring-emerald" : done ? "bg-emerald/10 ring-emerald/40" : "ring-ink/20 text-ink/75"}`}>{STAGE_LABEL[s]}</li>; })}
@@ -100,7 +117,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
           <div><dt className="text-ink/75">Total acordado</dt><dd className="text-lg font-bold">{track.agreedMinor === null ? "A confirmar" : amountForSummary(track.agreedMinor, track.agreedUsdMinor)}</dd></div>
           <div><dt className="text-ink/75">Pagos confirmados</dt><dd className="text-lg font-bold" data-testid="mayorista-pagado">{amountForSummary(totals.confirmedMinor, paidUsd)}</dd></div>
-          <div className="rounded-lg bg-emerald/10 px-3 py-2 sm:-my-2"><dt className="font-semibold text-emerald">Queda por pagar</dt><dd className="text-lg font-bold" data-testid="mayorista-saldo">{track.cancelledAt ? "Pedido cancelado" : balance === null ? "A confirmar" : amountForSummary(balance, track.agreedUsdMinor === null || paidUsd === null ? null : Math.max(0, track.agreedUsdMinor - paidUsd))}</dd></div>
+          <div className="rounded-lg bg-emerald/10 px-3 py-2 sm:-my-2"><dt className="font-semibold text-emerald">Queda por pagar</dt><dd className="text-lg font-bold" data-testid="mayorista-saldo">{track.cancelledAt ? lostWhole ? "Cerrado por pérdida · ver saldo del cliente" : "Pedido cancelado" : balance === null ? "A confirmar" : amountForSummary(balance, track.agreedUsdMinor === null || paidUsd === null ? null : Math.max(0, track.agreedUsdMinor - paidUsd))}</dd></div>
         </dl>
         {needsWholesaleDeposit && (
           <a className="mt-4 inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-white" href="#admin-pago">
@@ -191,10 +208,26 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
             )}
           </section>
 
+          <AdminOrderCustomer inquiry={i} track={track} payments={payments} refunded={paidRefunds} items={items} costs={wholesaleCosts} />
           {kind === "mayorista" && stageSection}
           {kind === "mayorista" && <AdminWholesaleOrder id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber}
             costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
             refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission} />}
+
+          {kind === "mayorista" && <AdminWholesaleAdditions endpoint={ep} version={track.updatedAt} blocked={additionBlock} agreedUsd={track.agreedUsdMinor} agreedArs={track.agreedMinor}
+            needsRate={!i.fxRate10k && !(track.agreedMinor !== null && track.agreedUsdMinor)}
+            products={catalog.products.filter((p) => !p.retired && !p.addonOnly).map((p) => ({ id: p.id, title: p.title, sku: p.sku }))} />}
+
+          {additions.length > 0 && <section className={card} data-testid="agregados-mayorista">
+            <h2 className={h2}>Ampliaciones del pedido</h2>
+            <ul className="mt-2 divide-y divide-ink/10">{additions.map((a) => <li key={a.id} className="py-3 text-sm">
+              <p className="font-semibold">Agregado {when(a.occurredAt)} · {formatUSD(a.addedUsdMinor)}</p>
+              <p className="text-xs text-ink/70">Registrado {when(a.createdAt)} · {a.createdByEmail}</p>
+              <ul className="my-2">{a.items.map((l, index) => <li key={index}>{l.quantity} × {l.title} · {formatUSD(l.unitUsdMinor)} c/u · {formatUSD(l.quantity * l.unitUsdMinor)}</li>)}</ul>
+              <p>{a.reason}</p>
+              {a.afterAgreedUsdMinor !== null && <p>Total acordado: {formatUSD(a.beforeAgreedUsdMinor ?? 0)} → {formatUSD(a.afterAgreedUsdMinor)}</p>}
+            </li>)}</ul>
+          </section>}
 
           <section className={card} id="comprobantes" data-testid="admin-comprobantes">
             <h2 className={h2}>Comprobantes subidos</h2>
@@ -220,7 +253,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
                 <tbody>
                   {items.map((l) => (
                     <tr key={l.lineId} className="border-t border-ink/10" data-testid="admin-articulo">
-                      <td className="py-1.5 pr-2">{l.title}<span className="block text-xs text-ink/75">{l.fulfillment}{l.shipments.length ? ` · ${l.shipments.map((s) => `${s.quantity} en ${s.label} (${shipmentProgressLabel(s.status)})`).join(", ")}` : ""}</span></td>
+                      <td className="py-1.5 pr-2">{l.title}{(l.lost ?? 0) > 0 && <span className="block text-xs font-semibold text-vermilion">Perdidas: {l.lost}</span>}{l.additionId && <span className="block text-xs font-semibold text-emerald">Agregado posterior · {when(additionsById.get(l.additionId)?.occurredAt ?? i.createdAt)}</span>}<span className="block text-xs text-ink/75">{l.fulfillment}{l.shipments.length ? ` · ${l.shipments.map((s) => `${s.quantity} en ${s.label} (${shipmentProgressLabel(s.status)})`).join(", ")}` : ""}</span></td>
                       <td className="pr-2">{l.quantity}</td><td className="pr-2">{l.arrived}</td><td className="pr-2">{l.inTransit}</td><td className="pr-2">{l.notShipped}</td><td className="pr-2">{l.delivered}</td>
                       <td className="text-xs">{avg.has(l.productId) ? `Prom. ${formatARS(avg.get(l.productId)!)}` : <b>Costo pendiente</b>}{kind !== "stock" && avg.has(l.productId) && <span className="ml-1"><AdminButton endpoint={ep} body={{ action: "apply_cost", lineId: l.lineId }} label="Aplicar" ok="Costo aplicado." /></span>}</td>
                     </tr>
@@ -327,7 +360,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       <section className={card} data-testid="admin-historial">
         <h2 className={h2}>Historial completo (con notas internas)</h2>
         <ol className="mt-2 space-y-1.5 text-sm">
-          {events.map((e) => <li key={e.id}><span className="text-xs text-ink/75">{when(e.occurredAt)}</span> · <b>{e.kind}</b>{e.publicText ? ` · ${e.publicText}` : ""}{e.internalText ? <span className="text-vermilion"> · [interno] {e.internalText}</span> : null}{e.actorEmail ? <span className="text-xs text-ink/75"> · {e.actorEmail}</span> : null}</li>)}
+          {history.map((e) => <li key={e.id}><span className="text-xs text-ink/75">{when(e.occurredAt)}</span> · <b>{e.kind === "products_added" ? "Productos agregados después" : e.kind}</b>{Math.abs(e.createdAt - e.occurredAt) > 60_000 && <span className="text-xs text-ink/70"> · registrado {when(e.createdAt)}</span>}{e.publicText ? ` · ${e.publicText}` : ""}{e.internalText ? <span className="text-vermilion"> · [interno] {e.internalText}</span> : null}{e.actorEmail ? <span className="text-xs text-ink/75"> · {e.actorEmail}</span> : null}</li>)}
         </ol>
       </section>
     </div>

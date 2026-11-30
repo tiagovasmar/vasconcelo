@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { customerCreditEntries, customers, inquiries, orderLosses, orderPayments, orderTracks, productOverrides, stockMovements } from "@/db/schema";
+import { openTestDb } from "./helpers/pg";
+import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
+import { confirmPayment, voidPayment } from "@/features/pedidos/pagos";
+import { addWholesaleCost } from "@/features/pedidos/mayorista-admin";
+import { adminOrderDetail, lineProgress, paymentTotals } from "@/features/pedidos/service";
+import { recordOrderLoss, voidOrderLoss } from "@/features/customers/losses";
+import { applyCustomerCredit } from "@/features/customers/credit";
+import { createProfilesFromWholesaleOrders, creditBalances, customerDetail, saveCustomer, wholesaleOrdersWithoutCustomer } from "@/features/customers/service";
+import { profitReport } from "@/features/costos/service";
+import { wholesaleReceipts } from "@/features/contabilidad/service";
+
+let db: Db; let n = 0;
+const at = Date.UTC(2026, 10, 20, 15); const lostAt = Date.UTC(2026, 10, 29, 15);
+const actor = { id: "owner", email: "owner@example.com" };
+const key = () => `customer-loss-${String(++n).padStart(16, "0")}`;
+async function order(phone = "+541112345678", amount = 10000) { return (await createManualWholesaleOrder(db, { contactName: "Ana Cliente", contactPhone: phone, amountUsdMinor: amount, rateMinor: 150000, note: null, lines: [{ productId: "storm-sobre", quantity: 2 }], idempotencyKey: key() }, actor, at)).reference; }
+async function funded() {
+  const id = await order();
+  await confirmPayment(db, id, { kind: "sena", currency: "USD", amountMinor: 1000, method: "transferencia", paidAt: at, idempotencyKey: key() }, actor, at);
+  for (const [category, amountMinor] of [["mercaderia", 6000], ["envio", 2000], ["aduana", 1000]] as const) await addWholesaleCost(db, id, { category, amountMinor, currency: "USD", idempotencyKey: key() }, actor, at);
+  return id;
+}
+async function lossBody(id: string, quantity = 2, amount = 9000, credit = 1000) {
+  const d = (await adminOrderDetail(db, id))!;
+  return { lines: [{ lineId: d.items[0].lineId, quantity }], occurredAt: lostAt, reason: "Transportista confirmó el paquete perdido", reference: "Guía de prueba", costCurrency: "USD", costMinor: amount, credits: [{ currency: "USD", amountMinor: credit }], expectedVersion: d.track.updatedAt, idempotencyKey: key() };
+}
+beforeEach(async () => { db = await openTestDb({ max: 6 }); n = 0; });
+
+describe("pérdidas y cuenta corriente de clientes", () => {
+  it("recupera mayoristas anteriores por teléfono sin duplicar perfiles ni cobros ante reintentos concurrentes", async () => {
+    const first = await funded(); const second = await order();
+    await db.update(inquiries).set({ customerId: null });
+    await db.delete(customers);
+    const payments = await db.select().from(orderPayments); const tracks = await db.select().from(orderTracks);
+    expect(await wholesaleOrdersWithoutCustomer(db)).toHaveLength(2);
+    const results = await Promise.all([createProfilesFromWholesaleOrders(db, { inquiryIds: [first, second] }, actor.email), createProfilesFromWholesaleOrders(db, { inquiryIds: [second, first] }, actor.email)]);
+    expect(results.reduce((n, r) => n + r.linked, 0)).toBe(2);
+    expect(results.flatMap((r) => r.errors)).toEqual([]);
+    expect(await db.select().from(customers)).toHaveLength(1);
+    expect(await wholesaleOrdersWithoutCustomer(db)).toHaveLength(0);
+    expect(await db.select().from(orderPayments)).toEqual(payments);
+    expect(await db.select().from(orderTracks)).toEqual(tracks);
+    const [profile] = await db.select().from(customers);
+    expect((await customerDetail(db, profile.id))!.orders).toHaveLength(2);
+  });
+  it("no une mayoristas antiguos por nombre y deja los datos incompletos para revisión", async () => {
+    const first = await order(); const second = await order("+541187654321"); const missing = await order("+541112121212");
+    await db.update(inquiries).set({ customerId: null }); await db.delete(customers);
+    await db.update(inquiries).set({ contactPhone: null }).where(eq(inquiries.id, missing));
+    const result = await createProfilesFromWholesaleOrders(db, { inquiryIds: [first, second, missing] }, actor.email);
+    expect(result.linked).toBe(2); expect(result.errors).toHaveLength(1); expect(result.errors[0].id).toBe(missing);
+    expect(await db.select().from(customers)).toHaveLength(2);
+    expect((await wholesaleOrdersWithoutCustomer(db)).map((o) => o.id)).toEqual([missing]);
+    expect(await db.select().from(customerCreditEntries)).toHaveLength(0);
+  });
+  it("asocia los pedidos anteriores a un perfil guardado y el siguiente mayorista reutiliza ese perfil", async () => {
+    const previous = await order();
+    const [profile] = await db.select().from(customers);
+    await db.update(inquiries).set({ customerId: null }).where(eq(inquiries.id, previous));
+    expect(await createProfilesFromWholesaleOrders(db, { inquiryIds: [previous, previous] }, actor.email)).toMatchObject({ linked: 1, errors: [] });
+    const next = await createManualWholesaleOrder(db, { customerId: profile.id, contactName: profile.name, contactPhone: profile.phone, amountUsdMinor: 10000, rateMinor: 150000, note: null, lines: [{ productId: "storm-sobre", quantity: 1 }], idempotencyKey: key() }, actor, at);
+    expect((await db.select().from(inquiries).where(eq(inquiries.id, next.reference)))[0].customerId).toBe(profile.id);
+    expect(await db.select().from(customers)).toHaveLength(1);
+  });
+  it("conserva la seña, registra la pérdida del mes y aplica el saldo a otro pedido sin inventar ingresos ni stock", async () => {
+    const id = await funded(); const body = await lossBody(id);
+    const beforeStock = await db.select().from(productOverrides);
+    const result = await recordOrderLoss(db, id, body, actor, lostAt);
+    expect(await recordOrderLoss(db, id, body, actor, lostAt)).toMatchObject({ replayed: true });
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 1000, ARS: 0 });
+    expect((await paymentTotals(db, id)).confirmedMinor).toBe(0);
+    expect((await lineProgress(db, id))[0]).toMatchObject({ lost: 2, deliverable: 0, notShipped: 0 });
+    expect((await db.select().from(orderPayments)).filter((p) => p.creditEntryId === null)).toHaveLength(1);
+    const report = await profitReport(db, { from: "2026-11-01", to: "2026-11-30" });
+    expect(report.totals).toMatchObject({ billedMinor: 0, lostCostMinor: 13_500_000, profitMinor: -13_500_000 });
+    const target = await order(undefined, 20000);
+    const apply = { currency: "USD", amountMinor: 1000, occurredAt: lostAt, note: "Seña conservada del pedido perdido", idempotencyKey: key() };
+    await applyCustomerCredit(db, target, apply, actor, lostAt);
+    expect(await applyCustomerCredit(db, target, apply, actor, lostAt)).toEqual({ replayed: true });
+    expect((await paymentTotals(db, target)).confirmedMinor).toBe(1_500_000);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 0, ARS: 0 });
+    expect((await wholesaleReceipts(db)).totalMinor).toBe(1_500_000);
+    const profile = (await customerDetail(db, result.customerId))!;
+    expect(profile.orders).toHaveLength(2); expect(profile.spent.USD).toBe(1000); expect(profile.paidArsEquivalent).toBe(1_500_000);
+    expect(await db.select().from(productOverrides)).toEqual(beforeStock); expect(await db.select().from(stockMovements)).toHaveLength(0);
+  });
+  it("reparte pérdidas parciales sin duplicar costos ni exceder la seña cobrada", async () => {
+    const id = await funded(); const first = await lossBody(id, 1, 4500, 500);
+    await recordOrderLoss(db, id, first, actor, lostAt);
+    const [track] = await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, id));
+    expect(track).toMatchObject({ agreedUsdMinor: 5000, agreedMinor: 7_500_000, cancelledAt: null });
+    const report = await profitReport(db);
+    expect(report.totals).toMatchObject({ billedMinor: 7_500_000, costMinor: 13_500_000, profitMinor: -6_000_000 });
+    await expect(recordOrderLoss(db, id, await lossBody(id, 1, 4500, 501), actor, lostAt)).rejects.toMatchObject({ code: "order_rule" });
+    expect(await db.select().from(orderLosses)).toHaveLength(1);
+    await recordOrderLoss(db, id, await lossBody(id, 1, 4500, 500), actor, lostAt);
+    expect((await profitReport(db)).totals).toMatchObject({ billedMinor: 0, lostCostMinor: 13_500_000, profitMinor: -13_500_000 });
+  });
+  it("la pérdida aparece por la fecha real, aunque la compra sea de un mes anterior", async () => {
+    const id = await funded(); const body = await lossBody(id);
+    const december = Date.UTC(2026, 11, 2, 15);
+    await recordOrderLoss(db, id, { ...body, occurredAt: december }, actor, december);
+    expect((await profitReport(db, { from: "2026-11-01", to: "2026-11-30" })).totals.lostCostMinor).toBe(0);
+    expect((await profitReport(db, { from: "2026-12-01", to: "2026-12-31" })).totals.profitMinor).toBe(-13_500_000);
+  });
+  it("serializa aplicaciones simultáneas y evita gastar dos veces el mismo saldo", async () => {
+    const source = await funded(); const result = await recordOrderLoss(db, source, await lossBody(source), actor, lostAt);
+    const one = await order(); const two = await order();
+    const input = () => ({ currency: "USD", amountMinor: 1000, occurredAt: lostAt, note: "Usar saldo disponible", idempotencyKey: key() });
+    const results = await Promise.allSettled([applyCustomerCredit(db, one, input(), actor, lostAt), applyCustomerCredit(db, two, input(), actor, lostAt)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 0, ARS: 0 });
+  });
+  it("anular una aplicación devuelve el saldo, pero no permite anular el pago que lo respalda", async () => {
+    const source = await funded(); const original = (await db.select().from(orderPayments))[0];
+    const result = await recordOrderLoss(db, source, await lossBody(source), actor, lostAt);
+    await expect(voidPayment(db, original.id, { reason: "Pago equivocado" }, actor, lostAt)).rejects.toMatchObject({ code: "order_rule" });
+    const target = await order();
+    await applyCustomerCredit(db, target, { currency: "USD", amountMinor: 1000, occurredAt: lostAt, note: "Aplicar seña anterior", idempotencyKey: key() }, actor, lostAt);
+    const [applied] = await db.select().from(orderPayments).where(eq(orderPayments.inquiryId, target));
+    await voidPayment(db, applied.id, { reason: "Aplicación equivocada" }, actor, lostAt);
+    await voidPayment(db, applied.id, { reason: "Aplicación equivocada" }, actor, lostAt);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 1000, ARS: 0 });
+    expect((await paymentTotals(db, target)).confirmedMinor).toBe(0);
+  });
+  it("reutiliza el perfil por teléfono o correo, nunca solo por nombre", async () => {
+    const id = await order(); const other = await order("54 11 1234-5678");
+    const rows = await db.select().from(inquiries);
+    expect(rows.find((r) => r.id === id)!.customerId).toBe(rows.find((r) => r.id === other)!.customerId);
+    const separate = await saveCustomer(db, { customer: { name: "Ana Cliente" } }, actor.email, at);
+    expect(separate!.id).not.toBe(rows[0].customerId);
+    expect(await db.select().from(customers)).toHaveLength(2);
+    expect(await db.select().from(customerCreditEntries)).toHaveLength(0);
+  });
+  it("revierte una pérdida equivocada sin borrar el historial y bloquea revertir crédito ya gastado", async () => {
+    const source = await funded(); const body = await lossBody(source);
+    const result = await recordOrderLoss(db, source, body, actor, lostAt);
+    const target = await order();
+    await applyCustomerCredit(db, target, { currency: "USD", amountMinor: 1000, occurredAt: lostAt, note: "Aplicar crédito por pérdida", idempotencyKey: key() }, actor, lostAt);
+    await expect(voidOrderLoss(db, source, { lossId: `loss:${body.idempotencyKey}`, reason: "Pérdida cargada por error" }, actor, lostAt)).rejects.toMatchObject({ code: "order_rule" });
+    const [applied] = await db.select().from(orderPayments).where(eq(orderPayments.inquiryId, target));
+    await voidPayment(db, applied.id, { reason: "Deshacer aplicación para corregir" }, actor, lostAt);
+    await voidOrderLoss(db, source, { lossId: `loss:${body.idempotencyKey}`, reason: "Pérdida cargada por error" }, actor, lostAt);
+    expect(await creditBalances(db, result.customerId)).toEqual({ USD: 0, ARS: 0 });
+    expect((await paymentTotals(db, source)).confirmedMinor).toBe(1_500_000);
+    expect((await lineProgress(db, source))[0].lost).toBe(0);
+    expect((await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, source)))[0]).toMatchObject({ agreedUsdMinor: 10000, agreedMinor: 15_000_000, cancelledAt: null });
+    expect((await db.select().from(orderLosses))[0].voidedAt).toBe(lostAt);
+    expect((await profitReport(db)).totals.lostCostMinor).toBe(0);
+  });
+  it("mantiene USD y pesos separados y usa la cotización del pedido de destino sin crear otro cobro", async () => {
+    const source = await funded(); await recordOrderLoss(db, source, await lossBody(source), actor, lostAt);
+    const target = (await createManualWholesaleOrder(db, { contactName: "Ana Cliente", contactPhone: "+541112345678", amountUsdMinor: 10000, rateMinor: 200000, note: null, lines: [{ productId: "storm-sobre", quantity: 1 }], idempotencyKey: key() }, actor, lostAt)).reference;
+    await expect(applyCustomerCredit(db, target, { currency: "ARS", amountMinor: 1000, occurredAt: lostAt, note: "No hay saldo en pesos", idempotencyKey: key() }, actor, lostAt)).rejects.toMatchObject({ code: "order_rule" });
+    await applyCustomerCredit(db, target, { currency: "USD", amountMinor: 1000, occurredAt: lostAt, note: "Cotización histórica del destino", idempotencyKey: key() }, actor, lostAt);
+    expect((await paymentTotals(db, target)).confirmedMinor).toBe(2_000_000);
+    expect((await wholesaleReceipts(db)).totalMinor).toBe(1_500_000);
+  });
+});

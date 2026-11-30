@@ -1,4 +1,5 @@
 "use client";
+import { trackMeta } from "@/features/meta/client";
 
 import { useState } from "react";
 import { provinces } from "@/features/inquiries/delivery";
@@ -48,6 +49,7 @@ export function WholesaleRequestForm({ userName }: { userName: string }) {
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.request) {
+        trackMeta("Lead", {}, `wholesale-request:${data.request.id}`, true);
         setSaved({ request: data.request as WholesaleRequestView, replayed: Boolean(data.replayed) });
         return;
       }

@@ -8,7 +8,7 @@ import { ReceiptUpload } from "./receipt-upload";
 
 const day = (ms: number) => new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(ms));
 const kindName = { stock: "Compra", encargo: "Encargo", mayorista: "Pedido mayorista" } as const;
-const methodName: Record<string, string> = { transferencia: "Transferencia", efectivo: "Efectivo", otro: "Otro medio" };
+const methodName: Record<string, string> = { transferencia: "Transferencia", efectivo: "Efectivo", otro: "Otro medio", saldo_a_favor: "Saldo a favor aplicado" };
 const payKind: Record<string, string> = { sena: "Seña", saldo: "Saldo", pago_total: "Pago total", otro: "Pago" };
 const receiptState: Record<string, string> = { pendiente_revision: "En revisión", aceptado: "Aceptado", rechazado: "No pudimos usarlo" };
 
@@ -103,7 +103,9 @@ export function OrderTracking({ view, whatsappNumber, linkToken }: { view: Custo
         <ul className="mt-2 divide-y divide-ink/10 text-sm">
           {view.items.map((i) => (
             <li key={i.lineId} className="py-2" data-testid="articulo">
+              {i.additionId && <p className="text-xs font-semibold text-emerald">Agregado posterior · fecha en el historial</p>}
               <p><b>{i.quantity} × {i.title}</b></p>
+              {(i.lost ?? 0) > 0 && <p className="text-sm font-semibold text-vermilion">Unidades perdidas: {i.lost}</p>}
               <p className="mt-0.5 text-xs text-ink/75">
                 {i.fulfillment === "stock"
                   ? `Entregadas: ${i.delivered} de ${i.quantity}`

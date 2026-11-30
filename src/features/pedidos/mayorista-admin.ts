@@ -3,7 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import type { Tx } from "@/db/lock";
-import { inquirySales, orderTracks, saleCommissions, sales, wholesaleOrderCosts } from "@/db/schema";
+import { inquirySales, orderEvents, orderTracks, saleCommissions, sales, wholesaleOrderCosts } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { SaleError } from "@/features/sales/errors";
 import { trackLock } from "./service";
@@ -65,6 +65,11 @@ export async function addWholesaleCost(db: Db, inquiryId: string, raw: unknown, 
   const id = `${inquiryId}:${input.idempotencyKey}`;
   return db.transaction(async (tx) => {
     await lockWholesale(tx, inquiryId);
+    const [previous] = await tx.select().from(wholesaleOrderCosts).where(eq(wholesaleOrderCosts.id, id));
+    if (previous) {
+      if (previous.category !== input.category || previous.currency !== input.currency || previous.amountMinor !== input.amountMinor || previous.exchangeRateMinor !== rate || previous.note !== (input.note || null) || (input.paidAt !== undefined && previous.paidAt !== input.paidAt)) throw new SaleError(422, "idempotency_conflict", "Ese intento ya guardó otro pago. Revisá los pagos registrados.");
+      return { replayed: true };
+    }
     const rows = await tx.insert(wholesaleOrderCosts).values({
       id, inquiryId, category: input.category, currency: input.currency,
       amountMinor: input.amountMinor, arsMinor, exchangeRateMinor: rate,
@@ -87,10 +92,13 @@ export async function voidWholesaleCost(db: Db, inquiryId: string, raw: unknown,
   });
 }
 
-export async function setWholesaleGuide(db: Db, inquiryId: string, raw: unknown, now = Date.now()) {
+export async function setWholesaleGuide(db: Db, inquiryId: string, raw: unknown, now = Date.now(), actor?: Actor) {
   const input = parse(guideInput, raw);
   return db.transaction(async (tx) => {
     await lockWholesale(tx, inquiryId);
+    const [previous] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
+    if (previous.customerCarrier === (input.carrier || null) && previous.customerTrackingNumber === (input.trackingNumber || null)) return { saved: true };
+    await tx.insert(orderEvents).values({ inquiryId, kind: "guide", publicText: input.carrier ? `Guía actualizada: ${input.carrier} · ${input.trackingNumber}.` : "Se retiró la guía del envío.", internalText: previous.customerTrackingNumber ? `Guía anterior: ${previous.customerCarrier} · ${previous.customerTrackingNumber}` : null, occurredAt: now, createdAt: now, actorEmail: actor?.email ?? null });
     await tx.update(orderTracks).set({
       customerCarrier: input.carrier || null,
       customerTrackingNumber: input.trackingNumber || null,

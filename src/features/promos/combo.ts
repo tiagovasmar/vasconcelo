@@ -38,6 +38,7 @@ export type PricedLine = {
   comboUnits: number;
   comboDiscountMinor: number;
   transferDiscountMinor: number;
+  promotionDiscountMinor?: number;
   /** Total de la línea a pagar: lista − descuentos. */
   finalTotalMinor: number;
 };
@@ -48,6 +49,7 @@ export type Pricing = {
   subtotalMinor: number;
   comboDiscountMinor: number;
   transferDiscountMinor: number;
+  promotionDiscountMinor?: number;
   totalMinor: number;
   combo: { enabled: boolean; boxes: number; slots: number; usedSlots: number; freeSlots: number };
 };
@@ -92,6 +94,6 @@ export function priceCart(input: PricingInput[], cfg: ComboConfig): Pricing {
   };
 }
 
-/** Tipo de descuento de una línea: combo, transferencia, mixto (las dos en unidades distintas) o ninguno. */
-export const discountKindOf = (l: Pick<PricedLine, "comboDiscountMinor" | "transferDiscountMinor">): "combo" | "transferencia" | "mixto" | null =>
-  l.comboDiscountMinor > 0 && l.transferDiscountMinor > 0 ? "mixto" : l.comboDiscountMinor > 0 ? "combo" : l.transferDiscountMinor > 0 ? "transferencia" : null;
+/** Tipo de descuento guardado en la venta: combo, transferencia, promoción, combinación o ninguno. */
+export const discountKindOf = (l: Pick<PricedLine, "comboDiscountMinor" | "transferDiscountMinor" | "promotionDiscountMinor">): "combo" | "transferencia" | "promocion" | "mixto" | null =>
+  (l.promotionDiscountMinor ?? 0) > 0 ? (l.comboDiscountMinor + l.transferDiscountMinor > 0 ? "mixto" : "promocion") : l.comboDiscountMinor > 0 && l.transferDiscountMinor > 0 ? "mixto" : l.comboDiscountMinor > 0 ? "combo" : l.transferDiscountMinor > 0 ? "transferencia" : null;

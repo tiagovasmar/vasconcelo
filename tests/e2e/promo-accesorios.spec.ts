@@ -71,7 +71,7 @@ test.describe("configuración de la promoción en el panel", () => {
   test("sin configurar está apagada; activarla pide cajas y sobres; se guarda, persiste y queda en el historial", async ({ page }) => {
     await ownerSession(page);
     await go(page, "/admin/promociones");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Promoción caja + sobres");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Promociones");
     await expect(page.getByTestId("combo-activada")).not.toBeChecked();
     await expect(page.getByTestId("cajas-cuenta")).toContainText("0 elegidos");
     await page.getByTestId("combo-activada").check();

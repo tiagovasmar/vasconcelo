@@ -21,6 +21,7 @@ export function AdminAccountingSummary({ report, outstandingLabel = "Por cobrar"
           </div>
         ))}
       </dl>
+      {totals.lostCostMinor > 0 && <p className="mt-2 text-sm font-semibold text-vermilion">Pérdidas de paquetes: {formatARS(totals.lostCostMinor)} · incluidas en el resultado del período.</p>}
       {totals.pendingCostRows > 0 && <p className="mt-2 text-xs text-ink/75">Quedan {totals.pendingCostRows} operaciones con costos o conversión a pesos pendientes. Se excluyen de la ganancia calculada.</p>}
       {excess > 0 && <p className="mt-2 text-sm font-semibold text-ink/80">Excedentes recibidos a revisar: {formatARS(excess)}. Incluidos en «Cobrado», sin aumentar «Vendido» ni la ganancia.</p>}
     </>

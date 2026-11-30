@@ -1,3 +1,5 @@
+import { listCampaigns } from "@/features/promos/campaign-service";
+import { priceCampaigns } from "@/features/promos/campaign-pricing";
 import { getDb } from "@/db/client";
 import { listAllProducts } from "@/features/catalog/data";
 import { currentRate } from "@/features/fx/service";
@@ -35,7 +37,11 @@ export async function POST(req: Request) {
   const [products, comboSetting] = await Promise.all([listAllProducts(fx), getComboConfig(db)]);
   const combo = comboSetting.config;
   const ev = evaluateCart(parsed.data.items, products, combo);
-  const pricing = ev.pricing;
+  const rules = await listCampaigns(db);
+  const input = ev.pricing.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPriceMinor: l.listUnitMinor, kind: products.find((p) => p.id === l.productId)!.kind }));
+  const opts = { channel: "minorista" as const, couponCode: parsed.data.couponCode, rate10k: fx.rate10k, now: Date.now() };
+  const result = priceCampaigns(input, ev.pricing, rules, opts);
+  const pricing = result.couponError ? priceCampaigns(input, ev.pricing, rules, { ...opts, couponCode: "" }).pricing : result.pricing;
   const imageOf = (p: (typeof products)[number]) => {
     const img = p.images[0];
     return { src: img && hasAsset(img.src) ? img.src : null, alt: img?.alt ?? p.title };
@@ -44,7 +50,7 @@ export async function POST(req: Request) {
   return json({
     fx: fx.rate10k ? { rate10k: fx.rate10k, mode: fx.mode, warn: fx.warn } : null,
     // Compatibilidad con clientes anteriores durante el despliegue.
-    qualifiesForPromo: true,
+    qualifiesForPromo: true, couponError: result.couponError, couponNotice: pricing.couponNotice,
     pricing: { base: pricing, transferencia: pricing },
     combo: { headline: COMBO_HEADLINE, percent: COMBO.percent, perBox: COMBO.boostersPerBox, ...pricing.combo },
     suggestions,

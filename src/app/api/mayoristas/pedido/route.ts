@@ -1,3 +1,4 @@
+import { captureMetaAttribution } from "@/features/meta/server";
 import { getDb } from "@/db/client";
 import { createWholesaleOrder } from "@/features/mayorista/precios";
 import { SaleError } from "@/features/sales/errors";
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
   }
   try {
     const r = await createWholesaleOrder(getDb(), user.id, body);
+    await captureMetaAttribution(getDb(), r.reference, req).catch(() => undefined);
     return json({ reference: r.reference, replayed: r.replayed, totalArsMinor: r.quote.totalArsMinor }, r.replayed ? 200 : 201);
   } catch (e) {
     if (e instanceof SaleError) return errorJson(e.status, e.code, e.message, e.details);

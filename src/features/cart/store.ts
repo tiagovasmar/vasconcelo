@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { metaCartData, trackMeta } from "@/features/meta/client";
 import { paymentMethods } from "@/content/checkout-options";
 
 /**
@@ -17,6 +18,7 @@ export type CartState = {
   delivery: DeliveryDraft;
   /** Método de pago elegido; vacío = todavía no eligió uno vigente (también el caso de un carrito viejo con una opción que ya no existe). */
   payment: string;
+  couponCode: string;
   contactName: string;
   /** Teléfono opcional para que la tienda pueda responder. */
   contactPhone: string;
@@ -28,7 +30,7 @@ export type CartState = {
 
 const KEY = "tienda-carrito-v1";
 const emptyDelivery: DeliveryDraft = { method: "", locality: "", province: "", postalCode: "" };
-const empty: CartState = { items: [], delivery: emptyDelivery, payment: "", contactName: "", contactPhone: "", idem: null, lastAdded: null };
+const empty: CartState = { items: [], delivery: emptyDelivery, payment: "", couponCode: "", contactName: "", contactPhone: "", idem: null, lastAdded: null };
 const validPayments: string[] = paymentMethods.map((p) => p.id);
 
 let state: CartState = empty;
@@ -63,6 +65,7 @@ function sanitize(raw: unknown): CartState {
     delivery: { method, locality: str(d.locality), province: str(d.province), postalCode: str(d.postalCode, 12) },
     // Un método que ya no existe (p. ej. «coordinar» de un carrito viejo) no se conserva: hay que elegir uno vigente.
     payment: validPayments.includes(str(r.payment, 30)) ? str(r.payment, 30) : "",
+    couponCode: str(r.couponCode, 32).trim().toUpperCase(),
     contactName: str(r.contactName, 60),
     contactPhone: str(r.contactPhone, 20),
     idem: idem && typeof idem.sig === "string" && typeof idem.key === "string" ? { sig: idem.sig, key: idem.key } : null,
@@ -167,7 +170,10 @@ export const cartActions = {
     const items = cur ? state.items.map((i) => (i.productId === productId ? { ...i, quantity: nextQty, priceMinor, mode, ...shown } : i)) : [...state.items, { productId, quantity: nextQty, priceMinor, mode, ...shown }];
     commit({ ...state, items, lastAdded: { title, quantity: nextQty - base, seq: (state.lastAdded?.seq ?? 0) + 1, mode } });
     // Se abre el panel lateral solo si realmente se sumó algo (si ya estaba en el máximo no pasó nada nuevo).
-    if (nextQty - base > 0) cartDrawer.open();
+    if (nextQty - base > 0) {
+      cartDrawer.open();
+      if (mode === "buy") trackMeta("AddToCart", metaCartData([{ productId, quantity: nextQty - base, priceMinor }]));
+    }
     return { quantity: nextQty, clamped: base + q > max };
   },
   /** Pasa una línea a compra o a consulta por encargo (p. ej. un producto que quedó sin precio o sin stock). */
@@ -194,6 +200,7 @@ export const cartActions = {
     load();
     commit({ ...state, delivery: { ...state.delivery, ...patch } });
   },
+  setCouponCode(value: string) { commit({ ...state, couponCode: value.trim().toUpperCase().slice(0, 32), idem: null }); },
   setPayment(payment: string) {
     load();
     commit({ ...state, payment });

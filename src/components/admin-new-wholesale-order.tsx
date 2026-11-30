@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminCustomerPicker, type CustomerSelection } from "./admin-customer-picker";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { newKey, parseMoney } from "./admin-form";
@@ -10,6 +11,7 @@ const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLow
 
 export function NewWholesaleOrder({ products, rate }: { products: Product[]; rate: string }) {
   const router = useRouter();
+  const [customer, setCustomer] = useState<CustomerSelection>({});
   const [query, setQuery] = useState("");
   const [lines, setLines] = useState<Array<{ product: Product; quantity: string }>>([]);
   const [error, setError] = useState("");
@@ -28,7 +30,7 @@ export function NewWholesaleOrder({ products, rate }: { products: Product[]; rat
     const rateMinor = parseMoney(field("rate"));
     if ((field("amount") && !amountUsdMinor) || (field("rate") && !rateMinor)) return setError("Revisá el importe en USD y la cotización.");
     if (!lines.length || lines.some((line) => !/^\d{1,3}$/.test(line.quantity) || Number(line.quantity) === 0)) return setError("Agregá productos con cantidades de 1 a 999.");
-    const data = { contactName: field("name"), contactPhone: field("phone") || null, note: field("note") || null, amountUsdMinor, rateMinor, lines: lines.map((l) => ({ productId: l.product.id, quantity: Number(l.quantity) })) };
+    const data = { ...customer, contactName: customer.customer?.name ?? "", contactPhone: customer.customer?.phone || null, note: field("note") || null, amountUsdMinor, rateMinor, lines: lines.map((l) => ({ productId: l.product.id, quantity: Number(l.quantity) })) };
     const payload = JSON.stringify(data);
     if (attempt.current?.payload !== payload) attempt.current = { payload, key: newKey() };
     pending.current = true;
@@ -54,8 +56,7 @@ export function NewWholesaleOrder({ products, rate }: { products: Product[]; rat
   return (
     <form onSubmit={save} className="mt-5" aria-label="Cargar pedido mayorista">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 rounded-xl border border-ink/15 bg-white p-4 sm:grid-cols-2">
-        <label className="text-sm font-semibold">Cliente o comercio<input name="name" required minLength={2} maxLength={100} className={input} /></label>
-        <label className="text-sm font-semibold">Teléfono / WhatsApp<input name="phone" type="tel" maxLength={24} className={input} /></label>
+        <div className="sm:col-span-2"><AdminCustomerPicker value={customer} onChange={setCustomer} /></div>
         <label className="text-sm font-semibold">Total acordado en USD (opcional)<input name="amount" inputMode="decimal" className={input} /></label>
         <label className="text-sm font-semibold">Cotización (ARS por USD)<input name="rate" inputMode="decimal" defaultValue={rate} className={input} /></label>
         <div className="sm:col-span-2">

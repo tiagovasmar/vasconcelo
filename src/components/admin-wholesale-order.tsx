@@ -11,6 +11,10 @@ const money = (minor: number, currency = "ARS") => new Intl.NumberFormat("es-AR"
 
 type Costs = Awaited<ReturnType<typeof listWholesaleOrderCosts>>;
 type Category = keyof typeof COST_LABELS;
+const paymentDetails: FormField[] = [
+  { name: "paidAt", label: "Fecha real del pago", type: "date", required: true },
+  { name: "note", label: "Referencia, paquete o tramo (opcional)", optional: true, maxLength: 400, placeholder: "Paquete 1 · primer pago al proveedor" },
+];
 const hints = {
   mercaderia: "Cuando pagues al proveedor.",
   envio: "Cuando pagues el transporte.",
@@ -26,26 +30,28 @@ function CostGroup({ endpoint, category, costs, rate, optional }: {
   const amount: FormField = { name: "amountMinor", label: `Importe de ${label.toLowerCase()} en USD`, type: "usd", required: true, placeholder: "0,00" };
   return (
     <section className="min-w-0 rounded-lg border border-ink/15 p-3" aria-label={label}>
-      <h3 className="font-semibold">{label}</h3>
+      <h3 className="font-semibold">Pagos de {label.toLowerCase()}</h3>
       {!optional && <p className="mt-1 text-xs text-ink/75">{hints[category as keyof typeof hints]}</p>}
       <p className="my-2 text-sm font-bold">{!saved ? "Pendiente" : total === null ? "Falta tipo de cambio" : formatUSD(total)}</p>
       <AdminForm endpoint={endpoint} compact fixed={{ action: "wholesale_cost", category, currency: "USD" }}
-        fields={[amount]} submit={saved ? "Sumar otro pago en USD" : "Guardar en USD"} ok={`${label} guardado.`} testId={`costo-${category}-usd`} />
+        fields={[amount, ...paymentDetails]} submit={saved ? "Sumar otro pago en USD" : "Guardar en USD"} ok={`${label} guardado.`} testId={`costo-${category}-usd`} />
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-semibold underline">Pagué en pesos</summary>
         <div className="mt-2">
           <AdminForm endpoint={endpoint} compact fixed={{ action: "wholesale_cost", category, currency: "ARS" }} fields={[
             { ...amount, label: `Importe de ${label.toLowerCase()} en pesos`, type: "pesos" },
             { name: "exchangeRateMinor", label: "Pesos por dólar", type: "pesos", required: true, defaultValue: rate ? String(Math.round(rate / 100) / 100) : "", help: "Podés reemplazarlo por el cambio que usaste en este pago." },
+            ...paymentDetails,
           ]} submit="Guardar en pesos" ok={`${label} guardado.`} testId={`costo-${category}-ars`} />
         </div>
       </details>
       {costs.length > 0 && <details className="mt-3">
-        <summary className="cursor-pointer text-sm font-semibold underline">Ver historial</summary>
+        <summary className="cursor-pointer text-sm font-semibold underline">Ver los {costs.length} pagos registrados</summary>
         <ul className="mt-2 divide-y divide-ink/10">
           {costs.map((cost) => (
             <li key={cost.id} className="py-2 text-sm">
               <p><b>{money(cost.amountMinor, cost.currency)}</b> · {when(cost.paidAt)}</p>
+              <p className="text-xs text-ink/70">Registrado {when(cost.createdAt)} · {cost.createdByEmail}</p>
               {cost.note && <p className="text-ink/75">{cost.note}</p>}
               {cost.voidedAt !== null ? <p className="font-semibold text-vermilion">Anulado · {cost.voidReason}</p> : (
                 <details className="mt-1">
@@ -99,7 +105,7 @@ export function AdminWholesaleOrder({ id, carrier, trackingNumber, costs, agreed
 
       <section className={card} aria-labelledby="admin-mayorista-costos">
         <h2 id="admin-mayorista-costos" className="text-base font-semibold">Costos y resultado del pedido</h2>
-        <p className="mt-1 text-sm text-ink/75">Guardá cada costo cuando lo pagues. Estos importes solo los ves vos.</p>
+        <p className="mt-1 text-sm text-ink/75">Podés registrar varios pagos de producto, envío y aduana, aunque correspondan a paquetes diferentes. Indicá la fecha y una referencia en cada uno. Los totales suman todos los pagos vigentes. Estos importes solo los ves vos.</p>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           {BASIC_COSTS.map((category) => <CostGroup key={category} endpoint={endpoint} category={category} costs={costs.filter((cost) => cost.category === category)} rate={rate} />)}
         </div>

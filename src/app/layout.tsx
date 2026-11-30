@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
+import { MetaPixel } from "@/components/meta-pixel";
 import localFont from "next/font/local";
 import "./globals.css";
 import { store } from "@/content/store";
@@ -8,6 +10,7 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { AccountProvider } from "@/components/account-provider";
 import { StorefrontVisit } from "@/components/storefront-visit";
 import { HydrationMarker } from "@/components/hydration-marker";
+import { SiteChrome } from "@/components/site-chrome";
 import { failLayoutForTests } from "@/server/test-hooks";
 
 // Fuentes locales (licencia OFL, paquetes @fontsource) servidas por Next con precarga y un «fallback» del mismo tamaño:
@@ -41,11 +44,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <HydrationMarker />
         <StorefrontVisit />
+        <Suspense fallback={null}><MetaPixel /></Suspense>
         <AccountProvider>
-          <Header />
-          <main id="principal">{children}</main>
-          <Footer />
-          <CartDrawer />
+          <SiteChrome header={<Header />} footer={<Footer />} cart={<CartDrawer />}>
+            <main id="principal">{children}</main>
+          </SiteChrome>
         </AccountProvider>
       </body>
     </html>

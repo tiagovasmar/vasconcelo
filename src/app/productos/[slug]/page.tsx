@@ -11,6 +11,7 @@ import { Pokemon151Comparison } from "@/components/pokemon-151-comparison";
 import { chinese151Cards, pokemon151Versions } from "@/content/real/pokemon-151-versions";
 import { chinesePhotoEditions, productCardReference } from "@/content/real/card-references";
 import chineseCardPhotos from "@/content/colecciones/cartas/seleccion-china.json";
+import { MetaProductView } from "@/components/meta-pixel";
 import { ProductGallery } from "@/components/product-gallery";
 import { ProductTags } from "@/components/product-tags";
 import { AddToCartPanel } from "@/components/cart-widgets";
@@ -126,6 +127,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
 
   return (
     <>
+      <MetaProductView id={product.id} priceMinor={product.priceMinor} />
       {preview && <p className="bg-ink px-4 py-2 text-center text-sm font-semibold text-paper" data-testid="aviso-vista-previa">Vista previa para el administrador: esta ficha NO está publicada y nadie más puede verla.</p>}
       <div className="paper-texture border-b border-ink/15">
         <nav aria-label="Ruta" className="mx-auto max-w-[1440px] px-4 py-2 text-sm text-ink/70 sm:px-8 sm:py-3">

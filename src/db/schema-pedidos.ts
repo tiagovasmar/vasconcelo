@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
-import { inquiries, inquiryLines, sales, saleLines, accountingExpenses } from "./schema";
+import { inquiries, inquiryLines, sales, saleLines, accountingExpenses, customerCreditEntries } from "./schema";
 
 /**
  * Cuentas Google, avisos de reposición, seguimiento de pedidos y encargos, pagos, envíos agrupados, costos privados y catálogo mayorista (migración 0004).
@@ -9,6 +9,17 @@ import { inquiries, inquiryLines, sales, saleLines, accountingExpenses } from ".
  * Fechas (ms desde 1970) e importes (centavos) son `bigint` en modo número, igual que el resto del esquema.
  */
 const ms = (name: string) => bigint(name, { mode: "number" });
+
+export const promotionCampaigns = pgTable("promotion_campaigns", {
+  id: text("id").primaryKey(), name: text("name").notNull(), code: text("code").unique(),
+  enabled: boolean("enabled").notNull().default(false), configJson: text("config_json").notNull(),
+  deletedAt: ms("deleted_at"), createdAt: ms("created_at").notNull(), updatedAt: ms("updated_at").notNull(), updatedByEmail: text("updated_by_email").notNull(),
+});
+export const promotionUses = pgTable("promotion_uses", {
+  promotionId: text("promotion_id").notNull().references(() => promotionCampaigns.id),
+  inquiryId: text("inquiry_id").notNull().references(() => inquiries.id),
+  discountMinor: ms("discount_minor").notNull(), createdAt: ms("created_at").notNull(),
+}, (t) => [primaryKey({ columns: [t.promotionId, t.inquiryId] }), check("promotion_uses_positive", sql`${t.discountMinor} > 0`)]);
 
 /** Eliminación recuperable de la lista del panel; no altera pagos, costos, stock ni seguimiento. */
 export const adminRecordArchives = pgTable("admin_record_archives", {
@@ -121,6 +132,7 @@ export const orderPayments = pgTable(
     /** sena | saldo | pago_total | otro */
     kind: text("kind").notNull(),
     amountMinor: ms("amount_minor").notNull(),
+    creditEntryId: text("credit_entry_id").references(() => customerCreditEntries.id),
     /** Moneda e importe originales; amountMinor sigue siendo el equivalente contable en ARS. */
     currency: text("currency").notNull().default("ARS"),
     amountUsdMinor: ms("amount_usd_minor"),

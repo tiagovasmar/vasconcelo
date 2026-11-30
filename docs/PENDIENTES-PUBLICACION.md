@@ -1,5 +1,77 @@
 # Pendientes concretos para publicar
 
+## Lote autorizado para producción · 30/11/2026
+
+- El dueño autorizó publicar todo el lote pendiente: promociones/cupones, ampliaciones y pagos múltiples de mayoristas, administrador con ocho secciones, ventas dentro de Contabilidad, Facturación separada, perfiles de clientes, recuperación de mayoristas antiguos, pérdidas y saldo a favor, y conexión de Meta Ads.
+- Respaldo completo de Supabase creado y verificado antes de migrar: `backups/tienda-20261130-021238`, datos de 47 tablas y 34 fotos. Se conservan los 19 registros de ventas, 6 pagos y 10 pedidos existentes. No se marcó ningún pedido real como perdido ni se crearon clientes históricos automáticamente.
+- Migraciones `0019` a `0024` aplicadas en producción. `0024_proteger_tablas_admin` activa protección de filas y revoca acceso público/anon/authenticated sobre las nueve tablas nuevas; verificación de producción correcta. La aplicación sigue accediendo desde el servidor.
+- Meta Ads permanece desactivado hasta configurar el ID real y las promociones existentes se conservan. No se copiaron datos de prueba a producción.
+- Revisión de tipos, estilo y catálogo sin errores. Pasaron 37 pruebas dirigidas de las funciones nuevas, seguridad y respaldo. La suite general contiene expectativas antiguas del catálogo chino/japonés y de la comparación con SQLite; se detectaron fallos en esas pruebas y se interrumpió esa corrida sin declararla aprobada. Los archivos de catálogo y esas pruebas no forman parte de los cambios del lote.
+- Recorridos con compilación de producción verificados: cupón y consumo del cupo, pérdida completa y aplicación de seña al pedido nuevo, creación/recuperación de perfiles, ventas desde Contabilidad, navegación móvil, ampliación y pagos múltiples, consentimiento y eventos de Meta con SDK simulado. Corregido el aviso de guardado de Meta para que sobreviva a la actualización del panel.
+- Las secciones fechadas debajo son el historial de implementación local; su indicación «sin publicar» describe el estado de ese momento, anterior a esta autorización y lote.
+
+## Distribución del administrador · 30/11/2026 · Local
+
+- Menú principal: Inicio, Productos, Mayorista, Contabilidad, Configuración, Clientes, Facturación y Promociones. Descripción y opciones de cada sección; accesos con detalle desde Inicio.
+- Promociones tiene acceso principal independiente de Configuración y accesos internos a cupones/descuentos, caja + sobres y condiciones. Editor completo con canales, porcentaje/importe fijo ARS/USD, mínimos, selección de productos/combinaciones, fechas argentinas, límite global de usos, acumulación y activación. Editar/pausar/archivar conserva pedidos anteriores. La lista muestra mínimos y condiciones, además de estado, vigencia y usos. No se activó ninguna campaña real.
+- Productos reúne catálogo, compras/importaciones, despachos, proveedores, reposición e historial. Mayorista reúne pedidos, alta manual, accesos y precios. Clientes tiene acceso principal propio.
+- `/admin/contabilidad` ahora es una pantalla propia: filtros de mes/fechas, resumen, pérdidas, costos por producto y registro de gastos pagados o pendientes. Por corrección del dueño, Contabilidad también reúne «Registrar ventas» (`/admin/ventas`): formulario ARS/USD, selección de cliente, listado y entregas agendadas. Facturación tiene ruta propia (`/admin/facturacion`) con resumen, cobros, señas y pendientes, sin formulario de venta. Los cálculos y registros existentes se conservan.
+- Navegación reconoce rutas anidadas, consultas por tipo y movimientos de stock. Pendiente de publicación junto con el resto del lote; sin migraciones ni cambios en Supabase.
+
+## Clientes, paquetes perdidos y saldo a favor · 29/11/2026 · Local
+
+- Perfiles en `/admin/clientes`: datos de contacto editables, compras, ventas, pedidos pendientes, pagos históricos y saldos separados en USD y ARS. Búsqueda y selección desde ventas, pedidos mayoristas y ventas destinadas a clientes en importaciones. Las coincidencias usan teléfono o correo; nunca se fusionan personas solo por su nombre.
+- Selector explícito «Seleccionar perfil existente / Crear perfil nuevo». Recuperación de pedidos mayoristas antiguos sin cliente desde `/admin/clientes`: revisión y selección de hasta 50 pedidos por lote, asociación por teléfono o perfil de su venta vinculada, errores individuales y reintentos sin duplicados. Sin datos suficientes, acceso al pedido para completar o elegir el cliente. Conserva cobros y acuerdos; no requiere otra migración.
+- Registrar pérdidas totales o parciales en el detalle mayorista, con fecha, unidades, motivo, referencia y costo real irrecuperable. Se conserva el pedido, sus pagos, costos e historial; las unidades perdidas no vuelven al stock ni quedan disponibles para entrega.
+- La seña puede convertirse en saldo del cliente en su moneda original y aplicarse a otro pedido con seguimiento. Esa aplicación cancela parte del saldo pendiente, sin generar un segundo ingreso. No se procesó automáticamente ningún pedido real.
+- Facturación distingue cobros reales, importes pendientes y pérdidas. El costo perdido afecta el resultado del mes de la pérdida; los acuerdos perdidos dejan de contar como venta esperada. Una seña recibida sigue en el historial de caja aunque se convierta en crédito.
+- Correcciones con historial: anular una aplicación devuelve el crédito; anular la pérdida revierte el crédito emitido y restaura el acuerdo. Se bloquea la reversión si no queda saldo suficiente, evitando un saldo negativo.
+- Migraciones `0022_clientes_perdidas_saldos` y `0023_asociacion_clientes_ventas` aplicadas únicamente en la base local y bases descartables. La segunda permite asociar perfiles a ventas existentes y conserva la protección de importes e historial. Sin cambios en Supabase ni publicación. Guía: [CLIENTES-PERDIDAS-SALDOS.md](CLIENTES-PERDIDAS-SALDOS.md).
+- Verificado: pérdidas completas y parciales, cambio de mes, distintas cotizaciones, reintentos y concurrencia, anulación, respaldo/restauración y caja sin duplicados. Recorrido en navegador de pérdida, aplicación al pedido nuevo, perfil, venta minorista asociada y edición de datos.
+
+## Meta Ads · 29/11/2026 · Implementado en local, desactivado
+
+- Configuración en `/admin/meta`: ID numérico y activación, estado de API y últimas conversiones. Usuario todavía no tiene ID; sin valores ficticios en la base local ni tokens públicos.
+- Píxel condicionado a consentimiento, excluyendo panel, cuentas y referencias privadas. Eventos de visitas, búsquedas, fichas, agregados efectivos al carrito, inicio del pedido, consultas y contacto público por WhatsApp.
+- Purchase desde el servidor para cobro completo o venta vinculada a una consulta atribuida, sin contar señas/reservas como compras. Cola durable con moneda/importe reales, deduplicación, reintento manual y revisión de consentimiento, fecha, cancelación y cobros antes del envío.
+- `META_CONVERSIONS_ACCESS_TOKEN` privado y código temporal `META_TEST_EVENT_CODE` opcional. Datos personales de contacto y financieros excluidos de los envíos. Sin cuenta real ni token aún no se comprobó recepción en Meta.
+- Migración `0021_meta_ads_conversiones` aplicada solo al PostgreSQL local y descartables de pruebas; preparada para publicación junto con código. No hubo cambios en Supabase ni despliegue.
+- Guía y alcance: [META-ADS.md](META-ADS.md). Pruebas de reglas, cobros y respaldos; recorrido en navegador con SDK simulado, consentimiento y eventos correctos. Pendiente conectar ID real y, para ventas posteriores al chat, token de conversiones.
+
+## Administrador · Centro de operaciones · 29/11/2026 · Local
+
+- Implementada la variante elegida del prototipo: cabecera propia, navegación lateral con iconos y cinco secciones principales; mayoristas accesible dentro de Operaciones, sin perder enlaces existentes.
+- Inicio con tarjetas de pendientes reales y accesos a comprobantes, entregas, recepciones, solicitudes mayoristas y avisos; resumen contable del mes conserva los cálculos existentes.
+- En móvil la navegación se adapta al ancho disponible. La cabecera, pie y carrito de la tienda se muestran en las páginas públicas; el administrador usa su propia estructura.
+- Vista local en `http://localhost:3000/admin`, PostgreSQL persistente de desarrollo en `127.0.0.1:54400/vasconcelo_dev`, migraciones locales hasta `0020`. Acceso de prueba `admin-dev@example.com`, contraseña conservada en `.local/dev-admin.txt`. No se publicó ni se modificaron datos de Supabase.
+- Verificado: compilación de producción y recorrido en navegador con cinco secciones, navegación móvil a Productos y mayoristas, ancho de 390 px sin desbordamiento, ampliación y dos pagos separados. Revisión local autenticada sin errores de JavaScript; tipos y estilo correctos.
+
+## Ampliaciones y pagos parciales de mayoristas · 29/11/2026 · Local
+
+- Agregar varios productos a un pedido mayorista hasta la salida del primer paquete hacia Argentina. Se guardan fecha real, motivo, precios unitarios y total agregado; se conservan líneas originales, cotización inicial y pagos anteriores. El importe acordado y saldo aumentan; si no había importe acordado, siguen pendientes de confirmación.
+- Bloqueo por cancelación, archivo, venta vinculada, entrega, etapa actual, historial de salida y paquetes reales. Volver a una etapa anterior no permite ampliar un pedido que ya salió.
+- Producto, envío y aduana admiten varios pagos con fecha real y referencia por paquete o tramo. Se suman solo los vigentes; las anulaciones conservan importe, motivo y autor. Reintentos idempotentes y versiones para evitar duplicados o sobrescribir cambios concurrentes.
+- Historial unificado de acciones, ampliaciones, guías y pagos de costos. Detalle de ampliaciones en el panel; seguimiento del cliente muestra productos y eventos públicos, sin costos ni motivos internos.
+- Migración `0020_ampliaciones_mayoristas` preparada. Pendiente de publicación junto con el código; no aplicar en Supabase sin la autorización del lote. Se mantiene sin publicar el lote anterior de cupones.
+- Verificado en PostgreSQL descartable: ampliaciones con seña previa y cobro del saldo, reintentos concurrentes, versiones, cancelación/archivo y paquetes de ambos sistemas de envíos; pagos parciales y anulaciones; respaldo/restauración y compatibilidad con consultas y promociones. Recorrido en navegador con compilación de producción: búsqueda, ampliación, historial y dos pagos de envío. La conversión a venta agrupa productos repetidos conservando el total neto al centavo.
+
+## Actualización puntual de catálogo · 27/11/2026 · Publicada en Supabase
+
+- Destiny Rivals chino Slim: se reutilizó `zh-gongzhu-rongguang-slim-caja` (Chasing Glory Together, CSV10C), sin crear duplicados. Nombre visible «Destiny Rivals chino · Caja Slim de 15 sobres», descripción, foto del sobre, USD 55 minorista y USD 42 mayorista. Sin stock disponible, se ofrece por encargo.
+- Cambios exclusivos de este producto en Supabase, con respaldo previo en `.local/backups/catalogo-destiny-slim/`. Ficha pública y foto verificadas con respuesta 200 y nombre actualizado. No se desplegó código ni se aplicaron migraciones; cupones y promociones continúan solo en local.
+
+## Cupones y promociones · 26/11/2026 · Implementado en local, pendiente de publicar
+
+- **Cupones, descuentos y promociones:** permitir crearlos y administrarlos desde el panel. Contemplar códigos de cupón, descuentos por porcentaje o monto fijo y promociones por producto o combinación de productos.
+- Para cada beneficio, contemplar vigencia, compra mínima, productos incluidos, límite de usos y posibilidad de combinarlo con otros descuentos. Separar su aplicación minorista y mayorista.
+- Reflejar el descuento aplicado en el pedido, la venta y la facturación, conservando el precio original y el importe final. Evitar aplicar dos veces el mismo beneficio.
+- Implementación autorizada el 26/11/2026 **sin publicar**. Panel en `/admin/promociones`: crear, editar, pausar y archivar; promociones automáticas sin código o cupones, porcentaje o importe fijo ARS/USD, fechas en hora argentina, mínimos y combinación de productos, canales separados y acumulación optativa.
+- Carrito minorista y cotización mayorista calculados por el servidor. Se conserva el descuento por línea y el detalle de beneficios del pedido; la conversión a venta precarga ese importe y no vuelve a aplicar la promoción. La facturación usa el total final de la venta o el importe acordado del mayorista.
+- El límite es global: un uso por pedido **generado con beneficio**. Los reintentos no duplican usos y cancelar/archivar un pedido no devuelve usos. Un cupón desplazado por un beneficio mejor no consume uso.
+- Migración `0019_cupones_promociones` preparada y aplicada **solo en la base local y bases descartables de prueba**. Incluirla antes de publicar el código; **no se aplicó en Supabase**. Los respaldos incluyen campañas y usos, con compatibilidad para respaldos anteriores.
+- No hay promociones reales nuevas activadas ni precios o porcentajes fijados. No se hizo push ni despliegue; esperar autorización expresa para publicar.
+- Verificado: cálculos, vencimientos, mínimos, canales, acumulación, cupos concurrentes, reintentos, conversión a venta y respaldo/restauración en PostgreSQL descartable; recorrido completo del panel al pedido en navegador con compilación de producción aislada; revisión de tipos y estilo correctas.
+
 ## Actualización autorizada para publicar · 25/11/2026
 
 - Agregar «Eliminar de la lista» y «Restaurar» en pedidos mayoristas y órdenes de compra, tanto en listas como en el detalle.

@@ -1,3 +1,4 @@
+import { captureMetaAttribution } from "@/features/meta/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/client";
 import { openTracking } from "@/features/pedidos/service";
@@ -31,6 +32,7 @@ export async function POST(req: Request) {
     const { inquiry, replayed } = await createInquiry(getDb(), body, { sessionTokenHash: hashToken(token), userId: user?.id ?? null, sessionIsNew: !hadSession });
     // Un encargo es una solicitud: nace con su seguimiento en «Solicitud recibida». Si esto fallara, la consulta ya está guardada y el dueño puede abrirlo desde el panel.
     if (!replayed && inquiry.lines.some((l) => l.fulfillment === "encargo")) await openTracking(getDb(), inquiry.reference).catch(() => undefined);
+    await captureMetaAttribution(getDb(), inquiry.reference, req).catch(() => undefined);
     const number = getWhatsappNumber();
     const launch = launchFor(inquiry, number);
     const res = json({

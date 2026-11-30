@@ -1,3 +1,4 @@
+import { CouponCode } from "@/features/promos/campaign-model";
 import { z } from "zod";
 import { paymentMethods } from "@/content/checkout-options";
 
@@ -35,10 +36,11 @@ export const CartItemSchema = z.object({
 });
 export type CartItemInput = z.infer<typeof CartItemSchema>;
 
-export const ValidateRequestSchema = z.object({ items: z.array(CartItemSchema).max(30) });
+export const ValidateRequestSchema = z.object({ items: z.array(CartItemSchema).max(30), couponCode: CouponCode.optional() });
 
 export const CreateInquirySchema = z.object({
   items: z.array(CartItemSchema).min(1, "El carrito está vacío").max(30),
+  couponCode: CouponCode.optional(),
   delivery: DeliverySchema,
   payment: z.enum(paymentIds, { error: "Elegí un método de pago disponible." }),
   contactName: ContactNameSchema,
