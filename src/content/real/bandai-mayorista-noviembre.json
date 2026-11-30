@@ -1,0 +1,272 @@
+[
+  {
+    "productId": "one-piece-op-02-ja",
+    "currency": "CNY",
+    "supplierAmount": 400,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 121,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8815,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-03-ja",
+    "currency": "CNY",
+    "supplierAmount": 400,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 121,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8815,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-04-ja",
+    "currency": "CNY",
+    "supplierAmount": 400,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 121,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8815,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-05-ja",
+    "currency": "CNY",
+    "supplierAmount": 800,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 204,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 14830,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-07-ja",
+    "currency": "CNY",
+    "supplierAmount": 300,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 101,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 7311,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-09-ja",
+    "currency": "CNY",
+    "supplierAmount": 400,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 121,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8815,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-10-ja",
+    "currency": "CNY",
+    "supplierAmount": 300,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 101,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 7311,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-11-ja",
+    "currency": "CNY",
+    "supplierAmount": 400,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 121,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8815,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-opc-12-zh",
+    "currency": "CNY",
+    "supplierAmount": 370,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 115,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8364,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-opc-13-zh",
+    "currency": "CNY",
+    "supplierAmount": 438,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 129,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 9386,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-14-ja",
+    "currency": "CNY",
+    "supplierAmount": 370,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 115,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8364,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-15-ja",
+    "currency": "CNY",
+    "supplierAmount": 420,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 125,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 9116,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-16-ja",
+    "currency": "CNY",
+    "supplierAmount": 480,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 138,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 10018,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-17-ja",
+    "currency": "CNY",
+    "supplierAmount": 370,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 115,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8364,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-eb-03-ja",
+    "currency": "CNY",
+    "supplierAmount": 450,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 132,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 9567,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-eb-04-ja",
+    "currency": "CNY",
+    "supplierAmount": 410,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 123,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8965,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "one-piece-op-18-ja",
+    "currency": "USD",
+    "supplierAmount": 53,
+    "exchangePerUsd": 1,
+    "wholesaleUsd": 111,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8100,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb01-ja",
+    "currency": "CNY",
+    "supplierAmount": 528,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 148,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 10740,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb02-ja",
+    "currency": "JPY",
+    "supplierAmount": 5564,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 87,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 6286,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb03-ja",
+    "currency": "JPY",
+    "supplierAmount": 6182,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 92,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 6673,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb05-ja",
+    "currency": "JPY",
+    "supplierAmount": 9306,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 119,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8631,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb06-ja",
+    "currency": "JPY",
+    "supplierAmount": 11935,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 141,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 10278,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb07-ja",
+    "currency": "JPY",
+    "supplierAmount": 25756,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 260,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 18938,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb08-ja",
+    "currency": "JPY",
+    "supplierAmount": 11333,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 136,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 9901,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb09-ja",
+    "currency": "JPY",
+    "supplierAmount": 6697,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 96,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 6996,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-fb10-ja-caja",
+    "currency": "JPY",
+    "supplierAmount": 8434,
+    "exchangePerUsd": 159.6,
+    "wholesaleUsd": 111,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 8084,
+    "targetGrossMarginPercent": 27
+  },
+  {
+    "productId": "dragon-ball-st01-ja",
+    "currency": "CNY",
+    "supplierAmount": 577,
+    "exchangePerUsd": 6.65,
+    "wholesaleUsd": 158,
+    "freightAndCustomsUsd": 28,
+    "landedUsdMinor": 11477,
+    "targetGrossMarginPercent": 27
+  }
+]

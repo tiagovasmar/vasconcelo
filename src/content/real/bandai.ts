@@ -1,5 +1,6 @@
 import { gameLabel } from "../games";
 import type { Product, Source } from "../schema";
+import novemberPhotos from "./bandai-fotos-noviembre.json";
 
 export const sources: Source[] = [
   { id: "bandai-op-jp", publisher: "Bandai · One Piece Card Game", url: "https://en.onepiece-cardgame.com/products/?subcategory=boosters", consultedAt: "2026-11-08", scope: "Nombres de las expansiones de One Piece Card Game. El formato y la edición japonesa se leen del envase de referencia." },
@@ -13,6 +14,8 @@ export const sources: Source[] = [
   { id: "op-cn-opc12-box", publisher: "Pocket Collection", url: "https://pocketcollection.ca/products/one-piece-opc-12-legacy-of-the-master-booster-box-simplified-chinese", consultedAt: "2026-11-09", scope: "Ficha comercial de la caja estándar OPC-12 de 24 sobres." },
   { id: "bandai-db-jp", publisher: "Bandai · Dragon Ball Super Card Game Fusion World", url: "https://www.dbs-cardgame.com/fw/en/products/?tags=all", consultedAt: "2026-11-08", scope: "Nombres de las colecciones y los mazos de Fusion World. Para el contenido se toma el envase japonés de referencia." },
   { id: "bandai-db-decks-jp", publisher: "Bandai Japón · Fusion World", url: "https://www.dbs-cardgame.com/fw/jp/products/?tags=StarterDecks", consultedAt: "2026-11-08", scope: "Catálogo japonés de mazos iniciales y contenido de cada referencia." },
+  { id: "bandai-db-st01", publisher: "Bandai Japón · Fusion World", url: "https://www.dbs-cardgame.com/fw/jp/products/01_401.html", consultedAt: "2026-11-30", scope: "STORY BOOSTER 01 japonés y fotografía oficial del sobre de referencia." },
+  { id: "bandai-db-st01-box", publisher: "カウカウSTORE", url: "https://store.shopping.yahoo.co.jp/free-world/cardpack-db-010-12.html", consultedAt: "2026-11-30", scope: "La descripción comercial distingue la caja completa de 20 sobres de los lotes de sobres sueltos." },
 ];
 
 type Variant = {
@@ -25,9 +28,11 @@ type Variant = {
   open?: boolean;
   references?: string[];
   vendorLabel?: string;
+  idSuffix?: string;
 };
 
 const chineseOnePiece: Variant[] = [
+  { code: "OPC-13", name: "Carrying on His Will", original: "继承的意志", packs: 24, cards: 6 },
   { code: "PRBC-02", name: "The Best Vol. 2", original: "历代典藏合集2", packs: 10, cards: 10, references: ["op-cn-prbc02-box"] },
   { code: "OPC-09", name: "Emperors in the New World", original: "新帝降临", packs: 24, cards: 6, references: ["bandai-op-cn-opc09", "op-cn-opc09-box"] },
   { code: "OPC-10", name: "Royal Blood", original: "王之血脉", format: "booster", cards: 6, references: ["bandai-op-cn-opc10"] },
@@ -36,6 +41,15 @@ const chineseOnePiece: Variant[] = [
 ];
 
 const japaneseOnePiece: Variant[] = [
+  { code: "OP-02", name: "Paramount War", original: "頂上決戦", packs: 24, cards: 6 },
+  { code: "OP-03", name: "Pillars of Strength", original: "強大な敵", packs: 24, cards: 6 },
+  { code: "OP-04", name: "Kingdoms of Intrigue", original: "謀略の王国", packs: 24, cards: 6 },
+  { code: "OP-14", name: "The Azure Sea’s Seven", original: "蒼海の七傑", packs: 24, cards: 6 },
+  { code: "OP-15", name: "Adventure on the God’s Island", original: "神の島の冒険", packs: 24, cards: 6 },
+  { code: "OP-16", name: "Clash of Wills", original: "決戦の刻", packs: 24, cards: 6 },
+  { code: "OP-18", name: "The Dominance of God", original: "神の支配", packs: 24, cards: 6 },
+  { code: "EB-03", name: "Heroines Edition", packs: 24, cards: 6 },
+  { code: "EB-04", name: "Egghead Crisis", original: "エッグヘッドクライシス", packs: 24, cards: 6 },
   { code: "OP-05", name: "Awakening of the New Era", original: "新時代の主役", packs: 24, cards: 6, open: true },
   { code: "OP-07", name: "500 Years in the Future", original: "500年後の未来", packs: 24, cards: 6 },
   { code: "OP-08", name: "Two Legends", original: "二つの伝説", packs: 24, cards: 6, vendorLabel: "OPC-08" },
@@ -48,6 +62,10 @@ const japaneseOnePiece: Variant[] = [
 ];
 
 const dragonBall: Variant[] = [
+  { code: "FB06", name: "Rivals Clash", original: "迫り来る脅威" },
+  { code: "FB07", name: "Wish for Shenron", original: "神龍への願い" },
+  { code: "ST01", name: "Story Booster 01", packs: 20, cards: 6, references: ["bandai-db-st01", "bandai-db-st01-box"] },
+  { code: "FB10", name: "Cross Force", packs: 24, cards: 6, idSuffix: "-caja" },
   { code: "FB01", name: "Awakened Pulse", original: "覚醒の鼓動" },
   { code: "FB02", name: "Blazing Aura", original: "烈火の闘気" },
   { code: "FB03", name: "Raging Roar", original: "怒りの咆哮" },
@@ -99,8 +117,9 @@ function product(variant: Variant, game: "one-piece" | "dragon-ball", language: 
   const edition = language === "ja" ? "en japonés" : "en chino simplificado";
   const formatName = kind === "kit" ? "Mazo inicial" : kind === "booster" ? "Sobre individual" : packs ? `Caja de ${packs} sobres` : "Caja de sobres";
   const title = `${name} (${code}) · ${formatName}`;
-  const slug = `${game}-${code.toLowerCase()}-${language}`;
-  const cover = coverPhotos[slug];
+  const slug = `${game}-${code.toLowerCase()}-${language}${variant.idSuffix ?? ""}`;
+  const cover = coverPhotos[slug] ?? coverPhotos[slug.replace(/-caja$/, "")];
+  const recentPhoto = (novemberPhotos as Record<string, { width: number; height: number; origin: string; manufacturer?: boolean; packReference?: boolean }>)[slug];
   const series = game === "dragon-ball" ? "Dragon Ball Super Card Game: Fusion World" : "One Piece Card Game";
   const contents: Product["contents"] = kind === "kit"
     ? [
@@ -119,25 +138,25 @@ function product(variant: Variant, game: "one-piece" | "dragon-ball", language: 
     : "La cantidad de cartas por sobre está a confirmar para esta edición.";
 
   return {
-    id: slug, slug, sku: `${game.toUpperCase()}-${code}-${language === "ja" ? "JP" : "CN"}`,
+    id: slug, slug, sku: `${game.toUpperCase()}-${code}-${language === "ja" ? "JP" : "CN"}${variant.idSuffix ? "-BOX" : ""}`,
     game, title, kind, language, region: language === "ja" ? "JP" : "CN", originalTitle: original,
     aliases: [gameLabel[game], code.replaceAll("-", ""), ...(vendorLabel ? [vendorLabel] : [])],
     nameInfo: { kind: language === "zh" ? "descriptive" : "official", certainty: language === "zh" ? "variants" : "sources_agree", variants: [], sourceIds: [sourceId, ...references, ...(kind === "kit" ? ["bandai-db-decks-jp"] : [])], verifiedAt: "2026-11-09" },
     expansionIds: [], currency: "ARS", priceUsdMinor: null, priceMinor: null, stockQuantity: 0, orderOnly: true,
     active: true, isDemo: false, createdAt: "2026-11-08", fallbackTone: "paper",
     images: [{
-      src: `/images/products/${slug}/${cover ? "envase-v2.webp" : "referencia.webp"}`,
-      alt: `${formatName} de ${name} (${code})${open ? ", vista de exhibición" : ""}`,
-      width: cover?.width ?? 720,
-      height: cover?.height ?? 900,
+      src: recentPhoto ? `/images/products/${slug}/envase-mayorista.webp` : `/images/products/${slug.replace(/-caja$/, "")}/${cover ? "envase-v2.webp" : "referencia.webp"}`,
+      alt: recentPhoto?.packReference ? `Sobre de ${name} (${code}); se vende la caja completa` : `${formatName} de ${name} (${code})${open ? ", vista de exhibición" : ""}`,
+      width: recentPhoto?.width ?? cover?.width ?? 720,
+      height: recentPhoto?.height ?? cover?.height ?? 900,
       opaque: false,
       status: "reference",
-      source: cover?.manufacturer ? "manufacturer" : "supplier",
-      view: kind === "box" ? (open ? "display-open" : "closed") : "front",
-      origin: cover?.origin ?? "Imagen de la publicación de Taobao aportada por el dueño el 8 de noviembre de 2026, recortada para el catálogo.",
-      license: cover?.manufacturer ? "Imagen de referencia publicada por Bandai." : "Imagen de referencia del producto publicada por el proveedor.",
+      source: (recentPhoto?.manufacturer ?? cover?.manufacturer) ? "manufacturer" : "supplier",
+      view: recentPhoto?.packReference ? "front" : kind === "box" ? (open ? "display-open" : "closed") : "front",
+      origin: recentPhoto?.origin ?? cover?.origin ?? "Imagen de la publicación de Taobao aportada por el dueño el 8 de noviembre de 2026, recortada para el catálogo.",
+      license: (recentPhoto?.manufacturer ?? cover?.manufacturer) ? "Imagen de referencia publicada por Bandai." : "Imagen de referencia del producto publicada por el proveedor.",
     }],
-    description: `${formatName} de ${series}, edición ${edition}. ${detail}${open ? " La imagen muestra la caja abierta en exhibición." : ""}${vendorLabel && !cover?.origin ? " La foto conserva el rótulo del proveedor. Al cotizar el encargo se confirma el idioma de la unidad ofrecida." : ""}`,
+    description: `${formatName} de ${series}, edición ${edition}. ${detail}${recentPhoto?.packReference ? " La fotografía muestra el sobre de referencia; el precio mayorista corresponde a la caja completa." : ""}${open ? " La imagen muestra la caja abierta en exhibición." : ""}${vendorLabel && !cover?.origin ? " La foto conserva el rótulo del proveedor. Al cotizar el encargo se confirma el idioma de la unidad ofrecida." : ""}`,
     contents, guaranteeIds: [],
   };
 }
