@@ -1,6 +1,7 @@
 "use client";
 
 import { trackMeta } from "@/features/meta/client";
+import { wholesaleMetaData } from "@/features/meta/model";
 
 import Link from "next/link";
 import { mayorista } from "@/content/politicas";
@@ -36,6 +37,7 @@ export function WholesaleCatalog({ rows, rules, rate10k, defaultName }: { rows: 
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const key = useRef(newKey());
+  const sending = useRef(false); // el estado `busy` llega un render tarde: el doble toque se frena acá
 
   const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const shown = useMemo(() => rows.filter((r) => (!lang || r.language === lang) && (!kind || r.kind === kind) && (!q.trim() || norm(`${r.title} ${r.sku}`).includes(norm(q.trim())))), [rows, lang, kind, q]);
@@ -64,9 +66,12 @@ export function WholesaleCatalog({ rows, rules, rate10k, defaultName }: { rows: 
   const lineFor = (id: string) => quoted.lines.find((l) => l.productId === id);
 
   async function send() {
-    if (busy || !fresh || fresh.couponError) return;
+    if (busy || sending.current || !fresh || fresh.couponError) return;
     if (!lines.length) { setMsg({ ok: false, text: "Elegí al menos un producto." }); return; }
     if (!quoted.ok) { setMsg({ ok: false, text: quoted.problems[0] ?? "El pedido no cumple las condiciones." }); return; }
+    sending.current = true;
+    // Intención de enviar: se registra antes de la solicitud, aunque después falle. Un ID por intento (clave de idempotencia).
+    trackMeta("WholesaleOrderSubmitClick", wholesaleMetaData("cuenta", lines), `wholesale-click:${key.current}`);
     setBusy(true);
     setMsg(null);
     try {
@@ -74,11 +79,13 @@ export function WholesaleCatalog({ rows, rules, rate10k, defaultName }: { rows: 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setServerQuote(null); setRetry((n) => n + 1); setMsg({ ok: false, text: data?.error?.message ?? "No pudimos enviar el pedido. Intentá de nuevo." }); return; }
       setSent(data.reference);
+      if (typeof data.reference === "string" && data.reference) trackMeta("WholesaleOrderSubmitted", wholesaleMetaData("cuenta", lines), `wholesale-submitted:${data.reference}`, true);
       trackMeta("Lead", { content_type: "product", content_ids: lines.map((l) => l.productId), value: data.totalArsMinor / 100, currency: "ARS" }, `lead:${data.reference}`, true);
       key.current = newKey();
     } catch {
       setMsg({ ok: false, text: "No hay conexión. No se envió nada: tu pedido sigue armado, reintentá." });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }

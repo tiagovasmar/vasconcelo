@@ -22,9 +22,11 @@ El ID es público; el token jamás se pega en ese campo. No instalar también el
 | InitiateCheckout | Abrir el carrito con productos para comprar | Subtotal del carrito, previo a descuentos |
 | Lead | Consulta minorista o pedido mayorista guardado; solicitud de cuenta mayorista guardada | Total validado de la consulta cuando está disponible; no equivale a cobro |
 | Contact | Clic en un enlace público a WhatsApp | Ninguno |
+| WholesaleOrderSubmitClick (personalizado) | Botón final de pedido mayorista («Enviar pedido mayorista» con cuenta, «Confirmar pedido» en `/mayorista-directo`) una vez que el formulario pasó la validación local, justo antes de la solicitud; se registra aunque la solicitud falle | Ninguno. Solo `channel` (`cuenta`/`directo`), `num_items` y `content_ids` |
+| WholesaleOrderSubmitted (personalizado) | El servidor respondió con la referencia del pedido mayorista creado (también en una respuesta repetida por idempotencia) | Ninguno. Mismos tres parámetros; `Lead` se sigue enviando aparte |
 | Purchase | Servidor: cobro completo del pedido, venta registrada vinculada a una consulta web o cierre de una venta agendada vinculada | Total acordado/vendido y moneda real; sin sumar señas ni excedentes |
 
-Identificadores de catálogo: `product.id`. El servidor usa un `event_id` estable por pedido y no vuelve a enviar una compra ya recibida. Las consultas y reservas no se envían como Purchase. Los eventos del navegador tienen identificadores por acción; Lead además se recuerda entre recargas del mismo pedido.
+Identificadores de catálogo: `product.id`. El servidor usa un `event_id` estable por pedido y no vuelve a enviar una compra ya recibida. Las consultas y reservas no se envían como Purchase. Los eventos del navegador tienen identificadores por acción; Lead además se recuerda entre recargas del mismo pedido. Los eventos mayoristas: el clic usa el ID `wholesale-click:<clave de idempotencia>` (un doble toque o un reintento del mismo pedido armado no lo duplica; un pedido nuevo, sí) y el enviado usa `wholesale-submitted:<referencia>`, recordado entre recargas. Ver [META-EVENTOS-MAYORISTAS.md](META-EVENTOS-MAYORISTAS.md).
 
 ## API de conversiones
 

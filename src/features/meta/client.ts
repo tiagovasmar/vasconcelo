@@ -1,6 +1,6 @@
 "use client";
 
-import { META_BROWSER_COOKIE, META_CONSENT_COOKIE, publicMetaLocation, type MetaConfig, type MetaEventData, type MetaEventName } from "./model";
+import { META_BROWSER_COOKIE, META_CONSENT_COOKIE, META_CUSTOM_EVENTS, publicMetaLocation, type MetaConfig, type MetaEventData, type MetaEventName } from "./model";
 
 type Pixel = ((...args: unknown[]) => void) & { callMethod?: (...args: unknown[]) => void; queue: unknown[][]; push?: Pixel; loaded: boolean; version: string };
 declare global { interface Window { fbq?: Pixel; _fbq?: Pixel } }
@@ -54,13 +54,17 @@ export function startMeta() {
   for (const event of queue) trackMeta(event.name, event.data, event.id, event.once);
   return true;
 }
-export function trackMeta(name: MetaEventName, data: MetaEventData = {}, id = crypto.randomUUID(), once = false) {
+/** Nunca lanza: un fallo del píxel (bloqueador, script roto, almacenamiento) no puede frenar un pedido ni una compra. */
+export function trackMeta(name: MetaEventName, data: MetaEventData = {}, id?: string, once = false) {
+  try { send(name, data, id ?? crypto.randomUUID(), once); } catch { /* la medición es opcional */ }
+}
+function send(name: MetaEventName, data: MetaEventData, id: string, once: boolean) {
   if (typeof window === "undefined" || metaChoice() !== "granted" || !publicMetaLocation(location.pathname, location.search)) return;
   if (!initialized || !config.enabled || initialized !== config.pixelId) { if (pending.length < 50) pending.push({ name, data, id, once }); return; }
   if (sent.has(id)) return;
   const key = `vas-meta-event:${id}`;
   try { if (once && localStorage.getItem(key)) return; } catch { /* deduplicación en memoria */ }
-  window.fbq?.("trackSingle", config.pixelId, name, data, { eventID: id });
+  window.fbq?.(META_CUSTOM_EVENTS.has(name) ? "trackSingleCustom" : "trackSingle", config.pixelId, name, data, { eventID: id });
   sent.add(id);
   try { if (once) localStorage.setItem(key, "1"); } catch { /* opcional */ }
 }
