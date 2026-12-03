@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { chooseMeta, configureMeta, META_CHANGE, metaChoice, pauseMeta, startMeta, trackMeta } from "@/features/meta/client";
@@ -53,9 +52,8 @@ export function MetaPixel() {
   return <>
     <button type="button" onClick={() => setPreferences(true)} className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-2 z-40 rounded-full border border-ink/30 bg-white px-3 py-2 text-xs text-ink shadow-sm lg:bottom-2" aria-label="Preferencias de cookies de publicidad">Cookies</button>
     {(choice === null || preferences) && <section aria-label="Cookies de publicidad" className="fixed inset-x-3 bottom-4 z-[80] mx-auto max-w-xl rounded-xl border border-ink/20 bg-white p-4 text-ink shadow-xl" data-testid="meta-consent">
-      <h2 className="font-bold">¿Nos permitís medir nuestros anuncios?</h2>
-      <p className="mt-2 text-sm">Usamos Meta para medir visitas, productos y resultados de los anuncios. Podés comprar sin aceptar y cambiar tu elección desde «Cookies». <Link href="/privacidad" className="underline">Ver privacidad</Link>.</p>
-      <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => select("denied")} className="min-h-11 rounded border border-ink/40 px-4 font-semibold">Rechazar</button><button type="button" onClick={() => select("granted")} className="min-h-11 rounded bg-emerald px-4 font-semibold text-white">Aceptar publicidad</button>{preferences && <button type="button" onClick={() => setPreferences(false)} className="min-h-11 px-3 underline">Cerrar</button>}</div>
+      <h2 className="font-bold">¿Aceptás las cookies de publicidad?</h2>
+      <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => select("denied")} className="min-h-11 rounded border border-ink/40 px-4 font-semibold">Rechazar</button><button type="button" onClick={() => select("granted")} className="min-h-11 rounded bg-emerald px-4 font-semibold text-white">Aceptar</button>{preferences && <button type="button" onClick={() => setPreferences(false)} className="min-h-11 px-3 underline">Cerrar</button>}</div>
     </section>}
   </>;
 }

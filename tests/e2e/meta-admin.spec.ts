@@ -44,7 +44,7 @@ test("configura Meta, respeta consentimiento y mide el recorrido sin inventar co
   await expect(page.getByTestId("meta-consent")).toHaveCount(0);
   expect(scripts).toBe(0);
   await page.getByRole("button", { name: "Preferencias de cookies de publicidad" }).click();
-  await page.getByRole("button", { name: "Aceptar publicidad", exact: true }).click();
+  await page.getByRole("button", { name: "Aceptar", exact: true }).click();
   await expect.poll(async () => (await events()).filter((args) => args[2] === "PageView").length).toBe(1);
   expect(scripts).toBe(1);
   await page.goto(`${ORIGIN}/sellados?q=Storm`);
