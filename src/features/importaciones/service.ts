@@ -16,6 +16,7 @@ import type { Actor } from "@/features/catalog/overrides";
 import { registerExpense } from "@/features/contabilidad/service";
 import { advanceFromFacts, lineProgress, sha, trackLock } from "@/features/pedidos/service";
 import { rank, type TrackKind } from "@/features/pedidos/etapas";
+import { mayPackOrderLine } from "@/features/pedidos/wholesale-line-checks";
 import { SaleError } from "@/features/sales/errors";
 import { getEffectiveRate } from "@/features/fx/service";
 import { moveStockInTransaction, newSaleId } from "@/features/sales/service";
@@ -298,8 +299,8 @@ export async function addPurchasesToShipment(db: Db | Tx, body: unknown) {
       for (const row of pending) {
         if (!row.allocation?.orderLineId) continue;
         const { track, line } = await lockOrderLine(tx, row.allocation.orderLineId, row.productId);
-        if (line.fulfillment !== "stock" && rank(track.kind as TrackKind, track.stage) < rank(track.kind as TrackKind, "comprado_proveedor")) {
-          return conflict("Marcá los encargos como comprados al proveedor en Pedidos antes de incluirlos en el envío.");
+        if (line.fulfillment !== "stock" && !await mayPackOrderLine(tx, track, line.id)) {
+          return conflict("Registrá la compra al proveedor en Pedidos y confirmá la seña antes de incluir el artículo en el envío.");
         }
       }
     }
@@ -344,8 +345,8 @@ export async function setParcel(db: Db, body: unknown) {
     if (rows.filter((r) => r.id !== current?.id).reduce((n, r) => n + r.quantity, 0) + v.quantity > a.quantity) return conflict("Los envíos superan las unidades de este destino.");
     if (v.quantity && a.orderLineId) {
       const { track, line } = await lockOrderLine(tx, a.orderLineId, item.productId);
-      if (line.fulfillment !== "stock" && rank(track.kind as TrackKind, track.stage) < rank(track.kind as TrackKind, "comprado_proveedor")) {
-        return conflict("Marcá el encargo como comprado al proveedor en Pedidos, después de confirmar su seña.");
+      if (line.fulfillment !== "stock" && !await mayPackOrderLine(tx, track, line.id)) {
+        return conflict("Registrá la compra al proveedor en Pedidos, después de confirmar su seña.");
       }
     }
     if (current && !v.quantity) await tx.delete(importParcels).where(eq(importParcels.id, current.id));

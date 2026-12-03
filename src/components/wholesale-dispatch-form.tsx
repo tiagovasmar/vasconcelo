@@ -57,8 +57,8 @@ export function WholesaleDispatchForm({ orders }: { orders: Order[] }) {
   const input = "block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3";
   return <section id="despacho-mayorista" className="mt-6 scroll-mt-4 rounded-xl border border-ink/15 bg-white p-4 sm:p-5">
     <h2 className="font-semibold">Agrupar pedidos mayoristas en un despacho</h2>
-    <p className="mt-1 text-sm text-ink/75">Elegí dos o más pedidos que viajan juntos. Se incluyen sus unidades pendientes de despachar.</p>
-    {orders.length < 2 ? <p className="mt-3 text-sm">Los pedidos aparecen acá cuando figuran comprados al proveedor y tienen unidades pendientes de enviar.</p>
+    <p className="mt-1 text-sm text-ink/75">Elegí dos o más pedidos que viajan juntos. Se incluyen las unidades disponibles para despachar.</p>
+    {orders.length < 2 ? <p className="mt-3 text-sm">Confirmá la seña y marcá los productos como pedidos al proveedor para que aparezcan acá.</p>
       : <form onSubmit={submit} className="mt-3">
         <fieldset disabled={busy} className="space-y-3">
           <legend className="sr-only">Datos y pedidos del despacho</legend>

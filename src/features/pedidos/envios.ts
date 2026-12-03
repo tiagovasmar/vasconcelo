@@ -12,7 +12,8 @@ import { parseRateInput, toRate10k } from "@/features/fx/convert";
 import { getEffectiveRate } from "@/features/fx/service";
 import { formatARS } from "@/lib/format";
 import { advanceFromFacts, ensureTrack, lineProgress, newId, paymentTotals, sha, trackLock } from "./service";
-import { rank, SHIPMENT_LABEL, shipmentRank, SHIPMENT_STATUSES, senaFor, type ShipmentStatus, type Stage, type TrackKind } from "./etapas";
+import { hasWholesaleDeposit, listWholesaleLineChecks, mayPackOrderLine, recordedSupplierPurchase } from "./wholesale-line-checks";
+import { SHIPMENT_LABEL, shipmentRank, SHIPMENT_STATUSES, senaFor, type ShipmentStatus, type Stage, type TrackKind } from "./etapas";
 
 /**
  * Envíos internacionales agrupados y entregas parciales. El avance de un envío se refleja SOLO en los artículos (y cantidades) que viajaron en él:
@@ -141,7 +142,9 @@ export async function setShipmentItem(db: Db | Tx, shipmentId: string, body: unk
     await trackLock(tx, line.inquiryId);
     const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, line.inquiryId));
     if (!track || track.cancelledAt) return fail(409, "order_rule", "El pedido no tiene seguimiento activo.");
-    if (rank(track.kind as TrackKind, track.stage) < rank(track.kind as TrackKind, "comprado_proveedor")) return fail(409, "order_rule", "El pedido todavía no figura como comprado al proveedor.");
+    if (!await mayPackOrderLine(tx, track, lineId)) return fail(409, "order_rule", track.kind === "mayorista"
+      ? "Marcá el producto como pedido al proveedor y confirmá la seña antes de incluirlo en un despacho."
+      : "El pedido todavía no figura como comprado al proveedor.");
     const [others] = await tx.select({ n: sql<number>`coalesce(sum(${shipmentItems.quantity}), 0)::int` }).from(shipmentItems).where(and(eq(shipmentItems.lineId, lineId), sql`${shipmentItems.shipmentId} <> ${shipmentId}`));
     const [assigned] = await tx.select({ n: sql<number>`coalesce(sum(${importAllocations.quantity}), 0)::int` }).from(importAllocations).where(eq(importAllocations.orderLineId, lineId));
     others.n += assigned.n;
@@ -305,16 +308,23 @@ async function txShipmentSummary(db: Db, ids: string[]) {
     .orderBy(costPurchases.purchasedAt, costPurchases.id);
 }
 
-/** Artículos de encargos y mayoristas que pueden sumarse a un envío (pedido comprado al proveedor, con unidades sin enviar). */
+/** Artículos comprados al proveedor con unidades sin enviar. */
 export async function shippableLines(db: Db | Tx, wholesaleIds?: string[]) {
   const rows = await db.select({ line: inquiryLines, track: orderTracks, name: inquiries.contactName }).from(inquiryLines).innerJoin(orderTracks, eq(orderTracks.inquiryId, inquiryLines.inquiryId)).innerJoin(inquiries, eq(inquiries.id, inquiryLines.inquiryId))
     .where(and(inArray(inquiryLines.fulfillment, ["encargo", "mayorista"]), sql`${orderTracks.cancelledAt} is null`,
       recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`),
       wholesaleIds ? and(eq(orderTracks.kind, "mayorista"), inArray(orderTracks.inquiryId, wholesaleIds)) : undefined));
   const out: Array<{ lineId: number; inquiryId: string; kind: TrackKind; name: string | null; title: string; sku: string; quantity: number; notShipped: number }> = [];
+  const pendingChecks = rows.filter(row => row.track.kind === "mayorista" && !recordedSupplierPurchase(row.track));
+  const checks = await listWholesaleLineChecks(db, pendingChecks.map(row => row.line.id));
+  const deposits = new Map<string, boolean>();
   for (const r of rows) {
     const kind = r.track.kind as TrackKind;
-    if (rank(kind, r.track.stage) < rank(kind, "comprado_proveedor")) continue;
+    if (!recordedSupplierPurchase(r.track)) {
+      if (!checks.get(r.line.id)?.ordered) continue;
+      if (!deposits.has(r.track.inquiryId)) deposits.set(r.track.inquiryId, await hasWholesaleDeposit(db, r.track));
+      if (!deposits.get(r.track.inquiryId)) continue;
+    }
     const [used] = await db.select({ n: sql<number>`coalesce(sum(${shipmentItems.quantity}), 0)::int` }).from(shipmentItems).where(eq(shipmentItems.lineId, r.line.id));
     const [assigned] = await db.select({ n: sql<number>`coalesce(sum(${importAllocations.quantity}), 0)::int` }).from(importAllocations).where(eq(importAllocations.orderLineId, r.line.id));
     used.n += assigned.n;

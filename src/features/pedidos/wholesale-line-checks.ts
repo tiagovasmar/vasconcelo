@@ -2,10 +2,12 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
+import type { Tx } from "@/db/lock";
 import { adminSettings, inquiryLines, orderTracks } from "@/db/schema";
 import { isRecordArchived } from "@/features/admin/record-archives";
 import { SaleError } from "@/features/sales/errors";
-import { trackLock } from "./service";
+import { rank, senaFor, type TrackKind } from "./etapas";
+import { paymentTotals, trackLock } from "./service";
 
 const prefix = "wholesale_line_check:";
 const stateSchema = z.object({ ordered: z.boolean(), note: z.string().max(500) });
@@ -24,10 +26,30 @@ function lineCheck(row?: { value: string; updatedAt: number }): WholesaleLineChe
   return { ...stateSchema.parse(JSON.parse(row.value)), version: row.updatedAt };
 }
 
-export async function listWholesaleLineChecks(db: Db, lineIds: number[]) {
+export async function listWholesaleLineChecks(db: Db | Tx, lineIds: number[]) {
   if (lineIds.length === 0) return new Map<number, WholesaleLineCheck>();
   const rows = await db.select().from(adminSettings).where(inArray(adminSettings.key, lineIds.map(id => prefix + id)));
   return new Map(rows.map(row => [Number(row.key.slice(prefix.length)), lineCheck(row)]));
+}
+
+type OrderTrack = typeof orderTracks.$inferSelect;
+
+export function recordedSupplierPurchase(track: OrderTrack) {
+  const kind = track.kind as TrackKind;
+  return rank(kind, track.stage) >= rank(kind, "comprado_proveedor");
+}
+
+export async function hasWholesaleDeposit(db: Db | Tx, track: OrderTrack) {
+  const deposit = senaFor(track.agreedMinor, "mayorista", track.agreedUsdMinor);
+  return deposit !== null && (await paymentTotals(db, track.inquiryId)).confirmedMinor >= deposit;
+}
+
+/** Los encargos y los pedidos con una compra ya registrada conservan su flujo anterior. */
+export async function mayPackOrderLine(db: Db | Tx, track: OrderTrack, lineId: number) {
+  if (recordedSupplierPurchase(track)) return true;
+  if (track.kind !== "mayorista") return false;
+  const checks = await listWholesaleLineChecks(db, [lineId]);
+  return checks.get(lineId)?.ordered === true && await hasWholesaleDeposit(db, track);
 }
 
 export async function saveWholesaleLineCheck(db: Db, inquiryId: string, body: unknown, actorEmail: string, now = Date.now()) {

@@ -14,6 +14,7 @@ import { AdminRecordDelete } from "@/components/admin-record-delete";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { listWholesaleLineChecks } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
+import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
 import { BALANCE_TAB_LABEL, balanceTab, LOGISTICS_LABEL, logisticsLabel, wholesaleOrderTotal, type BalanceTab, type LogisticsLabel } from "@/features/pedidos/estado-mayorista";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +52,8 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const rowCount = selectedBalance ? byBalance[selectedBalance].length : allRows.length;
   const wholesaleIds = groups.flatMap(group => group.rows.filter(row => row.kind === "mayorista").map(row => row.reference));
   const [previewLines, galleries] = wholesaleIds.length > 0 ? await Promise.all([
-    db.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId, title: inquiryLines.title, quantity: inquiryLines.quantity, productId: inquiryLines.productId })
+    db.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId, title: inquiryLines.title, quantity: inquiryLines.quantity, productId: inquiryLines.productId,
+      unitPriceUsdMinor: inquiryLines.unitPriceUsdMinor, unitPriceMinor: inquiryLines.unitPriceMinor, lineSubtotalMinor: inquiryLines.lineSubtotalMinor })
       .from(inquiryLines).where(inArray(inquiryLines.inquiryId, wholesaleIds)).orderBy(inquiryLines.id),
     loadGalleries(db),
   ]) : [[], new Map()] as const;
@@ -90,12 +92,6 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
           {selectedBalance && <input type="hidden" name="saldo" value={selectedBalance} />}
           <label className="grid min-w-0 max-w-full gap-1 text-sm">Cliente, teléfono, referencia o guía
             <input name="q" defaultValue={search} maxLength={100} className="min-h-11 min-w-0 rounded-md border border-ink/40 bg-white px-3" />
-          </label>
-          <label className="grid min-w-0 max-w-full gap-1 text-sm">Etapa
-            <select name="etapa" defaultValue={stage ?? ""} className="min-h-11 min-w-0 rounded-md border border-ink/40 bg-white px-3">
-              <option value="">Todas</option>
-              {stageOptions.map((option) => <option key={option} value={option}>{STAGE_LABEL[option]}</option>)}
-            </select>
           </label>
           <button className="min-h-11 rounded-md bg-ink px-4 text-sm font-semibold text-paper">Filtrar</button>
           {(search || stage) && <Link href={archived ? "/admin/pedidos?tipo=mayorista&eliminados=1" : "/admin/pedidos?tipo=mayorista"} className="self-center text-sm underline">Limpiar filtros</Link>}
@@ -142,10 +138,17 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                     {wholesale && r.phone && <span className="block text-xs text-ink/75">{r.phone}</span>}
                     {preview.length > 0 && <div className="mt-2 max-w-64" data-testid="pedido-productos-preview">
                       <ul className="space-y-1" aria-label="Productos del pedido">
-                        {preview.slice(0, 3).map(line => <li key={line.id} className="flex items-center gap-2 text-xs">
-                          <AdminOrderProductPhoto src={(parseGallery(galleries.get(line.productId)) ?? [{ src: productImages.get(line.productId) }])[0]?.src} title={line.title} size={28} />
-                          <span className="line-clamp-2" title={line.title}><b>{line.quantity}×</b> {line.title}</span>
-                        </li>)}
+                        {preview.slice(0, 3).map(line => {
+                          const price = wholesaleLinePrice(line);
+                          const gallery = parseGallery(galleries.get(line.productId));
+                          return <li key={line.id} className="flex items-center gap-2 text-xs">
+                            <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(line.productId)} title={line.title} size={28} />
+                            <span className="min-w-0">
+                              <span className="line-clamp-2" title={line.title}><b>{line.quantity}×</b> {line.title}</span>
+                              {price && <b className="block tabular-nums">{formatWholesaleLinePrice(price.subtotal, price.currency)}</b>}
+                            </span>
+                          </li>;
+                        })}
                       </ul>
                       <Link href={`/admin/pedidos/${r.reference}#productos`} className="mt-1 inline-block text-xs font-semibold text-ink/75 underline">
                         {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{orderedCount}/{preview.length} marcados
@@ -155,7 +158,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                   <td className="p-2">{kind === "mayorista" ? r.tracking ? <><span className="block text-xs">{r.carrier}</span><span className="break-all font-mono">{r.tracking}</span></> : "Sin guía" : kindName[r.kind]}</td>
                   <td className="p-2">{wholesaleList ? (() => { const label = logisticsLabel(r.logistics); return <>
                     <span data-testid="logistica" data-logistica={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[label]}`}>{LOGISTICS_LABEL[label]}</span>
-                    <span className="mt-1 block text-xs text-ink/75">{r.cancelled ? <b className="text-vermilion">Cancelado</b> : <>Etapa: {STAGE_LABEL[r.stage as Stage] ?? r.stage}</>}</span>
+                    {r.cancelled && <b className="mt-1 block text-xs text-vermilion">Cancelado</b>}
                   </>; })() : r.cancelled ? <b className="text-vermilion">Cancelado</b> : STAGE_LABEL[r.stage as Stage] ?? r.stage}</td>
                   <td className="p-2 text-right">{r.agreedMinor === null ? <span className="text-ink/75">A confirmar</span> : r.agreedUsdMinor === null ? formatARS(r.agreedMinor) : formatUSD(r.agreedUsdMinor)}{wholesale && r.rate10k && <span className="block text-xs text-ink/75">{formatRate(r.rate10k)} por USD</span>}</td>
                   <td className="p-2 text-right">{amount(r.confirmedMinor)}

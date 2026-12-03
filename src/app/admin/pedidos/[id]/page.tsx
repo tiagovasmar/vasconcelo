@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { eq } from "drizzle-orm";
+import { inquiryLines } from "@/db/schema";
 import { AdminOrderCustomer } from "@/components/admin-order-customer";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { AdminWholesaleLineCheck } from "@/components/admin-wholesale-line-check";
@@ -33,6 +35,7 @@ import { CopyButton } from "@/components/copy-button";
 import { stockStateFor } from "@/features/pedidos/stock-comprobante";
 import { emptyWholesaleLineCheck, listWholesaleLineChecks } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
+import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
 
 export const dynamic = "force-dynamic";
 
@@ -73,9 +76,24 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     : [[], 0, null] as const;
   const [additions, additionBlock] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id)]) : [[], null] as const;
   const additionsById = new Map(additions.map((a) => [a.id, a]));
-  const [productChecks, galleries] = kind === "mayorista" ? await Promise.all([
+  const [productChecks, galleries, savedPrices] = kind === "mayorista" ? await Promise.all([
     listWholesaleLineChecks(db, items.map(item => item.lineId)), loadGalleries(db),
-  ]) : [new Map(), new Map()] as const;
+    db.select({ id: inquiryLines.id, quantity: inquiryLines.quantity, unitPriceMinor: inquiryLines.unitPriceMinor,
+      unitPriceUsdMinor: inquiryLines.unitPriceUsdMinor, lineSubtotalMinor: inquiryLines.lineSubtotalMinor,
+      discount: inquiryLines.promotionDiscountMinor }).from(inquiryLines).where(eq(inquiryLines.inquiryId, id)),
+  ]) : [new Map(), new Map(), []] as const;
+  const linePrices = new Map(savedPrices.map(line => [line.id, wholesaleLinePrice(line)]));
+  const productSubtotal = { USD: 0, ARS: 0 };
+  let unpricedLines = 0;
+  for (const price of linePrices.values()) {
+    if (price) productSubtotal[price.currency] += price.subtotal;
+    else unpricedLines++;
+  }
+  const productSubtotalLabel = [
+    productSubtotal.USD && formatWholesaleLinePrice(productSubtotal.USD, "USD"),
+    productSubtotal.ARS && formatWholesaleLinePrice(productSubtotal.ARS, "ARS"),
+  ].filter(Boolean).join(" + ");
+  const productPromotions = savedPrices.reduce((sum, line) => sum + line.discount, 0);
   const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const history = [
     ...events.map((e) => ({ ...e, id: `event:${e.id}` })),
@@ -106,11 +124,11 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     defaultValue: track?.agreedMinor ? String(track.agreedMinor / 100) : "",
   }, ...adjustmentFields]} submit="Guardar importe" ok="Importe guardado." idempotent={false} testId="form-importe" />;
 
-  const stageSection = track && (
+  const stageSection = track && kind !== "mayorista" && (
           <section className={card} id="entrega" data-testid="admin-etapa">
             <h2 className={h2}>Etapa del pedido</h2>
             <p className="mt-1 text-lg font-bold" data-testid="admin-etapa-actual">{track.cancelledAt ? lostWhole ? "Pedido completo perdido" : "Cancelado" : STAGE_LABEL[track.stage as Stage]}</p>
-            <details className="mt-2" open={kind !== "mayorista"}><summary className="cursor-pointer text-sm font-semibold underline">Ver etapas del pedido</summary>
+            <details className="mt-2" open><summary className="cursor-pointer text-sm font-semibold underline">Ver etapas del pedido</summary>
             <ol className="mt-2 flex flex-wrap gap-2 text-xs" aria-label="Etapas">
               {stagesFor(kind).map((s) => { const done = events.some((e) => e.kind === "stage" && e.stage === s); return <li key={s} className={`rounded-full px-2.5 py-1 ring-1 ${s === track.stage ? "bg-emerald text-paper ring-emerald" : done ? "bg-emerald/10 ring-emerald/40" : "ring-ink/20 text-ink/75"}`}>{STAGE_LABEL[s]}</li>; })}
             </ol></details>
@@ -137,19 +155,44 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
         <h2 id="productos-mayoristas" className={h2}>Productos del pedido</h2>
         <p className="mt-1 text-xs text-ink/75">Marcá cada producto cuando hayas pedido la cantidad indicada al proveedor. Las notas son internas.</p>
-        {items.length ? <ul className="mt-2 divide-y divide-ink/10">
-          {items.map(item => <li key={item.lineId} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,0.65fr)] sm:gap-5" data-testid="mayorista-control-producto">
-            <div className="flex min-w-0 items-center gap-3">
-              <AdminOrderProductPhoto src={(parseGallery(galleries.get(item.productId)) ?? [{ src: productImages.get(item.productId) }])[0]?.src} title={item.title} size={56} />
-              <div className="min-w-0">
-                <p className="break-words text-sm font-semibold">{item.title}</p>
-                <p className="text-xs text-ink/75">{item.quantity} u. · {item.sku}{item.additionId ? " · Agregado posterior" : ""}</p>
-              </div>
+        {items.length ? <>
+          <dl className="mt-3 grid gap-3 rounded-lg bg-emerald/10 p-3 sm:grid-cols-2" data-testid="subtotal-productos">
+            <div><dt className="text-sm font-semibold">{unpricedLines && productSubtotalLabel ? "Subtotal de productos con precio" : "Subtotal de productos"}</dt>
+              <dd className="text-xl font-extrabold tabular-nums">{productSubtotalLabel || "A cotizar"}</dd>
+              {unpricedLines > 0 && <dd className="text-xs text-ink/75">{unpricedLines === 1 ? "1 línea sin precio unitario" : `${unpricedLines} líneas sin precio unitario`}</dd>}
+              {productPromotions > 0 && <dd className="text-xs text-ink/75">Descuento registrado: {formatWholesaleLinePrice(productPromotions, "ARS")}</dd>}
             </div>
-            <AdminWholesaleLineCheck endpoint={ep} lineId={item.lineId} title={item.title}
-              editable={!archived && track?.cancelledAt === null} initial={productChecks.get(item.lineId) ?? emptyWholesaleLineCheck} />
-          </li>)}
-        </ul> : <p className="mt-2 text-sm text-ink/75">Este pedido todavía no tiene productos cargados.</p>}
+            <div><dt className="text-sm font-semibold">Total acordado{track?.shippingCostMinor ? " con envío" : ""}</dt>
+              <dd className="text-xl font-extrabold tabular-nums">{agreedWithShipping === null || shippingPending ? "A confirmar" : amountForSummary(agreedWithShipping, track?.shippingCostMinor ? null : track?.agreedUsdMinor)}</dd>
+              {track?.shippingCostMinor ? <dd className="text-xs text-ink/75">Envío cotizado: {formatARS(track.shippingCostMinor)}</dd> : null}
+            </div>
+          </dl>
+          <ul className="mt-2 divide-y divide-ink/10">
+            {items.map(item => {
+              const price = linePrices.get(item.lineId);
+              const gallery = parseGallery(galleries.get(item.productId));
+              return <li key={item.lineId} className="py-3" data-testid="mayorista-control-producto">
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.7fr)] sm:items-center sm:gap-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(item.productId)} title={item.title} size={56} />
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold">{item.title}</p>
+                      <p className="text-xs text-ink/75">{item.quantity} u. · {item.sku}{item.additionId ? " · Agregado posterior" : ""}</p>
+                    </div>
+                  </div>
+                  {price ? <dl className="grid grid-cols-2 gap-2 rounded-md bg-paper-2 px-3 py-2 tabular-nums" aria-label="Precios del producto">
+                    <div><dt className="text-xs text-ink/75">Precio unitario</dt><dd className="text-sm font-semibold">{formatWholesaleLinePrice(price.unit, price.currency)}</dd></div>
+                    <div><dt className="text-xs text-ink/75">Subtotal</dt><dd className="text-base font-extrabold">{formatWholesaleLinePrice(price.subtotal, price.currency)}</dd></div>
+                  </dl> : <p className="rounded-md bg-paper-2 px-3 py-2 text-sm font-semibold">Precio unitario pendiente</p>}
+                </div>
+                <div className="mt-2">
+                  <AdminWholesaleLineCheck endpoint={ep} lineId={item.lineId} title={item.title}
+                    editable={!archived && track?.cancelledAt === null} initial={productChecks.get(item.lineId) ?? emptyWholesaleLineCheck} />
+                </div>
+              </li>;
+            })}
+          </ul>
+        </> : <p className="mt-2 text-sm text-ink/75">Este pedido todavía no tiene productos cargados.</p>}
       </section>}
       {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return describeDelivery(JSON.parse(i.deliveryJson)); } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
       {stockState && <p className={`mt-2 border-l-4 p-3 text-sm ${"failed" in stockState || allRejected ? "border-vermilion bg-vermilion/10" : "border-emerald bg-emerald/10"}`} data-testid="admin-stock-comprobante">
@@ -197,7 +240,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         <nav aria-label="Gestión del pedido mayorista" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
           <a className="underline" href="#productos">Productos</a>
           <a className="underline" href="#admin-pago">Pagos</a>
-          <a className="underline" href="#entrega">Etapa</a>
+          <a className="underline" href="#entrega">Entregas</a>
           <a className="underline" href="#admin-mayorista-guia">Seguimiento</a>
           <a className="underline" href="#admin-mayorista-costos">Costos y ganancia</a>
         </nav>
@@ -277,7 +320,6 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           </section>
 
           <AdminOrderCustomer inquiry={i} track={track} payments={payments} refunded={paidRefunds} items={items} costs={wholesaleCosts} />
-          {kind === "mayorista" && stageSection}
           {kind === "mayorista" && <AdminWholesaleOrder id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber}
             costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
             refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission}
@@ -314,7 +356,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
             )}
           </section>
 
-          <section className={card} data-testid="admin-articulos">
+          <section className={card} id={kind === "mayorista" ? "entrega" : undefined} data-testid="admin-articulos">
             <h2 className={h2}>{kind === "mayorista" ? "Entregas parciales y costo por artículo" : "Artículos, entregas parciales y costo"}</h2>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">

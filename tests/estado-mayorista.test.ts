@@ -8,7 +8,7 @@ import { createInquiry, hashToken } from "@/features/inquiries/service";
 import { customerOrderView, lineProgress, listOrders, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { addWholesaleCost, voidWholesaleCost, listWholesaleOrderCosts } from "@/features/pedidos/mayorista-admin";
 import { confirmPayment, uploadReceipt } from "@/features/pedidos/pagos";
-import { createShipment, createWholesaleDispatch, listShipments, setShipmentItem, updateShipmentCosts, updateShipmentCustomsPayment } from "@/features/pedidos/envios";
+import { createShipment, createWholesaleDispatch, listShipments, setShipmentItem, shippableLines, updateShipmentCosts, updateShipmentCustomsPayment } from "@/features/pedidos/envios";
 import { spendingReport } from "@/features/contabilidad/spending";
 import { listWholesaleLineChecks, saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 import { balanceTab, logisticsLabel, wholesaleOrderTotal } from "@/features/pedidos/estado-mayorista";
@@ -94,6 +94,18 @@ describe("pestañas por saldo del cliente", () => {
 });
 
 describe("etiqueta de logística", () => {
+  it("habilita el producto marcado para un despacho con seña confirmada, sin cambiar manualmente la etapa", async () => {
+    const ref = await wholesaleOrder();
+    const [item] = await lineProgress(db, ref);
+    const sh = await createShipment(db, { label: "Despacho del checklist", idempotencyKey: key() }, actor, day(1));
+    await saveWholesaleLineCheck(db, ref, { lineId: item.lineId, version: 0, ordered: true }, actor.email, day(1));
+    expect(await shippableLines(db, [ref])).toEqual([]);
+    await expect(setShipmentItem(db, sh.id, { lineId: item.lineId, quantity: 4 })).rejects.toMatchObject({ code: "order_rule" });
+    await pay(ref, 1_000_000);
+    expect((await shippableLines(db, [ref]))[0]).toMatchObject({ lineId: item.lineId, notShipped: 4 });
+    expect(await setShipmentItem(db, sh.id, { lineId: item.lineId, quantity: 4 })).toEqual({ changed: true });
+  });
+
   it("agrupa pedidos de forma atómica y suma el costo del despacho una sola vez", async () => {
     const orderIds = [await wholesaleOrder(), await wholesaleOrder(), await wholesaleOrder()];
     for (const id of orderIds) {
