@@ -19,6 +19,7 @@ import * as chinaFigures from "./china-figures";
 import * as chinaPikachuBalls from "./china-pikachu-balls";
 import * as chinaBlackWhite from "./china-black-white";
 import * as bandai from "./bandai";
+import * as lorcana from "./lorcana";
 import { pullRates } from "./pull-rates";
 import { withSupplierPhotos, withWholesaleCover } from "./fotos-proveedor";
 import { withSlimPackPhoto } from "./fotos-slim";
@@ -30,9 +31,9 @@ import { withSlimPackPhoto } from "./fotos-slim";
 export const realCatalog: Catalog = {
   // Destacados del inicio, en orden. Storm Emeralda es la expansión destacada del hero.
   featuredIds: ["storm-caja", "storm-sobre", "abyss-eye-caja", "30th-celebration-caja"],
-  sources: [...sourcesJa, ...jaCajas.sources, ...jaNoviembre.sources, ...auraSeeker.sources, ...vstarUniverse.sources, ...zh.sources, china30thSets.source, ...chinaFigures.sources, chinaPikachuBalls.source, ...chinaBlackWhite.sources, ...bandai.sources, ...japonMiamiSources],
+  sources: [...sourcesJa, ...jaCajas.sources, ...jaNoviembre.sources, ...auraSeeker.sources, ...vstarUniverse.sources, ...zh.sources, china30thSets.source, ...chinaFigures.sources, chinaPikachuBalls.source, ...chinaBlackWhite.sources, ...bandai.sources, ...lorcana.sources, ...japonMiamiSources],
   expansions: [...expansionsJa, ...jaCajas.expansions, ...jaNoviembre.expansions, ...auraSeeker.expansions, ...vstarUniverse.expansions, ...zh.expansions, ...chinaBlackWhite.expansions],
-  products: withJapanWholesaleProducts([...productsJa, ...jaCajas.products, ...jaNoviembre.products, ...auraSeeker.products, ...vstarUniverse.products, ...zh.products.filter((p) => !chinaNoviembre.some((n) => n.id === p.id)), ...chinaNoviembre, ...china151Slim, ...china30thSets.products, ...chinaFigures.products, ...chinaPikachuBalls.products, ...chinaBlackWhite.products, ...accesorios].map((p) => { const usd = (pricesNovember as Record<string, number>)[p.id]; return withSlimPackPhoto(withSupplierPhotos(usd === undefined ? p : { ...p, priceBase: "usd", priceUsdMinor: Math.round(usd * 100) })); }).concat(bandai.products, chinaDiciembre)).map(withWholesaleCover),
+  products: withJapanWholesaleProducts([...productsJa, ...jaCajas.products, ...jaNoviembre.products, ...auraSeeker.products, ...vstarUniverse.products, ...zh.products.filter((p) => !chinaNoviembre.some((n) => n.id === p.id)), ...chinaNoviembre, ...china151Slim, ...china30thSets.products, ...chinaFigures.products, ...chinaPikachuBalls.products, ...chinaBlackWhite.products, ...accesorios].map((p) => { const usd = (pricesNovember as Record<string, number>)[p.id]; return withSlimPackPhoto(withSupplierPhotos(usd === undefined ? p : { ...p, priceBase: "usd", priceUsdMinor: Math.round(usd * 100) })); }).concat(bandai.products, lorcana.products, chinaDiciembre)).map(withWholesaleCover),
   pullRates,
   guarantees: [...guaranteesJa, ...jaCajas.guarantees, ...zh.guarantees],
 };

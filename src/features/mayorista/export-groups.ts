@@ -11,6 +11,7 @@ export const exportGroups = [
   { id: "other-pokemon", label: "Pokémon · Sobres y accesorios" },
   { id: "one-piece", label: "One Piece" },
   { id: "dragon-ball", label: "Dragon Ball" },
+  { id: "lorcana", label: "Disney Lorcana" },
 ] as const;
 
 export type ExportGroupId = (typeof exportGroups)[number]["id"];
@@ -19,6 +20,7 @@ export function exportGroup(row: Pick<WholesaleRow, "productId" | "title" | "kin
   // El juego tiene prioridad sobre el formato y el idioma de la caja.
   if (row.game === "one-piece" || row.productId.startsWith("one-piece-")) return "one-piece";
   if (row.game === "dragon-ball" || row.productId.startsWith("dragon-ball-")) return "dragon-ball";
+  if (row.game === "lorcana" || row.productId.startsWith("lorcana-")) return "lorcana";
   const text = `${row.productId} ${row.title ?? ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (row.kind === "box" && /\bslim\b/.test(text)) return "slim";
   if (row.kind === "box" && row.language === "zh") return "chinese-boxes";

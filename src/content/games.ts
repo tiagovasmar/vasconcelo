@@ -1,10 +1,11 @@
-export const catalogGames = ["pokemon", "one-piece", "dragon-ball"] as const;
+export const catalogGames = ["pokemon", "one-piece", "dragon-ball", "lorcana"] as const;
 export type CatalogGame = (typeof catalogGames)[number];
 
 export const gameLabel: Record<CatalogGame, string> = {
   pokemon: "Pokémon",
   "one-piece": "One Piece",
   "dragon-ball": "Dragon Ball",
+  lorcana: "Disney Lorcana",
 };
 
 export function parseGame(value: string | string[] | undefined): CatalogGame {

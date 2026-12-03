@@ -34,6 +34,7 @@ const GROUPS: Array<{ id: DirectGroup; label: string; short: string }> = [
   { id: "pokemon-zh", label: "Pokémon chino", short: "Pokémon CN" },
   { id: "one-piece", label: "One Piece", short: "One Piece" },
   { id: "dragon-ball", label: "Dragon Ball", short: "Dragon Ball" },
+  { id: "lorcana", label: "Disney Lorcana", short: "Lorcana" },
 ];
 const CATEGORIES: Array<{ id: DirectCategory; label: string; one: string }> = [
   { id: "caja", label: "Cajas de sobres", one: "Caja" },

@@ -1,5 +1,6 @@
 import { usdToArsMinor } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
+import type { CatalogGame } from "@/content/games";
 
 /**
  * Cálculo mayorista PURO (sin base de datos ni servidor): lo usan el servidor, que es quien decide, y el navegador, solo para mostrar el total mientras la persona elige cantidades.
@@ -47,7 +48,7 @@ export function tierFor(tiers: Tier[], qty: number): Tier | null {
 }
 
 export type WholesaleRow = {
-  game?: "pokemon" | "one-piece" | "dragon-ball";
+  game?: CatalogGame;
   productId: string; slug: string; sku: string; title: string; language: string; kind: string; image: { src: string; alt: string } | null;
   /** Precios por tramo en USD y en pesos (conversión única del sitio). */
   tiers: Array<{ minQty: number; unitUsdMinor: number; unitArsMinor: number | null }>;

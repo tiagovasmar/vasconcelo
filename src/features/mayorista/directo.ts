@@ -53,7 +53,7 @@ export const directTrackingPath = (reference: string) => `/seguimiento/${encodeU
 
 /* ---------- Catálogo para la landing ---------- */
 
-export type DirectGroup = "pokemon-ja" | "pokemon-zh" | "one-piece" | "dragon-ball";
+export type DirectGroup = "pokemon-ja" | "pokemon-zh" | "one-piece" | "dragon-ball" | "lorcana";
 /** Categoría de producto en la landing (formato que compra un revendedor). */
 export type DirectCategory = "caja" | "slim" | "sobres" | "especial";
 export type DirectRow = WholesaleRow & {
@@ -70,6 +70,7 @@ export function groupFor(row: Pick<WholesaleRow, "game" | "language">): DirectGr
   const game = row.game ?? "pokemon";
   if (game === "one-piece") return "one-piece";
   if (game === "dragon-ball") return "dragon-ball";
+  if (game === "lorcana") return "lorcana";
   if (row.language === "ja") return "pokemon-ja";
   if (row.language === "zh" || row.language === "zh-TW") return "pokemon-zh";
   return null;
@@ -81,7 +82,7 @@ export const isSlim = (p: { title: string; variant?: string; aliases?: string[] 
 const categoryFor = (kind: string, slim: boolean): DirectCategory =>
   kind === "box" ? (slim ? "slim" : "caja") : kind === "booster" || kind === "pack" ? "sobres" : "especial";
 
-const GAME_LABEL: Record<string, { label: string; order: number }> = { pokemon: { label: "Pokémon", order: 10 }, "one-piece": { label: "One Piece", order: 30 }, "dragon-ball": { label: "Dragon Ball", order: 40 } };
+const GAME_LABEL: Record<string, { label: string; order: number }> = { pokemon: { label: "Pokémon", order: 10 }, "one-piece": { label: "One Piece", order: 30 }, "dragon-ball": { label: "Dragon Ball", order: 40 }, lorcana: { label: "Disney Lorcana", order: 50 } };
 const LANGUAGE_ORDER: Record<string, number> = { ja: 0, zh: 1, "zh-TW": 2, en: 3, es: 4 };
 
 /** Sección del catálogo: juego + idioma (por pedido del dueño: no se divide por serie ni era). */
