@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, notLike, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import { inquiryLines, inquirySales, metaConversionEvents, metaOrderAttributions, orderPayments, orderTracks, sales } from "@/db/schema";
@@ -65,7 +65,8 @@ export async function flushMetaConversions(db: Db, options: { limit?: number; no
         await tx.update(metaConversionEvents).set({ status: "skipped", lastError: "Consentimiento retirado o fecha fuera de la ventana de Meta." }).where(eq(metaConversionEvents.eventId, row.id)); return false;
       }
       const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, event.inquiryId));
-      const [sale] = await tx.select({ id: sales.id }).from(inquirySales).innerJoin(sales, eq(sales.id, inquirySales.saleId)).where(and(eq(inquirySales.inquiryId, event.inquiryId), eq(inquirySales.active, true), eq(sales.status, "registrada"))).limit(1);
+      const [sale] = await tx.select({ id: sales.id }).from(inquirySales).innerJoin(sales, eq(sales.id, inquirySales.saleId))
+        .where(and(eq(inquirySales.inquiryId, event.inquiryId), eq(inquirySales.active, true), eq(sales.status, "registrada"), notLike(sales.idempotencyKey, "comprobante-%"))).limit(1);
       const [paid] = await tx.select({ total: sql<string>`coalesce(sum(${orderPayments.amountMinor}), 0)` }).from(orderPayments).where(and(eq(orderPayments.inquiryId, event.inquiryId), eq(orderPayments.status, "confirmado")));
       if (track?.cancelledAt || (!sale && (!track?.agreedMinor || Number(paid.total) < track.agreedMinor))) {
         await tx.update(metaConversionEvents).set({ status: "skipped", lastError: "El pedido se canceló o ya no tiene el cobro completo confirmado." }).where(eq(metaConversionEvents.eventId, row.id)); return false;

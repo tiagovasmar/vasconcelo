@@ -196,7 +196,8 @@ export async function confirmPayment(db: Db, inquiryId: string, body: unknown, a
       }
       if (hold && confirmedMinor === 0 && amountMinor !== senaFor(track.agreedMinor)) return fail(409, "order_rule", "El primer pago de preventa debe coincidir con la seña del 20%.");
       if (track.kind !== "mayorista" && confirmedMinor + amountMinor > track.agreedMinor) return fail(409, "order_rule", `El pago superaría el importe acordado (${formatARS(track.agreedMinor)}): ya hay confirmado ${formatARS(confirmedMinor)}.`);
-      const excess = Math.max(0, confirmedMinor + amountMinor - track.agreedMinor);
+      const shipping = track.kind === "mayorista" ? track.shippingCostMinor ?? 0 : 0;
+      const excess = Math.max(0, confirmedMinor + amountMinor - track.agreedMinor - shipping);
       const id = newId("PG");
       const [payment] = await tx.insert(orderPayments).values({ id, inquiryId, kind: input.kind, amountMinor, currency: input.currency, amountUsdMinor: input.currency === "USD" ? input.amountMinor : null, exchangeRate10k, method: input.method, status: "confirmado", receiptId: input.receiptId, paidAt: input.paidAt, internalNote: input.internalNote, idempotencyKey: input.idempotencyKey, createdAt: now, createdByEmail: actor.email }).returning();
       if (input.receiptId) await tx.update(paymentReceipts).set({ status: "aceptado", reviewedAt: now, reviewedByEmail: actor.email }).where(eq(paymentReceipts.id, input.receiptId));

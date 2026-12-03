@@ -8,6 +8,12 @@ import { customerOrderView, sharedWholesaleStatus } from "@/features/pedidos/ser
 import { STAGE_LABEL, type Stage } from "@/features/pedidos/etapas";
 import { when } from "@/features/consultas/ui";
 import { orderIfAllowed, viewerForPage } from "@/server/pedido-access";
+import { describeDirectDelivery, directEstimateWithUsd } from "@/features/mayorista/directo";
+
+/** Cómo recibe el pedido quien compró desde la landing mayorista directa (sin datos de otras personas: es su propio pedido). */
+function directDelivery(json: string, shippingCostMinor: number | null): string {
+  try { return describeDirectDelivery(JSON.parse(json), shippingCostMinor); } catch { return "Entrega a coordinar."; }
+}
 
 export const metadata: Metadata = { title: "Seguimiento de tu pedido", robots: { index: false, follow: false }, referrer: "no-referrer" };
 export const dynamic = "force-dynamic";
@@ -25,6 +31,10 @@ export default async function Seguimiento({ params, searchParams }: { params: Pr
   const shared = found ? null : await sharedWholesaleStatus(db, ref, who.viewer.accessToken);
   if (!found && !shared) notFound();
   const view = found ? await customerOrderView(db, ref) : null;
+  const inq = found?.inquiry;
+  const direct = inq && inq.orderKind === "mayorista" && inq.source === "web" && inq.userId === null
+    ? await (async () => { const e = await directEstimateWithUsd(db, inq); return { estimateTotalMinor: e.totalMinor, estimateDepositMinor: e.depositMinor, estimateTotalUsdMinor: e.totalUsdMinor, estimateDepositUsdMinor: e.depositUsdMinor, delivery: directDelivery(inq.deliveryJson, found?.track?.shippingCostMinor ?? null) }; })()
+    : undefined;
   const carrier = shared?.carrier ?? found?.track?.customerCarrier;
   const trackingNumber = shared?.trackingNumber ?? found?.track?.customerTrackingNumber;
   return (
@@ -42,7 +52,7 @@ export default async function Seguimiento({ params, searchParams }: { params: Pr
             </ol>
             <Link href={`/cuenta/ingresar?next=${encodeURIComponent(`/seguimiento/${ref}`)}`} className="mt-4 inline-block text-sm font-semibold underline">Ingresá con tu cuenta para ver pagos y comprobantes</Link>
           </section>
-        ) : view ? <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} linkToken={k} /> : <p className="mt-6 border-l-4 border-gold bg-white p-4" data-testid="sin-seguimiento">Tu pedido todavía no tiene seguimiento: la tienda lo abre cuando confirma disponibilidad e importe. Escribinos por WhatsApp con tu referencia <b className="font-mono">{ref}</b>.</p>}
+        ) : view ? <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} linkToken={k} direct={direct} /> : <p className="mt-6 border-l-4 border-gold bg-white p-4" data-testid="sin-seguimiento">Tu pedido todavía no tiene seguimiento: la tienda lo abre cuando confirma disponibilidad e importe. Escribinos por WhatsApp con tu referencia <b className="font-mono">{ref}</b>.</p>}
         <p className="mt-8 text-sm"><Link href="/sellados" className="font-semibold underline">Seguir explorando</Link></p>
       </div>
     </div>

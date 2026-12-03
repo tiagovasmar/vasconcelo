@@ -1,0 +1,32 @@
+import { getDb } from "@/db/client";
+import { captureMetaAttribution } from "@/features/meta/server";
+import { createDirectOrder } from "@/features/mayorista/directo";
+import { flushQuietly } from "@/features/avisos/outbox";
+import { SaleError } from "@/features/sales/errors";
+import { errorJson, json, rateLimited, readJson, sameOrigin } from "@/server/http";
+import { guestSession } from "@/server/guest-session";
+
+export const runtime = "nodejs";
+
+/**
+ * Pedido mayorista de un INVITADO desde la landing directa. El servidor valida la apertura del catálogo, los tramos publicados, el mínimo y el total esperado
+ * (si cambió, responde 409 `stale` con la cotización nueva). Idempotente por clave y sesión: un doble toque devuelve el mismo pedido y el mismo enlace.
+ */
+export async function POST(req: Request) {
+  if (!sameOrigin(req)) return errorJson(403, "forbidden", "Origen no permitido.");
+  if (await rateLimited(req, "pedido-mayorista-directo", 20, 3600)) return errorJson(429, "rate_limited", "Hiciste varios pedidos seguidos. Esperá un rato o escribinos por WhatsApp.");
+  let body: unknown;
+  try { body = await readJson(req, 20_000); } catch { return errorJson(400, "invalid_input", "La solicitud no es válida."); }
+  const session = await guestSession();
+  try {
+    const r = await createDirectOrder(getDb(), body, { sessionTokenHash: session.sessionTokenHash });
+    if (!r.replayed) await captureMetaAttribution(getDb(), r.reference, req).catch(() => undefined);
+    // Aviso por correo al dueño: ya quedó encolado con el pedido; acá solo se intenta enviarlo (si falla, sigue pendiente en la cola).
+    if (!r.replayed) await flushQuietly(getDb());
+    return session.attach(json({ reference: r.reference, replayed: r.replayed, trackingPath: r.trackingPath, totalArsMinor: r.quote?.totalArsMinor ?? null }, r.replayed ? 200 : 201));
+  } catch (e) {
+    if (e instanceof SaleError) return errorJson(e.status, e.code, e.message, e.details);
+    console.error("[mayorista-directo] error inesperado al guardar el pedido"); // sin datos personales
+    return errorJson(500, "persistence_error", "No pudimos guardar tu pedido. Tu surtido sigue armado: volvé a intentar.");
+  }
+}

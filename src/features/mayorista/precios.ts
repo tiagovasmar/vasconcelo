@@ -170,6 +170,17 @@ export async function wholesaleAccess(db: Db, userId: string | null): Promise<Wh
   return { ok: true };
 }
 
+/**
+ * Acceso de INVITADOS (landing `/mayorista-directo`): no exige cuenta, pero respeta la apertura del catálogo que decide el dueño
+ * (interruptor + condiciones definidas + al menos un tramo publicado). Con el catálogo cerrado no se consulta ni un precio.
+ */
+export async function guestWholesaleAccess(db: Db): Promise<{ ok: true } | { ok: false; missing: string[] }> {
+  const rules = await getRules(db);
+  const tiers = (await db.select({ p: wholesaleTiers.productId }).from(wholesaleTiers).where(eq(wholesaleTiers.state, "publicado")).limit(1)).length;
+  const missing = missingForOpening(rules, tiers);
+  return rules.open && !missing.length ? { ok: true } : { ok: false, missing };
+}
+
 /** El catálogo para clientes usa tramos publicados. La exportación privada del dueño puede usar los tramos cargados. */
 export async function wholesaleCatalog(db: Db, { includeDrafts = false } = {}): Promise<{ rows: WholesaleRow[]; rules: WholesaleRules; rate10k: number | null; fx: EffectiveRate }> {
   const [rules, tiers, products, fx] = await Promise.all([
@@ -214,10 +225,18 @@ export async function quoteWholesalePromotions(db: Db, userId: string, body: unk
   const access = await wholesaleAccess(db, userId);
   if (!access.ok) return fail(403, "forbidden", "El catálogo mayorista no está habilitado para esta cuenta.");
   if (new Set(v.lines.map((l) => l.productId)).size !== v.lines.length) return fail(400, "invalid_input", "No repitas productos.");
+  return priceWholesale(db, v.lines, v.couponCode, now);
+}
+
+/**
+ * Cálculo mayorista completo del SERVIDOR (tramos publicados, mínimos de la regla vigente, cotización única del sitio y promociones del canal mayorista).
+ * Lo comparten el catálogo de cuentas aprobadas y la landing directa de invitados: quien llama ya verificó el acceso.
+ */
+export async function priceWholesale(db: Db, lines: Array<{ productId: string; quantity: number }>, couponCode: string | undefined, now = Date.now()) {
   const { rows, rules, rate10k } = await wholesaleCatalog(db);
-  const q = quote(rows, rules, v.lines, rate10k);
+  const q = quote(rows, rules, lines, rate10k);
   const pricingInput = q.lines.filter((l) => l.status === "ok").map((l) => ({ productId: l.productId, quantity: l.quantity, unitPriceMinor: l.unitArsMinor!, kind: rows.find((r) => r.productId === l.productId)!.kind as ProductKind }));
-  const result = priceCampaigns(pricingInput, priceCart(pricingInput, COMBO_OFF), await listCampaigns(db), { channel: "mayorista", couponCode: v.couponCode, rate10k, now });
+  const result = priceCampaigns(pricingInput, priceCart(pricingInput, COMBO_OFF), await listCampaigns(db), { channel: "mayorista", couponCode, rate10k, now });
   const grossUsd = q.lines.reduce((sum, l) => sum + (l.unitUsdMinor ?? 0) * l.quantity, 0);
   // Conserva la relación entre el total USD original y su equivalente ARS ya redondeado.
   const totalUsdMinor = q.totalArsMinor ? Math.max(0, Math.round(grossUsd * result.pricing.totalMinor / q.totalArsMinor)) : 0;

@@ -1,0 +1,2 @@
+ALTER TABLE "accounting_expenses" ADD COLUMN "category" text DEFAULT 'general' NOT NULL;--> statement-breakpoint
+ALTER TABLE "accounting_expenses" ADD CONSTRAINT "accounting_expenses_category_check" CHECK ("accounting_expenses"."category" in ('general', 'publicidad'));

@@ -1,19 +1,19 @@
 import type { ProfitReport } from "@/features/costos/service";
 import { formatARS } from "@/lib/format";
 
-export function AdminAccountingSummary({ report, outstandingLabel = "Por cobrar" }: { report: ProfitReport; outstandingLabel?: string }) {
+export function AdminAccountingSummary({ report, showBillingAmounts = true }: { report: ProfitReport; showBillingAmounts?: boolean }) {
   const { totals, rows } = report;
   const gain = rows.length > 0 && totals.pendingCostRows === rows.length ? "Pendiente" : formatARS(totals.profitMinor);
   const excess = rows.reduce((sum, row) => sum + Math.max(0, (row.collectedMinor ?? 0) - row.revenueMinor), 0);
-  const items = [
+  const billingItems = [
     ["Vendido", formatARS(totals.billedMinor)],
     ["Cobrado", formatARS(totals.collectedMinor)],
-    [outstandingLabel, formatARS(totals.outstandingMinor)],
-    ["Ganancia calculada", gain],
+    ["Por cobrar", formatARS(totals.outstandingMinor)],
   ];
+  const items = [...(showBillingAmounts ? billingItems : []), ["Ganancia calculada", gain]];
   return (
     <>
-      <dl className="grid grid-cols-2 gap-2 md:grid-cols-4" aria-label="Resumen del período">
+      <dl className={showBillingAmounts ? "grid grid-cols-2 gap-2 md:grid-cols-4" : "grid gap-2"} aria-label={showBillingAmounts ? "Resumen del período" : "Resultado del canal seleccionado"}>
         {items.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-md bg-paper-2 p-2.5">
             <dt className="text-xs font-semibold text-ink/75">{label}</dt>

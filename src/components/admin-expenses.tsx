@@ -15,6 +15,17 @@ const payment: FormField = {
     { value: "tarjeta", label: "Tarjeta" }, { value: "otro", label: "Otro" },
   ],
 };
+const category: FormField = {
+  name: "category", label: "Categoría", type: "select", required: true, options: [
+    { value: "mercaderia", label: "Producto" }, { value: "envio", label: "Envío" },
+    { value: "impuestos", label: "Impuestos" }, { value: "general", label: "Otros" },
+    { value: "publicidad", label: "Otros · Publicidad" },
+  ],
+};
+export const paidExpenseFields: FormField[] = [
+  { ...expenseFields[0], label: "Fecha de pago" }, ...expenseFields.slice(1), payment,
+];
+
 type Expenses = Pick<Awaited<ReturnType<typeof accountingOverview>>, "expenses" | "pendingExpenses" | "pendingSpent">;
 
 export function AdminExpenses({ expenses, pendingExpenses, pendingSpent, filtered }: Expenses & { filtered: boolean }) {
@@ -28,7 +39,7 @@ export function AdminExpenses({ expenses, pendingExpenses, pendingSpent, filtere
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-semibold underline">Anotar un gasto pendiente</summary>
           <div className="mt-3">
-            <AdminForm endpoint={endpoint} fixed={{ pending: true }} submit="Guardar gasto pendiente" ok="Gasto pendiente registrado." fields={expenseFields} testId="gasto-pendiente" />
+            <AdminForm endpoint={endpoint} fixed={{ pending: true }} submit="Guardar gasto pendiente" ok="Gasto pendiente registrado." fields={[...expenseFields, category]} testId="gasto-pendiente" />
           </div>
         </details>
         {pendingExpenses.length ? <ul className="mt-3 divide-y divide-ink/10">
@@ -38,6 +49,7 @@ export function AdminExpenses({ expenses, pendingExpenses, pendingSpent, filtere
                 <p className="min-w-0 break-words font-semibold">{expense.description}</p>
                 <b>{formatARS(expense.amountMinor)}</b>
               </div>
+              <p className="text-ink/70">{category.options?.find((option) => option.value === expense.category)?.label}</p>
               <details className="mt-2">
                 <summary className="cursor-pointer font-semibold underline">Marcar como pagado</summary>
                 <div className="mt-3">
@@ -57,7 +69,7 @@ export function AdminExpenses({ expenses, pendingExpenses, pendingSpent, filtere
           <summary className="cursor-pointer text-sm font-semibold underline">Registrar un gasto ya pagado</summary>
           <div className="mt-3">
             <AdminForm endpoint={endpoint} submit="Guardar gasto" ok="Gasto registrado."
-              fields={[{ ...expenseFields[0], label: "Fecha de pago" }, ...expenseFields.slice(1), payment]} />
+              fields={[...paidExpenseFields, category]} />
           </div>
         </details>
         {expenses.length ? <ul className="mt-3 divide-y divide-ink/10">
@@ -65,7 +77,7 @@ export function AdminExpenses({ expenses, pendingExpenses, pendingSpent, filtere
             <li key={expense.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
                 <p className="break-words font-semibold">{expense.description}</p>
-                <p className="text-ink/70">{date.format(expense.paidAt ?? expense.spentAt)} · {payment.options?.find((option) => option.value === expense.paymentMethod)?.label ?? expense.paymentMethod}</p>
+                <p className="text-ink/70">{category.options?.find((option) => option.value === expense.category)?.label} · {date.format(expense.paidAt ?? expense.spentAt)} · {payment.options?.find((option) => option.value === expense.paymentMethod)?.label ?? expense.paymentMethod}</p>
               </div>
               <b>{formatARS(expense.amountMinor)}</b>
             </li>

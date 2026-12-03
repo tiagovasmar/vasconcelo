@@ -3,7 +3,7 @@ export const META_CONSENT_COOKIE = "vas-meta-consent";
 export const META_BROWSER_COOKIE = "vas-meta-browser";
 export const META_BROWSER_PATTERN = /^[a-f0-9-]{36}$/i;
 export const META_PIXEL_PATTERN = /^\d{5,25}$/;
-export const publicMetaPath = (path: string) => path === "/" || /^\/(sellados|productos|expansiones|como-comprar|mayoristas|proximamente)(\/|$)/.test(path) || path === "/carrito";
+export const publicMetaPath = (path: string) => path === "/" || /^\/(sellados|productos|expansiones|como-comprar|mayoristas|mayorista-directo|proximamente)(\/|$)/.test(path) || path === "/carrito";
 export type MetaConfig = { enabled: boolean; pixelId: string };
 export const DEFAULT_META_CONFIG: MetaConfig = { enabled: false, pixelId: "" };
 export type MetaStandardEvent = "PageView" | "ViewContent" | "Search" | "AddToCart" | "InitiateCheckout" | "Lead" | "Contact";

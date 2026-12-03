@@ -188,7 +188,7 @@ function toView(s: typeof sales.$inferSelect, lines: Array<typeof saleLines.$inf
  * Registra la venta y descuenta el stock en UNA transacción. Toma los candados `override:<producto>` (los mismos que usa el panel al editar un
  * producto) en orden fijo, así dos ventas o una venta y una edición simultáneas se serializan sin interbloqueos y la segunda ve el stock ya descontado.
  */
-export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { fx?: EffectiveRate; products?: Product[]; now?: number } = {}): Promise<{ sale: SaleView; replayed: boolean }> {
+export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { fx?: EffectiveRate; products?: Product[]; now?: number; deferMetaPurchase?: boolean } = {}): Promise<{ sale: SaleView; replayed: boolean }> {
   const input = parse(body);
   const hash = hashOf(input);
   const existing = await loadByKey(db, input.idempotencyKey);
@@ -250,7 +250,7 @@ export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { f
       if (inquiry) {
         if (customer && !inquiry.customerId) await tx.update(inquiries).set({ customerId: customer.id }).where(eq(inquiries.id, inquiry.id));
         await attachSale(tx, { inquiry, saleId: id, kind: "convertida", totalMinor: total, actor, now });
-        if (!input.scheduledFor) await queueMetaPurchase(tx, inquiry.id, totalUsdMinor ?? total, totalUsdMinor !== null ? "USD" : "ARS", input.soldOn ? Date.parse(`${input.soldOn}T12:00:00-03:00`) : now, now);
+        if (!input.scheduledFor && !ctx.deferMetaPurchase) await queueMetaPurchase(tx, inquiry.id, totalUsdMinor ?? total, totalUsdMinor !== null ? "USD" : "ARS", input.soldOn ? Date.parse(`${input.soldOn}T12:00:00-03:00`) : now, now);
       }
     });
   } catch (e) {

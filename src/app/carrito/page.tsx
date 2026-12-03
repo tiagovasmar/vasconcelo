@@ -14,8 +14,8 @@ export default function CarritoPage() {
         <nav aria-label="Ruta" className="text-sm text-ink/70">
           <Link href="/" className="hover:underline">Inicio</Link> / <span aria-current="page" className="font-semibold text-ink">Carrito</span>
         </nav>
-        <h1 className="display mt-2 text-[clamp(1.8rem,7vw,5rem)] normal-case leading-[.95] sm:mt-4">Tu próxima apertura, a un mensaje.</h1>
-        <p className="mt-1.5 max-w-xl text-base text-emerald sm:mt-3 sm:text-lg">Revisá tu pedido y coordinamos por WhatsApp.</p>
+        <h1 className="display mt-2 text-[clamp(1.8rem,7vw,5rem)] normal-case leading-[.95] sm:mt-4">Tu próxima apertura.</h1>
+        <p className="mt-1.5 max-w-xl text-base text-emerald sm:mt-3 sm:text-lg">Revisá tu pedido, elegí la entrega y cómo pagás. Por transferencia finalizás acá mismo.</p>
         <div className="mt-4 min-h-[70vh] sm:mt-8">
           <CartView whatsappConfigured={Boolean(getWhatsappNumber())} />
         </div>

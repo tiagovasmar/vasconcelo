@@ -105,7 +105,7 @@ test.describe("pedido: nombre y apellido, retiro y método de pago", () => {
     await go(page, "/carrito");
     await page.getByRole("radio", { name: /Retiro/ }).check();
     await page.getByRole("radio", { name: /Efectivo/ }).check();
-    await page.getByRole("button", { name: /Continuar por WhatsApp/ }).click();
+    await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).click();
     const nombre = page.getByLabel(/Nombre y apellido/);
     await expect(nombre).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator("#err-contactName")).toHaveText("Escribí tu nombre y apellido.");
@@ -144,10 +144,10 @@ test.describe("pedido: nombre y apellido, retiro y método de pago", () => {
       await go(page, url);
       await expect(page.locator("body")).not.toContainText(/Ramos Mejía \/ Haedo|Ramos Mejía o Haedo|Ramos Mejía y Haedo/);
     }
-    await page.getByRole("button", { name: /Continuar por WhatsApp/ }).isVisible().catch(() => undefined);
+    await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).isVisible().catch(() => undefined);
     await go(page, "/carrito");
     await page.getByRole("radio", { name: /Retiro/ }).check();
-    await page.getByRole("button", { name: /Continuar por WhatsApp/ }).click();
+    await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).click();
     await expect(page.getByTestId("mensaje")).toContainText("Entrega: Retiro en Av. Rivadavia 14600 (horario y dirección exacta a confirmar por WhatsApp)");
   });
 
@@ -157,12 +157,12 @@ test.describe("pedido: nombre y apellido, retiro y método de pago", () => {
     await expect(page.getByRole("radio", { name: /A coordinar por WhatsApp/ })).toHaveCount(0);
     await expect(page.getByRole("radio", { checked: true, name: /Tarjeta|Transferencia|Efectivo/ })).toHaveCount(0);
     await expect(page.getByTestId("resumen-pago")).toHaveText("Sin elegir");
-    await page.getByRole("button", { name: /Continuar por WhatsApp/ }).click();
+    await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).click();
     await expect(page.locator("#err-payment")).toHaveText("Elegí cómo preferís pagar.");
     await expect(page).toHaveURL(/\/carrito$/);
     await page.getByRole("radio", { name: /Transferencia/ }).check();
     await expect(page.getByTestId("resumen-descuento")).toHaveCount(0);
-    await page.getByRole("button", { name: /Continuar por WhatsApp/ }).click();
+    await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).click();
     await expect(page).toHaveURL(/\/carrito\/consulta\/TT-/);
     const msg = page.getByTestId("mensaje");
     await expect(msg).toContainText("*Subtotal: $ 185.000*");
@@ -186,7 +186,7 @@ test.describe("pedido: nombre y apellido, retiro y método de pago", () => {
     await expect(vista).toContainText("Envío: a coordinar");
     await page.getByRole("radio", { name: /Retiro/ }).check();
     await expect(vista).not.toContainText("Envío:");
-    await page.getByRole("button", { name: /Continuar por WhatsApp/ }).click();
+    await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).click();
     await expect(page).toHaveURL(/consulta/);
     await expect(page.getByTestId("mensaje")).not.toContainText("Envío:");
     await expect(page.getByTestId("mensaje")).toContainText("Retiro en Av. Rivadavia 14600 (horario y dirección exacta a confirmar por WhatsApp)");

@@ -7,15 +7,17 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
+  costPurchaseItems, importAllocations, importParcels, inquiryAttributions, wholesaleOrderCosts,
   customerCreditEntries, orderLosses, orderLossLines, inquiries, inquiryLines, lineDeliveries, notificationOutbox, orderEvents, orderIncidents, orderPayments, orderRefunds, orderTracks, paymentReceipts, shipmentItems, shipments,
 } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { noticeForOrder, type NoticeEvent } from "@/features/avisos/outbox";
 import { SaleError, type SaleErrorCode } from "@/features/sales/errors";
 import { formatARS } from "@/lib/format";
+import { NO_LOGISTICS, type LogisticsFacts } from "./estado-mayorista";
 import { formatUSD, toRate10k, usdToArsMinor } from "@/features/fx/convert";
 import {
-  firstStage, isShippingStage, nextAction, rank, senaFor, shipmentRank, STAGE_LABEL, stagesFor, summarizePayments, type Stage, type TrackKind,
+  amountWithQuotedShipping, firstStage, isShippingStage, nextAction, rank, senaFor, shipmentRank, STAGE_LABEL, stagesFor, summarizePayments, type Stage, type TrackKind,
 } from "./etapas";
 
 /**
@@ -62,6 +64,29 @@ export async function openTracking(db: Db, inquiryId: string, now = Date.now()):
   return db.transaction(async (tx) => {
     await trackLock(tx, inquiryId);
     return { track: await ensureTrack(tx, inquiryId, now) };
+  });
+}
+
+/**
+ * Compra MINORISTA de stock propio pagada por transferencia: al guardar el pedido se abre su seguimiento con el importe que calculó el SERVIDOR
+ * (productos con descuentos; el envío se coordina aparte y no entra). Así la persona ve cuánto transferir y sube el comprobante en ese momento o después.
+ * No aplica a encargos, mayoristas ni otros medios de pago. No reserva ni descuenta stock y no confirma ningún pago: el comprobante queda en revisión.
+ * Idempotente: si el seguimiento ya existe, no lo toca. Devuelve el importe o null si no corresponde.
+ */
+export async function openStockTransfer(db: Db, inquiryId: string, now = Date.now()): Promise<number | null> {
+  const [inq] = await db.select().from(inquiries).where(eq(inquiries.id, inquiryId));
+  if (!inq || inq.orderKind === "mayorista" || inq.paymentPreference !== "transferencia") return null;
+  const lines = await db.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, inquiryId));
+  if (lines.length === 0 || lines.some((l) => l.fulfillment !== "stock")) return null;
+  const total = inq.subtotalMinor - inq.discountMinor - inq.comboDiscountMinor - (inq.promotionDiscountMinor ?? 0);
+  if (!Number.isInteger(total) || total <= 0) return null;
+  return db.transaction(async (tx) => {
+    await trackLock(tx, inquiryId);
+    const [existing] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
+    if (existing) return existing.agreedMinor;
+    await ensureTrack(tx, inquiryId, now, { agreedMinor: total, text: "Recibimos tu pedido. Transferí el total y subí el comprobante: revisamos el pago y te confirmamos por WhatsApp." });
+    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: null, internalText: `Importe tomado de la consulta al crear el pedido (transferencia): ${formatARS(total)}. El envío se coordina aparte.`, occurredAt: now, createdAt: now, actorEmail: null });
+    return total;
   });
 }
 
@@ -332,10 +357,12 @@ export type Viewer = { userId?: string | null; sessionTokenHash?: string | null;
  * ¿Puede esta persona ver este pedido? Cuenta: solo su dueña. Invitado: la sesión que lo creó (cookie) o quien tiene el enlace privado.
  * Conocer la referencia (TT-…) nunca alcanza. Un pedido de una cuenta no se abre con enlace ni con cookie de invitado.
  */
-export function canView(inq: { userId: string | null; sessionTokenHash: string }, track: { accessTokenHash: string | null; kind?: string } | undefined, v: Viewer): boolean {
+export function canView(inq: { userId: string | null; sessionTokenHash: string; source?: string }, track: { accessTokenHash: string | null; kind?: string } | undefined, v: Viewer): boolean {
   if (inq.userId) return Boolean(v.userId && v.userId === inq.userId);
   if (v.sessionTokenHash && v.sessionTokenHash === inq.sessionTokenHash) return true;
-  return Boolean(track?.kind !== "mayorista" && v.accessToken && track?.accessTokenHash && sha(v.accessToken) === track.accessTokenHash);
+  // Mayorista: el enlace completo vale solo para el pedido INVITADO de la landing directa (sin cuenta, creado desde la web). Los mayoristas cargados a mano siguen con el enlace de solo etapas.
+  const linkAllowed = track?.kind !== "mayorista" || inq.source === "web";
+  return Boolean(linkAllowed && v.accessToken && track?.accessTokenHash && sha(v.accessToken) === track.accessTokenHash);
 }
 
 /** El enlace de una cuenta mayorista solo permite seguir etapas y guía. No se usa para autorizar APIs ni comprobantes. */
@@ -360,9 +387,18 @@ export async function sharedWholesaleStatus(db: Db, inquiryId: string, token: st
 
 /* ---------- Vistas ---------- */
 
+/** Compra minorista de stock propio pagada por transferencia: en qué punto del pago está, para encabezar la página de la consulta. null = no aplica. */
+export type StockTransferPhase = "falta" | "revision" | "pagado";
+export function stockTransferPhase(view: CustomerOrderView | null): StockTransferPhase | null {
+  if (!view || view.kind !== "stock" || view.paymentPreference !== "transferencia" || view.agreedMinor === null || view.cancelled) return null;
+  if (view.paymentStatus === "completo") return "pagado";
+  return view.pendingReceipts > 0 ? "revision" : "falta";
+}
+
 export type CustomerOrderView = {
   preorder?: { expiresAt: number; status: "retenida" | "confirmada" | "liberada" | "cancelada" };
   reference: string; kind: TrackKind; stage: string; stageLabel: string; cancelled: boolean; createdAt: number; agreedMinor: number | null; agreedUsdMinor?: number | null;
+  shippingCostMinor?: number | null;
   steps: Array<{ stage: string; label: string; reachedAt: number | null; current: boolean }>;
   timeline: Array<{ at: number; text: string; kind: string }>;
   payments: Array<{ id: string; kind: string; amountMinor: number; currency?: string; amountUsdMinor?: number | null; method: string; paidAt: number }>;
@@ -374,6 +410,8 @@ export type CustomerOrderView = {
   refunds: Array<{ id: string; amountMinor: number; status: string; refundedAt: number | null }>;
   /** Una nota de vez en cuando: ¿el pedido admite comprobantes? (no si está cancelado o entregado). */
   canUploadReceipt: boolean;
+  /** Preferencia de pago elegida al pedir (p. ej. «transferencia»): define si se muestran los datos para transferir en una compra de stock. */
+  paymentPreference: string | null;
 };
 
 export const REFUND_STATUS_LABEL: Record<string, string> = { pendiente: "Reintegro pendiente", reintegrado: "Reintegrado" };
@@ -398,34 +436,96 @@ export async function customerOrderView(db: Db, inquiryId: string): Promise<Cust
   const reachedAt = new Map<string, number>();
   for (const e of events) if (e.kind === "stage" && e.stage && !reachedAt.has(e.stage)) reachedAt.set(e.stage, e.occurredAt);
   const stages = stagesFor(kind).filter((s) => !(kind !== "stock" && s === "listo_retiro" && track.stage !== "listo_retiro" && !reachedAt.has("listo_retiro") && reachedAt.has("enviado")));
-  const pay = summarizePayments({ agreedMinor: track.agreedMinor, ...totals });
+  const shippingCostMinor = kind === "mayorista" ? track.shippingCostMinor : null;
+  const shippingPending = kind === "mayorista" && inq?.deliveryMethod === "envio" && shippingCostMinor === null;
+  const pay = summarizePayments({ agreedMinor: shippingPending ? null : amountWithQuotedShipping(track.agreedMinor, shippingCostMinor), ...totals });
   const cancelled = track.cancelledAt !== null || Boolean(hold?.expired);
   return {
     preorder: hold ? { expiresAt: hold.expiresAt, status: hold.expired ? "liberada" : track.cancelledAt ? "cancelada" : totals.confirmedMinor >= (senaFor(track.agreedMinor, kind) ?? Infinity) ? "confirmada" : "retenida" } : undefined,
-    reference: inquiryId, kind, stage: track.stage, stageLabel: STAGE_LABEL[track.stage as Stage] ?? track.stage, cancelled: cancelled, createdAt: inq?.createdAt ?? track.createdAt, agreedMinor: track.agreedMinor, agreedUsdMinor: track.agreedUsdMinor,
+    reference: inquiryId, kind, stage: track.stage, stageLabel: STAGE_LABEL[track.stage as Stage] ?? track.stage, cancelled: cancelled, createdAt: inq?.createdAt ?? track.createdAt, agreedMinor: track.agreedMinor, agreedUsdMinor: track.agreedUsdMinor, shippingCostMinor,
     steps: stages.map((s) => ({ stage: s, label: STAGE_LABEL[s], reachedAt: reachedAt.get(s) ?? null, current: s === track.stage })),
     // Solo texto PÚBLICO: `internalText` no se selecciona hacia afuera.
     timeline: events.filter((e) => e.publicText).map((e) => ({ at: e.occurredAt, text: e.publicText as string, kind: e.kind })),
     payments: pays.map((p) => ({ id: p.id, kind: p.kind, amountMinor: p.amountMinor, currency: p.currency, amountUsdMinor: p.amountUsdMinor, method: p.method, paidAt: p.paidAt })),
     paymentStatus: pay.status, paymentStatusLabel: ({ sin_pago: "Sin pagos confirmados", comprobante_en_revision: "Comprobante en revisión", parcial: "Pago parcial confirmado", completo: "Pago completo confirmado" } as const)[pay.status], pendingReceipts: totals.pendingReceipts,
     receipts: receipts.map((r) => ({ id: r.id, status: r.status, createdAt: r.createdAt, declaredAmountMinor: r.declaredAmountMinor, rejectReason: r.status === "rechazado" ? r.rejectReason : null })),
-    action: nextAction({ kind, stage: track.stage, agreedMinor: track.agreedMinor, agreedUsdMinor: track.agreedUsdMinor, confirmedMinor: totals.confirmedMinor, pendingReceipts: totals.pendingReceipts, cancelled: cancelled }, formatARS),
+    action: nextAction({ kind, stage: track.stage, agreedMinor: track.agreedMinor, agreedUsdMinor: track.agreedUsdMinor, shippingCostMinor, shippingPending, confirmedMinor: totals.confirmedMinor, pendingReceipts: totals.pendingReceipts, cancelled }, formatARS),
     items: items.map(({ productId, ...l }) => { void productId; return l; }),
     incidents: incidents.map((i) => ({ id: i.id, kind: i.kind, publicText: i.publicText, status: i.status, openedAt: i.openedAt })),
     refunds: refunds.map((r) => ({ id: r.id, amountMinor: r.amountMinor, status: r.status, refundedAt: r.refundedAt })),
-    canUploadReceipt: !cancelled && track.stage !== "entregado",
+    canUploadReceipt: !cancelled && track.stage !== "entregado", paymentPreference: inq?.paymentPreference ?? null,
   };
 }
 
 export type AdminOrderRow = {
   reference: string; kind: TrackKind; stage: string; cancelled: boolean; createdAt: number; name: string | null; agreedMinor: number | null; confirmedMinor: number; pendingReceipts: number; openIncidents: number; failedNotices: number;
   phone: string | null; carrier: string | null; tracking: string | null; agreedUsdMinor: number | null; rate10k: number | null;
+  /** Costo de envío al cliente cotizado por la tienda y si el pedido lo necesita (landing directa con envío a domicilio). */
+  shippingCostMinor: number | null; shippingRequired: boolean;
+  /** Hechos logísticos internos (solo pedidos mayoristas; el resto queda en falso). */
+  logistics: LogisticsFacts;
 };
+
+/**
+ * Hechos logísticos de pedidos mayoristas reutilizando los registros existentes:
+ * - costos del pedido (`wholesale_order_costs` vigentes): Producto, Envío, Aduana;
+ * - compras a proveedor con artículos del pedido asignados (`import_allocations.order_line_id`);
+ * - despachos que incluyen artículos del pedido (directos o por compra): costo de envío cargado y FECHA de pago de aduana.
+ *   El importe de aduana del despacho es una estimación de costo y no cuenta como pago.
+ */
+/** La etapa «Comprado al proveedor» (o posterior) también registra la compra del producto. */
+function withStage(f: LogisticsFacts, kind: string, stage: string): LogisticsFacts {
+  if (kind !== "mayorista") return f;
+  return { ...f, productPaid: f.productPaid || rank("mayorista", stage) >= rank("mayorista", "comprado_proveedor") };
+}
+
+/** Hechos logísticos de UN pedido mayorista (ficha del panel). */
+export async function wholesaleOrderLogistics(db: Db, inquiryId: string, stage: string): Promise<LogisticsFacts> {
+  const facts = (await wholesaleLogisticsFacts(db, [inquiryId])).get(inquiryId) ?? { ...NO_LOGISTICS };
+  return withStage(facts, "mayorista", stage);
+}
+
+export async function wholesaleLogisticsFacts(db: Db, inquiryIds: string[]): Promise<Map<string, LogisticsFacts>> {
+  const out = new Map<string, LogisticsFacts>(inquiryIds.map((id) => [id, { ...NO_LOGISTICS }]));
+  if (!inquiryIds.length) return out;
+  const shipmentFacts = { freight: sql<boolean>`bool_or(${shipments.freightMinor} is not null or ${shipments.freightUsdMinor} is not null)`, taxes: sql<boolean>`bool_or(${shipments.customsPaidAt} is not null)` };
+  const [costs, purchased, direct, imported] = await Promise.all([
+    db.select({ id: wholesaleOrderCosts.inquiryId, category: wholesaleOrderCosts.category }).from(wholesaleOrderCosts)
+      .where(and(inArray(wholesaleOrderCosts.inquiryId, inquiryIds), sql`${wholesaleOrderCosts.voidedAt} is null`, inArray(wholesaleOrderCosts.category, ["mercaderia", "envio", "aduana"])))
+      .groupBy(wholesaleOrderCosts.inquiryId, wholesaleOrderCosts.category),
+    db.selectDistinct({ id: inquiryLines.inquiryId }).from(importAllocations)
+      .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
+      .innerJoin(inquiryLines, eq(inquiryLines.id, importAllocations.orderLineId))
+      .where(and(inArray(inquiryLines.inquiryId, inquiryIds), sql`${importAllocations.quantity} > 0`)),
+    db.select({ id: inquiryLines.inquiryId, ...shipmentFacts }).from(shipmentItems)
+      .innerJoin(inquiryLines, eq(inquiryLines.id, shipmentItems.lineId)).innerJoin(shipments, eq(shipments.id, shipmentItems.shipmentId))
+      .where(inArray(inquiryLines.inquiryId, inquiryIds)).groupBy(inquiryLines.inquiryId),
+    db.select({ id: inquiryLines.inquiryId, ...shipmentFacts }).from(importParcels)
+      .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
+      .innerJoin(inquiryLines, eq(inquiryLines.id, importAllocations.orderLineId)).innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
+      .where(and(inArray(inquiryLines.inquiryId, inquiryIds), sql`${importParcels.quantity} > 0`)).groupBy(inquiryLines.inquiryId),
+  ]);
+  for (const c of costs) {
+    const f = out.get(c.id);
+    if (!f) continue;
+    if (c.category === "mercaderia") f.productPaid = true;
+    if (c.category === "envio") f.freightLoaded = true;
+    if (c.category === "aduana") f.taxesPaid = true;
+  }
+  for (const p of purchased) { const f = out.get(p.id); if (f) f.productPaid = true; }
+  for (const s of [...direct, ...imported]) {
+    const f = out.get(s.id);
+    if (!f) continue;
+    if (s.freight) f.freightLoaded = true;
+    if (s.taxes) f.taxesPaid = true;
+  }
+  return out;
+}
 
 export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean } = {}): Promise<AdminOrderRow[]> {
   const query = opts.search?.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
   const pattern = query ? `%${query}%` : null;
-  const rows = await db.select({ t: orderTracks, name: inquiries.contactName, phone: inquiries.contactPhone, rate10k: inquiries.fxRate10k, createdAt: inquiries.createdAt }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
+  const rows = await db.select({ t: orderTracks, name: inquiries.contactName, phone: inquiries.contactPhone, rate10k: inquiries.fxRate10k, createdAt: inquiries.createdAt, deliveryJson: inquiries.deliveryJson }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
     .where(and(
       recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`, opts.archived),
       opts.kind ? eq(orderTracks.kind, opts.kind) : undefined,
@@ -436,17 +536,24 @@ export async function listOrders(db: Db, opts: { kind?: string; stage?: string; 
     )).orderBy(desc(orderTracks.updatedAt)).limit(Math.min(opts.limit ?? 200, 500));
   if (!rows.length) return [];
   const ids = rows.map((r) => r.t.inquiryId);
-  const [pays, recs, incs, notices] = await Promise.all([
+  const wholesaleIds = rows.filter((r) => r.t.kind === "mayorista").map((r) => r.t.inquiryId);
+  const [pays, recs, incs, notices, logistics, direct] = await Promise.all([
     db.select({ id: orderPayments.inquiryId, n: sql<number>`sum(${orderPayments.amountMinor})::bigint` }).from(orderPayments).where(and(inArray(orderPayments.inquiryId, ids), eq(orderPayments.status, "confirmado"))).groupBy(orderPayments.inquiryId),
     db.select({ id: paymentReceipts.inquiryId, n: sql<number>`count(*)::int` }).from(paymentReceipts).where(and(inArray(paymentReceipts.inquiryId, ids), eq(paymentReceipts.status, "pendiente_revision"))).groupBy(paymentReceipts.inquiryId),
     db.select({ id: orderIncidents.inquiryId, n: sql<number>`count(*)::int` }).from(orderIncidents).where(and(inArray(orderIncidents.inquiryId, ids), eq(orderIncidents.status, "abierto"))).groupBy(orderIncidents.inquiryId),
     db.select({ id: notificationOutbox.inquiryId, n: sql<number>`count(*)::int` }).from(notificationOutbox).where(and(inArray(notificationOutbox.inquiryId, ids), inArray(notificationOutbox.status, ["pendiente", "fallido"]))).groupBy(notificationOutbox.inquiryId),
+    wholesaleLogisticsFacts(db, wholesaleIds),
+    wholesaleIds.length ? db.select({ id: inquiryAttributions.inquiryId }).from(inquiryAttributions).where(and(inArray(inquiryAttributions.inquiryId, wholesaleIds), eq(inquiryAttributions.channel, "mayorista-directo"))) : Promise.resolve([]),
   ]);
+  const directIds = new Set(direct.map((d) => d.id));
   const by = <T extends { id: string | null; n: unknown }>(a: T[], id: string) => Number(a.find((x) => x.id === id)?.n ?? 0);
-  return rows.map(({ t, name, phone, rate10k, createdAt }) => ({
+  const homeDelivery = (json: string) => { try { return (JSON.parse(json) as { method?: string }).method === "envio"; } catch { return false; } };
+  return rows.map(({ t, name, phone, rate10k, createdAt, deliveryJson }) => ({
     reference: t.inquiryId, kind: t.kind as TrackKind, stage: t.stage, cancelled: t.cancelledAt !== null, createdAt, name,
     phone, rate10k, carrier: t.customerCarrier, tracking: t.customerTrackingNumber, agreedMinor: t.agreedMinor, agreedUsdMinor: t.agreedUsdMinor,
     confirmedMinor: by(pays, t.inquiryId), pendingReceipts: by(recs, t.inquiryId), openIncidents: by(incs, t.inquiryId), failedNotices: by(notices, t.inquiryId),
+    shippingCostMinor: t.shippingCostMinor, shippingRequired: directIds.has(t.inquiryId) && homeDelivery(deliveryJson),
+    logistics: withStage(logistics.get(t.inquiryId) ?? { ...NO_LOGISTICS }, t.kind, t.stage),
   }));
 }
 

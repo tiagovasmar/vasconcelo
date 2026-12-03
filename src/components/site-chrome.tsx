@@ -2,9 +2,10 @@
 
 import { usePathname } from "next/navigation";
 
-/** El panel tiene su propia cabecera y navegación; la tienda conserva las suyas. */
+/** El panel y la landing mayorista directa tienen su propia cabecera; la tienda conserva las suyas. */
 export function SiteChrome({ header, footer, cart, children }: { header: React.ReactNode; footer: React.ReactNode; cart: React.ReactNode; children: React.ReactNode }) {
   const pathname = usePathname();
-  const admin = pathname === "/admin" || pathname?.startsWith("/admin/");
-  return <>{!admin && header}{children}{!admin && footer}{!admin && cart}</>;
+  // La landing mayorista directa (enlace de anuncios) tiene su propio encabezado: sin menú, pie ni carrito minorista.
+  const standalone = pathname === "/admin" || pathname?.startsWith("/admin/") || pathname === "/mayorista-directo";
+  return <>{!standalone && header}{children}{!standalone && footer}{!standalone && cart}</>;
 }

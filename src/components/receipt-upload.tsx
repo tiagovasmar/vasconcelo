@@ -40,7 +40,7 @@ export function ReceiptUpload({ reference, linkToken }: { reference: string; lin
       const res = await fetch(`/api/pedidos/${encodeURIComponent(reference)}/comprobantes${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}`, { method: "POST", body });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setMsg({ ok: false, text: data?.error?.message ?? "No pudimos subir el comprobante. Intentá de nuevo." }); return; }
-      setMsg({ ok: true, text: data.duplicate ? "Ese comprobante ya estaba cargado: no se duplicó." : "Recibimos tu comprobante. Queda en revisión: todavía no confirma el pago." });
+      setMsg({ ok: true, text: data.duplicate ? "Ese comprobante ya estaba cargado: no se duplicó." : data.stock === "descontado" || data.stock === "ya_descontado" ? "Recibimos tu comprobante y apartamos tu pedido. El pago queda en revisión hasta que confirmemos el ingreso." : "Recibimos tu comprobante. Queda en revisión: todavía no confirma el pago." });
       setFile(null); setAmount(""); setNote("");
       if (input.current) input.current.value = "";
       router.refresh();

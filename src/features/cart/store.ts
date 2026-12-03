@@ -26,11 +26,13 @@ export type CartState = {
   idem: { sig: string; key: string } | null;
   /** Último producto agregado (para el aviso flotante). */
   lastAdded: { title: string; quantity: number; seq: number; mode?: CartMode } | null;
+  /** «Comprar ya»: el carrito que había antes, guardado aparte mientras `items` tiene solo el producto elegido. null = carrito normal. */
+  stash: CartItem[] | null;
 };
 
 const KEY = "tienda-carrito-v1";
 const emptyDelivery: DeliveryDraft = { method: "", locality: "", province: "", postalCode: "" };
-const empty: CartState = { items: [], delivery: emptyDelivery, payment: "", couponCode: "", contactName: "", contactPhone: "", idem: null, lastAdded: null };
+const empty: CartState = { items: [], delivery: emptyDelivery, payment: "", couponCode: "", contactName: "", contactPhone: "", idem: null, lastAdded: null, stash: null };
 const validPayments: string[] = paymentMethods.map((p) => p.id);
 
 let state: CartState = empty;
@@ -40,13 +42,11 @@ const listeners = new Set<() => void>();
 const int = (n: unknown, min: number, max: number) => (Number.isInteger(n) && (n as number) >= min && (n as number) <= max ? (n as number) : null);
 
 /** Lee y sanea lo guardado: ignora cualquier cosa que no tenga la forma esperada. */
-function sanitize(raw: unknown): CartState {
-  if (!raw || typeof raw !== "object") return empty;
-  const r = raw as Record<string, unknown>;
+function sanitizeItems(list: unknown): CartItem[] {
   const seen = new Set<string>();
   const items: CartItem[] = [];
-  if (Array.isArray(r.items)) {
-    for (const it of r.items) {
+  if (Array.isArray(list)) {
+    for (const it of list) {
       const o = it as Record<string, unknown>;
       const q = int(o?.quantity, 1, 99);
       const p = int(o?.priceMinor, 0, 1_000_000_000);
@@ -56,6 +56,12 @@ function sanitize(raw: unknown): CartState {
       }
     }
   }
+  return items;
+}
+function sanitize(raw: unknown): CartState {
+  if (!raw || typeof raw !== "object") return empty;
+  const r = raw as Record<string, unknown>;
+  const items = sanitizeItems(r.items);
   const d = (r.delivery ?? {}) as Record<string, unknown>;
   const str = (v: unknown, max = 80) => (typeof v === "string" ? v.slice(0, max) : "");
   const method = ["andreani", "moto", "retiro"].includes(d.method as string) ? (d.method as DeliveryDraft["method"]) : "";
@@ -70,7 +76,19 @@ function sanitize(raw: unknown): CartState {
     contactPhone: str(r.contactPhone, 20),
     idem: idem && typeof idem.sig === "string" && typeof idem.key === "string" ? { sig: idem.sig, key: idem.key } : null,
     lastAdded: null,
+    stash: Array.isArray(r.stash) ? sanitizeItems(r.stash) : null,
   };
+}
+
+/** Une el carrito guardado con lo que hay ahora (sin duplicar productos: si está en los dos, se queda la cantidad mayor). */
+function merge(base: CartItem[], extra: CartItem[]): CartItem[] {
+  const out = base.map((i) => ({ ...i }));
+  for (const e of extra) {
+    const cur = out.find((i) => i.productId === e.productId);
+    if (!cur) out.push(e);
+    else if (cur.mode === e.mode) cur.quantity = Math.max(cur.quantity, e.quantity);
+  }
+  return out;
 }
 
 function load() {
@@ -161,6 +179,8 @@ export const cartActions = {
   /** Suma al carrito sin duplicar líneas; respeta `max` (stock/límite por pedido). Devuelve cuántas unidades quedaron. */
   add(productId: string, title: string, quantity: number, priceMinor: number, max = 99, mode: CartMode = "buy", imageSrc?: string | null) {
     load();
+    // Agregar algo mientras se está en «Comprar ya» vuelve al carrito completo (el guardado más lo elegido).
+    if (state.stash) state = { ...state, items: merge(state.stash, state.items), stash: null, idem: null };
     const q = Math.max(1, Math.floor(quantity));
     const cur = state.items.find((i) => i.productId === productId);
     // Un producto es una sola línea: si ya estaba con otro modo, pasa al nuevo y la cantidad previa se conserva solo si es del mismo modo.
@@ -175,6 +195,29 @@ export const cartActions = {
       if (mode === "buy") trackMeta("AddToCart", metaCartData([{ productId, quantity: nextQty - base, priceMinor }]));
     }
     return { quantity: nextQty, clamped: base + q > max };
+  },
+  /**
+   * «Comprar ya»: el pedido queda SOLO con este producto y esta cantidad; lo que había en el carrito se guarda aparte (no se pierde ni se mezcla).
+   * No abre el panel lateral: la ficha lleva directo a /carrito.
+   */
+  buyNow(productId: string, title: string, quantity: number, priceMinor: number, max = 99, imageSrc?: string | null) {
+    load();
+    const q = Math.min(max, Math.max(1, Math.floor(quantity)));
+    const item: CartItem = { productId, quantity: q, priceMinor, mode: "buy", title: title.slice(0, 160), ...(imageSrc && imageSrc.startsWith("/") && imageSrc.length <= 300 ? { imageSrc } : {}) };
+    commit({ ...state, stash: state.stash ?? state.items, items: [item], idem: null });
+    trackMeta("AddToCart", metaCartData([{ productId, quantity: q, priceMinor }]));
+  },
+  /** Sale de «Comprar ya» y vuelve al carrito guardado, sumando el producto elegido. */
+  restoreStash() {
+    load();
+    if (!state.stash) return;
+    commit({ ...state, items: merge(state.stash, state.items), stash: null, idem: null });
+  },
+  /** Pedido de «Comprar ya» enviado: vuelve el carrito que había antes (lo comprado ya no se repite). */
+  finishBuyNow() {
+    load();
+    if (!state.stash) return;
+    commit({ ...state, items: state.stash, stash: null, idem: null });
   },
   /** Pasa una línea a compra o a consulta por encargo (p. ej. un producto que quedó sin precio o sin stock). */
   setMode(productId: string, mode: CartMode) {

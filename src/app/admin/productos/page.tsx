@@ -29,6 +29,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const juego = catalogGames.find((g) => g === sp.juego) ?? "";
   const formato = productKinds.find((k) => k === sp.formato) ?? "";
   const coleccion = typeof sp.coleccion === "string" ? sp.coleccion.slice(0, 80) : "";
+  const recientes = sp.orden === "recientes";
 
   const db = getDb();
   await releaseDueImportStock(db);
@@ -36,7 +37,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const fx = await currentRate(db);
   const low = await getLowStock(db);
   const expOf = (ids: string[]) => ids.map((id) => catalog.expansions.find((e) => e.id === id)).filter((e) => e !== undefined);
-  const all = (await adminProducts(db, catalog.products, fx)).map((a): AdminRow & { search: string; lang: string; game: CatalogGame; kindId: string; expIds: string[] } => {
+  const all = (await adminProducts(db, catalog.products, fx)).map((a): AdminRow & { search: string; lang: string; game: CatalogGame; kindId: string; expIds: string[]; createdAt: string } => {
     const p = a.product;
     const base = catalog.products.find((x) => x.id === p.id)!;
     const exps = expOf(p.expansionIds);
@@ -45,18 +46,22 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
       id: p.id, sku: p.sku, title: p.title, expansion: exps.map((e) => e.name).join(", ") || "—", kind: kindLabel[p.kind], language: languageLabel[p.language], lang: p.language, game: p.game ?? "pokemon", state,
       lowStock: state !== "retired" && state !== "hidden" && state !== "draft" && isLowStock(p.stockQuantity, Boolean(p.orderOnly), low.threshold), kindId: p.kind, expIds: p.expansionIds,
       usdMinor: p.priceUsdMinor ?? null, arsMinor: p.priceMinor, priceBase: base.priceBase ?? "usd", packSize: p.packSize ?? null, stock: p.stockQuantity, incoming: incoming.get(p.id)?.quantity ?? 0, orderOnly: Boolean(p.orderOnly), version: a.version, overridden: a.overridden,
-      thumb: p.images[0] && hasAsset(p.images[0].src) ? thumbOf(p.images[0].src) : null, slug: p.slug,
+      thumb: p.images[0] && hasAsset(p.images[0].src) ? thumbOf(p.images[0].src) : null, slug: p.slug, createdAt: base.createdAt,
       search: norm(`${p.title} ${p.originalTitle ?? ""} ${p.sku} ${p.id} ${exps.map((e) => `${e.name} ${e.code ?? ""}`).join(" ")}`),
     };
-  }).sort((a, b) => Number(b.usdMinor !== null || b.arsMinor !== null) - Number(a.usdMinor !== null || a.arsMinor !== null) || a.title.localeCompare(b.title, "es"));
+  }).sort((a, b) =>
+    (recientes
+      ? b.createdAt.localeCompare(a.createdAt)
+      : Number(b.usdMinor !== null || b.arsMinor !== null) - Number(a.usdMinor !== null || a.arsMinor !== null))
+    || a.title.localeCompare(b.title, "es"));
   const terms = norm(q).split(/\s+/).filter(Boolean);
   const matching = all.filter((r) => (!juego || r.game === juego) && (!idioma || r.lang === idioma) && (!formato || r.kindId === formato) && (!coleccion || r.expIds.includes(coleccion)) && terms.every((t) => r.search.includes(t)));
   const counts = Object.fromEntries(productFilters.map(({ id }) => [id, matching.filter((r) => matchesProductFilter(r, id)).length]));
   const rows = matching.filter((r) => matchesProductFilter(r, estado));
   const visibleTotal = all.filter((r) => estado !== "todos" || r.state !== "retired").length;
-  const href = (e: string) => `/admin/productos?${new URLSearchParams({ ...(q ? { q } : {}), ...(juego ? { juego } : {}), ...(idioma ? { idioma } : {}), ...(formato ? { formato } : {}), ...(coleccion ? { coleccion } : {}), ...(e !== "todos" ? { estado: e } : {}) }).toString()}`;
+  const href = (e: string) => `/admin/productos?${new URLSearchParams({ ...(q ? { q } : {}), ...(juego ? { juego } : {}), ...(idioma ? { idioma } : {}), ...(formato ? { formato } : {}), ...(coleccion ? { coleccion } : {}), ...(recientes ? { orden: "recientes" } : {}), ...(e !== "todos" ? { estado: e } : {}) }).toString()}`;
   const colecciones = catalog.expansions.filter((e) => catalog.products.some((p) => p.expansionIds.includes(e.id) && !p.retired)).sort((a, b) => a.name.localeCompare(b.name));
-  const hayFiltros = Boolean(q || juego || idioma || formato || coleccion || estado !== "todos");
+  const hayFiltros = Boolean(q || juego || idioma || formato || coleccion || recientes || estado !== "todos");
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
@@ -98,6 +103,13 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
             {colecciones.map((e) => <option key={e.id} value={e.id}>{e.name}{e.language === "zh" ? " (chino)" : ""}</option>)}
           </select>
         </div>
+        <div>
+          <label htmlFor="admin-orden" className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Ordenar por</label>
+          <select id="admin-orden" name="orden" defaultValue={recientes ? "recientes" : ""} className="mt-1 block min-h-11 rounded-md border border-ink/40 bg-white px-3 text-base">
+            <option value="">Con precio primero</option>
+            <option value="recientes">Más recientes</option>
+          </select>
+        </div>
         {estado !== "todos" && <input type="hidden" name="estado" value={estado} />}
         <button className="min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald">Buscar</button>
         {hayFiltros && <Link href="/admin/productos" className="min-h-11 py-3 text-sm underline underline-offset-4">Limpiar</Link>}
@@ -117,7 +129,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
         <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">Ningún producto coincide con la búsqueda.</p>
       ) : (
         <div className="mt-3">
-          <AdminProductTable rows={rows.map(({ search, lang, game, kindId, expIds, ...row }) => { void search; void lang; void game; void kindId; void expIds; return row; })} lowThreshold={low.threshold} rate10k={fx.rate10k} />
+          <AdminProductTable rows={rows.map(({ search, lang, game, kindId, expIds, createdAt, ...row }) => { void search; void lang; void game; void kindId; void expIds; void createdAt; return row; })} lowThreshold={low.threshold} rate10k={fx.rate10k} />
         </div>
       )}
       <div id="stock-bajo" className="scroll-mt-4">

@@ -1,5 +1,6 @@
 /** Datos de cobro confirmados por el dueño. No son credenciales de acceso. */
 export const transferencia = {
   alias: "vasconcelotiago",
+  cvu: "0000003100033869864221",
   titular: "Tiago Vasconcelo Marostica",
 } as const;

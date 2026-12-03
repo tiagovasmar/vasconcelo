@@ -1,9 +1,11 @@
+import { pendingSpendingGroups, spendingGroups, spendingReport } from "@/features/contabilidad/spending";
+import { accountingOverview, registerExpense, markExpensePaid } from "@/features/contabilidad/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { type Db } from "@/db/client";
 import { openTestDb } from "./helpers/pg";
-import { appliedCosts, costExpenseShares, costPurchaseItems, saleLines } from "@/db/schema";
-import { addCommission, allocateProportional, applyLineCost, averageCosts, confirmPurchase, createPurchase, itemBaseCostMinor, listPurchases, profitReport } from "@/features/costos/service";
+import { costPurchases, importDisbursements, appliedCosts, costExpenseShares, costPurchaseItems, saleLines } from "@/db/schema";
+import { addCommission, allocateProportional, applyLineCost, averageCosts, confirmPurchase, createPurchase, itemBaseCostMinor, listPurchases, profitReport, summarizeProfitRows } from "@/features/costos/service";
 import { linkSaleToInquiry, registerSale, SaleError } from "@/features/sales/service";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
 import { confirmPayment } from "@/features/pedidos/pagos";
@@ -119,7 +121,10 @@ describe("costo histórico por venta y ganancia", () => {
     await linkSaleToInquiry(db, linked.id, reference, actor, T);
     expect((await profitReport(db, month, "mayorista")).rows).toMatchObject([{ ref: linked.id, wholesale: { reference }, collectedMinor: 6_000_000 }]);
     expect((await profitReport(db, month, "minorista")).rows).toMatchObject([{ ref: retail.id }]);
-    expect((await profitReport(db, month)).totals.billedMinor).toBe(30_500_000);
+    const total = await profitReport(db, month);
+    expect(total.totals).toMatchObject({ billedMinor: 30_500_000, collectedMinor: 6_500_000, outstandingMinor: 24_000_000 });
+    expect(summarizeProfitRows(total.rows.filter(row => row.channel === "mayorista")).totals).toMatchObject({ billedMinor: 30_000_000, collectedMinor: 6_000_000, outstandingMinor: 24_000_000 });
+    expect(summarizeProfitRows(total.rows.filter(row => row.channel === "minorista")).totals).toMatchObject({ billedMinor: 500_000, collectedMinor: 500_000, outstandingMinor: 0 });
     expect((await profitReport(db, { from: "2026-12-01", to: "2026-12-31" }, "mayorista")).rows).toEqual([]);
   });
 
@@ -207,3 +212,57 @@ describe("referencias de envío y aduana", () => {
 });
 
 void eq;
+
+it("separa egresos por fecha de pago de costos por fecha de compra sin duplicar el pago vinculado", async () => {
+  const { id } = await createPurchase(db, compra({
+    expenses: [
+      { kind: "envio", amountMinor: 100_000, allocation: "unidades", certainty: "estimado" },
+      { kind: "impuestos", amountMinor: null, allocation: "valor", certainty: "pendiente" },
+    ],
+  }), actor, T);
+  await createPurchase(db, compra(), actor, T); // Borrador sin pedido al proveedor.
+  const expenseId = key();
+  await registerExpense(db, { idempotencyKey: expenseId, spentAt: T, amountMinor: 7_400_000, description: "Proveedor", pending: true }, actor.email);
+  await markExpensePaid(db, { expenseId, paidAt: Date.UTC(2026, 11, 3, 12), paymentMethod: "transferencia" });
+  await db.insert(importDisbursements).values({ expenseId, purchaseId: id });
+
+  const november = await spendingReport(db, { from: "2026-11-01", to: "2026-11-30" });
+  expect(november.paidTotal).toBe(0);
+  expect(november.purchase).toEqual([]);
+  // La fecha real de pedido activa el costo aunque todavía falte cerrar el reparto.
+  await db.update(costPurchases).set({ orderedAt: T }).where(eq(costPurchases.id, id));
+  const historical = await spendingReport(db, {});
+  expect(historical.paidTotal).toBe(7_400_000);
+  expect(historical.paid).toMatchObject([{ key: "importPayments", total: 7_400_000 }]);
+  expect(historical.daily).toEqual([{ day: "2026-12-03", total: 7_400_000 }]);
+  expect(historical.purchase).toMatchObject([{ key: "products", total: 7_300_000 }]);
+  expect(historical.estimated).toMatchObject([{ key: "shipping", total: 100_000 }]);
+  expect(historical.pendingPurchaseCosts).toBe(1);
+});
+it("cuenta publicidad pagada por fecha de pago y conserva la categoría al confirmar el egreso", async () => {
+  const expense = { idempotencyKey: key(), spentAt: T, amountMinor: 15_000, description: "Campaña de Meta", pending: true, category: "publicidad" };
+  await registerExpense(db, expense, actor.email);
+  expect((await spendingReport(db, {})).paidTotal).toBe(0);
+  const paidAt = Date.UTC(2026, 11, 1, 12);
+  await markExpensePaid(db, { expenseId: expense.idempotencyKey, paidAt, paymentMethod: "tarjeta" });
+  expect(await registerExpense(db, expense, actor.email)).toEqual({ replayed: true });
+  await expect(registerExpense(db, { ...expense, category: "general" }, actor.email)).rejects.toMatchObject({ code: "idempotency_conflict" });
+  expect((await spendingReport(db, { to: "2026-11-30" })).paid).toEqual([]);
+  expect((await spendingReport(db, { from: "2026-12-01" })).paid).toEqual([
+    { key: "advertising", label: "Publicidad", total: 15_000 },
+  ]);
+  for (const [category, amountMinor] of [["mercaderia", 100_000], ["envio", 20_000], ["impuestos", 10_000]] as const) {
+    await registerExpense(db, { idempotencyKey: key(), category, amountMinor, spentAt: paidAt, description: category, paymentMethod: "transferencia" }, actor.email);
+  }
+  const report = await spendingReport(db, { from: "2026-12-01" });
+  expect(spendingGroups(report.paid)).toEqual([
+    { key: "products", label: "Producto", total: 100_000 },
+    { key: "shipping", label: "Envío", total: 20_000 },
+    { key: "customs", label: "Impuestos", total: 10_000 },
+    { key: "other", label: "Otros", total: 15_000 },
+  ]);
+  expect(report.paidTotal).toBe(145_000);
+  await registerExpense(db, { idempotencyKey: key(), category: "envio", spentAt: T, amountMinor: 8_000, description: "Flete pendiente", pending: true }, actor.email);
+  const pending = await accountingOverview(db, { from: "2026-12-01" });
+  expect(pendingSpendingGroups(pending.pendingExpenses).map(row => row.total)).toEqual([0, 8_000, 0, 0]);
+});

@@ -20,7 +20,7 @@ async function seed(page: Page, items: Array<{ productId: string; quantity: numb
   await page.evaluate(([k, v]) => localStorage.setItem(k as string, JSON.stringify(v)), [KEY, { items, delivery: {}, payment: "efectivo", contactName: "Ana Pérez", idem: null, ...extra }]);
   await go(page, "/carrito");
 }
-const cta = (page: Page) => page.getByRole("button", { name: /Continuar por WhatsApp|Preparando/ });
+const cta = (page: Page) => page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra|Preparando|Registrando/ });
 const base = [{ productId: "storm-sobre", quantity: 2, priceMinor: 950000 }, { productId: "storm-pack5", quantity: 1, priceMinor: 4200000 }];
 
 test("con número configurado se abre el chat con el mensaje exacto y sin marcar nada como enviado", async ({ page, context }) => {

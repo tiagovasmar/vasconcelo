@@ -103,7 +103,11 @@ export const senaFor = (agreedMinor: number | null, kind: TrackKind = "encargo",
 /** USD conserva centavos; el redondeo al peso solo corresponde a ARS. */
 export const senaUsdFor = (agreedUsdMinor: number | null, kind: TrackKind): number | null => agreedUsdMinor && agreedUsdMinor > 0 ? Math.round(agreedUsdMinor * depositPercent(kind) / 100) : null;
 
-export type OrderPaymentInput = { kind: TrackKind; stage: string; agreedMinor: number | null; agreedUsdMinor?: number | null; confirmedMinor: number; pendingReceipts: number; cancelled: boolean };
+export type OrderPaymentInput = { kind: TrackKind; stage: string; agreedMinor: number | null; agreedUsdMinor?: number | null; shippingCostMinor?: number | null; shippingPending?: boolean; confirmedMinor: number; pendingReceipts: number; cancelled: boolean };
+
+export function amountWithQuotedShipping(agreedMinor: number | null, shippingCostMinor?: number | null) {
+  return agreedMinor === null ? null : agreedMinor + (shippingCostMinor ?? 0);
+}
 
 export function remainingOrderBalance(agreedMinor: number | null, confirmedMinor: number): number | null {
   return agreedMinor === null ? null : Math.max(0, agreedMinor - confirmedMinor);
@@ -114,7 +118,7 @@ export function transferDue(p: OrderPaymentInput): { kind: "sena" | "resto"; amo
   if (p.kind === "stock" || p.cancelled || p.stage === "entregado" || p.pendingReceipts > 0) return null;
   const sena = senaFor(p.agreedMinor, p.kind, p.agreedUsdMinor);
   const r = rank(p.kind, p.stage);
-  const balance = remainingOrderBalance(p.agreedMinor, p.confirmedMinor);
+  const balance = remainingOrderBalance(amountWithQuotedShipping(p.agreedMinor, p.shippingCostMinor), p.confirmedMinor);
   if (sena === null || !balance || r < rank(p.kind, "confirmado_tienda")) return null;
   if (r >= rank(p.kind, "recibido_argentina")) return { kind: "resto", amountMinor: balance };
   if (p.confirmedMinor < sena) return { kind: "sena", amountMinor: sena - p.confirmedMinor };
@@ -130,7 +134,9 @@ export function nextAction(p: OrderPaymentInput, fmt: (minor: number) => string)
   if (p.kind !== "stock") {
     if (p.agreedMinor === null || rank(p.kind, p.stage) < rank(p.kind, "confirmado_tienda")) return "La tienda te va a confirmar el producto, la disponibilidad y el importe. Todavía no hace falta pagar nada.";
     if (p.pendingReceipts > 0) return "Recibimos tu comprobante. Lo estamos revisando: no vuelvas a transferir ese importe mientras esperás la confirmación.";
-    if (p.confirmedMinor >= p.agreedMinor) return "El pago completo ya está confirmado. No hace falta que transfieras más.";
+    if (p.confirmedMinor >= amountWithQuotedShipping(p.agreedMinor, p.shippingCostMinor)!) {
+      return p.shippingPending ? "Los productos ya están pagados. Falta que la tienda cotice el envío a domicilio." : "El pago completo ya está confirmado. No hace falta que transfieras más.";
+    }
     const due = transferDue(p);
     if (due?.kind === "sena") return p.confirmedMinor > 0
       ? `Para completar la seña del ${depositPercent(p.kind)}%, falta abonar ${fmt(due.amountMinor)}. Podés adjuntar el comprobante acá.`

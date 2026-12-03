@@ -1,4 +1,5 @@
 import { AccessLinkButton } from "@/components/access-link-button";
+import { LOGISTICS_LABEL, type LogisticsLabel } from "@/features/pedidos/estado-mayorista";
 import { AdminForm, type FormField } from "@/components/admin-form";
 import { when } from "@/features/consultas/ui";
 import { formatUSD } from "@/features/fx/convert";
@@ -70,7 +71,7 @@ function CostGroup({ endpoint, category, costs, rate, optional }: {
   );
 }
 
-export function AdminWholesaleOrder({ id, carrier, trackingNumber, costs, agreed, agreedUsd, received, refunded, rate, cancelled, saleCommission }: {
+export function AdminWholesaleOrder({ id, carrier, trackingNumber, costs, agreed, agreedUsd, received, refunded, rate, cancelled, saleCommission, logistics = null }: {
   id: string;
   carrier: string | null;
   trackingNumber: string | null;
@@ -82,6 +83,8 @@ export function AdminWholesaleOrder({ id, carrier, trackingNumber, costs, agreed
   rate: number | null;
   cancelled: boolean;
   saleCommission: number;
+  /** Etiqueta logística interna (derivada de estos pagos, despachos y etapa). */
+  logistics?: LogisticsLabel | null;
 }) {
   const endpoint = `/api/admin/pedidos/${id}`;
   const { activeCosts, commission, commissionUsd, total, complete, revenue, refundedUsd, profit } = wholesaleResult({ costs, agreed, agreedUsd, received, refunded, rate, cancelled, saleCommission });
@@ -104,7 +107,10 @@ export function AdminWholesaleOrder({ id, carrier, trackingNumber, costs, agreed
       </section>
 
       <section className={card} aria-labelledby="admin-mayorista-costos">
-        <h2 id="admin-mayorista-costos" className="text-base font-semibold">Costos y resultado del pedido</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="admin-mayorista-costos" className="text-base font-semibold">Costos y resultado del pedido</h2>
+          {logistics && <p className="text-sm">Logística: <b data-testid="logistica-pedido" data-logistica={logistics}>{LOGISTICS_LABEL[logistics]}</b> <span className="text-xs text-ink/70">(solo panel)</span></p>}
+        </div>
         <p className="mt-1 text-sm text-ink/75">Podés registrar varios pagos de producto, envío y aduana, aunque correspondan a paquetes diferentes. Indicá la fecha y una referencia en cada uno. Los totales suman todos los pagos vigentes. Estos importes solo los ves vos.</p>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           {BASIC_COSTS.map((category) => <CostGroup key={category} endpoint={endpoint} category={category} costs={costs.filter((cost) => cost.category === category)} rate={rate} />)}

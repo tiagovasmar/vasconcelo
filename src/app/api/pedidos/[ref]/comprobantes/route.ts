@@ -1,5 +1,6 @@
 import { getDb } from "@/db/client";
 import { MAX_RECEIPT_BYTES, uploadReceipt } from "@/features/pedidos/pagos";
+import { takeStockOnReceipt } from "@/features/pedidos/stock-comprobante";
 import { SaleError } from "@/features/sales/errors";
 import { parseMoney } from "@/lib/money-input";
 import { errorJson, json, rateLimited, sameOrigin } from "@/server/http";
@@ -45,7 +46,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ ref: string }>
       declaredAmountMinor,
       note: String(form.get("note") ?? ""),
     });
-    return json(r, r.duplicate ? 200 : 201);
+    // Compra minorista de stock por transferencia: el comprobante descuenta el stock en el acto (venta registrada; el pago sigue en revisión).
+    const stock = await takeStockOnReceipt(db, ref, r.id).catch((err: unknown) => { console.error("[comprobantes] descuento de stock", err); return null; });
+    return json({ ...r, stock: stock?.status ?? null }, r.duplicate ? 200 : 201);
   } catch (e) {
     if (e instanceof SaleError) return errorJson(e.status, e.code, e.message);
     if (e instanceof StorageError) return errorJson(e.status, e.code, e.status === 503 ? "La carga de comprobantes no está disponible por ahora. Escribinos por WhatsApp." : "No pudimos guardar el archivo. Intentá de nuevo en un momento.");

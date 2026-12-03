@@ -1,7 +1,7 @@
 import { captureMetaAttribution } from "@/features/meta/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/client";
-import { openTracking } from "@/features/pedidos/service";
+import { openStockTransfer, openTracking } from "@/features/pedidos/service";
 import { getWhatsappNumber } from "@/features/inquiries/config";
 import { createInquiry, hashToken, InquiryError, launchFor, newSessionToken } from "@/features/inquiries/service";
 import { SESSION_COOKIE, errorJson, json, readJson, rateLimited, sameOrigin } from "@/server/http";
@@ -32,6 +32,8 @@ export async function POST(req: Request) {
     const { inquiry, replayed } = await createInquiry(getDb(), body, { sessionTokenHash: hashToken(token), userId: user?.id ?? null, sessionIsNew: !hadSession });
     // Un encargo es una solicitud: nace con su seguimiento en «Solicitud recibida». Si esto fallara, la consulta ya está guardada y el dueño puede abrirlo desde el panel.
     if (!replayed && inquiry.lines.some((l) => l.fulfillment === "encargo")) await openTracking(getDb(), inquiry.reference).catch(() => undefined);
+    // Stock propio por transferencia: se abre el seguimiento con el importe del servidor para transferir y subir el comprobante enseguida (idempotente).
+    await openStockTransfer(getDb(), inquiry.reference).catch(() => undefined);
     await captureMetaAttribution(getDb(), inquiry.reference, req).catch(() => undefined);
     const number = getWhatsappNumber();
     const launch = launchFor(inquiry, number);

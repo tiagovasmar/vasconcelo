@@ -11,6 +11,7 @@ import { recordDelivery } from "@/features/pedidos/envios";
 import { addWholesaleCost, setWholesaleGuide, voidWholesaleCost } from "@/features/pedidos/mayorista-admin";
 import { updateWholesaleContact } from "@/features/pedidos/mayorista-manual";
 import { addWholesaleProducts } from "@/features/pedidos/wholesale-additions";
+import { setDirectShippingCost } from "@/features/mayorista/directo";
 import { addNote, cancelOrder, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
@@ -49,6 +50,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "void_loss": return voidOrderLoss(db, id, b, actor);
         case "apply_credit": return applyCustomerCredit(db, id, b, actor);
         case "wholesale_cost": return addWholesaleCost(db, id, b, actor);
+        case "shipping_cost": return setDirectShippingCost(db, id, b, actor);
         case "wholesale_add_products": return addWholesaleProducts(db, id, b, actor);
         case "wholesale_void_cost": return voidWholesaleCost(db, id, b, actor);
         case "wholesale_guide": return setWholesaleGuide(db, id, b, Date.now(), actor);

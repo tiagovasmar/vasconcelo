@@ -122,6 +122,8 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
   const stockView = view.filter((v) => v.item.mode !== "encargo");
   const encargoView = view.filter((v) => v.item.mode === "encargo");
   const mixed = stockView.length > 0 && encargoView.length > 0;
+  /** Compra de stock propio por transferencia: se finaliza como en una tienda (total, alias y comprobante); WhatsApp queda solo para dudas. */
+  const storeCheckout = cart.payment === "transferencia" && stockView.length > 0 && encargoView.length === 0;
   const subtotal = stockView.reduce((n, v) => n + (v.line?.status === "unavailable" || v.line?.status === "retired" || v.line?.status === "out_of_stock" || v.line?.status === "pending_commercial" ? 0 : unitOf(v) * v.item.quantity), 0);
   const units = stockView.reduce((n, v) => n + v.item.quantity, 0);
   const encargoUnits = encargoView.reduce((n, v) => n + v.item.quantity, 0);
@@ -288,7 +290,9 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
       const data = res.data;
       if (res.ok && data?.reference) {
         trackMeta("Lead", { ...metaCartData(cart.items.filter((i) => i.mode === "buy")), ...(sp ? { value: sp.totalMinor / 100 } : {}) }, `lead:${data.reference}`, true);
-        router.push(`/carrito/consulta/${data.reference}?abrir=1`);
+        // «Comprar ya»: lo comprado no vuelve al carrito; reaparece el carrito que había antes.
+        if (cart.stash) cartActions.finishBuyNow();
+        router.push(storeCheckout ? `/carrito/consulta/${data.reference}` : `/carrito/consulta/${data.reference}?abrir=1`);
         return; // el carrito se conserva
       }
       const err = data?.error;
@@ -335,6 +339,12 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
   return (
     <div className="grid gap-4 pb-20 sm:gap-6 lg:grid-cols-[1.55fr_1fr] lg:items-start lg:pb-0">
       <div className="space-y-4 sm:space-y-6">
+        {cart.stash && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-gold bg-gold/20 p-4 text-sm" data-testid="aviso-comprar-ya">
+            <p><b>Comprar ya:</b> este pedido es solo con el producto que elegiste.{cart.stash.length > 0 ? <> Tu carrito ({cart.stash.length} {cart.stash.length === 1 ? "producto" : "productos"}) quedó guardado.</> : null}</p>
+            {cart.stash.length > 0 && <button type="button" onClick={() => cartActions.restoreStash()} className="min-h-11 border-2 border-ink px-4 font-bold hover:bg-ink hover:text-paper" data-testid="volver-carrito">Sumarlo a mi carrito</button>}
+          </div>
+        )}
         {notices.length > 0 && (
           <div role="status" className="border-l-4 border-emerald bg-emerald/10 p-4 text-sm">
             {notices.map((n, i) => <p key={i}>{n}</p>)}
@@ -432,12 +442,12 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
             {paymentMethods.map((m) => (
               <label key={m.id} className={`flex min-h-12 cursor-pointer items-center gap-3 border p-3 text-sm ${cart.payment === m.id ? "border-ink bg-gold/30" : "border-ink/30 bg-white"}`}>
                 <input type="radio" name="pago" value={m.id} checked={cart.payment === m.id} onChange={() => { cartActions.setPayment(m.id); touch("payment"); }} className="h-5 w-5 accent-[#0b4032]" />
-                <b>{m.label}</b>
+                <span><b className="block">{m.label}</b>{m.id === "transferencia" && stockView.length > 0 && encargoView.length === 0 ? <span className="text-ink/70" data-testid="ayuda-transferencia">Pagás al finalizar: te mostramos el total y el alias, y subís el comprobante.</span> : m.id === "efectivo" ? <span className="text-ink/70">Al retirar o recibir. Lo coordinamos por WhatsApp.</span> : null}</span>
               </label>
             ))}
             {show("payment") && <p id="err-payment" role="alert" className="text-sm font-semibold text-vermilion">{errors.payment}</p>}
           </fieldset>
-          <p className="mt-2 text-xs text-ink/65">El pago se acuerda con la tienda en el chat. No se cobra nada en esta web ni te pedimos datos bancarios.</p>
+          <p className="mt-2 text-xs text-ink/65">{storeCheckout ? "No se cobra nada en esta web ni te pedimos datos de tu tarjeta o banco: transferís desde tu banco al alias de la tienda." : "El pago se acuerda con la tienda en el chat. No se cobra nada en esta web ni te pedimos datos bancarios."}</p>
         </section>
         <p className="text-sm">¿Ya tenés cuenta? <Link href="/cuenta" className="font-semibold underline">Iniciá sesión</Link> (opcional: podés consultar como invitado).</p>
       </div>
@@ -463,7 +473,7 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
                 {anyOff && <div className="flex items-end justify-between"><dt className="font-bold">Productos con descuento</dt><dd className="text-2xl font-extrabold" data-testid="resumen-total-descuento">{money(totalFinal)}</dd></div>}
               </dl>
               <div className="min-h-[3.1rem]">{fx && stockView.some((v) => v.line?.unitPriceUsdMinor) && <p className="mt-1 text-xs text-ink/70" data-testid="resumen-fx">Precios en pesos calculados con {fx.mode === "manual" ? "la cotización fijada por la tienda" : "el dólar blue (venta)"} a {formatRate(fx.rate10k)} por dólar, redondeados a múltiplos de $100 por unidad. La consulta que prepares guarda esta cotización.</p>}</div>
-              <p className="mt-1 text-xs text-ink/70">{mixed ? "No incluye los productos por encargo (sin cotizar). " : ""}{delivery.method === "retiro" ? "El importe final y el horario de retiro se confirman por WhatsApp." : "Envío e importe final se confirman por WhatsApp."}</p>
+              <p className="mt-1 text-xs text-ink/70">{mixed ? "No incluye los productos por encargo (sin cotizar). " : ""}{storeCheckout ? (delivery.method === "retiro" ? "El horario de retiro se coordina por WhatsApp." : "El envío se cotiza y se paga aparte; lo coordinamos por WhatsApp.") : delivery.method === "retiro" ? "El importe final y el horario de retiro se confirman por WhatsApp." : "Envío e importe final se confirman por WhatsApp."}</p>
             </>
           ) : (
             <dl className="mt-4 space-y-2 text-base">
@@ -491,20 +501,20 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
             </div>
           )}
           <button id="cta-continuar" type="button" onClick={submit} disabled={!canContinue} aria-describedby="cta-nota" className="mt-5 flex min-h-14 w-full items-center justify-center gap-2 bg-emerald px-6 text-lg font-bold text-paper hover:bg-emerald-2 disabled:cursor-not-allowed disabled:opacity-50">
-            {submitting ? "Preparando tu consulta…" : stockView.length === 0 && encargoView.length > 0 ? "Consultar por encargo por WhatsApp" : "Continuar por WhatsApp"}
+            {submitting ? (storeCheckout ? "Registrando tu compra…" : "Preparando tu consulta…") : storeCheckout ? "Finalizar compra" : stockView.length === 0 && encargoView.length > 0 ? "Consultar por encargo por WhatsApp" : "Continuar por WhatsApp"}
           </button>
           {attempted && !formOk && canContinue && <p role="alert" className="mt-2 text-sm font-semibold text-vermilion" data-testid="faltan-datos">{errors.contactName ? "Completá tu nombre y apellido para continuar." : errors.payment && deliveryOk ? "Elegí cómo preferís pagar para continuar." : "Completá los datos de entrega para continuar."}</p>}
           <p id="cta-nota" className="mt-3 text-center text-sm">
-            {whatsappConfigured ? "Se abrirá el chat con tu pedido listo. Solo tenés que enviarlo." : "Modo demostración: se prepara tu consulta y verás el mensaje para copiarlo; todavía no hay un chat configurado."}
+            {storeCheckout ? "Al finalizar ves el total, el alias para transferir y dónde subir el comprobante." : whatsappConfigured ? "Se abrirá el chat con tu pedido listo. Solo tenés que enviarlo." : "Modo demostración: se prepara tu consulta y verás el mensaje para copiarlo; todavía no hay un chat configurado."}
           </p>
-          <p className="mt-2 text-center text-xs text-ink/65">Abrir WhatsApp no confirma pago, reserva ni venta. Disponibilidad y pago sujetos a confirmación.</p>
+          <p className="mt-2 text-center text-xs text-ink/65">{storeCheckout ? "Apartamos tu pedido cuando subís el comprobante; el pago queda confirmado cuando verificamos el ingreso." : "Abrir WhatsApp no confirma pago, reserva ni venta. Disponibilidad y pago sujetos a confirmación."}</p>
         </section>
 
-        <section className="border border-ink/25 bg-white/70 p-5 sm:p-6" aria-labelledby="preview-title">
+        {!storeCheckout && <section className="border border-ink/25 bg-white/70 p-5 sm:p-6" aria-labelledby="preview-title">
           <h2 id="preview-title" className="display text-2xl normal-case">Así llega tu consulta</h2>
           <pre tabIndex={0} aria-label="Vista previa del mensaje" className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words border border-ink/15 bg-paper-2 p-3 font-mono text-xs leading-relaxed" data-testid="vista-previa">{preview || "Estamos verificando tu pedido…"}</pre>
           <p className="mt-2 text-xs text-ink/60">Vista previa: la referencia y los importes finales los fija el servidor al preparar la consulta.</p>
-        </section>
+        </section>}
       </aside>
       {!resumenVisible && !escribiendo && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-paper px-3 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(18,23,21,.18)] lg:hidden" data-testid="barra-carrito">

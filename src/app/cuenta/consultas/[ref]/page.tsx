@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ConsultaDetail } from "@/components/consulta-detail";
 import { OrderTracking } from "@/components/order-tracking";
 import { getWhatsappNumber } from "@/features/inquiries/config";
-import { customerOrderView } from "@/features/pedidos/service";
+import { customerOrderView, stockTransferPhase } from "@/features/pedidos/service";
 import { getDb } from "@/db/client";
 import { getInquiryFor } from "@/features/inquiries/service";
 import { requireUser } from "@/server/session";
@@ -30,6 +30,7 @@ export default async function ConsultaDeCuenta({ params }: { params: Promise<{ r
     <ConsultaDetail
       tracking={view ? <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} /> : null}
       inquiry={inquiry}
+      payFirst={stockTransferPhase(view)}
       autoOpen={false}
       links={[
         { href: "/cuenta/consultas", label: "← Mis consultas" },

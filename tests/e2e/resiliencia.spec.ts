@@ -250,7 +250,7 @@ test.describe("cupos de sobres con descuento", () => {
 
 test.describe("verificación del carrito y envío de la consulta", () => {
   const sobres = [{ productId: "storm-sobre", quantity: 2, priceMinor: 950000 }];
-  const cta = (page: Page) => page.getByRole("button", { name: /Continuar por WhatsApp|Preparando/ });
+  const cta = (page: Page) => page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra|Preparando|Registrando/ });
   const abrirPedido = async (page: Page) => {
     await seed(page, sobres);
     await go(page, "/carrito");

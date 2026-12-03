@@ -2,7 +2,9 @@ import Link from "next/link";
 import { AccountingChart } from "@/components/accounting-chart";
 import { AdminAccountingSummary } from "@/components/admin-accounting-summary";
 import { AdminReceivables } from "@/components/admin-receivables";
-import { profitReport } from "@/features/costos/service";
+import { AdminSpending } from "@/components/admin-spending";
+import { spendingReport } from "@/features/contabilidad/spending";
+import { profitReport, summarizeProfitRows } from "@/features/costos/service";
 import { formatUSD } from "@/features/fx/convert";
 import { currentAccountingMonth, parseAccountingPeriod, type AccountingChannel } from "@/features/contabilidad/period";
 import { accountingOverview, reservedSalesToCollect, wholesaleReceipts } from "@/features/contabilidad/service";
@@ -45,12 +47,19 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
   });
   if (typeof selectedMonth === "string" && monthEnd && !months.includes(selectedMonth)) months.push(selectedMonth);
   const filtered = Boolean(period.from || period.to);
-  const [overview, report, scheduled, reserved, wholesaleCash] = await Promise.all([
+  const [overview, totalReport, scheduled, reserved, wholesaleCash, spending] = await Promise.all([
     accountingOverview(db, period),
-    profitReport(db, period, channel), listSales(db, 500, undefined, true),
+    profitReport(db, period), listSales(db, 500, undefined, true),
     channel === "mayorista" ? null : reservedSalesToCollect(db),
     channel === "minorista" ? null : wholesaleReceipts(db, period),
+    spendingReport(db, period),
   ]);
+  const reports = {
+    todos: totalReport,
+    minorista: summarizeProfitRows(totalReport.rows.filter((row) => row.channel === "minorista")),
+    mayorista: summarizeProfitRows(totalReport.rows.filter((row) => row.channel === "mayorista")),
+  };
+  const report = reports[channel];
   const billing = new Map<string, number>();
   for (const row of report.rows) billing.set(row.day, (billing.get(row.day) ?? 0) + row.revenueMinor);
   const reportQuery = new URLSearchParams({ ...(period.from ? { desde: period.from } : {}), ...(period.to ? { hasta: period.to } : {}), ...(!filtered ? { todo: "1" } : {}) });
@@ -63,14 +72,15 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Facturación</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">
-        Consultá los importes vendidos, cobros confirmados y saldos pendientes. Las ventas se cargan y gestionan desde Contabilidad.
+        Consultá las ventas, los cobros, los saldos pendientes y los gastos del negocio. Registrá ventas y gastos en Contabilidad.
       </p>
       <nav aria-label="Ventas y stock" className="mt-4 flex flex-wrap gap-2 text-sm">
         <Link href="/admin/ventas" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Registrar ventas en Contabilidad</Link>
         <Link href="/admin/ventas/movimientos" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Movimientos de stock</Link>
         <Link href="#por-cobrar" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Por cobrar</Link>
         <Link href="/admin/ventas#entregas" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Entregas agendadas{scheduled.length > 0 && ` (${scheduled.length})`}</Link>
-        <Link href="/admin/contabilidad#gastos" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Gastos</Link>
+        <Link href="#gastos" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Gastos</Link>
+        <Link href="#publicidad" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Publicidad</Link>
       </nav>
       <div className="mt-6 flex flex-wrap items-end gap-x-6 gap-y-4">
         <form action="/admin/facturacion" className="flex flex-wrap items-end gap-3" aria-label="Filtrar facturación por mes">
@@ -95,7 +105,29 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
         {(filtered || error) && <Link href={`/admin/facturacion?mes=todo${channelQuery}`} className="inline-flex min-h-11 items-center px-2 text-sm underline">Ver todo</Link>}
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-vermilion">{error} Se muestra el historial completo.</p>}
-      <h2 className="mt-6 text-lg font-semibold">{filtered ? "Resumen del período" : "Resumen histórico"}</h2>
+      <section className="mt-6" aria-labelledby="resumen-facturacion">
+        <h2 id="resumen-facturacion" className="text-lg font-semibold">{filtered ? "Resumen del período" : "Resumen histórico"}</h2>
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {channels.map(({ value, label }) => {
+            const { billedMinor, collectedMinor, outstandingMinor } = reports[value].totals;
+            return <article key={value} data-testid={`facturacion-resumen-${value}`} className="min-w-0 rounded-xl border border-ink/15 bg-white p-4">
+              <h3 className="font-semibold">{value === "todos" ? "Facturación total" : `Facturación ${label.toLowerCase()}`}</h3>
+              <dl className="mt-2 space-y-2 text-sm">
+                <div><dt className="text-ink/75">Facturado</dt><dd className="break-words text-2xl font-bold tabular-nums" data-testid="facturado">{formatARS(billedMinor)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-x-3"><dt>Cobrado</dt><dd className="font-semibold tabular-nums" data-testid="cobrado">{formatARS(collectedMinor)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-x-3"><dt>Por cobrar</dt><dd className="font-semibold tabular-nums" data-testid="saldo">{formatARS(outstandingMinor)}</dd></div>
+              </dl>
+            </article>;
+          })}
+        </div>
+        <p className="mt-2 text-xs text-ink/75">«Cobrado» muestra los pagos confirmados de las ventas de estas fechas. El envío mayorista se suma a la facturación cuando está cotizado.</p>
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border border-ink/15 bg-white px-4 py-3 text-sm">
+          <span>Gastos por pagar · todos los meses</span>
+          <b className="tabular-nums" data-testid="facturacion-gastos-por-pagar">{formatARS(overview.pendingSpent)}</b>
+          <Link href="/admin/contabilidad#por-pagar" className="font-semibold underline">Ver gastos pendientes</Link>
+        </div>
+      </section>
+      <h2 className="mt-6 text-lg font-semibold">Detalle de facturación</h2>
       <nav aria-label="Canal de facturación" className="mt-2 flex flex-wrap gap-2">
         {channels.map(({ value, label }) => {
           const query = new URLSearchParams(periodQuery);
@@ -105,13 +137,14 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
         })}
       </nav>
       <section className="mt-3 rounded-lg border border-ink/15 bg-white p-4">
-        <AdminAccountingSummary report={report} outstandingLabel="Por cobrar de lo facturado" />
+        <AdminAccountingSummary report={report} showBillingAmounts={false} />
         {report.totals.lostCostMinor > 0 && <p className="mt-3 rounded bg-vermilion/10 p-3 text-sm font-semibold" data-testid="perdidas-periodo">Pérdidas de paquetes del período: {formatARS(report.totals.lostCostMinor)}. Ya están descontadas de la ganancia; no son un nuevo pago.</p>}
         <p className="mt-3 text-xs text-ink/75">Los pedidos mayoristas se suman al guardar el total acordado. La seña y el saldo se muestran en «Cobrado» cuando confirmás los pagos.</p>
-        <p className="mt-2 text-sm">Gastos generales pagados: <b>{formatARS(overview.spent)}</b> · <Link href="/admin/contabilidad#por-pagar" className="font-semibold underline">Por pagar {formatARS(overview.pendingSpent)}</Link> · <Link href={`/admin/costos?${reportQuery}`} className="font-semibold underline">Ver ganancia y comisiones de todos los canales</Link></p>
+        <p className="mt-2 text-sm"><Link href={`/admin/costos?${reportQuery}`} className="font-semibold underline">Ver ganancia y comisiones de todos los canales</Link></p>
       </section>
       {overview.pending > 0 && <p className="mt-2 text-sm text-ink/75">{overview.pending} ventas con tarjeta tienen el importe recibido pendiente.</p>}
       <AdminReceivables report={report} reservations={reserved} filtered={filtered} />
+      <AdminSpending report={spending} period={period} pendingExpenses={overview.pendingExpenses} />
       {wholesaleCash && <section className="mt-6 rounded-lg border border-ink/15 bg-white p-4" aria-labelledby="cobros-mayoristas">
         <h2 id="cobros-mayoristas" className="font-semibold">Ingresos mayoristas por fecha de cobro</h2>
         <p className="mt-2 text-xl font-bold" data-testid="mayorista-ingresos-periodo">{formatARS(wholesaleCash.totalMinor)}</p>

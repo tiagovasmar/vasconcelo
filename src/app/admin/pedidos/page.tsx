@@ -8,10 +8,18 @@ import { when } from "@/features/consultas/ui";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 import { AdminRecordDelete } from "@/components/admin-record-delete";
+import { BALANCE_TAB_LABEL, balanceTab, LOGISTICS_LABEL, logisticsLabel, wholesaleOrderTotal, type BalanceTab, type LogisticsLabel } from "@/features/pedidos/estado-mayorista";
 
 export const dynamic = "force-dynamic";
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+const logisticsTone: Record<LogisticsLabel, string> = {
+  proxima_entrega: "bg-emerald text-paper",
+  en_camino: "border border-emerald/40 bg-emerald/15 text-emerald",
+  sin_despachar: "bg-gold/50 text-ink",
+  sin_pedir: "border border-ink/30 bg-paper-2 text-ink",
+};
 const kindName = { stock: "Compra de stock", encargo: "Encargo", mayorista: "Mayorista" } as const;
+const balanceOrder = ["pendientes", "finalizados"] as const;
 
 /** Pedidos con seguimiento (compras confirmadas, encargos y mayoristas). La etapa logística y el estado del pago son cosas separadas. */
 export default async function AdminPedidos({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -24,10 +32,23 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const stage = kind === "mayorista" && stageOptions.includes(requestedStage) ? requestedStage : undefined;
   const pending = sp.pendiente === "comprobantes" || sp.pendiente === "retiro" ? sp.pendiente : undefined;
   const archived = one(sp.eliminados) === "1";
-  const rows = await listOrders(getDb(), { kind, search, stage, pending, archived });
+  const allRows = await listOrders(getDb(), { kind, search, stage, pending, archived });
+  const wholesaleList = kind === "mayorista";
+  const requestedBalance = one(sp.saldo);
+  const selectedBalance: BalanceTab | null = wholesaleList && (requestedBalance === "pendientes" || requestedBalance === "finalizados") ? requestedBalance : null;
+  const byBalance: Record<BalanceTab, typeof allRows> = { pendientes: [], finalizados: [] };
+  if (wholesaleList) for (const row of allRows) byBalance[balanceTab(row)].push(row);
+  const groups = wholesaleList
+    ? (selectedBalance ? [selectedBalance] : balanceOrder).map((balance) => ({ balance, rows: byBalance[balance] }))
+    : [{ balance: null, rows: allRows }];
+  const rowCount = selectedBalance ? byBalance[selectedBalance].length : allRows.length;
   const kindHref = (value?: string) => {
     const params = new URLSearchParams({ ...(value ? { tipo: value } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
     return `/admin/pedidos${params.size ? `?${params}` : ""}`;
+  };
+  const allBalancesHref = () => {
+    const params = new URLSearchParams({ tipo: "mayorista", ...(search ? { q: search } : {}), ...(stage ? { etapa: stage } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
+    return `/admin/pedidos?${params}`;
   };
   const tab = (k: string | undefined, label: string) => <Link key={label} href={kindHref(k)} aria-current={kind === k ? "page" : undefined} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${kind === k ? "border-ink bg-ink text-paper" : "border-ink/30 hover:bg-white"}`}>{label}</Link>;
   return (
@@ -47,11 +68,12 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
           <input type="hidden" name="tipo" value="mayorista" />
           {archived && <input type="hidden" name="eliminados" value="1" />}
           {pending && <input type="hidden" name="pendiente" value={pending} />}
-          <label className="grid gap-1 text-sm">Cliente, teléfono, referencia o guía
-            <input name="q" defaultValue={search} maxLength={100} className="min-h-11 rounded-md border border-ink/40 bg-white px-3" />
+          {selectedBalance && <input type="hidden" name="saldo" value={selectedBalance} />}
+          <label className="grid min-w-0 max-w-full gap-1 text-sm">Cliente, teléfono, referencia o guía
+            <input name="q" defaultValue={search} maxLength={100} className="min-h-11 min-w-0 rounded-md border border-ink/40 bg-white px-3" />
           </label>
-          <label className="grid gap-1 text-sm">Etapa
-            <select name="etapa" defaultValue={stage ?? ""} className="min-h-11 rounded-md border border-ink/40 bg-white px-3">
+          <label className="grid min-w-0 max-w-full gap-1 text-sm">Etapa
+            <select name="etapa" defaultValue={stage ?? ""} className="min-h-11 min-w-0 rounded-md border border-ink/40 bg-white px-3">
               <option value="">Todas</option>
               {stageOptions.map((option) => <option key={option} value={option}>{STAGE_LABEL[option]}</option>)}
             </select>
@@ -60,14 +82,27 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
           {(search || stage) && <Link href={archived ? "/admin/pedidos?tipo=mayorista&eliminados=1" : "/admin/pedidos?tipo=mayorista"} className="self-center text-sm underline">Limpiar filtros</Link>}
         </form>
       )}
-      <p role="status" className="mt-4 text-sm text-ink/70" data-testid="pedidos-cantidad">{rows.length} {rows.length === 1 ? "pedido" : "pedidos"}</p>
-      {rows.length === 0 ? (
+      {wholesaleList && (selectedBalance || rowCount > 0) && (
+        <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Saldo del cliente">
+          {selectedBalance ? <Link href={allBalancesHref()} className="font-semibold underline">Ver pendientes y finalizados</Link>
+            : balanceOrder.map((value) => (
+              <a key={value} href={`#saldo-${value}`} data-testid={`saldo-${value}`} className="font-semibold underline">{BALANCE_TAB_LABEL[value]} ({byBalance[value].length})</a>
+            ))}
+        </nav>
+      )}
+      <p role="status" className="mt-4 text-sm text-ink/70" data-testid="pedidos-cantidad">{rowCount} {rowCount === 1 ? "pedido" : "pedidos"}</p>
+      {rowCount === 0 ? (
         <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">{search || stage || pending ? "No encontramos pedidos con esos filtros." : archived ? "No hay pedidos mayoristas eliminados." : kind === "mayorista" ? "Todavía no hay pedidos mayoristas. Podés cargar el primero con «Nuevo pedido mayorista»." : <>Todavía no hay pedidos con seguimiento. Abrí uno desde <Link href="/admin/consultas" className="underline">Consultas</Link>.</>}</p>
       ) : (
         <div className="mt-3 overflow-x-auto rounded-xl border border-ink/15 bg-white">
           <table className="w-full min-w-[820px] text-sm">
-            <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">Etapa</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
-            <tbody>
+            <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
+            {groups.map(({ balance, rows }) => <tbody key={balance ?? "todos"} aria-labelledby={balance ? `saldo-${balance}` : undefined}>
+              {balance && <tr><th scope="rowgroup" colSpan={6} id={`saldo-${balance}`} data-testid={`grupo-${balance}`} className={`scroll-mt-4 border-t-2 px-3 py-3 text-left font-semibold ${balance === "finalizados" ? "border-emerald/40 bg-emerald/10" : "border-ink/25 bg-paper-2"}`}>
+                {BALANCE_TAB_LABEL[balance]} ({rows.length})
+                <span className="ml-2 text-xs font-normal text-ink/75">{balance === "finalizados" ? "Saldo cubierto" : "Con saldo o importe pendiente"}</span>
+              </th></tr>}
+              {balance && rows.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-ink/70">No hay pedidos en este grupo.</td></tr>}
               {rows.map((r) => {
                 const wholesale = r.kind === "mayorista";
                 const amount = (minor: number) => {
@@ -82,11 +117,18 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                 <tr key={r.reference} className="border-t border-ink/10" data-testid="pedido-fila">
                   <td className="p-2"><Link href={`/admin/pedidos/${r.reference}`} className="font-mono font-semibold underline">{r.reference}</Link><span className="block text-xs text-ink/75">{r.name ?? "Sin nombre"} · {when(r.createdAt)}</span>{wholesale && r.phone && <span className="block text-xs text-ink/75">{r.phone}</span>}</td>
                   <td className="p-2">{kind === "mayorista" ? r.tracking ? <><span className="block text-xs">{r.carrier}</span><span className="break-all font-mono">{r.tracking}</span></> : "Sin guía" : kindName[r.kind]}</td>
-                  <td className="p-2">{r.cancelled ? <b className="text-vermilion">Cancelado</b> : STAGE_LABEL[r.stage as Stage] ?? r.stage}</td>
+                  <td className="p-2">{wholesaleList ? (() => { const label = logisticsLabel(r.logistics); return <>
+                    <span data-testid="logistica" data-logistica={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[label]}`}>{LOGISTICS_LABEL[label]}</span>
+                    <span className="mt-1 block text-xs text-ink/75">{r.cancelled ? <b className="text-vermilion">Cancelado</b> : <>Etapa: {STAGE_LABEL[r.stage as Stage] ?? r.stage}</>}</span>
+                  </>; })() : r.cancelled ? <b className="text-vermilion">Cancelado</b> : STAGE_LABEL[r.stage as Stage] ?? r.stage}</td>
                   <td className="p-2 text-right">{r.agreedMinor === null ? <span className="text-ink/75">A confirmar</span> : r.agreedUsdMinor === null ? formatARS(r.agreedMinor) : formatUSD(r.agreedUsdMinor)}{wholesale && r.rate10k && <span className="block text-xs text-ink/75">{formatRate(r.rate10k)} por USD</span>}</td>
                   <td className="p-2 text-right">{amount(r.confirmedMinor)}
                     {depositText !== null && <span className="block text-xs text-ink/75">Seña cubierta: {depositText}</span>}
-                    {wholesale && r.agreedMinor !== null && !r.cancelled && <span className="block text-xs text-ink/75">Queda por pagar: {amount(remainingOrderBalance(r.agreedMinor, r.confirmedMinor)!)}</span>}
+                    {wholesale && !r.cancelled && (() => {
+                      const total = wholesaleOrderTotal(r);
+                      if (total === null) return <span className="block text-xs text-ink/75" data-testid="saldo-pendiente">{r.agreedMinor === null ? "Falta definir el importe" : "Falta cotizar el envío"}</span>;
+                      return <span className="block text-xs text-ink/75" data-testid="saldo-pendiente">Queda por pagar: {amount(remainingOrderBalance(total, r.confirmedMinor)!)}{r.shippingRequired && r.shippingCostMinor ? <> (incluye envío {formatARS(r.shippingCostMinor)})</> : null}</span>;
+                    })()}
                   </td>
                   <td className="p-2 text-xs">
                     {r.pendingReceipts === 0 && !r.cancelled && r.stage === "listo_retiro" && <Link href={`/admin/pedidos/${r.reference}#entrega`} className="mr-2 font-semibold underline">Gestionar entrega</Link>}
@@ -98,7 +140,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                 </tr>
                 );
               })}
-            </tbody>
+            </tbody>)}
           </table>
         </div>
       )}

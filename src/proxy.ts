@@ -15,4 +15,5 @@ export function proxy(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/carrito", "/carrito/:path*"] };
+// También en la landing mayorista directa: el pedido invitado queda atado a esta sesión y un doble toque comparte la misma cookie.
+export const config = { matcher: ["/carrito", "/carrito/:path*", "/mayorista-directo"] };

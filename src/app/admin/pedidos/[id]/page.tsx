@@ -6,15 +6,17 @@ import { AdminWholesaleAdditions } from "@/components/admin-wholesale-additions"
 import { listWholesaleAdditions, wholesaleAdditionBlock } from "@/features/pedidos/wholesale-additions";
 import { COST_LABELS } from "@/features/pedidos/mayorista-costos";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { AccessLinkButton } from "@/components/access-link-button";
 import { AdminWholesaleOrder } from "@/components/admin-wholesale-order";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
 import { shipmentProgressLabel, STAGE_LABEL, stagesFor, type Stage, type TrackKind } from "@/features/pedidos/etapas";
-import { adminOrderDetail, INCIDENT_KIND_LABEL } from "@/features/pedidos/service";
+import { adminOrderDetail, INCIDENT_KIND_LABEL, wholesaleOrderLogistics } from "@/features/pedidos/service";
+import { logisticsLabel } from "@/features/pedidos/estado-mayorista";
 import { linkedSaleCommission, listWholesaleOrderCosts, orderUsdEquivalent } from "@/features/pedidos/mayorista-admin";
-import { depositPercent, PAYMENT_STATUS_LABEL, remainingOrderBalance, senaUsdFor, summarizePayments } from "@/features/pedidos/etapas";
+import { amountWithQuotedShipping, depositPercent, PAYMENT_STATUS_LABEL, remainingOrderBalance, senaUsdFor, summarizePayments } from "@/features/pedidos/etapas";
 import { averageCosts } from "@/features/costos/service";
 import { formatRate, formatUSD } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
@@ -22,6 +24,11 @@ import { requireAdmin } from "@/server/admin";
 import { AdminRecordDelete } from "@/components/admin-record-delete";
 import { AdminOrderPayment } from "@/components/admin-order-payment";
 import { isRecordArchived } from "@/features/admin/record-archives";
+import { attributionFor, describeDirectDelivery, directTrackingPath } from "@/features/mayorista/directo";
+import { describeDelivery } from "@/features/inquiries/message";
+import { paymentLabelOf } from "@/features/sales/service";
+import { CopyButton } from "@/components/copy-button";
+import { stockStateFor } from "@/features/pedidos/stock-comprobante";
 
 export const dynamic = "force-dynamic";
 
@@ -42,15 +49,24 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const kind = (track?.kind ?? "stock") as TrackKind;
   const archived = kind === "mayorista" && await isRecordArchived(db, "wholesale", id);
   const lossRecords = kind === "mayorista" ? await listOrderLosses(db, id) : [];
+  const attribution = await attributionFor(db, id);
+  const hdr = await headers();
+  const origin = `${hdr.get("x-forwarded-proto")?.split(",")[0] ?? (process.env.NODE_ENV === "production" ? "https" : "http")}://${hdr.get("x-forwarded-host")?.split(",")[0] ?? hdr.get("host") ?? "localhost"}`;
+  const directOrder = attribution?.channel === "mayorista-directo" && attribution.intent === "pedido";
+  const directDelivery = (() => { try { return JSON.parse(i.deliveryJson) as { method?: string; zone?: string; street?: string; number?: string; unit?: string | null; locality?: string; province?: string; postalCode?: string }; } catch { return {}; } })();
   const lostWhole = lossRecords.some((l) => l.fullOrder && l.voidedAt === null);
-  const pay = summarizePayments({ agreedMinor: track?.agreedMinor ?? null, ...totals });
+  const agreedWithShipping = amountWithQuotedShipping(track?.agreedMinor ?? null, kind === "mayorista" ? track?.shippingCostMinor : null);
+  const shippingPending = directOrder && directDelivery.method === "envio" && track?.shippingCostMinor == null;
+  const pay = summarizePayments({ agreedMinor: shippingPending ? null : agreedWithShipping, ...totals });
   const stageOptions = stagesFor(kind).map((s) => ({ value: s, label: STAGE_LABEL[s] }));
   const pendingReceipts = receipts.filter((r) => r.status === "pendiente_revision");
+  const stockState = i.orderKind !== "mayorista" && i.paymentPreference === "transferencia" && receipts.length > 0 ? await stockStateFor(getDb(), id) : null;
+  const allRejected = receipts.length > 0 && receipts.every((r) => r.status === "rechazado");
   const avg = await averageCosts(db, [...new Set(items.map((x) => x.productId))]);
   const refunded = refunds.reduce((n, r) => n + r.amountMinor, 0);
-  const [wholesaleCosts, saleCommission] = track?.kind === "mayorista"
-    ? await Promise.all([listWholesaleOrderCosts(db, id), linkedSaleCommission(db, id)])
-    : [[], 0] as const;
+  const [wholesaleCosts, saleCommission, wholesaleLogistics] = track?.kind === "mayorista"
+    ? await Promise.all([listWholesaleOrderCosts(db, id), linkedSaleCommission(db, id), wholesaleOrderLogistics(db, id, track.stage)])
+    : [[], 0, null] as const;
   const [additions, additionBlock] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id)]) : [[], null] as const;
   const additionsById = new Map(additions.map((a) => [a.id, a]));
   const history = [
@@ -66,7 +82,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     ? Math.round(totals.confirmedMinor * track.agreedUsdMinor / track.agreedMinor)
     : wholesaleRate ? orderUsdEquivalent(totals.confirmedMinor, wholesaleRate) : null;
   const depositUsd = wholesaleRate && d.senaMinor !== null ? senaUsdFor(track?.agreedUsdMinor ?? null, kind) ?? orderUsdEquivalent(d.senaMinor, wholesaleRate) : null;
-  const balance = remainingOrderBalance(track?.agreedMinor ?? null, totals.confirmedMinor);
+  const balance = remainingOrderBalance(agreedWithShipping, totals.confirmedMinor);
   const useUsd = track?.agreedUsdMinor != null;
   const paidUsd = balance === 0 && totals.confirmedMinor === track?.agreedMinor ? track?.agreedUsdMinor ?? confirmedUsd
     : totals.confirmedMinor === d.senaMinor ? depositUsd : confirmedUsd;
@@ -75,7 +91,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     && (balance === null || (remainingDeposit !== null && remainingDeposit > 0));
   const amountForSummary = (ars: number, usd: number | null = null) => useUsd && usd !== null ? formatUSD(usd) : formatARS(ars);
   const canEditRate = kind === "mayorista" && i.source === "manual" && totals.confirmedMinor === 0;
-  const excess = !track || track.agreedMinor === null ? 0 : Math.max(0, totals.confirmedMinor - paidRefunds - track.agreedMinor);
+  const excess = agreedWithShipping === null ? 0 : Math.max(0, totals.confirmedMinor - paidRefunds - agreedWithShipping);
   const adjustmentFields = totals.confirmedMinor > 0 ? [{ name: "adjustmentReason", label: "Motivo de la corrección", required: true, maxLength: 300 }] : [];
   const agreedInPesosForm = <AdminForm endpoint={ep} compact fixed={{ action: "agreed" }} fields={[{
     name: "agreedMinor", label: "Importe acordado", type: "pesos", required: true,
@@ -110,6 +126,32 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       <p className="eyebrow mt-3 text-emerald">{kindName[kind]} <span className="font-mono">{id}</span></p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{i.contactName ?? "Sin nombre"}</h1>
       <p className="mt-1 text-sm text-ink/75">{i.userId ? "Con cuenta" : "Invitado"} · {i.contactPhone ?? "sin teléfono"} · {when(i.createdAt)}</p>
+      {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return describeDelivery(JSON.parse(i.deliveryJson)); } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
+      {stockState && <p className={`mt-2 border-l-4 p-3 text-sm ${"failed" in stockState || allRejected ? "border-vermilion bg-vermilion/10" : "border-emerald bg-emerald/10"}`} data-testid="admin-stock-comprobante">
+        {"failed" in stockState
+          ? <><b>Stock sin descontar.</b> {stockState.failed.replace(/^No se pudo descontar el stock al recibir el comprobante \S+: /, "")} Revisá el stock y, si podés cumplir, registrá la venta desde la consulta.</>
+          : allRejected
+          ? <><b>Rechazaste el comprobante, pero el stock sigue descontado</b> por la venta <Link href={`/admin/ventas/${stockState.saleId}`} className="font-mono underline">{stockState.saleId}</Link>. Si el pedido no se concreta, anulá esa venta y el stock vuelve.</>
+          : <><b>Stock descontado</b> {stockState.auto ? "al recibir el comprobante" : ""} · venta <Link href={`/admin/ventas/${stockState.saleId}`} className="font-mono underline">{stockState.saleId}</Link>. El pago se confirma aparte, abajo.</>}
+      </p>}
+      {attribution && <section className={card} aria-labelledby="origen-pedido" data-testid="admin-origen-directo">
+        <h2 id="origen-pedido" className={h2}>Origen: landing mayorista directa</h2>
+        <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-ink/75">Tipo</dt><dd className="font-semibold">{attribution.intent === "pedido" ? "Pedido enviado (todavía no es una venta)" : "Consulta"}</dd>
+          <dt className="text-ink/75">Campaña</dt><dd className="[overflow-wrap:anywhere]" data-testid="admin-utm">{[attribution.utmSource && `fuente ${attribution.utmSource}`, attribution.utmMedium && `medio ${attribution.utmMedium}`, attribution.utmCampaign && `campaña ${attribution.utmCampaign}`, attribution.utmContent && `contenido ${attribution.utmContent}`, attribution.utmTerm && `término ${attribution.utmTerm}`].filter(Boolean).join(" · ") || "Sin parámetros UTM (entró por el enlace directo)"}</dd>
+          {directOrder && <>
+            <dt className="text-ink/75">Cliente</dt><dd className="font-semibold" data-testid="admin-directo-nombre">{i.contactName ?? "Sin nombre"}</dd>
+            <dt className="text-ink/75">Teléfono</dt><dd data-testid="admin-directo-telefono">{i.contactPhone ?? "Sin teléfono"}</dd>
+            <dt className="text-ink/75">Entrega</dt><dd data-testid="admin-directo-entrega"><b>{({ envio: "Envío a domicilio", retiro: "Retirar pedido", encuentro: "Punto de encuentro en CABA" } as Record<string, string>)[directDelivery.method ?? ""] ?? "Entrega"}</b> · {describeDirectDelivery(directDelivery, track?.shippingCostMinor ?? null)}</dd>
+            <dt className="text-ink/75">Comprobantes</dt><dd data-testid="admin-directo-comprobantes">{receipts.length === 0 ? "Todavía no subió ninguno" : receipts.map((r) => <span key={r.id} className="mr-3 inline-block"><a href={`/api/comprobantes/${r.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{r.originalName || r.id}</a> · {r.status === "pendiente_revision" ? <b className="text-vermilion">en revisión</b> : r.status === "aceptado" ? "aceptado" : "rechazado"}</span>)}</dd>
+          </>}
+        </dl>
+        {directOrder && <>
+          {directDelivery.method === "envio" && <div className="mt-3"><AdminForm endpoint={ep} compact fixed={{ action: "shipping_cost" }} fields={[{ name: "shippingCostMinor", label: track?.shippingCostMinor == null ? "Costo de envío (pendiente: cotizalo)" : "Costo de envío cotizado", type: "pesos", required: true, defaultValue: track?.shippingCostMinor != null ? String(track.shippingCostMinor / 100) : "" }]} submit="Guardar costo de envío" ok="Costo de envío guardado: el cliente lo ve en su seguimiento." idempotent={false} testId="form-envio-directo" /></div>}
+          <p className="mt-3 text-sm text-ink/75">Si el pedido salió entero del catálogo publicado (menos de 10 cajas y sin productos a cotizar), el importe ya quedó cargado y el cliente ve la seña, el alias y el formulario del comprobante desde que lo envió. Si no, guardá el <b>total acordado</b> en Pagos y recién ahí se le pide la seña. Cuando veas la acreditación, confirmá el pago como seña eligiendo su comprobante: hasta entonces el pago queda en revisión.</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2"><CopyButton text={`${origin}${directTrackingPath(id)}`} label="Copiar enlace del seguimiento privado" className="border border-ink/25" /><span className="text-xs text-ink/70">Es privado: compartilo solo con este cliente (por ejemplo, por WhatsApp).</span></div>
+        </>}
+      </section>}
       {track && kind === "mayorista" && <section className={card} aria-labelledby="mayorista-resumen">
         <h2 id="mayorista-resumen" className={h2}>Resumen del pedido</h2>
         {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">Este pedido está en Eliminados. Sus pagos, ventas y seguimiento se conservan.</p>}
@@ -212,7 +254,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           {kind === "mayorista" && stageSection}
           {kind === "mayorista" && <AdminWholesaleOrder id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber}
             costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
-            refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission} />}
+            refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission}
+            logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} />}
 
           {kind === "mayorista" && <AdminWholesaleAdditions endpoint={ep} version={track.updatedAt} blocked={additionBlock} agreedUsd={track.agreedUsdMinor} agreedArs={track.agreedMinor}
             needsRate={!i.fxRate10k && !(track.agreedMinor !== null && track.agreedUsdMinor)}

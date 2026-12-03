@@ -1,0 +1,1 @@
+ALTER TABLE "order_tracks" ADD COLUMN "shipping_cost_minor" bigint;

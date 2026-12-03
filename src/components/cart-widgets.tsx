@@ -266,11 +266,12 @@ export function AddToCartPanel({ productId, title, imageSrc, priceMinor, max, st
           <ul className="mt-1 list-disc pl-5">{problems.map((m) => <li key={m}>{m}</li>)}</ul>
         </div>
       )}
-      <div className={`${addons ? "mt-3 " : ""}flex flex-wrap gap-3`}>
-        <div className="flex h-14 items-center border border-ink/40 bg-white" role="group" aria-label="Cantidad">
-          <button type="button" onClick={() => setQty(Math.max(1, q - 1))} disabled={q <= 1} aria-label="Menos" className="h-14 w-12 text-xl hover:bg-gold disabled:opacity-40">−</button>
-          <output className="w-10 text-center font-bold" aria-live="polite">{q}</output>
-          <button type="button" onClick={() => setQty(Math.min(room, q + 1))} disabled={q >= room} aria-label="Más" className="h-14 w-12 text-xl hover:bg-gold disabled:opacity-40">+</button>
+      {/* Apilado como en una tienda: cantidad, «Agregar al carrito» y «Comprar ya», uno debajo del otro y del mismo ancho. */}
+      <div className={`${addons ? "mt-3 " : ""}flex w-full max-w-md flex-col gap-3`} data-testid="acciones-compra">
+        <div className="flex h-14 w-full items-center justify-between border border-ink/40 bg-white" role="group" aria-label="Cantidad">
+          <button type="button" onClick={() => setQty(Math.max(1, q - 1))} disabled={q <= 1} aria-label="Menos" className="h-14 w-14 text-xl hover:bg-gold disabled:opacity-40">−</button>
+          <output className="flex-1 text-center text-lg font-bold" aria-live="polite">{q}</output>
+          <button type="button" onClick={() => setQty(Math.min(room, q + 1))} disabled={q >= room} aria-label="Más" className="h-14 w-14 text-xl hover:bg-gold disabled:opacity-40">+</button>
         </div>
         <button
           type="button"
@@ -278,11 +279,21 @@ export function AddToCartPanel({ productId, title, imageSrc, priceMinor, max, st
           onPointerDown={preloadCartDrawer}
           onFocus={preloadCartDrawer}
           onClick={add}
-          className="h-14 flex-1 bg-ink px-6 font-bold text-paper hover:bg-emerald disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+          className="h-14 w-full bg-ink px-6 font-bold text-paper hover:bg-emerald disabled:cursor-not-allowed disabled:opacity-50"
           data-testid="agregar"
         >
           {room === 0 ? "Máximo en el carrito" : busy ? "Validando…" : ctaLabel}
         </button>
+        {!hasAddons && (
+          <button
+            type="button"
+            onClick={() => { cartActions.buyNow(productId, title, Math.min(Math.max(1, qty), max), priceMinor, max, imageSrc); router.push("/carrito"); }}
+            className="h-14 w-full bg-gold px-6 font-bold text-ink hover:bg-ink hover:text-paper"
+            data-testid="comprar-ya"
+          >
+            Comprar ya
+          </button>
+        )}
       </div>
       <p className="mt-2 text-xs text-ink/65">Máximo {max} {packSize ? "packs" : ""} por pedido. {inCart > 0 && <>Ya tenés {inCart} {packSize ? "packs " : ""}en el carrito. </>}{packSize ? <>Cada pack trae {packSize} unidades.</> : null}</p>
       <p role="status" aria-live="polite" className="mt-1 min-h-5 text-sm font-semibold text-emerald">

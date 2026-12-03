@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ConsultaDetail } from "@/components/consulta-detail";
 import { OrderTracking } from "@/components/order-tracking";
 import { getWhatsappNumber } from "@/features/inquiries/config";
-import { customerOrderView } from "@/features/pedidos/service";
+import { customerOrderView, stockTransferPhase } from "@/features/pedidos/service";
 import { getDb } from "@/db/client";
 import { getInquiryFor, hashToken } from "@/features/inquiries/service";
 import { SESSION_COOKIE } from "@/server/http";
@@ -26,12 +26,15 @@ export default async function ConsultaPage({ params, searchParams }: { params: P
   if (!inquiry) notFound();
   const view = await customerOrderView(getDb(), ref);
   if (view?.preorder && user) redirect(`/cuenta/consultas/${ref}`);
+  const payFirst = stockTransferPhase(view);
 
   return (
     <ConsultaDetail
       tracking={view ? <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} /> : null}
       inquiry={inquiry}
-      autoOpen={abrir === "1"}
+      payFirst={payFirst}
+      // Con transferencia de stock propio, primero se ven el importe, el alias y la carga del comprobante: el chat no se abre solo (el botón sigue a mano).
+      autoOpen={abrir === "1" && !payFirst}
       links={[
         { href: "/carrito", label: "← Volver al carrito (se conserva)" },
         { href: "/sellados", label: "Seguir explorando" },

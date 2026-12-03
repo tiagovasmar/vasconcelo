@@ -109,6 +109,20 @@ export const metaOrderAttributions = pgTable("meta_order_attributions", {
   consentedAt: ms("consented_at").notNull(), revokedAt: ms("revoked_at"),
 }, (t) => [index("meta_attribution_browser_idx").on(t.browserId)]);
 
+/**
+ * Origen de una consulta o pedido que llegó por la landing mayorista directa (`/mayorista-directo`): canal, intención y parámetros UTM del enlace.
+ * Solo datos de campaña (fuente, medio, campaña, contenido, término): nunca nombre, teléfono, dirección ni comprobantes.
+ */
+export const inquiryAttributions = pgTable("inquiry_attributions", {
+  inquiryId: text("inquiry_id").primaryKey().references(() => inquiries.id),
+  /** mayorista-directo */
+  channel: text("channel").notNull(),
+  /** consulta = pregunta (con o sin surtido) · pedido = pedido mayorista enviado */
+  intent: text("intent").notNull(),
+  utmSource: text("utm_source"), utmMedium: text("utm_medium"), utmCampaign: text("utm_campaign"), utmContent: text("utm_content"), utmTerm: text("utm_term"),
+  createdAt: ms("created_at").notNull(),
+}, (t) => [index("inquiry_attributions_channel_idx").on(t.channel, t.createdAt), check("inquiry_attributions_intent_check", sql`${t.intent} in ('consulta', 'pedido')`)]);
+
 /** Cola durable: una compra por pedido; no se envía desde el navegador ni desde un carrito sin pagar. */
 export const metaConversionEvents = pgTable("meta_conversion_events", {
   eventId: text("event_id").primaryKey(), inquiryId: text("inquiry_id").notNull().references(() => inquiries.id),
@@ -357,10 +371,11 @@ export const accountingExpenses = pgTable("accounting_expenses", {
   paidAt: ms("paid_at"),
   amountMinor: ms("amount_minor").notNull(),
   description: text("description").notNull(),
+  category: text("category", { enum: ["general", "publicidad", "mercaderia", "envio", "impuestos"] }).notNull().default("general"),
   paymentMethod: text("payment_method").notNull(),
   createdAt: ms("created_at").notNull(),
   createdByEmail: text("created_by_email").notNull(),
-}, (t) => [check("accounting_expenses_amount_check", sql`${t.amountMinor} > 0`), index("accounting_expenses_date_idx").on(t.spentAt)]);
+}, (t) => [check("accounting_expenses_amount_check", sql`${t.amountMinor} > 0`), check("accounting_expenses_category_check", sql`${t.category} in ('general', 'publicidad', 'mercaderia', 'envio', 'impuestos')`), index("accounting_expenses_date_idx").on(t.spentAt)]);
 
 export const sales = pgTable(
   "sales",

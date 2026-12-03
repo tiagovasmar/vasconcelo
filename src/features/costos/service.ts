@@ -302,6 +302,7 @@ export async function addCommission(db: Db, body: unknown, actor: Actor, now = D
 
 export type ProfitRow = {
   kind: "venta" | "pedido" | "perdida"; ref: string; at: number; day: string; label: string;
+  channel: Exclude<AccountingChannel, "todos">;
   revenueMinor: number; grossMinor: number; discountMinor: number;
   costMinor: number | null; costPending: boolean; commissionMinor: number;
   collectedMinor: number | null; outstandingMinor: number; profitMinor: number | null;
@@ -391,11 +392,11 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     const track = linked?.t;
     const tracked = track?.kind === "mayorista" && track.cancelledAt === null && track.agreedMinor !== null;
     const received = s.paymentMethod.startsWith("tarjeta") ? s.receivedMinor : s.totalMinor;
-    const recorded = linked && paid.has(linked.link.inquiryId);
+    const recorded = linked && (tracked || paid.has(linked.link.inquiryId) || s.idempotencyKey.startsWith("comprobante-"));
     const collected = recorded ? collectedFor(linked.link.inquiryId) : received;
-    const revenue = tracked ? track.agreedMinor! : s.totalMinor;
+    const revenue = tracked ? track.agreedMinor! + (track.shippingCostMinor ?? 0) : s.totalMinor;
     const outstanding = recorded || tracked ? Math.max(0, revenue - (linked ? settledFor(linked.link.inquiryId) : collected ?? 0)) : received === null ? s.totalMinor : 0;
-    return { kind: "venta", ref: s.id, at: s.createdAt, day, label: items.map((l) => `${l.quantity} × ${l.title}`).join(", "),
+    return { kind: "venta", channel: track?.kind === "mayorista" ? "mayorista" : "minorista", ref: s.id, at: s.createdAt, day, label: items.map((l) => `${l.quantity} × ${l.title}`).join(", "),
       revenueMinor: revenue, grossMinor: items.reduce((sum, l) => sum + l.unitPriceMinor * l.quantity, 0), discountMinor: items.reduce((sum, l) => sum + l.discountMinor, 0),
       costMinor: cost, costPending: cost === null, commissionMinor: tracked ? 0 : commission, collectedMinor: collected, outstandingMinor: outstanding,
       profitMinor: cost === null ? null : s.totalMinor - cost - commission,
@@ -403,11 +404,12 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     };
   });
   for (const { t, name, rate, day } of orders) {
-    const revenue = t.agreedMinor!;
-    if (holds.some(({ id }) => id === t.inquiryId) && (paid.get(t.inquiryId) ?? 0) * 5 < revenue) continue;
+    const agreed = t.agreedMinor!;
+    const revenue = agreed + (t.kind === "mayorista" ? t.shippingCostMinor ?? 0 : 0);
+    if (holds.some(({ id }) => id === t.inquiryId) && (paid.get(t.inquiryId) ?? 0) * 5 < agreed) continue;
     const cost = totalCost(orderLines.filter((l) => l.inquiryId === t.inquiryId), orderCosts);
     const collected = paid.has(t.inquiryId) ? collectedFor(t.inquiryId) : null;
-    rows.push({ kind: "pedido", ref: t.inquiryId, at: t.createdAt, day, label: `${t.kind === "mayorista" ? "Mayorista" : "Encargo"}${name ? ` · ${name}` : ""}`,
+    rows.push({ kind: "pedido", channel: t.kind === "mayorista" ? "mayorista" : "minorista", ref: t.inquiryId, at: t.createdAt, day, label: `${t.kind === "mayorista" ? "Mayorista" : "Encargo"}${name ? ` · ${name}` : ""}`,
       revenueMinor: revenue, grossMinor: revenue, discountMinor: 0, costMinor: cost, costPending: cost === null, commissionMinor: 0, collectedMinor: collected,
       outstandingMinor: Math.max(0, revenue - settledFor(t.inquiryId)), profitMinor: cost === null ? null : revenue - cost,
       ...(t.kind === "mayorista" ? wholesaleFields(t, rate) : {}),
@@ -416,9 +418,13 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
   if (channel !== "minorista") for (const loss of losses) {
     const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(loss.occurredAt);
     if ((period.from && day < period.from) || (period.to && day > period.to)) continue;
-    rows.push({ kind: "perdida", ref: loss.id, at: loss.occurredAt, day, label: `Pérdida de paquete · ${loss.inquiryId} · ${loss.reason}`, revenueMinor: 0, grossMinor: 0, discountMinor: 0, costMinor: loss.costArsMinor, costPending: false, commissionMinor: 0, collectedMinor: 0, outstandingMinor: 0, profitMinor: -loss.costArsMinor, wholesale: { reference: loss.inquiryId, profitUsd: loss.costCurrency === "USD" ? -loss.costOriginalMinor : null, complete: true } });
+    rows.push({ kind: "perdida", channel: "mayorista", ref: loss.id, at: loss.occurredAt, day, label: `Pérdida de paquete · ${loss.inquiryId} · ${loss.reason}`, revenueMinor: 0, grossMinor: 0, discountMinor: 0, costMinor: loss.costArsMinor, costPending: false, commissionMinor: 0, collectedMinor: 0, outstandingMinor: 0, profitMinor: -loss.costArsMinor, wholesale: { reference: loss.inquiryId, profitUsd: loss.costCurrency === "USD" ? -loss.costOriginalMinor : null, complete: true } });
   }
   rows.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at);
+  return summarizeProfitRows(rows);
+}
+
+export function summarizeProfitRows(rows: ProfitRow[]) {
   const totals = {
     lostCostMinor: rows.filter((r) => r.kind === "perdida").reduce((n, r) => n + (r.costMinor ?? 0), 0),
     billedMinor: rows.reduce((n, r) => n + r.revenueMinor, 0),

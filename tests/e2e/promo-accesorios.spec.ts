@@ -320,7 +320,7 @@ test.describe("carrito lateral: combo, importes y recomendaciones", () => {
     await expect(page.getByTestId("vista-previa")).toContainText("Descuento combo caja + sobres: -$ 4.750");
     await expect(page.getByTestId("vista-previa")).toContainText("2 × Sleeves transparentes · Pack de 5 unidades");
     await expect(page.getByTestId("vista-previa")).toContainText("*Total: $ 239.250*");
-    await page.getByRole("button", { name: /Continuar por WhatsApp|Preparando/ }).click();
+    await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra|Preparando|Registrando/ }).click();
     await expect(page).toHaveURL(/\/carrito\/consulta\/TT-[A-Z2-9]{8}/);
     await expect(page.getByTestId("detalle-descuento-combo")).toHaveText(/−\s?\$\s?4\.750/);
     await expect(page.getByTestId("mensaje")).toContainText("*Total: $ 239.250*");

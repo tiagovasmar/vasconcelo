@@ -6,6 +6,8 @@ import { mayorista } from "@/content/politicas";
 import { getRules, listTiersForAdmin, missingForOpening } from "@/features/mayorista/precios";
 import { listWholesaleRequests } from "@/features/wholesale/service";
 import { requireAdmin } from "@/server/admin";
+import { directMetrics } from "@/features/mayorista/directo";
+import { formatARS } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,7 @@ const card = "mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5";
 export default async function AdminMayoristas() {
   await requireAdmin("/admin/mayoristas");
   const db = getDb();
-  const [rows, rules, tiers] = await Promise.all([listWholesaleRequests(db), getRules(db), listTiersForAdmin(db)]);
+  const [rows, rules, tiers, direct] = await Promise.all([listWholesaleRequests(db), getRules(db), listTiersForAdmin(db), directMetrics(db, { days: 30 })]);
   const pending = rows.filter((row) => row.status === "pendiente");
   const reviewed = rows.filter((row) => row.status !== "pendiente");
   const published = new Set(tiers.filter((t) => t.state === "publicado").map((t) => t.productId));
@@ -44,6 +46,21 @@ export default async function AdminMayoristas() {
           {(rules.open || missing.length === 0) && <AdminButton endpoint="/api/admin/mayorista" body={{ action: "catalog_access", open: !rules.open }} label={rules.open ? "Cerrar catálogo mayorista" : "Habilitar catálogo mayorista"} ok={rules.open ? "Catálogo cerrado." : "Catálogo habilitado."} />}
           <Link href="#condiciones-mayoristas" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Editar condiciones</Link>
         </div>
+      </section>
+
+      <section className={card} aria-labelledby="landing-directa" data-testid="metricas-landing-directa">
+        <h2 id="landing-directa" className="text-base font-semibold">Landing mayorista directa · últimos 30 días</h2>
+        <p className="mt-1 text-sm text-ink/75">Enlace público para reels y anuncios (fuera del menú y de buscadores): <Link href="/mayorista-directo" className="font-mono underline">/mayorista-directo</Link>. Sumale <span className="font-mono">?utm_source=instagram&amp;utm_medium=reel&amp;utm_campaign=…</span> para saber de qué video llegó cada pedido. Usa el mismo interruptor y los mismos tramos publicados de arriba.</p>
+        <dl className="mt-3 grid grid-cols-3 gap-3 text-center">
+          <div className="rounded-lg bg-paper-2 p-3"><dt className="text-xs text-ink/75">Consultas</dt><dd className="text-2xl font-bold" data-testid="metrica-consultas">{direct.totals.questions}</dd></div>
+          <div className="rounded-lg bg-paper-2 p-3"><dt className="text-xs text-ink/75">Pedidos enviados</dt><dd className="text-2xl font-bold" data-testid="metrica-pedidos">{direct.totals.orders}</dd></div>
+          <div className="rounded-lg bg-emerald/10 p-3"><dt className="text-xs font-semibold text-emerald">Señas confirmadas</dt><dd className="text-2xl font-bold" data-testid="metrica-senas">{direct.totals.deposits}</dd></div>
+        </dl>
+        <p className="mt-2 text-xs text-ink/70">Un pedido enviado no es una venta: cuenta como seña confirmada recién cuando confirmás pagos por al menos la seña del total acordado.</p>
+        {direct.campaigns.length > 0 && <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+          <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 pr-2 font-semibold">Fuente · medio · campaña</th><th className="px-2 text-right font-semibold">Consultas</th><th className="px-2 text-right font-semibold">Pedidos</th><th className="px-2 text-right font-semibold">Estimado pedido</th><th className="px-2 text-right font-semibold">Señas</th><th className="pl-2 text-right font-semibold">Cobrado</th></tr></thead>
+          <tbody>{direct.campaigns.map((c) => <tr key={c.label} className="border-t border-ink/10"><td className="py-1.5 pr-2 [overflow-wrap:anywhere]">{c.label}</td><td className="px-2 text-right">{c.questions}</td><td className="px-2 text-right">{c.orders}</td><td className="px-2 text-right">{formatARS(c.orderedMinor)}</td><td className="px-2 text-right font-semibold">{c.deposits}</td><td className="pl-2 text-right">{formatARS(c.depositedMinor)}</td></tr>)}</tbody>
+        </table></div>}
       </section>
 
       <WholesaleExport includeDrafts />

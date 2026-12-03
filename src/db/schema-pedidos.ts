@@ -74,6 +74,8 @@ export const orderTracks = pgTable("order_tracks", {
   accessTokenHash: text("access_token_hash"),
   customerCarrier: text("customer_carrier"),
   customerTrackingNumber: text("customer_tracking_number"),
+  /** Costo de envío cotizado por la tienda (centavos de ARS). null = pendiente de confirmación. Solo para pedidos con envío a domicilio. */
+  shippingCostMinor: ms("shipping_cost_minor"),
   createdAt: ms("created_at").notNull(),
   updatedAt: ms("updated_at").notNull(),
 });

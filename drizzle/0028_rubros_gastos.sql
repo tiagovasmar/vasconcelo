@@ -1,0 +1,2 @@
+ALTER TABLE "accounting_expenses" DROP CONSTRAINT "accounting_expenses_category_check";--> statement-breakpoint
+ALTER TABLE "accounting_expenses" ADD CONSTRAINT "accounting_expenses_category_check" CHECK ("accounting_expenses"."category" in ('general', 'publicidad', 'mercaderia', 'envio', 'impuestos'));

@@ -14,20 +14,21 @@ const ExpenseInput = z.object({
   spentAt: ExpenseDate,
   amountMinor: z.number().int().positive().max(100_000_000_000),
   description: z.string().trim().min(1).max(300),
+  category: z.enum(["general", "publicidad", "mercaderia", "envio", "impuestos"]).default("general"),
   paymentMethod: ExpenseMethod.optional(),
   pending: z.boolean().default(false),
 }).refine((e) => e.pending || Boolean(e.paymentMethod));
 
 export async function registerExpense(db: Db | Tx, body: unknown, email: string) {
   const parsed = ExpenseInput.safeParse(body);
-  if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá la fecha, el importe, el concepto y el medio de pago del gasto.");
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá la fecha, el importe, el concepto, la categoría y el medio de pago del gasto.");
   const { idempotencyKey: id, pending, ...data } = parsed.data;
   const paymentMethod = pending ? "pendiente" : data.paymentMethod!;
   const [inserted] = await db.insert(accountingExpenses).values({ id, ...data, paymentMethod, createdAt: Date.now(), createdByEmail: email }).onConflictDoNothing().returning();
   if (inserted) return { replayed: false };
   const [existing] = await db.select().from(accountingExpenses).where(eq(accountingExpenses.id, id));
   const originallyPending = existing && (existing.paymentMethod === "pendiente" || existing.paidAt !== null);
-  if (!existing || existing.createdByEmail !== email || existing.spentAt !== data.spentAt || existing.amountMinor !== data.amountMinor || existing.description !== data.description || originallyPending !== pending || (!pending && existing.paymentMethod !== paymentMethod)) {
+  if (!existing || existing.createdByEmail !== email || existing.spentAt !== data.spentAt || existing.amountMinor !== data.amountMinor || existing.description !== data.description || existing.category !== data.category || originallyPending !== pending || (!pending && existing.paymentMethod !== paymentMethod)) {
     throw new SaleError(422, "idempotency_conflict", "Esa operación ya corresponde a otro gasto.");
   }
   return { replayed: true };
