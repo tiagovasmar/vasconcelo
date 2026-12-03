@@ -67,8 +67,8 @@ export function AdminSpending({ report, period, pendingExpenses }: { report: Spe
         </details>
       </section>
       <details className="mt-4 rounded-xl border border-ink/15 bg-white p-4 sm:p-5" open>
-        <summary className="cursor-pointer font-semibold">Costos cargados en compras e importaciones</summary>
-        <p className="mt-2 text-sm text-ink/75">Por fecha de compra. Estos costos pueden corresponder a los mismos pagos mostrados arriba. El total de pagos se calcula a partir de egresos registrados.</p>
+        <summary className="cursor-pointer font-semibold">Costos cargados en compras y despachos</summary>
+        <p className="mt-2 text-sm text-ink/75">La mercadería se muestra por fecha de compra. Los gastos de despacho se muestran por fecha de salida y la aduana por fecha de pago cuando está registrada. Estos costos pueden corresponder a pagos mostrados arriba.</p>
         {purchase.length > 0 && <div className="mt-3">
           <p className="text-lg font-bold tabular-nums">{formatARS(purchase.reduce((sum, row) => sum + row.total, 0))}</p>
           <CategoryAmounts rows={spendingGroups(purchase).filter(row => row.total !== 0)} />

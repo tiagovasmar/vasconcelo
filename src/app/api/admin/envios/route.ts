@@ -1,7 +1,7 @@
 import { addPurchasesToShipment, receiveShipment } from "@/features/importaciones/service";
 import { getDb } from "@/db/client";
 import { flushQuietly } from "@/features/avisos/outbox";
-import { createShipment, removeShipmentItem, scheduleShipmentStock, setShipmentItem, updateShipmentCosts, updateShipmentCustomsPayment, updateShipmentMetadata, updateShipmentStatus } from "@/features/pedidos/envios";
+import { createShipment, createWholesaleDispatch, removeShipmentItem, scheduleShipmentStock, setShipmentItem, updateShipmentCosts, updateShipmentCustomsPayment, updateShipmentMetadata, updateShipmentStatus } from "@/features/pedidos/envios";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
 
@@ -20,6 +20,7 @@ export async function POST(req: Request) {
       switch (b.action) {
         case "receive_all": return receiveShipment(db, String(b.shipmentId ?? ""), actor);
         case "create": return createShipment(db, b, actor);
+        case "wholesale_dispatch": return createWholesaleDispatch(db, b, actor);
         case "create_dispatch": return db.transaction(async (tx) => {
           const dispatch = await createShipment(tx, b, actor);
           if (dispatch.replayed) return dispatch;

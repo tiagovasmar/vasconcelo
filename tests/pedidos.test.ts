@@ -520,7 +520,11 @@ describe("acceso a los pedidos", () => {
   it("la vista de la cliente no contiene notas internas, costos, correos del equipo ni claves del almacén", async () => {
     const ref = await encargoComprado("ana");
     await addNote(db, ref, { internalText: "NOTA-SECRETA proveedor Shenzhen cuesta 12 RMB", publicText: "Todo en marcha.", idempotencyKey: key() }, actor, day(6));
-    const json = JSON.stringify(await customerOrderView(db, ref));
+    const view = await customerOrderView(db, ref);
+    expect(view).not.toBeNull();
+    const { shippingCostMinor, ...publicFields } = view!;
+    expect(shippingCostMinor).toBeNull();
+    const json = JSON.stringify(publicFields);
     expect(json).toContain("Todo en marcha.");
     expect(json).not.toMatch(/NOTA-SECRETA|RMB|dueno@example\.com|storage|internal|cost/i);
     const admin = await adminOrderDetail(db, ref);

@@ -8,7 +8,8 @@ import { createInquiry, hashToken } from "@/features/inquiries/service";
 import { lineProgress, listOrders, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { addWholesaleCost, voidWholesaleCost, listWholesaleOrderCosts } from "@/features/pedidos/mayorista-admin";
 import { confirmPayment, uploadReceipt } from "@/features/pedidos/pagos";
-import { createShipment, setShipmentItem, updateShipmentCosts, updateShipmentCustomsPayment } from "@/features/pedidos/envios";
+import { createShipment, createWholesaleDispatch, listShipments, setShipmentItem, updateShipmentCosts, updateShipmentCustomsPayment } from "@/features/pedidos/envios";
+import { spendingReport } from "@/features/contabilidad/spending";
 import { balanceTab, logisticsLabel, wholesaleOrderTotal } from "@/features/pedidos/estado-mayorista";
 import type { ReceiptStore } from "@/server/receipt-store";
 
@@ -74,6 +75,27 @@ describe("pestañas por saldo del cliente", () => {
 });
 
 describe("etiqueta de logística", () => {
+  it("agrupa pedidos de forma atómica y suma el costo del despacho una sola vez", async () => {
+    const orderIds = [await wholesaleOrder(), await wholesaleOrder(), await wholesaleOrder()];
+    for (const id of orderIds) {
+      await setStage(db, id, { stage: "confirmado_tienda", occurredAt: day(1), idempotencyKey: key() }, actor, day(1));
+      await pay(id, 1_000_000);
+      await setStage(db, id, { stage: "comprado_proveedor", occurredAt: day(1), idempotencyKey: key() }, actor, day(1));
+    }
+    const draft = { label: "Tres pedidos juntos", orderIds, idempotencyKey: key() };
+    const dispatch = await createWholesaleDispatch(db, draft, actor, day(1));
+    expect(await createWholesaleDispatch(db, draft, actor, day(1))).toEqual({ ...dispatch, replayed: true });
+    await expect(createWholesaleDispatch(db, { ...draft, idempotencyKey: key() }, actor, day(1))).rejects.toMatchObject({ code: "order_rule" });
+    const rows = await listShipments(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].items.map(item => [item.inquiryId, item.quantity]).sort()).toEqual(orderIds.map(id => [id, 4]).sort());
+    await updateShipmentCosts(db, dispatch.id, { freightMinor: 600_000, customsMinor: 300_000 }, day(2));
+    await updateShipmentCustomsPayment(db, dispatch.id, { customsPaidAt: Date.UTC(2027, 0, 2, 15) });
+    expect((await spendingReport(db, { from: "2026-12-01", to: "2026-12-31" })).recordedCosts).toMatchObject([{ key: "shipping", total: 600_000 }]);
+    expect((await spendingReport(db, { from: "2027-01-01", to: "2027-01-31" })).recordedCosts).toMatchObject([{ key: "customs", total: 300_000 }]);
+    expect((await state(orderIds[0])).logistica).toBe("proxima_entrega");
+  });
+
   it("con los costos del pedido: Sin pedir → Sin despachar → En camino → Próxima entrega, y anular el pago la revierte", async () => {
     const ref = await wholesaleOrder();
     expect((await state(ref)).logistica).toBe("sin_pedir");

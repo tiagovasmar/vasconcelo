@@ -1,4 +1,5 @@
 import { importShipmentItems } from "@/features/importaciones/tracking";
+import { recordArchiveFilter } from "@/features/admin/record-archives";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -127,7 +128,7 @@ export async function updateShipmentCosts(db: Db, shipmentId: string, body: unkn
 export const ShipmentItemSchema = z.object({ lineId: z.number().int().positive(), quantity: z.number({ error: "Escribí la cantidad." }).int("La cantidad debe ser un número entero.").min(1, "La cantidad mínima es 1.").max(100_000) });
 
 /** Suma (o ajusta) un artículo de un pedido al envío, mientras el envío se está armando. No se puede enviar más de lo pedido en total entre todos los envíos. */
-export async function setShipmentItem(db: Db, shipmentId: string, body: unknown, now = Date.now()): Promise<{ changed: boolean }> {
+export async function setShipmentItem(db: Db | Tx, shipmentId: string, body: unknown, now = Date.now()): Promise<{ changed: boolean }> {
   const { lineId, quantity } = parseOr400(ShipmentItemSchema, body);
   return db.transaction(async (tx) => {
     await lockKey(tx, `shipment:${shipmentId}`);
@@ -305,19 +306,43 @@ async function txShipmentSummary(db: Db, ids: string[]) {
 }
 
 /** Artículos de encargos y mayoristas que pueden sumarse a un envío (pedido comprado al proveedor, con unidades sin enviar). */
-export async function shippableLines(db: Db) {
+export async function shippableLines(db: Db | Tx, wholesaleIds?: string[]) {
   const rows = await db.select({ line: inquiryLines, track: orderTracks, name: inquiries.contactName }).from(inquiryLines).innerJoin(orderTracks, eq(orderTracks.inquiryId, inquiryLines.inquiryId)).innerJoin(inquiries, eq(inquiries.id, inquiryLines.inquiryId))
-    .where(and(inArray(inquiryLines.fulfillment, ["encargo", "mayorista"]), sql`${orderTracks.cancelledAt} is null`));
-  const out: Array<{ lineId: number; inquiryId: string; name: string | null; title: string; sku: string; quantity: number; notShipped: number }> = [];
+    .where(and(inArray(inquiryLines.fulfillment, ["encargo", "mayorista"]), sql`${orderTracks.cancelledAt} is null`,
+      recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`),
+      wholesaleIds ? and(eq(orderTracks.kind, "mayorista"), inArray(orderTracks.inquiryId, wholesaleIds)) : undefined));
+  const out: Array<{ lineId: number; inquiryId: string; kind: TrackKind; name: string | null; title: string; sku: string; quantity: number; notShipped: number }> = [];
   for (const r of rows) {
     const kind = r.track.kind as TrackKind;
     if (rank(kind, r.track.stage) < rank(kind, "comprado_proveedor")) continue;
     const [used] = await db.select({ n: sql<number>`coalesce(sum(${shipmentItems.quantity}), 0)::int` }).from(shipmentItems).where(eq(shipmentItems.lineId, r.line.id));
     const [assigned] = await db.select({ n: sql<number>`coalesce(sum(${importAllocations.quantity}), 0)::int` }).from(importAllocations).where(eq(importAllocations.orderLineId, r.line.id));
     used.n += assigned.n;
-    if (r.line.quantity - used.n > 0) out.push({ lineId: r.line.id, inquiryId: r.line.inquiryId, name: r.name, title: r.line.title, sku: r.line.sku, quantity: r.line.quantity, notShipped: r.line.quantity - used.n });
+    if (r.line.quantity - used.n > 0) out.push({ lineId: r.line.id, inquiryId: r.line.inquiryId, kind, name: r.name, title: r.line.title, sku: r.line.sku, quantity: r.line.quantity, notShipped: r.line.quantity - used.n });
   }
   return out;
+}
+
+const WholesaleDispatchSchema = NewShipmentSchema.extend({
+  orderIds: z.array(z.string().min(1).max(80)).min(2, "Elegí al menos dos pedidos.").max(50),
+});
+
+export async function createWholesaleDispatch(db: Db, body: unknown, actor: Actor, now = Date.now()) {
+  const input = parseOr400(WholesaleDispatchSchema, body);
+  const orderIds = [...new Set(input.orderIds)].sort();
+  if (orderIds.length !== input.orderIds.length) return fail(400, "invalid_input", "Seleccioná cada pedido una sola vez.");
+  return db.transaction(async (tx) => {
+    const dispatch = await createShipment(tx, input, actor, now);
+    if (dispatch.replayed) return dispatch;
+    await lockKey(tx, `shipment:${dispatch.id}`);
+    for (const id of orderIds) await trackLock(tx, id);
+    const lines = await shippableLines(tx, orderIds);
+    const found = new Set(lines.map((line) => line.inquiryId));
+    const missing = orderIds.find((id) => !found.has(id));
+    if (missing) return fail(409, "order_rule", `El pedido ${missing} ya no tiene unidades disponibles para despachar.`);
+    for (const line of lines) await setShipmentItem(tx, dispatch.id, { lineId: line.lineId, quantity: line.notShipped }, now);
+    return dispatch;
+  });
 }
 
 export { SHIPMENT_STATUSES, newId };

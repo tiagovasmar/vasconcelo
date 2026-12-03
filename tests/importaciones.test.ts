@@ -4,6 +4,7 @@ import { catalog } from "@/content/catalog";
 import { appliedCosts, costPurchaseItems, importParcels, importReservations, orderTracks, productOverrides, saleLines, stockMovements, user } from "@/db/schema";
 import { loadOverrides } from "@/features/catalog/overrides";
 import { accountingOverview } from "@/features/contabilidad/service";
+import { spendingReport } from "@/features/contabilidad/spending";
 import { averageCosts, confirmPurchase, createPurchase, listPurchases } from "@/features/costos/service";
 import { preorderOffers, releaseReservation, requestPreorder } from "@/features/importaciones/preorders";
 import { addPurchasesToShipment, createImportCustomerSale, receiveShipment, incomingProducts, markOrdered, payPurchase, receiveParcel, releaseDueImportStock, saveDestination, setParcel, setPublication, shippablePurchases } from "@/features/importaciones/service";
@@ -152,6 +153,9 @@ describe("Compras e importaciones", () => {
     const [b] = await listPurchases(db, second.id);
     expect(a.items[0].totalCostMinor).toBe(24000);
     expect(b.items[0].totalCostMinor).toBe(36000);
+    expect((await spendingReport(db, {})).recordedCosts).toMatchObject([
+      { key: "products", total: 50000 }, { key: "shipping", total: 6000 }, { key: "customs", total: 4000 },
+    ]);
     await expect(updateShipmentCosts(db, sh.id, { freightMinor: 1, customsMinor: 2 })).rejects.toThrow(/costos cerrados/);
   });
 

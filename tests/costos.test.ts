@@ -236,6 +236,7 @@ it("separa egresos por fecha de pago de costos por fecha de compra sin duplicar 
   expect(historical.paid).toMatchObject([{ key: "importPayments", total: 7_400_000 }]);
   expect(historical.daily).toEqual([{ day: "2026-12-03", total: 7_400_000 }]);
   expect(historical.purchase).toMatchObject([{ key: "products", total: 7_300_000 }]);
+  expect(historical.recordedCosts).toMatchObject([{ key: "products", total: 7_300_000 }]);
   expect(historical.estimated).toMatchObject([{ key: "shipping", total: 100_000 }]);
   expect(historical.pendingPurchaseCosts).toBe(1);
 });

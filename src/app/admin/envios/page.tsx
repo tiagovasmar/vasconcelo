@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { ShipmentPurchasesForm } from "@/components/shipment-purchases-form";
+import { WholesaleDispatchForm } from "@/components/wholesale-dispatch-form";
 import { shippablePurchases } from "@/features/importaciones/service";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
-import { expenseShares, itemBaseCostMinor, listPurchases } from "@/features/costos/service";
+import { allocateProportional, expenseShares, itemBaseCostMinor, listPurchases } from "@/features/costos/service";
 import { listAllProducts } from "@/features/catalog/data";
 import { formatUSD } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
@@ -70,6 +71,12 @@ export default async function AdminEnvios() {
     const estimated = Math.round(totals.sales * 0.9);
     const estimateAvailable = totals.units > totals.unpriced;
     const costsPending = (s.freightMinor === null && freight === 0) || (s.customsMinor === null && customs === 0);
+    const orders = s.importedUnits === 0
+      ? [...Map.groupBy(s.items, (item) => item.inquiryId)].sort(([a], [b]) => a.localeCompare(b))
+      : [];
+    const units = orders.map(([, items]) => items.reduce((sum, item) => sum + item.quantity, 0));
+    const shippingShares = s.freightMinor === null || !orders.length ? [] : allocateProportional(s.freightMinor, units);
+    const customsShares = s.customsMinor === null || !orders.length ? [] : allocateProportional(s.customsMinor, units);
     const intermediateOptions = (["enviado_proveedor", "recibido_origen"] as const)
       .filter((x) => shipmentRank(x) > shipmentRank(s.status)).map((x) => ({ value: x, label: SHIPMENT_LABEL[x] }));
     const arrived = s.status === "recibido_argentina";
@@ -144,6 +151,18 @@ export default async function AdminEnvios() {
         <details className={detailBox}>
           <summary className="cursor-pointer font-semibold">Costos, aduana y retorno</summary>
           <div className="mt-3 space-y-3">
+            {orders.length > 0 && <div>
+              <h4 className="font-semibold">Envío y aduana por pedido</h4>
+              <p className="text-xs text-ink/75">Reparto según las unidades que viajan en este despacho.</p>
+              <ul className="mt-2 divide-y divide-ink/10">
+                {orders.map(([id], index) => <li className="flex flex-wrap gap-x-4 py-1.5" key={id}>
+                  <Link href={`/admin/pedidos/${id}`} className="font-semibold underline">{id}</Link>
+                  <span>{units[index]} u.</span>
+                  <span>Envío {shippingShares[index] === undefined ? "pendiente" : formatARS(shippingShares[index])}</span>
+                  <span>Aduana {customsShares[index] === undefined ? "pendiente" : formatARS(customsShares[index])}</span>
+                </li>)}
+              </ul>
+            </div>}
             {rows.length > 0 && <><dl className="grid gap-3 text-sm sm:grid-cols-3">
               {[
                 ["Compras y comisiones", formatARS(Math.round(totals.purchase))],
@@ -165,7 +184,7 @@ export default async function AdminEnvios() {
 
           <div className="border-t border-ink/10 pt-3">
             <AdminForm key={s.customsPaidAt ?? "sin-pago"} endpoint={EP} fixed={{ action: "customs_payment", shipmentId: s.id }} fields={[
-              { name: "customsPaidAt", label: "Fecha de pago de impuestos de aduana", type: "date", defaultValue: s.customsPaidAt ? dateInput.format(s.customsPaidAt) : "", help: "Dejá la fecha vacía para quitarla. El importe se carga en los costos de la compra." },
+                { name: "customsPaidAt", label: "Fecha de pago de impuestos de aduana", type: "date", defaultValue: s.customsPaidAt ? dateInput.format(s.customsPaidAt) : "", help: "Dejá la fecha vacía para quitarla. Cargá el importe en los costos del despacho." },
             ]} submit="Guardar fecha de pago" ok="Fecha de pago guardada." />
           </div>
           </div>
@@ -213,6 +232,9 @@ export default async function AdminEnvios() {
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Despachos</h1>
       <Link href="/admin/compras" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline">Ir a Compras</Link>
+
+      <WholesaleDispatchForm orders={[...Map.groupBy(lines.filter((line) => line.kind === "mayorista"), (line) => line.inquiryId)]
+        .map(([id, items]) => ({ id, name: items[0].name, quantity: items.reduce((sum, line) => sum + line.notShipped, 0) }))} />
 
       <section className={card} aria-label="Crear un despacho">
         {purchases.length > 0 ? <ShipmentPurchasesForm purchases={purchases} /> : <p className="text-sm text-ink/75">No hay compras pendientes de despachar.</p>}

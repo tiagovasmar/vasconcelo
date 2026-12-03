@@ -4,6 +4,7 @@ import { AdminExpenses } from "@/components/admin-expenses";
 import { averageCosts, profitReport } from "@/features/costos/service";
 import { listProductCosts } from "@/features/costos/product-costs";
 import { accountingOverview } from "@/features/contabilidad/service";
+import { spendingGroups, spendingReport } from "@/features/contabilidad/spending";
 import { currentAccountingMonth, parseAccountingPeriod } from "@/features/contabilidad/period";
 import { catalog } from "@/content/catalog";
 import proposal from "@/content/real/propuesta-mayorista.json";
@@ -39,7 +40,9 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
   const filtered = Boolean(period.from || period.to);
   const db = getDb(); const products = catalog.products.filter((p) => !p.retired);
   const ids = products.map((p) => p.id);
-  const [report, overview, costs, manualCosts] = await Promise.all([profitReport(db, period), accountingOverview(db, period), averageCosts(db, ids), listProductCosts(db, ids)]);
+  const [report, overview, spending, costs, manualCosts] = await Promise.all([profitReport(db, period), accountingOverview(db, period), spendingReport(db, period), averageCosts(db, ids), listProductCosts(db, ids)]);
+  const costGroups = spendingGroups(spending.recordedCosts);
+  const recordedTotal = costGroups.reduce((sum, group) => sum + group.total, 0);
   return <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8">
     <p className="eyebrow text-emerald">Panel del dueño</p><h1 className="mt-2 text-3xl font-semibold">Contabilidad</h1>
     <p className="mt-2 text-sm text-ink/75">Registrá ventas y gastos, y revisá costos, pérdidas y resultados. El resumen de cobros e importes pendientes está en Facturación.</p>
@@ -54,8 +57,10 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
     </form>
     {error && <p role="alert" className="mt-3 text-vermilion">{error} Se muestra el historial completo.</p>}
     <section className="mt-5 rounded-xl border border-ink/15 bg-white p-4"><h2 className="mb-3 font-semibold">{filtered ? "Resultado del período" : "Resultado histórico"}</h2><AdminAccountingSummary report={report} />
-      <dl className="mt-4 grid gap-3 sm:grid-cols-2">{[["Gastos generales pagados", overview.spent], ["Gastos por pagar", overview.pendingSpent]].map(([label, value]) => <div key={String(label)} className="rounded bg-paper-2 p-3"><dt className="text-xs text-ink/75">{label}</dt><dd className="mt-1 font-bold">{formatARS(Number(value))}</dd></div>)}</dl>
-      <p className="mt-2 text-xs text-ink/70">Los gastos generales se muestran separados de la ganancia calculada por operación. Los pendientes por pagar incluyen todos los meses.</p>
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2">{[["Costos registrados del período", recordedTotal], ["Gastos por pagar", overview.pendingSpent]].map(([label, value]) => <div key={String(label)} className="rounded bg-paper-2 p-3"><dt className="text-xs text-ink/75">{label}</dt><dd className="mt-1 font-bold">{formatARS(Number(value))}</dd></div>)}</dl>
+      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{costGroups.map(({ key, label, total }) => <div key={key} className="rounded border border-ink/15 p-2.5"><dt className="text-xs text-ink/75">{label}</dt><dd className="mt-1 font-semibold">{formatARS(total)}</dd></div>)}</dl>
+      <p className="mt-2 text-xs text-ink/70">Incluye compras, costos cargados en pedidos y despachos, y otros gastos pagados. Los gastos por pagar incluyen todos los meses.</p>
+      {(spending.estimated.length > 0 || spending.unconverted.length > 0 || spending.pendingPurchaseCosts > 0) && <p className="mt-2 text-xs text-ink/70">Hay estimaciones, importes o conversiones pendientes. <Link href="/admin/facturacion#gastos" className="underline">Ver detalle de gastos</Link></p>}
       {report.totals.lostCostMinor > 0 && <p className="mt-3 font-semibold text-vermilion" data-testid="perdidas-contabilidad">Pérdidas de paquetes: {formatARS(report.totals.lostCostMinor)}. Incluidas en el resultado; no generan otro pago.</p>}
       <div className="mt-3 flex flex-wrap gap-4 text-sm"><Link href="/admin/costos" className="underline">Ver detalle de ganancias y comisiones</Link><Link href="/admin/facturacion" className="underline">Ver facturación y cobros</Link><a href="#gastos" className="underline">Registrar gasto</a><a href="#por-pagar" className="underline">Gastos pendientes</a></div>
     </section>
