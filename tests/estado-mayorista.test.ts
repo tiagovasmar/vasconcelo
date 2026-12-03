@@ -5,11 +5,12 @@ import { type Db } from "@/db/client";
 import { openTestDb } from "./helpers/pg";
 import { inquiries, orderTracks } from "@/db/schema";
 import { createInquiry, hashToken } from "@/features/inquiries/service";
-import { lineProgress, listOrders, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
+import { customerOrderView, lineProgress, listOrders, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { addWholesaleCost, voidWholesaleCost, listWholesaleOrderCosts } from "@/features/pedidos/mayorista-admin";
 import { confirmPayment, uploadReceipt } from "@/features/pedidos/pagos";
 import { createShipment, createWholesaleDispatch, listShipments, setShipmentItem, updateShipmentCosts, updateShipmentCustomsPayment } from "@/features/pedidos/envios";
 import { spendingReport } from "@/features/contabilidad/spending";
+import { listWholesaleLineChecks, saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 import { balanceTab, logisticsLabel, wholesaleOrderTotal } from "@/features/pedidos/estado-mayorista";
 import type { ReceiptStore } from "@/server/receipt-store";
 
@@ -40,6 +41,24 @@ const pay = (ref: string, amountMinor: number, kind = "sena") => confirmPayment(
 const row = async (ref: string) => (await listOrders(db, { kind: "mayorista", search: ref }))[0];
 const state = async (ref: string) => { const r = await row(ref); return { saldo: balanceTab(r), logistica: logisticsLabel(r.logistics) }; };
 const cost = (ref: string, category: string, amountMinor = 100_000) => addWholesaleCost(db, ref, { category, currency: "ARS", amountMinor, paidAt: day(2), idempotencyKey: key() }, actor, day(2));
+
+it("guarda el checklist y la nota interna por línea sin exponerlos al cliente", async () => {
+  const ref = await wholesaleOrder();
+  const other = await wholesaleOrder();
+  const [item] = await lineProgress(db, ref);
+  const lineId = item.lineId;
+  expect((await listWholesaleLineChecks(db, [lineId])).size).toBe(0);
+  await expect(saveWholesaleLineCheck(db, other, { lineId, version: 0, ordered: true }, actor.email)).rejects.toMatchObject({ code: "not_found" });
+  const marked = await saveWholesaleLineCheck(db, ref, { lineId, version: 0, ordered: true }, actor.email, day(1));
+  const note = "Comprar a proveedor local — referencia privada";
+  const saved = await saveWholesaleLineCheck(db, ref, { lineId, version: marked.version, note }, actor.email, day(1));
+  expect(saved).toEqual({ ordered: true, note, version: marked.version + 1 });
+  await expect(saveWholesaleLineCheck(db, ref, { lineId, version: marked.version, ordered: false }, actor.email)).rejects.toMatchObject({ code: "stale" });
+  const cleared = await saveWholesaleLineCheck(db, ref, { lineId, version: saved.version, ordered: false }, actor.email, day(1));
+  expect(cleared).toMatchObject({ ordered: false, note });
+  expect((await listWholesaleLineChecks(db, [lineId])).get(lineId)).toEqual(cleared);
+  expect(JSON.stringify(await customerOrderView(db, ref))).not.toContain(note);
+});
 
 describe("pestañas por saldo del cliente", () => {
   it("sin importe definido, sin pago, con comprobante en revisión o con seña queda en Pendientes", async () => {

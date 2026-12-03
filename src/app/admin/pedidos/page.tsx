@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { inArray } from "drizzle-orm";
+import { catalog } from "@/content/catalog";
+import { inquiryLines } from "@/db/schema";
 import { getDb } from "@/db/client";
 import { remainingOrderBalance, senaFor, senaUsdFor, STAGE_LABEL, stagesFor, type Stage } from "@/features/pedidos/etapas";
 import { orderUsdEquivalent } from "@/features/pedidos/mayorista-costos";
@@ -8,6 +11,9 @@ import { when } from "@/features/consultas/ui";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 import { AdminRecordDelete } from "@/components/admin-record-delete";
+import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
+import { listWholesaleLineChecks } from "@/features/pedidos/wholesale-line-checks";
+import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { BALANCE_TAB_LABEL, balanceTab, LOGISTICS_LABEL, logisticsLabel, wholesaleOrderTotal, type BalanceTab, type LogisticsLabel } from "@/features/pedidos/estado-mayorista";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +38,8 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const stage = kind === "mayorista" && stageOptions.includes(requestedStage) ? requestedStage : undefined;
   const pending = sp.pendiente === "comprobantes" || sp.pendiente === "retiro" ? sp.pendiente : undefined;
   const archived = one(sp.eliminados) === "1";
-  const allRows = await listOrders(getDb(), { kind, search, stage, pending, archived });
+  const db = getDb();
+  const allRows = await listOrders(db, { kind, search, stage, pending, archived });
   const wholesaleList = kind === "mayorista";
   const requestedBalance = one(sp.saldo);
   const selectedBalance: BalanceTab | null = wholesaleList && (requestedBalance === "pendientes" || requestedBalance === "finalizados") ? requestedBalance : null;
@@ -42,6 +49,15 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
     ? (selectedBalance ? [selectedBalance] : balanceOrder).map((balance) => ({ balance, rows: byBalance[balance] }))
     : [{ balance: null, rows: allRows }];
   const rowCount = selectedBalance ? byBalance[selectedBalance].length : allRows.length;
+  const wholesaleIds = groups.flatMap(group => group.rows.filter(row => row.kind === "mayorista").map(row => row.reference));
+  const [previewLines, galleries] = wholesaleIds.length > 0 ? await Promise.all([
+    db.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId, title: inquiryLines.title, quantity: inquiryLines.quantity, productId: inquiryLines.productId })
+      .from(inquiryLines).where(inArray(inquiryLines.inquiryId, wholesaleIds)).orderBy(inquiryLines.id),
+    loadGalleries(db),
+  ]) : [[], new Map()] as const;
+  const lineChecks = await listWholesaleLineChecks(db, previewLines.map(line => line.id));
+  const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
+  const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const kindHref = (value?: string) => {
     const params = new URLSearchParams({ ...(value ? { tipo: value } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
     return `/admin/pedidos${params.size ? `?${params}` : ""}`;
@@ -108,6 +124,8 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
               {balance && rows.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-ink/70">No hay pedidos en este grupo.</td></tr>}
               {rows.map((r) => {
                 const wholesale = r.kind === "mayorista";
+                const preview = linesByOrder.get(r.reference) ?? [];
+                const orderedCount = preview.filter(line => lineChecks.get(line.id)?.ordered).length;
                 const amount = (minor: number) => {
                   const usd = wholesale && r.agreedUsdMinor && r.agreedMinor ? Math.round(minor * r.agreedUsdMinor / r.agreedMinor)
                     : wholesale && r.rate10k ? orderUsdEquivalent(minor, r.rate10k) : null;
@@ -118,7 +136,22 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                 const depositText = deposit === null ? null : depositUsd !== null && r.confirmedMinor >= deposit ? formatUSD(depositUsd) : amount(Math.min(deposit, r.confirmedMinor));
                 return (
                 <tr key={r.reference} className="border-t border-ink/10" data-testid="pedido-fila">
-                  <td className="p-2"><Link href={`/admin/pedidos/${r.reference}`} className="font-mono font-semibold underline">{r.reference}</Link><span className="block text-xs text-ink/75">{r.name ?? "Sin nombre"} · {when(r.createdAt)}</span>{wholesale && r.phone && <span className="block text-xs text-ink/75">{r.phone}</span>}</td>
+                  <td className="p-2 align-top">
+                    <Link href={`/admin/pedidos/${r.reference}`} className="font-mono font-semibold underline">{r.reference}</Link>
+                    <span className="block text-xs text-ink/75">{r.name ?? "Sin nombre"} · {when(r.createdAt)}</span>
+                    {wholesale && r.phone && <span className="block text-xs text-ink/75">{r.phone}</span>}
+                    {preview.length > 0 && <div className="mt-2 max-w-64" data-testid="pedido-productos-preview">
+                      <ul className="space-y-1" aria-label="Productos del pedido">
+                        {preview.slice(0, 3).map(line => <li key={line.id} className="flex items-center gap-2 text-xs">
+                          <AdminOrderProductPhoto src={(parseGallery(galleries.get(line.productId)) ?? [{ src: productImages.get(line.productId) }])[0]?.src} title={line.title} size={28} />
+                          <span className="line-clamp-2" title={line.title}><b>{line.quantity}×</b> {line.title}</span>
+                        </li>)}
+                      </ul>
+                      <Link href={`/admin/pedidos/${r.reference}#productos`} className="mt-1 inline-block text-xs font-semibold text-ink/75 underline">
+                        {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{orderedCount}/{preview.length} marcados
+                      </Link>
+                    </div>}
+                  </td>
                   <td className="p-2">{kind === "mayorista" ? r.tracking ? <><span className="block text-xs">{r.carrier}</span><span className="break-all font-mono">{r.tracking}</span></> : "Sin guía" : kindName[r.kind]}</td>
                   <td className="p-2">{wholesaleList ? (() => { const label = logisticsLabel(r.logistics); return <>
                     <span data-testid="logistica" data-logistica={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[label]}`}>{LOGISTICS_LABEL[label]}</span>

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { AdminOrderCustomer } from "@/components/admin-order-customer";
+import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
+import { AdminWholesaleLineCheck } from "@/components/admin-wholesale-line-check";
 import { listOrderLosses } from "@/features/customers/losses";
 import { catalog } from "@/content/catalog";
 import { AdminWholesaleAdditions } from "@/components/admin-wholesale-additions";
@@ -29,6 +31,8 @@ import { describeDelivery } from "@/features/inquiries/message";
 import { paymentLabelOf } from "@/features/sales/service";
 import { CopyButton } from "@/components/copy-button";
 import { stockStateFor } from "@/features/pedidos/stock-comprobante";
+import { emptyWholesaleLineCheck, listWholesaleLineChecks } from "@/features/pedidos/wholesale-line-checks";
+import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +73,10 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     : [[], 0, null] as const;
   const [additions, additionBlock] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id)]) : [[], null] as const;
   const additionsById = new Map(additions.map((a) => [a.id, a]));
+  const [productChecks, galleries] = kind === "mayorista" ? await Promise.all([
+    listWholesaleLineChecks(db, items.map(item => item.lineId)), loadGalleries(db),
+  ]) : [new Map(), new Map()] as const;
+  const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const history = [
     ...events.map((e) => ({ ...e, id: `event:${e.id}` })),
     ...wholesaleCosts.flatMap((c) => [
@@ -126,6 +134,23 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       <p className="eyebrow mt-3 text-emerald">{kindName[kind]} <span className="font-mono">{id}</span></p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{i.contactName ?? "Sin nombre"}</h1>
       <p className="mt-1 text-sm text-ink/75">{i.userId ? "Con cuenta" : "Invitado"} · {i.contactPhone ?? "sin teléfono"} · {when(i.createdAt)}</p>
+      {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
+        <h2 id="productos-mayoristas" className={h2}>Productos del pedido</h2>
+        <p className="mt-1 text-xs text-ink/75">Marcá cada producto cuando hayas pedido la cantidad indicada al proveedor. Las notas son internas.</p>
+        {items.length ? <ul className="mt-2 divide-y divide-ink/10">
+          {items.map(item => <li key={item.lineId} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,0.65fr)] sm:gap-5" data-testid="mayorista-control-producto">
+            <div className="flex min-w-0 items-center gap-3">
+              <AdminOrderProductPhoto src={(parseGallery(galleries.get(item.productId)) ?? [{ src: productImages.get(item.productId) }])[0]?.src} title={item.title} size={56} />
+              <div className="min-w-0">
+                <p className="break-words text-sm font-semibold">{item.title}</p>
+                <p className="text-xs text-ink/75">{item.quantity} u. · {item.sku}{item.additionId ? " · Agregado posterior" : ""}</p>
+              </div>
+            </div>
+            <AdminWholesaleLineCheck endpoint={ep} lineId={item.lineId} title={item.title}
+              editable={!archived && track?.cancelledAt === null} initial={productChecks.get(item.lineId) ?? emptyWholesaleLineCheck} />
+          </li>)}
+        </ul> : <p className="mt-2 text-sm text-ink/75">Este pedido todavía no tiene productos cargados.</p>}
+      </section>}
       {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return describeDelivery(JSON.parse(i.deliveryJson)); } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
       {stockState && <p className={`mt-2 border-l-4 p-3 text-sm ${"failed" in stockState || allRejected ? "border-vermilion bg-vermilion/10" : "border-emerald bg-emerald/10"}`} data-testid="admin-stock-comprobante">
         {"failed" in stockState
@@ -170,6 +195,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         {excess > 0 && <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm" data-testid="mayorista-excedente"><b>Excedente recibido: {formatARS(excess)}.</b> Está incluido en lo cobrado. Revisá si corresponde corregir el total acordado o devolver la diferencia; no se suma automáticamente a la venta ni a la ganancia.</p>}
         {wholesaleRate && <p className="mt-1 text-xs text-ink/75">Cotización acordada: {formatRate(wholesaleRate)} por USD.</p>}
         <nav aria-label="Gestión del pedido mayorista" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
+          <a className="underline" href="#productos">Productos</a>
           <a className="underline" href="#admin-pago">Pagos</a>
           <a className="underline" href="#entrega">Etapa</a>
           <a className="underline" href="#admin-mayorista-guia">Seguimiento</a>
@@ -289,7 +315,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           </section>
 
           <section className={card} data-testid="admin-articulos">
-            <h2 className={h2}>Artículos, entregas parciales y costo</h2>
+            <h2 className={h2}>{kind === "mayorista" ? "Entregas parciales y costo por artículo" : "Artículos, entregas parciales y costo"}</h2>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 pr-2">Artículo</th><th className="pr-2">Pedido</th><th className="pr-2">Llegó</th><th className="pr-2">En camino</th><th className="pr-2">Sin enviar</th><th className="pr-2">Entregado</th><th>Costo</th></tr></thead>

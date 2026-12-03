@@ -11,6 +11,7 @@ import { recordDelivery } from "@/features/pedidos/envios";
 import { addWholesaleCost, setWholesaleGuide, voidWholesaleCost } from "@/features/pedidos/mayorista-admin";
 import { updateWholesaleContact } from "@/features/pedidos/mayorista-manual";
 import { addWholesaleProducts } from "@/features/pedidos/wholesale-additions";
+import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 import { setDirectShippingCost } from "@/features/mayorista/directo";
 import { addNote, cancelOrder, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { SaleError } from "@/features/sales/errors";
@@ -29,6 +30,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const b = (body ?? {}) as Record<string, unknown>;
     const db = getDb();
     const actor = { id: user.id, email: user.email };
+    if (b.action === "wholesale_line_check") return saveWholesaleLineCheck(db, id, b, actor.email);
     const out = await (async (): Promise<unknown> => {
       switch (b.action) {
         case "open": return (await openTracking(db, id)).track;

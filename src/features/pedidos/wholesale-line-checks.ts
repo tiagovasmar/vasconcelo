@@ -1,0 +1,58 @@
+import "server-only";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "@/db/client";
+import { adminSettings, inquiryLines, orderTracks } from "@/db/schema";
+import { isRecordArchived } from "@/features/admin/record-archives";
+import { SaleError } from "@/features/sales/errors";
+import { trackLock } from "./service";
+
+const prefix = "wholesale_line_check:";
+const stateSchema = z.object({ ordered: z.boolean(), note: z.string().max(500) });
+const inputSchema = z.object({
+  lineId: z.number().int().positive(),
+  version: z.number().int().nonnegative(),
+  ordered: z.boolean().optional(),
+  note: z.string().trim().max(500).optional(),
+}).refine(({ ordered, note }) => ordered !== undefined || note !== undefined);
+
+export type WholesaleLineCheck = z.infer<typeof stateSchema> & { version: number };
+export const emptyWholesaleLineCheck: WholesaleLineCheck = { ordered: false, note: "", version: 0 };
+
+function lineCheck(row?: { value: string; updatedAt: number }): WholesaleLineCheck {
+  if (!row) return emptyWholesaleLineCheck;
+  return { ...stateSchema.parse(JSON.parse(row.value)), version: row.updatedAt };
+}
+
+export async function listWholesaleLineChecks(db: Db, lineIds: number[]) {
+  if (lineIds.length === 0) return new Map<number, WholesaleLineCheck>();
+  const rows = await db.select().from(adminSettings).where(inArray(adminSettings.key, lineIds.map(id => prefix + id)));
+  return new Map(rows.map(row => [Number(row.key.slice(prefix.length)), lineCheck(row)]));
+}
+
+export async function saveWholesaleLineCheck(db: Db, inquiryId: string, body: unknown, actorEmail: string, now = Date.now()) {
+  const parsed = inputSchema.safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá el artículo y la nota interna (hasta 500 caracteres).");
+  const { lineId, version, ordered, note } = parsed.data;
+  return db.transaction(async tx => {
+    await trackLock(tx, inquiryId);
+    const [track] = await tx.select({ kind: orderTracks.kind, cancelledAt: orderTracks.cancelledAt })
+      .from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
+    const [line] = await tx.select({ id: inquiryLines.id }).from(inquiryLines)
+      .where(and(eq(inquiryLines.id, lineId), eq(inquiryLines.inquiryId, inquiryId)));
+    if (track?.kind !== "mayorista" || !line) throw new SaleError(404, "not_found", "El artículo no pertenece a este pedido mayorista.");
+    if (track.cancelledAt !== null || await isRecordArchived(tx, "wholesale", inquiryId)) {
+      throw new SaleError(409, "order_rule", "Este pedido está cancelado o eliminado.");
+    }
+    const key = prefix + lineId;
+    const [row] = await tx.select().from(adminSettings).where(eq(adminSettings.key, key));
+    const current = lineCheck(row);
+    const next = { ordered: ordered ?? current.ordered, note: note ?? current.note };
+    if (next.ordered === current.ordered && next.note === current.note) return current;
+    if (version !== current.version) throw new SaleError(409, "stale", "El producto cambió en otra pestaña. Recargá el pedido antes de editarlo.");
+    const updatedAt = Math.max(now, current.version + 1);
+    const values = { value: JSON.stringify(next), updatedAt, updatedByEmail: actorEmail };
+    await tx.insert(adminSettings).values({ key, ...values }).onConflictDoUpdate({ target: adminSettings.key, set: values });
+    return { ...next, version: updatedAt };
+  });
+}
