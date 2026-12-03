@@ -14,6 +14,7 @@ import { senaFor, transferDue } from "@/features/pedidos/etapas";
 import { uploadReceipt } from "@/features/pedidos/pagos";
 import { LocalReceiptStore } from "@/server/receipt-store";
 import { profitReport, summarizeProfitRows } from "@/features/costos/service";
+import { readWholesaleWhatsapp, saveWholesaleWhatsapp } from "@/features/mayorista/whatsapp";
 
 /**
  * Landing mayorista DIRECTA (invitados) con DATOS FICTICIOS de prueba. Dólar fijado en 1.500 → USD 10,00 = $15.000.
@@ -45,6 +46,12 @@ async function abrir() {
   await saveRules(db, REGLAS, actor);
 }
 const surtido = (storm: number, slim: number) => [{ productId: "storm-caja", quantity: storm }, ...(slim ? [{ productId: "ejemplo-caja", quantity: slim }] : [])];
+
+it("guarda el número mayorista en formato internacional y rechaza enlaces", async () => {
+  await expect(saveWholesaleWhatsapp(db, "https://chat.whatsapp.com/group", actor.email)).rejects.toMatchObject({ code: "invalid_input" });
+  await saveWholesaleWhatsapp(db, "+54 9 (11) 0000-0000", actor.email);
+  expect(await readWholesaleWhatsapp(db)).toBe("5491100000000");
+});
 
 describe("landing mayorista directa: catálogo y cotización", () => {
   it("con el catálogo cerrado no muestra precios ni cotiza", async () => {

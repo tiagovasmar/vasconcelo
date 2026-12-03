@@ -77,7 +77,8 @@ function useUtm(): Utm {
   return utm;
 }
 
-type Done = { kind: "pedido"; reference: string; trackingPath: string } | { kind: "consulta"; reference: string; whatsappUrl: string | null };
+type Done = { kind: "pedido"; reference: string; trackingPath: string; whatsappUrl: string | null; whatsappEventId: string | null }
+  | { kind: "consulta"; reference: string; whatsappUrl: string | null };
 type Errors = Record<string, string>;
 
 export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false }: { brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean }) {
@@ -110,6 +111,9 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
 
   const rows: WholesaleRow[] = useMemo(() => cards.map((c) => ({ ...c, slug: "", sku: "" })), [cards]);
   const lines = useMemo(() => cards.filter((c) => (qty[c.productId] ?? 0) > 0).map((c) => ({ productId: c.productId, quantity: qty[c.productId] })), [cards, qty]);
+  const trackWhatsapp = (order: Extract<Done, { kind: "pedido" }>) => {
+    if (!preview && order.whatsappEventId) trackMeta("WholesaleWhatsAppClick", wholesaleMetaData("directo", lines), order.whatsappEventId, true);
+  };
   const linesKey = JSON.stringify(lines);
   const local = useMemo(() => (rules ? quote(rows, rules, lines, rate10k) : null), [rows, rules, lines, rate10k]);
   const boxes = lines.reduce((n, l) => (cards.find((c) => c.productId === l.productId)?.countsForMinimum ? n + l.quantity : n), 0);
@@ -341,7 +345,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
           <h2 className="display mt-2 text-[clamp(2.2rem,8vw,3.6rem)] normal-case leading-none">{done ? "Pedido enviado." : "Finalizar compra."}</h2>
           <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
             <div className="min-w-0 rounded-2xl bg-emerald p-5 text-paper sm:p-6">
-              {done && done.kind === "pedido" ? <OrderDone done={done} />
+              {done && done.kind === "pedido" ? <OrderDone done={done} onWhatsapp={() => trackWhatsapp(done)} />
                 : <CheckoutForm preview={preview} lines={lines} expectedTotal={fresh?.totalArsMinor ?? null} expectedTotalUsd={fresh?.totalUsdMinor ?? null} canOrder={canOrder} utm={utm} pickup={policy.pickup}
                     onStale={(q) => { setServer({ key: linesKey, quote: q }); setPriceNotice(`Cambió un precio. El total actualizado es ${usd(q.totalUsdMinor)}. Revisalo y volvé a enviar.`); }}
                     onDone={(d) => {
@@ -531,7 +535,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
               </div>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-              {done && !checkout ? <DoneView done={done} onNew={() => { setDone(null); setMode("resumen"); }} />
+              {done && !checkout ? <DoneView done={done} onWhatsapp={trackWhatsapp} onNew={() => { setDone(null); setMode("resumen"); }} />
                 : mode === "consulta" ? <QuestionForm lines={lines} utm={utm} onDone={(d) => { setDone(d); trackMeta("Contact", {}, `contact:${d.reference}`, true); }} done={done} />
                 : <>
                   {lines.length === 0 ? <p className="text-paper/85" data-testid="resumen-vacio">Tu carrito está vacío. Sumá cajas desde el catálogo y combiná juegos e idiomas.</p> : (
@@ -713,7 +717,15 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
     const delivery = f.method === "retiro" ? { method: "retiro" } : { method: f.method, area: f.area.trim() || null };
     try {
       const r = await post("/api/mayorista-directo/pedido", { lines, expectedTotalMinor: expectedTotal, expectedTotalUsdMinor: expectedTotalUsd, contactName: f.name, contactPhone: f.phone, delivery, note: f.note || null, utm, idempotencyKey: idem.current });
-      if (r.ok) { idem.current = key(); onDone({ kind: "pedido", reference: String(r.data.reference), trackingPath: String(r.data.trackingPath) }); return; }
+      if (r.ok) {
+        idem.current = key();
+        onDone({
+          kind: "pedido", reference: String(r.data.reference), trackingPath: String(r.data.trackingPath),
+          whatsappUrl: typeof r.data.whatsappUrl === "string" ? r.data.whatsappUrl : null,
+          whatsappEventId: typeof r.data.whatsappEventId === "string" ? r.data.whatsappEventId : null,
+        });
+        return;
+      }
       const details = r.data.error?.details as { quote?: DirectQuote } | unknown;
       if (r.data.error?.code === "stale" && details && typeof details === "object" && "quote" in details && details.quote) { onStale(details.quote as DirectQuote); setMsg("El total cambió. Revisalo en el resumen y volvé a tocar «Confirmar pedido»."); return; }
       setErrors(errorsFrom(details));
@@ -758,11 +770,19 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
 }
 
 /** Confirmación del pedido y acceso al seguimiento privado. */
-function OrderDone({ done }: { done: Extract<Done, { kind: "pedido" }> }) {
+function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" }>; onWhatsapp: () => void }) {
   const url = typeof window === "undefined" ? done.trackingPath : `${location.origin}${done.trackingPath}`;
   return (
     <div role="status" data-testid="pedido-enviado">
       <p className="text-xl font-extrabold">Recibimos tu pedido <span className="font-mono">{done.reference}</span>.</p>
+
+      {done.whatsappUrl && <div className="mt-4">
+        <a href={done.whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={onWhatsapp} data-meta-contact="custom"
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-gold px-5 py-2.5 font-extrabold text-ink sm:w-auto">
+          Enviar por WhatsApp
+        </a>
+        <p className="mt-2 text-sm text-paper/85">Abrí el chat con el resumen listo y tocá «Enviar» en WhatsApp.</p>
+      </div>}
 
       <div className="mt-5 rounded-xl bg-white p-4 text-ink" data-testid="monto-a-confirmar">
         <p className="font-extrabold">Todavía no transfieras.</p>
@@ -818,7 +838,7 @@ function faltanText(missing: number) {
   return missing === 1 ? "Te falta 1 caja para el mínimo" : `Te faltan ${missing} cajas para el mínimo`;
 }
 
-function DoneView({ done, onNew }: { done: Done; onNew?: () => void }) {
+function DoneView({ done, onNew, onWhatsapp }: { done: Done; onNew?: () => void; onWhatsapp?: (order: Extract<Done, { kind: "pedido" }>) => void }) {
   if (done.kind === "consulta") return (
     <div role="status" data-testid="consulta-enviada">
       <p className="text-xl font-extrabold">Recibimos tu consulta.</p>
@@ -827,7 +847,7 @@ function DoneView({ done, onNew }: { done: Done; onNew?: () => void }) {
       {onNew && <button type="button" onClick={onNew} className="mt-3 block min-h-11 text-sm font-bold underline">Seguir armando el pedido</button>}
     </div>
   );
-  return <OrderDone done={done} />;
+  return <OrderDone done={done} onWhatsapp={() => onWhatsapp?.(done)} />;
 }
 
 /** Botón flotante para volver a la parte principal (arriba de todo) cuando ya se bajó por el catálogo. En celular queda arriba de la barra del carrito. */

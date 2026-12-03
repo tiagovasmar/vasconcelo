@@ -50,7 +50,21 @@ describe("eventos mayoristas de Meta", () => {
     meta.configureMeta({ enabled: true, pixelId: "123456789012345" });
     expect(meta.startMeta()).toBe(false);
     meta.trackMeta("WholesaleOrderSubmitClick", wholesaleMetaData("directo", [{ productId: "p1", quantity: 6 }]), "wholesale-click:k2");
+    meta.trackMeta("WholesaleWhatsAppClick", wholesaleMetaData("directo", [{ productId: "p1", quantity: 6 }]), "opaque-whatsapp-order-id", true);
     expect(calls.filter((c) => String(c[0]).startsWith("trackSingle"))).toEqual([]);
+  });
+
+  it("mide el clic de WhatsApp como conversión separada y lo deduplica por pedido", async () => {
+    const { calls } = fakeBrowser("granted");
+    const meta = await import("@/features/meta/client");
+    meta.configureMeta({ enabled: true, pixelId: "123456789012345" });
+    expect(meta.startMeta()).toBe(true);
+    const data = wholesaleMetaData("directo", [{ productId: "p1", quantity: 3 }]);
+    meta.trackMeta("WholesaleWhatsAppClick", data, "opaque-whatsapp-order-id", true);
+    meta.trackMeta("WholesaleWhatsAppClick", data, "opaque-whatsapp-order-id", true);
+    expect(calls.filter((call) => call[2] === "WholesaleWhatsAppClick")).toEqual([
+      ["trackSingleCustom", "123456789012345", "WholesaleWhatsAppClick", data, { eventID: "opaque-whatsapp-order-id" }],
+    ]);
   });
 
   it("un píxel que falla no lanza", async () => {

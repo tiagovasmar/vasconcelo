@@ -8,9 +8,9 @@ export type MetaConfig = { enabled: boolean; pixelId: string };
 export const DEFAULT_META_CONFIG: MetaConfig = { enabled: false, pixelId: "" };
 export type MetaStandardEvent = "PageView" | "ViewContent" | "Search" | "AddToCart" | "InitiateCheckout" | "Lead" | "Contact";
 /** Eventos personalizados (se envían con `trackSingleCustom`). */
-export type MetaCustomEvent = "WholesaleOrderSubmitClick" | "WholesaleOrderSubmitted";
+export type MetaCustomEvent = "WholesaleOrderSubmitClick" | "WholesaleOrderSubmitted" | "WholesaleWhatsAppClick";
 export type MetaEventName = MetaStandardEvent | MetaCustomEvent;
-export const META_CUSTOM_EVENTS: ReadonlySet<MetaEventName> = new Set<MetaCustomEvent>(["WholesaleOrderSubmitClick", "WholesaleOrderSubmitted"]);
+export const META_CUSTOM_EVENTS: ReadonlySet<MetaEventName> = new Set<MetaCustomEvent>(["WholesaleOrderSubmitClick", "WholesaleOrderSubmitted", "WholesaleWhatsAppClick"]);
 export type WholesaleChannel = "cuenta" | "directo";
 export type MetaEventData = { content_ids?: string[]; content_type?: "product"; contents?: Array<{ id: string; quantity: number; item_price?: number }>; value?: number; currency?: "ARS" | "USD"; num_items?: number; search_string?: string; channel?: WholesaleChannel };
 

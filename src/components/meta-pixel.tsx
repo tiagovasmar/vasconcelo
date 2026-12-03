@@ -41,6 +41,7 @@ export function MetaPixel() {
     if (!publicPage) return;
     const click = (event: MouseEvent) => {
       const link = (event.target as Element)?.closest?.("a[href]");
+      if (link?.getAttribute("data-meta-contact") === "custom") return;
       const href = link?.getAttribute("href") ?? "";
       if (/^https:\/\/(wa\.me|api\.whatsapp\.com)(\/|\?)/i.test(href)) trackMeta("Contact");
     };

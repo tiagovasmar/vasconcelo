@@ -1,6 +1,7 @@
 import { getDb } from "@/db/client";
 import { deleteTier, publishTiers, saveRules, saveTier, setWholesaleCatalogOpen, unpublishTiers } from "@/features/mayorista/precios";
 import { SaleError } from "@/features/sales/errors";
+import { saveWholesaleWhatsapp } from "@/features/mayorista/whatsapp";
 import { adminAction } from "@/server/admin-api";
 import { adminFromRequest } from "@/server/admin";
 import { errorJson, json } from "@/server/http";
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
     switch (b.action) {
       case "rules": return saveRules(db, b.rules ?? b, actor);
       case "catalog_access": return setWholesaleCatalogOpen(db, b, actor);
+      case "order_whatsapp": return saveWholesaleWhatsapp(db, b.whatsappNumber, user.email);
       case "tier": return saveTier(db, b, actor);
       case "delete_tier": return deleteTier(db, String(b.productId ?? ""), Number(b.minQty));
       case "publish": return publishTiers(db, String(b.productId ?? ""), actor);

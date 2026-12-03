@@ -7,6 +7,7 @@ import { getRules, listTiersForAdmin, missingForOpening } from "@/features/mayor
 import { listWholesaleRequests } from "@/features/wholesale/service";
 import { requireAdmin } from "@/server/admin";
 import { directMetrics } from "@/features/mayorista/directo";
+import { readWholesaleWhatsapp } from "@/features/mayorista/whatsapp";
 import { formatARS } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,9 @@ const card = "mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5";
 export default async function AdminMayoristas() {
   await requireAdmin("/admin/mayoristas");
   const db = getDb();
-  const [rows, rules, tiers, direct] = await Promise.all([listWholesaleRequests(db), getRules(db), listTiersForAdmin(db), directMetrics(db, { days: 30 })]);
+  const [rows, rules, tiers, direct, whatsappNumber] = await Promise.all([
+    listWholesaleRequests(db), getRules(db), listTiersForAdmin(db), directMetrics(db, { days: 30 }), readWholesaleWhatsapp(db),
+  ]);
   const pending = rows.filter((row) => row.status === "pendiente");
   const reviewed = rows.filter((row) => row.status !== "pendiente");
   const published = new Set(tiers.filter((t) => t.state === "publicado").map((t) => t.productId));
@@ -45,6 +48,17 @@ export default async function AdminMayoristas() {
         <div className="mt-3 flex flex-wrap items-start gap-3">
           {(rules.open || missing.length === 0) && <AdminButton endpoint="/api/admin/mayorista" body={{ action: "catalog_access", open: !rules.open }} label={rules.open ? "Cerrar catálogo mayorista" : "Habilitar catálogo mayorista"} ok={rules.open ? "Catálogo cerrado." : "Catálogo habilitado."} />}
           <Link href="#condiciones-mayoristas" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Editar condiciones</Link>
+        </div>
+      </section>
+
+      <section id="whatsapp-pedidos" className={`${card} scroll-mt-4`} aria-labelledby="whatsapp-pedidos-title">
+        <h2 id="whatsapp-pedidos-title" className="text-base font-semibold">WhatsApp para pedidos mayoristas</h2>
+        <p className="mt-1 text-sm text-ink/75">El cliente puede abrir este chat con el resumen de su pedido al finalizar en el catálogo directo.</p>
+        <div className="mt-3">
+          <AdminForm endpoint="/api/admin/mayorista" compact fixed={{ action: "order_whatsapp" }}
+            fields={[{ name: "whatsappNumber", label: "Número con código de país", required: true, maxLength: 30,
+              defaultValue: whatsappNumber ?? "", placeholder: "+54 9 11 …" }]}
+            submit="Guardar número de WhatsApp" ok="Número de WhatsApp guardado." idempotent={false} resetAfterSave={false} />
         </div>
       </section>
 

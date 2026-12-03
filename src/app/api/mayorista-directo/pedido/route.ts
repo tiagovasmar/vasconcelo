@@ -1,6 +1,8 @@
 import { getDb } from "@/db/client";
 import { captureMetaAttribution } from "@/features/meta/server";
-import { createDirectOrder } from "@/features/mayorista/directo";
+import { createDirectOrder, directOrderWhatsappText } from "@/features/mayorista/directo";
+import { readWholesaleWhatsapp } from "@/features/mayorista/whatsapp";
+import { sha } from "@/features/pedidos/service";
 import { flushQuietly } from "@/features/avisos/outbox";
 import { SaleError } from "@/features/sales/errors";
 import { errorJson, json, rateLimited, readJson, sameOrigin } from "@/server/http";
@@ -19,11 +21,19 @@ export async function POST(req: Request) {
   try { body = await readJson(req, 20_000); } catch { return errorJson(400, "invalid_input", "La solicitud no es válida."); }
   const session = await guestSession();
   try {
-    const r = await createDirectOrder(getDb(), body, { sessionTokenHash: session.sessionTokenHash });
-    if (!r.replayed) await captureMetaAttribution(getDb(), r.reference, req).catch(() => undefined);
+    const db = getDb();
+    const r = await createDirectOrder(db, body, { sessionTokenHash: session.sessionTokenHash });
+    if (!r.replayed) await captureMetaAttribution(db, r.reference, req).catch(() => undefined);
+    const number = await readWholesaleWhatsapp(db).catch(() => null);
+    const message = number ? await directOrderWhatsappText(db, r.reference).catch(() => null) : null;
+    const whatsappText = message ?? `Hola, dejé un pedido mayorista con la referencia ${r.reference}.`;
+    const whatsappUrl = number ? `https://wa.me/${number}?text=${encodeURIComponent(whatsappText)}` : null;
     // Aviso por correo al dueño: ya quedó encolado con el pedido; acá solo se intenta enviarlo (si falla, sigue pendiente en la cola).
-    if (!r.replayed) await flushQuietly(getDb());
-    return session.attach(json({ reference: r.reference, replayed: r.replayed, trackingPath: r.trackingPath, totalArsMinor: r.quote?.totalArsMinor ?? null }, r.replayed ? 200 : 201));
+    if (!r.replayed) await flushQuietly(db);
+    return session.attach(json({
+      reference: r.reference, replayed: r.replayed, trackingPath: r.trackingPath, totalArsMinor: r.quote?.totalArsMinor ?? null,
+      whatsappUrl, whatsappEventId: whatsappUrl ? sha(`wholesale-whatsapp:${r.reference}`) : null,
+    }, r.replayed ? 200 : 201));
   } catch (e) {
     if (e instanceof SaleError) return errorJson(e.status, e.code, e.message, e.details);
     console.error("[mayorista-directo] error inesperado al guardar el pedido"); // sin datos personales
