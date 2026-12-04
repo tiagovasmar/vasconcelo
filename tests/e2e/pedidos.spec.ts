@@ -542,10 +542,10 @@ test("mayorista: solicitud, tramos, pedido, seña y envío internacional", async
   await pago.getByLabel(/^Importe/).fill("60.000");
   await pago.getByLabel(/Comprobante que respalda/).selectOption({ index: 1 });
   await pago.getByRole("button", { name: "Confirmar ingreso" }).click();
-  await expect(pago.getByRole("status")).toHaveText("Ingreso confirmado.");
+  await expect(ownerPage.getByTestId("pago-fila").filter({ hasText: "Seña" })).toContainText("60.000");
   await expect(ownerPage.getByTestId("mayorista-pagado")).toContainText("60.000");
   await expect(ownerPage.getByTestId("mayorista-saldo")).toContainText("540.000");
-  await go(ownerPage, "/admin/ventas");
+  await go(ownerPage, "/admin/facturacion");
   const canales = ownerPage.getByRole("navigation", { name: "Canal de facturación" });
   await canales.getByRole("link", { name: "Mayorista", exact: true }).click();
   await expect(canales.getByRole("link", { name: "Mayorista", exact: true })).toHaveAttribute("aria-current", "page");
