@@ -93,8 +93,8 @@ export function WholesaleCatalog({ rows, rules, rate10k, defaultName }: { rows: 
   if (sent) {
     return (
       <div role="status" className="border-l-4 border-emerald bg-emerald/10 p-5" data-testid="pedido-mayorista-enviado">
-        <p className="text-xl font-extrabold">Recibimos tu pedido {sent}.</p>
-        <p className="mt-2 text-sm">Todavía no es una compra: la tienda confirma disponibilidad e importe y recién entonces se paga la seña del {mayorista.senaPercent}%. Seguí cada etapa en <Link href={`/cuenta/consultas/${sent}`} className="font-semibold underline">tu seguimiento</Link>.</p>
+        <p className="text-xl font-extrabold">Recibimos tu solicitud mayorista {sent}.</p>
+        <p className="mt-2 text-sm">La tienda va a revisar disponibilidad e importe. Cuando apruebe tu solicitud, vas a ver cómo pagar la seña del {mayorista.senaPercent}%. Seguí cada etapa en <Link href={`/cuenta/consultas/${sent}`} className="font-semibold underline">tu seguimiento</Link>.</p>
       </div>
     );
   }

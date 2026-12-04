@@ -17,7 +17,7 @@ import { AdminButton, AdminForm } from "@/components/admin-form";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
 import { shipmentProgressLabel, STAGE_LABEL, stagesFor, type Stage, type TrackKind } from "@/features/pedidos/etapas";
-import { adminOrderDetail, INCIDENT_KIND_LABEL, wholesaleOrderLogistics } from "@/features/pedidos/service";
+import { adminOrderDetail, INCIDENT_KIND_LABEL, isWholesaleOrderRequest, wholesaleOrderLogistics } from "@/features/pedidos/service";
 import { logisticsLabel } from "@/features/pedidos/estado-mayorista";
 import { linkedSaleCommission, listWholesaleOrderCosts, orderUsdEquivalent } from "@/features/pedidos/mayorista-admin";
 import { amountWithQuotedShipping, depositPercent, PAYMENT_STATUS_LABEL, remainingOrderBalance, senaUsdFor, summarizePayments } from "@/features/pedidos/etapas";
@@ -54,9 +54,12 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const { inquiry: i, track, events, payments, receipts, incidents, refunds, items, totals, notices, deliveries } = d;
   const ep = `/api/admin/pedidos/${id}`;
   const kind = (track?.kind ?? "stock") as TrackKind;
+  const requestsHref = "/admin/pedidos?tipo=mayorista&vista=solicitudes";
+  const quotedArs = i.subtotalMinor - i.discountMinor - i.comboDiscountMinor - i.promotionDiscountMinor;
   const archived = kind === "mayorista" && await isRecordArchived(db, "wholesale", id);
   const lossRecords = kind === "mayorista" ? await listOrderLosses(db, id) : [];
   const attribution = await attributionFor(db, id);
+  const review = isWholesaleOrderRequest(i, track, attribution?.intent === "consulta");
   const hdr = await headers();
   const origin = `${hdr.get("x-forwarded-proto")?.split(",")[0] ?? (process.env.NODE_ENV === "production" ? "https" : "http")}://${hdr.get("x-forwarded-host")?.split(",")[0] ?? hdr.get("host") ?? "localhost"}`;
   const directOrder = attribution?.channel === "mayorista-directo" && attribution.intent === "pedido";
@@ -113,8 +116,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const paidUsd = balance === 0 && totals.confirmedMinor === track?.agreedMinor ? track?.agreedUsdMinor ?? confirmedUsd
     : totals.confirmedMinor === d.senaMinor ? depositUsd : confirmedUsd;
   const remainingDeposit = remainingOrderBalance(d.senaMinor, totals.confirmedMinor);
-  const needsWholesaleDeposit = kind === "mayorista" && !track?.cancelledAt
-    && (balance === null || (remainingDeposit !== null && remainingDeposit > 0));
+  const needsWholesaleDeposit = kind === "mayorista" && !track?.cancelledAt && track?.stage !== "entregado"
+    && remainingDeposit !== null && remainingDeposit > 0;
   const amountForSummary = (ars: number, usd: number | null = null) => useUsd && usd !== null ? formatUSD(usd) : formatARS(ars);
   const canEditRate = kind === "mayorista" && i.source === "manual" && totals.confirmedMinor === 0;
   const excess = agreedWithShipping === null ? 0 : Math.max(0, totals.confirmedMinor - paidRefunds - agreedWithShipping);
@@ -148,13 +151,17 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   );
   return (
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
-      <p className="text-sm"><Link href={kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos"} className="underline underline-offset-4">← {kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
-      <p className="eyebrow mt-3 text-emerald">{kindName[kind]} <span className="font-mono">{id}</span></p>
+      <p className="text-sm"><Link href={review ? requestsHref + (track?.cancelledAt ? "&estado=rechazadas" : "") : kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos"} className="underline underline-offset-4">← {review ? "Solicitudes mayoristas" : kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
+      <p className="eyebrow mt-3 text-emerald">{review ? "Solicitud mayorista" : kindName[kind]} <span className="font-mono">{id}</span></p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{i.contactName ?? "Sin nombre"}</h1>
       <p className="mt-1 text-sm text-ink/75">{i.userId ? "Con cuenta" : "Invitado"} · {i.contactPhone ?? "sin teléfono"} · {when(i.createdAt)}</p>
+      {needsWholesaleDeposit && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald/30 bg-emerald/10 p-4" data-testid="deposito-mayorista">
+        <div><p className="text-sm font-semibold">Seña del {depositPercent(kind)}% {totals.confirmedMinor > 0 ? "pendiente" : ""}</p><p className="text-xl font-extrabold tabular-nums">{formatARS(remainingDeposit)}</p></div>
+        <a className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-white" href="#admin-pago">Registrar seña del {depositPercent(kind)}%</a>
+      </div>}
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
-        <h2 id="productos-mayoristas" className={h2}>Productos del pedido</h2>
-        <p className="mt-1 text-xs text-ink/75">Marcá cada producto cuando hayas pedido la cantidad indicada al proveedor. Las notas son internas.</p>
+        <h2 id="productos-mayoristas" className={h2}>{review ? "Productos solicitados" : "Productos del pedido"}</h2>
+        {!review && <p className="mt-1 text-xs text-ink/75">Marcá cada producto cuando hayas pedido la cantidad indicada al proveedor. Las notas son internas.</p>}
         {items.length ? <>
           <dl className="mt-3 grid gap-3 rounded-lg bg-emerald/10 p-3 sm:grid-cols-2" data-testid="subtotal-productos">
             <div><dt className="text-sm font-semibold">{unpricedLines && productSubtotalLabel ? "Subtotal de productos con precio" : "Subtotal de productos"}</dt>
@@ -185,14 +192,39 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
                     <div><dt className="text-xs text-ink/75">Subtotal</dt><dd className="text-base font-extrabold">{formatWholesaleLinePrice(price.subtotal, price.currency)}</dd></div>
                   </dl> : <p className="rounded-md bg-paper-2 px-3 py-2 text-sm font-semibold">Precio unitario pendiente</p>}
                 </div>
-                <div className="mt-2">
+                {!review && <div className="mt-2">
                   <AdminWholesaleLineCheck endpoint={ep} lineId={item.lineId} title={item.title}
                     editable={!archived && track?.cancelledAt === null} initial={productChecks.get(item.lineId) ?? emptyWholesaleLineCheck} />
-                </div>
+                </div>}
               </li>;
             })}
           </ul>
         </> : <p className="mt-2 text-sm text-ink/75">Este pedido todavía no tiene productos cargados.</p>}
+      </section>}
+      {review && <section className={card} data-testid="revision-solicitud-mayorista">
+        <h2 className={h2}>{track?.cancelledAt ? "Solicitud rechazada" : "Revisar solicitud"}</h2>
+        {!track?.cancelledAt && <>
+          <p className="mt-2 text-sm text-ink/75">Confirmá el total de los productos. Al aprobar, la solicitud pasa a Pedidos mayoristas y se habilita la seña del 10%.</p>
+          <div className="mt-3"><AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
+            name: "agreedMinor", label: "Total acordado de productos en pesos", type: "pesos", required: true,
+            defaultValue: quotedArs > 0 ? String(Math.round(quotedArs / 100)) : "",
+          }]} submit="Aprobar solicitud" ok="Solicitud aprobada." idempotent={false} testId="aprobar-solicitud" /></div>
+          {wholesaleRate && <details className="mt-4">
+            <summary className="cursor-pointer text-sm font-semibold underline">Aprobar con total en USD</summary>
+            <div className="mt-2"><AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
+              name: "agreedUsdMinor", label: "Total acordado de productos en USD", type: "usd", required: true,
+              defaultValue: i.subtotalMinor > 0 && productSubtotal.USD > 0 ? String(Math.round(productSubtotal.USD * quotedArs / i.subtotalMinor) / 100) : "",
+              help: `Se usa la cotización del pedido de ${formatRate(wholesaleRate)} por USD.`,
+            }]} submit="Aprobar en USD" ok="Solicitud aprobada." idempotent={false} /></div>
+          </details>}
+          <details className="mt-4">
+            <summary className="cursor-pointer text-sm font-semibold text-vermilion underline">Rechazar solicitud</summary>
+            <div className="mt-2"><AdminForm endpoint={ep} compact fixed={{ action: "reject_wholesale_request" }} fields={[
+              { name: "reason", label: "Motivo interno", required: true, maxLength: 300 },
+              { name: "publicText", label: "Mensaje para el cliente", optional: true, maxLength: 300 },
+            ]} submit="Confirmar rechazo" ok="Solicitud rechazada." confirmText="¿Rechazar definitivamente esta solicitud?" testId="rechazar-solicitud" /></div>
+          </details>
+        </>}
       </section>}
       {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return describeDelivery(JSON.parse(i.deliveryJson)); } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
       {stockState && <p className={`mt-2 border-l-4 p-3 text-sm ${"failed" in stockState || allRejected ? "border-vermilion bg-vermilion/10" : "border-emerald bg-emerald/10"}`} data-testid="admin-stock-comprobante">
@@ -215,12 +247,12 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           </>}
         </dl>
         {directOrder && <>
-          {directDelivery.method === "envio" && <div className="mt-3"><AdminForm endpoint={ep} compact fixed={{ action: "shipping_cost" }} fields={[{ name: "shippingCostMinor", label: track?.shippingCostMinor == null ? "Costo de envío (pendiente: cotizalo)" : "Costo de envío cotizado", type: "pesos", required: true, defaultValue: track?.shippingCostMinor != null ? String(track.shippingCostMinor / 100) : "" }]} submit="Guardar costo de envío" ok="Costo de envío guardado: el cliente lo ve en su seguimiento." idempotent={false} testId="form-envio-directo" /></div>}
-          <p className="mt-3 text-sm text-ink/75">Si el pedido salió entero del catálogo publicado (menos de 10 cajas y sin productos a cotizar), el importe ya quedó cargado y el cliente ve la seña, el alias y el formulario del comprobante desde que lo envió. Si no, guardá el <b>total acordado</b> en Pagos y recién ahí se le pide la seña. Cuando veas la acreditación, confirmá el pago como seña eligiendo su comprobante: hasta entonces el pago queda en revisión.</p>
+          {!review && directDelivery.method === "envio" && <div className="mt-3"><AdminForm endpoint={ep} compact fixed={{ action: "shipping_cost" }} fields={[{ name: "shippingCostMinor", label: track?.shippingCostMinor == null ? "Costo de envío (pendiente: cotizalo)" : "Costo de envío cotizado", type: "pesos", required: true, defaultValue: track?.shippingCostMinor != null ? String(track.shippingCostMinor / 100) : "" }]} submit="Guardar costo de envío" ok="Costo de envío guardado: el cliente lo ve en su seguimiento." idempotent={false} testId="form-envio-directo" /></div>}
+
           <div className="mt-3 flex flex-wrap items-center gap-2"><CopyButton text={`${origin}${directTrackingPath(id)}`} label="Copiar enlace del seguimiento privado" className="border border-ink/25" /><span className="text-xs text-ink/70">Es privado: compartilo solo con este cliente (por ejemplo, por WhatsApp).</span></div>
         </>}
       </section>}
-      {track && kind === "mayorista" && <section className={card} aria-labelledby="mayorista-resumen">
+      {!review && track && kind === "mayorista" && <section className={card} aria-labelledby="mayorista-resumen">
         <h2 id="mayorista-resumen" className={h2}>Resumen del pedido</h2>
         {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">Este pedido está en Eliminados. Sus pagos, ventas y seguimiento se conservan.</p>}
         <div className="mt-3"><AdminRecordDelete kind="wholesale" recordId={id} archived={archived} /></div>
@@ -229,11 +261,6 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <div><dt className="text-ink/75">Pagos confirmados</dt><dd className="text-lg font-bold" data-testid="mayorista-pagado">{amountForSummary(totals.confirmedMinor, paidUsd)}</dd></div>
           <div className="rounded-lg bg-emerald/10 px-3 py-2 sm:-my-2"><dt className="font-semibold text-emerald">Queda por pagar</dt><dd className="text-lg font-bold" data-testid="mayorista-saldo">{track.cancelledAt ? lostWhole ? "Cerrado por pérdida · ver saldo del cliente" : "Pedido cancelado" : balance === null ? "A confirmar" : amountForSummary(balance, track.agreedUsdMinor === null || paidUsd === null ? null : Math.max(0, track.agreedUsdMinor - paidUsd))}</dd></div>
         </dl>
-        {needsWholesaleDeposit && (
-          <a className="mt-4 inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-white" href="#admin-pago">
-            Registrar seña
-          </a>
-        )}
         {!track.cancelledAt && <p className="mt-2 text-sm text-ink/75">La seña se resta del total cuando confirmás el pago.</p>}
         {excess > 0 && <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm" data-testid="mayorista-excedente"><b>Excedente recibido: {formatARS(excess)}.</b> Está incluido en lo cobrado. Revisá si corresponde corregir el total acordado o devolver la diferencia; no se suma automáticamente a la venta ni a la ganancia.</p>}
         {wholesaleRate && <p className="mt-1 text-xs text-ink/75">Cotización acordada: {formatRate(wholesaleRate)} por USD.</p>}
@@ -253,7 +280,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         </details>
       </section>}
 
-      {!track ? (
+      {review ? null : !track ? (
         <section className={card}>
           <h2 className={h2}>Todavía sin seguimiento</h2>
           <p className="mt-1 text-sm text-ink/75">Abrí el seguimiento cuando confirmes el pedido. La cliente lo ve en su cuenta (o por un enlace privado si compró como invitada).</p>
@@ -263,10 +290,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         <>
           {kind !== "mayorista" && stageSection}
           <section className={`${card} scroll-mt-32`} id="admin-pago" data-testid="admin-pago">
-            <h2 className={h2}>{needsWholesaleDeposit ? "Registrar seña" : kind === "mayorista" ? "Pagos" : "Pago"}</h2>
-            {needsWholesaleDeposit && balance === null && (
-              <p className="mt-2 text-sm text-ink/75">Primero guardá el total acordado. Después vas a poder registrar la seña del {depositPercent(kind)}% acá mismo.</p>
-            )}
+            <h2 className={h2}>{needsWholesaleDeposit ? "Registrar seña del 10%" : kind === "mayorista" ? "Pagos" : "Pago"}</h2>
             {kind === "mayorista" && d.senaMinor !== null && !track.cancelledAt && <p className="mt-2 text-sm text-ink/75">
               {balance === 0 ? "Pago completo confirmado." : remainingDeposit ? <>Falta confirmar {formatARS(remainingDeposit)} de la seña del {depositPercent(kind)}%.</> : "Seña confirmada. El saldo se paga cuando el pedido llega a Argentina, antes del despacho o al retirar."}
             </p>}
@@ -311,7 +335,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
               <div className="mt-4 border-t border-ink/10 pt-4">
                 {!needsWholesaleDeposit && <h3 className="text-sm font-semibold">Registrar pago recibido</h3>}
                 <p className="mb-2 text-sm text-ink/75">Cargá únicamente lo que recibiste en este pago, sin volver a sumar la seña. {balance !== null && <>Saldo pendiente: <b>{amountForSummary(balance, track.agreedUsdMinor !== null && track.agreedMinor ? Math.round(balance * track.agreedUsdMinor / track.agreedMinor) : null)}</b>. </>}{kind === "mayorista" && "Si recibiste más, se guarda el ingreso real y la diferencia queda como excedente a revisar."}</p>
-                <AdminOrderPayment endpoint={ep} wholesale={kind === "mayorista"} agreedMinor={track.agreedMinor} agreedUsdMinor={track.agreedUsdMinor}
+                <AdminOrderPayment endpoint={ep} wholesale={kind === "mayorista"} preferPesos={i.source === "web" && needsWholesaleDeposit} agreedMinor={track.agreedMinor} agreedUsdMinor={track.agreedUsdMinor}
                   rate10k={wholesaleRate} confirmedMinor={totals.confirmedMinor} balance={balance} depositDue={remainingDeposit}
                   defaultKind={kind === "stock" ? "pago_total" : kind === "mayorista" && remainingDeposit === 0 ? "saldo" : "sena"}
                   receipts={pendingReceipts.map((r) => ({ value: r.id, label: `${r.id} · ${when(r.createdAt)}${r.declaredAmountMinor ? ` · dice ${formatARS(r.declaredAmountMinor)}` : ""}` }))} />

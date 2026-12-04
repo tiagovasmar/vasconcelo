@@ -6,12 +6,12 @@ import { formatARS } from "@/lib/format";
 import { orderUsdEquivalent } from "@/features/pedidos/mayorista-costos";
 import { usdOrderPayment } from "@/features/pedidos/payment-money";
 
-export function AdminOrderPayment({ endpoint, wholesale, agreedMinor, agreedUsdMinor, rate10k, confirmedMinor, balance, depositDue, defaultKind, receipts }: {
-  endpoint: string; wholesale: boolean; agreedMinor: number | null; agreedUsdMinor: number | null; rate10k: number | null;
+export function AdminOrderPayment({ endpoint, wholesale, preferPesos = false, agreedMinor, agreedUsdMinor, rate10k, confirmedMinor, balance, depositDue, defaultKind, receipts }: {
+  endpoint: string; wholesale: boolean; preferPesos?: boolean; agreedMinor: number | null; agreedUsdMinor: number | null; rate10k: number | null;
   confirmedMinor: number; balance: number | null; depositDue: number | null; defaultKind: string; receipts: Array<{ value: string; label: string }>;
 }) {
   const canUseUsd = wholesale && agreedMinor !== null && Boolean(agreedUsdMinor || rate10k);
-  const [currency, setCurrency] = useState<"ARS" | "USD">(canUseUsd ? "USD" : "ARS");
+  const [currency, setCurrency] = useState<"ARS" | "USD">(canUseUsd && !preferPesos ? "USD" : "ARS");
   const suggested = Math.max(0, depositDue || balance || 0);
   const suggestedUsd = agreedUsdMinor && agreedMinor ? Math.round(suggested * agreedUsdMinor / agreedMinor) : orderUsdEquivalent(suggested, rate10k);
   const fields: FormField[] = [

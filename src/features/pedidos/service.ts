@@ -39,6 +39,18 @@ export const trackLock = (tx: Tx, inquiryId: string) => lockKey(tx, `track:${inq
 
 type TrackRow = typeof orderTracks.$inferSelect;
 
+const directQuestion = sql<boolean>`exists (select 1 from ${inquiryAttributions} where ${inquiryAttributions.inquiryId} = ${inquiries.id} and ${inquiryAttributions.intent} = 'consulta')`;
+
+export function isWholesaleOrderRequest(inquiry: { source: string; status: string }, track: Pick<TrackRow, "kind" | "stage" | "agreedMinor"> | null, question: boolean) {
+  return inquiry.source === "web" && inquiry.status === "consulta_mayorista" && !question
+    && track?.kind === "mayorista" && track.stage === "solicitud_recibida" && track.agreedMinor === null;
+}
+
+async function isWholesaleRequestForTrack(tx: Tx, track: TrackRow) {
+  const [inquiry] = await tx.select({ source: inquiries.source, status: inquiries.status, question: directQuestion }).from(inquiries).where(eq(inquiries.id, track.inquiryId));
+  return Boolean(inquiry && isWholesaleOrderRequest(inquiry, track, inquiry.question));
+}
+
 export function kindOf(inq: { orderKind: string }, lines: Array<{ fulfillment: string }>): TrackKind {
   if (inq.orderKind === "mayorista") return "mayorista";
   return lines.some((l) => l.fulfillment === "encargo") ? "encargo" : "stock";
@@ -263,7 +275,7 @@ const AgreedUsdSchema = z.object({
 });
 
 /** Mayorista permite corregir el total con motivo, conservando los pagos y la cotización histórica. */
-export async function setAgreedAmount(db: Db, inquiryId: string, body: unknown, actor: Actor, now = Date.now()): Promise<{ agreedMinor: number; changed: boolean }> {
+export async function setAgreedAmount(db: Db, inquiryId: string, body: unknown, actor: Actor, now = Date.now(), approveWholesaleRequest = false): Promise<{ agreedMinor: number; changed: boolean }> {
   const input = parseOr400(z.union([AgreedSchema, AgreedUsdSchema]), body);
   return db.transaction(async (tx) => {
     await trackLock(tx, inquiryId);
@@ -287,6 +299,10 @@ export async function setAgreedAmount(db: Db, inquiryId: string, body: unknown, 
     const unchanged = replacementRate === null && track.agreedMinor === agreedMinor && track.agreedUsdMinor === agreedUsdMinor;
     if (await holdState(tx, inquiryId, now) && !unchanged) return fail(409, "order_rule", "El importe de la preventa quedó acordado al solicitar la reserva.");
     if (track.cancelledAt) return fail(409, "order_rule", "El pedido está cancelado.");
+    if (approveWholesaleRequest && !await isWholesaleRequestForTrack(tx, track)) {
+      if (unchanged && track.kind === "mayorista" && track.stage === "confirmado_tienda") return { agreedMinor, changed: false };
+      return fail(409, "order_rule", "La solicitud ya fue revisada. Recargá la ficha.");
+    }
     if (unchanged) return { agreedMinor, changed: false };
     const { confirmedMinor } = await paymentTotals(tx, inquiryId);
     if (confirmedMinor > 0) {
@@ -299,6 +315,7 @@ export async function setAgreedAmount(db: Db, inquiryId: string, body: unknown, 
     await tx.update(orderTracks).set({ agreedMinor, agreedUsdMinor, updatedAt: now }).where(eq(orderTracks.inquiryId, inquiryId));
     const label = agreedUsdMinor === null ? formatARS(agreedMinor) : `${formatUSD(agreedUsdMinor)} (equivalente de ${formatARS(agreedMinor)})`;
     await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: `Importe acordado: ${label}.`, internalText: track.agreedMinor === null ? null : `Antes: ${formatARS(track.agreedMinor)}${input.adjustmentReason ? ` · Motivo: ${input.adjustmentReason}` : ""}`, occurredAt: now, createdAt: now, actorEmail: actor.email });
+    if (approveWholesaleRequest) await advanceFromFacts(tx, inquiryId, "confirmado_tienda", now, actor, now, "aprobacion-mayorista");
     return { agreedMinor, changed: true };
   });
 }
@@ -325,15 +342,16 @@ export async function addNote(db: Db, inquiryId: string, body: unknown, actor: A
 export const CancelSchema = z.object({ reason: z.string().trim().min(3, "Escribí el motivo.").max(300), publicText: TEXT(300), idempotencyKey: KEY });
 
 /** Cancela el pedido. NO reintegra dinero ni devuelve stock: los reintegros se registran aparte (y el stock, si correspondiera, con la anulación de la venta). */
-export async function cancelOrder(db: Db, inquiryId: string, body: unknown, actor: Actor, now = Date.now()): Promise<{ changed: boolean }> {
+export async function cancelOrder(db: Db, inquiryId: string, body: unknown, actor: Actor, now = Date.now(), rejectWholesaleRequest = false): Promise<{ changed: boolean }> {
   const input = parseOr400(CancelSchema, body);
   return db.transaction(async (tx) => {
     await trackLock(tx, inquiryId);
     const track = await ensureTrack(tx, inquiryId, now);
     if (track.cancelledAt) return { changed: false };
+    if (rejectWholesaleRequest && !await isWholesaleRequestForTrack(tx, track)) return fail(409, "order_rule", "La solicitud ya fue revisada. Recargá la ficha.");
     if (track.stage === "entregado") return fail(409, "order_rule", "Un pedido entregado no se puede cancelar.");
     await tx.update(orderTracks).set({ cancelledAt: now, updatedAt: now }).where(eq(orderTracks.inquiryId, inquiryId));
-    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: input.publicText ?? "El pedido fue cancelado. Si corresponde un reintegro, su estado se informa acá.", internalText: `Cancelado: ${input.reason}`, occurredAt: now, createdAt: now, actorEmail: actor.email, opKey: `cancel:${input.idempotencyKey}` });
+    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: input.publicText ?? (rejectWholesaleRequest ? "La tienda no pudo aprobar esta solicitud mayorista." : "El pedido fue cancelado. Si corresponde un reintegro, su estado se informa acá."), internalText: `Cancelado: ${input.reason}`, occurredAt: now, createdAt: now, actorEmail: actor.email, opKey: `cancel:${input.idempotencyKey}` });
     return { changed: true };
   });
 }
@@ -522,11 +540,18 @@ export async function wholesaleLogisticsFacts(db: Db, inquiryIds: string[]): Pro
   return out;
 }
 
-export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean } = {}): Promise<AdminOrderRow[]> {
+export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean; review?: "pending" | "rejected" } = {}): Promise<AdminOrderRow[]> {
   const query = opts.search?.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
   const pattern = query ? `%${query}%` : null;
+  const isRequest = sql`(${inquiries.source} = 'web' and ${inquiries.status} = 'consulta_mayorista' and not ${directQuestion} and ${orderTracks.kind} = 'mayorista' and ${orderTracks.stage} = 'solicitud_recibida' and ${orderTracks.agreedMinor} is null)`;
+  const reviewFilter = opts.review === "pending"
+    ? sql`${isRequest} and ${orderTracks.cancelledAt} is null`
+    : opts.review === "rejected"
+      ? sql`${isRequest} and ${orderTracks.cancelledAt} is not null`
+      : sql`not ${isRequest}`;
   const rows = await db.select({ t: orderTracks, name: inquiries.contactName, phone: inquiries.contactPhone, rate10k: inquiries.fxRate10k, createdAt: inquiries.createdAt, deliveryJson: inquiries.deliveryJson }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
     .where(and(
+      reviewFilter,
       recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`, opts.archived),
       opts.kind ? eq(orderTracks.kind, opts.kind) : undefined,
       opts.stage ? eq(orderTracks.stage, opts.stage) : undefined,

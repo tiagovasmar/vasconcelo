@@ -40,7 +40,29 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const pending = sp.pendiente === "comprobantes" || sp.pendiente === "retiro" ? sp.pendiente : undefined;
   const archived = one(sp.eliminados) === "1";
   const db = getDb();
-  const allRows = await listOrders(db, { kind, search, stage, pending, archived });
+  const reviewing = kind === "mayorista" && one(sp.vista) === "solicitudes";
+  const review = reviewing ? one(sp.estado) === "rechazadas" ? "rejected" : "pending" : undefined;
+  const allRows = await listOrders(db, { kind, search, stage, pending, archived, review });
+  const requestsHref = "/admin/pedidos?tipo=mayorista&vista=solicitudes";
+  if (reviewing) return (
+    <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+      <p className="text-sm"><Link href="/admin/pedidos?tipo=mayorista" className="underline underline-offset-4">← Pedidos mayoristas</Link></p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Solicitudes mayoristas</h1>
+      <p className="mt-2 text-sm text-ink/75">Revisá la disponibilidad y el total de cada solicitud antes de aprobarla.</p>
+      <nav className="mt-4 flex gap-4 text-sm font-semibold" aria-label="Estado de las solicitudes">
+        <Link className="underline" aria-current={review === "pending" ? "page" : undefined} href={requestsHref}>Por aprobar</Link>
+        <Link className="underline" aria-current={review === "rejected" ? "page" : undefined} href={requestsHref + "&estado=rechazadas"}>Rechazadas</Link>
+      </nav>
+      {allRows.length ? <ul className="mt-4 divide-y divide-ink/10 rounded-xl border border-ink/15 bg-white" data-testid="solicitudes-mayoristas">
+        {allRows.map(row => <li key={row.reference}>
+          <Link href={`/admin/pedidos/${row.reference}`} className="flex flex-wrap items-center justify-between gap-3 rounded-md p-4 hover:bg-paper-2">
+            <span><b className="block">{row.name ?? "Sin nombre"}</b><span className="text-sm text-ink/75">{row.reference} · {row.phone ?? "Sin teléfono"} · {when(row.createdAt)}</span></span>
+            <span className="text-sm font-semibold underline">{review === "pending" ? "Revisar solicitud" : "Ver solicitud"}</span>
+          </Link>
+        </li>)}
+      </ul> : <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">{review === "pending" ? "No hay solicitudes por aprobar." : "No hay solicitudes rechazadas."}</p>}
+    </div>
+  );
   const wholesaleList = kind === "mayorista";
   const requestedBalance = one(sp.saldo);
   const selectedBalance: BalanceTab | null = wholesaleList && (requestedBalance === "pendientes" || requestedBalance === "finalizados") ? requestedBalance : null;
@@ -75,11 +97,12 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos y encargos"}</h1>
         {kind === "mayorista" && <div className="flex flex-wrap gap-2">
+          {!archived && <Link href={requestsHref} className="inline-flex min-h-11 items-center rounded-md border border-emerald px-4 text-sm font-bold text-emerald">Solicitudes por aprobar</Link>}
           <Link href="/admin/pedidos/nuevo-mayorista" className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-paper">Nuevo pedido mayorista</Link>
           {!archived && <Link href="/admin/envios#despacho-mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/30 px-4 text-sm font-semibold">Agrupar en un despacho</Link>}
         </div>}
       </div>
-      <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná acá los pedidos del catálogo y los que recibís por WhatsApp u otros canales." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al recibirse un pedido mayorista o desde el detalle de cualquier consulta."}</p>
+      <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná los pedidos aprobados y los que cargaste manualmente." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al aprobar una solicitud mayorista o desde el detalle de cualquier consulta."}</p>
       <div className="mt-4 flex flex-wrap gap-2">{tab(undefined, "Todos")}{tab("stock", "Compras de stock")}{tab("encargo", "Encargos")}{tab("mayorista", "Mayoristas")}</div>
       <p className="mt-3 text-sm"><Link href={archived ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos?tipo=mayorista&eliminados=1"} className="font-semibold underline">{archived ? "Volver a pedidos mayoristas" : "Ver pedidos mayoristas eliminados"}</Link></p>
       {archived && <p className="mt-2 text-sm text-ink/75">Eliminados de la lista principal. Se conservan sus pagos, ventas y seguimiento. Podés restaurarlos.</p>}

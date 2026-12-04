@@ -512,41 +512,39 @@ test("mayorista: solicitud, tramos, pedido, seña y envío internacional", async
   await expect(otra.page.locator("body")).not.toContainText("USD 8,00");
   await otra.ctx.close();
 
-  await go(ownerPage, `/admin/pedidos/${ref}`);
-  await ownerPage.getByRole("link", { name: "Registrar seña", exact: true }).click();
+  await go(ownerPage, "/admin/pedidos?tipo=mayorista");
+  await expect(ownerPage.getByRole("link", { name: ref, exact: true })).toHaveCount(0);
+  await ownerPage.getByRole("link", { name: "Solicitudes por aprobar" }).click();
+  await ownerPage.getByTestId("solicitudes-mayoristas").getByRole("link").filter({ hasText: ref }).click();
+  await expect(ownerPage.getByTestId("admin-pago")).toHaveCount(0);
+  const approval = ownerPage.getByTestId("aprobar-solicitud");
+  await approval.getByLabel(/Total acordado/).fill("600.000");
+  await approval.getByRole("button", { name: "Aprobar solicitud" }).click();
+  const deposit = ownerPage.getByTestId("deposito-mayorista");
+  await expect(deposit).toContainText("60.000");
+  await deposit.getByRole("link", { name: "Registrar seña del 10%" }).click();
   await expect(ownerPage).toHaveURL(/#admin-pago$/);
-  const pagos = ownerPage.getByTestId("admin-pago");
-  await expect(pagos.getByText("Primero guardá el total acordado.", { exact: false })).toBeVisible();
-  await expect(pagos.getByTestId("form-pago")).toHaveCount(0);
-  await ownerPage.getByText("Acordé el importe en pesos", { exact: true }).click();
-  const importe = ownerPage.getByTestId("form-importe");
-  await importe.getByLabel(/Importe acordado/).fill("600.000");
-  await importe.getByRole("button", { name: "Guardar importe" }).click();
-  await expect(ownerPage.getByTestId("mayorista-saldo")).toContainText("600.000");
-  await expect(pagos.getByTestId("form-pago").getByLabel("Tipo")).toHaveValue("sena");
-  const etapa = ownerPage.getByTestId("form-etapa");
-  await etapa.getByLabel(/Nueva etapa/).selectOption("confirmado_tienda");
-  await etapa.getByRole("button", { name: "Guardar etapa" }).click();
-  await expect(ownerPage.getByTestId("admin-etapa-actual")).toContainText("confirmados por la tienda");
+  await expect(ownerPage.getByTestId("admin-pago").getByTestId("form-pago").getByLabel("Tipo")).toHaveValue("sena");
+  await expect(ownerPage.getByTestId("admin-pago").getByTestId("form-pago").getByLabel(/^Importe recibido/)).toHaveValue("60000");
 
   await go(page, `/cuenta/consultas/${ref}`);
   const seg = page.getByTestId("seguimiento");
-  await expect(seg.getByTestId("importe-transferir")).toContainText("120.000");
+  await expect(seg.getByTestId("importe-transferir")).toContainText("60.000");
   await expect(seg.getByTestId("alias-transferencia")).toHaveText("vasconcelotiago");
   await seg.locator("#comprobante-archivo").setInputFiles({ name: "sena-mayorista.pdf", mimeType: "application/pdf", buffer: PDF });
-  await seg.getByLabel(/Importe transferido/).fill("120.000");
+  await seg.getByLabel(/Importe transferido/).fill("60.000");
   await seg.getByRole("button", { name: "Subir comprobante" }).click();
   await expect(seg.getByTestId("estado-pago")).toHaveText("Comprobante en revisión");
 
   await go(ownerPage, `/admin/pedidos/${ref}`);
   const pago = ownerPage.getByTestId("form-pago");
   await pago.getByLabel(/Tipo/).selectOption("sena");
-  await pago.getByLabel(/^Importe/).fill("120.000");
+  await pago.getByLabel(/^Importe/).fill("60.000");
   await pago.getByLabel(/Comprobante que respalda/).selectOption({ index: 1 });
   await pago.getByRole("button", { name: "Confirmar ingreso" }).click();
   await expect(pago.getByRole("status")).toHaveText("Ingreso confirmado.");
-  await expect(ownerPage.getByTestId("mayorista-pagado")).toContainText("120.000");
-  await expect(ownerPage.getByTestId("mayorista-saldo")).toContainText("480.000");
+  await expect(ownerPage.getByTestId("mayorista-pagado")).toContainText("60.000");
+  await expect(ownerPage.getByTestId("mayorista-saldo")).toContainText("540.000");
   await go(ownerPage, "/admin/ventas");
   const canales = ownerPage.getByRole("navigation", { name: "Canal de facturación" });
   await canales.getByRole("link", { name: "Mayorista", exact: true }).click();
@@ -554,7 +552,7 @@ test("mayorista: solicitud, tramos, pedido, seña y envío internacional", async
   const facturacion = ownerPage.getByRole("region", { name: "Pedidos mayoristas del período" });
   const pedido = facturacion.getByRole("listitem").filter({ hasText: ref });
   await expect(pedido).toContainText("600.000");
-  await expect(pedido).toContainText("120.000");
+  await expect(pedido).toContainText("60.000");
   await canales.getByRole("link", { name: "Minorista", exact: true }).click();
   await expect(canales.getByRole("link", { name: "Minorista", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(facturacion).toHaveCount(0);
@@ -581,13 +579,13 @@ test("mayorista: solicitud, tramos, pedido, seña y envío internacional", async
   }
   await go(page, `/cuenta/consultas/${ref}`);
   await expect(seg.getByTestId("etapa-actual")).toHaveText("En tránsito a Argentina");
-  await expect(seg.getByTestId("saldo-pedido")).toContainText("480.000");
+  await expect(seg.getByTestId("saldo-pedido")).toContainText("540.000");
   await expect(seg.getByTestId("datos-transferencia")).toHaveCount(0);
   const arrived = await envio({ action: "status", shipmentId, status: "recibido_argentina", occurredAt: Date.now() });
   expect(arrived.ok(), await arrived.text()).toBe(true);
   await go(page, `/cuenta/consultas/${ref}`);
   await expect(seg.getByTestId("etapa-actual")).toHaveText("Recibido en Argentina");
-  await expect(seg.getByTestId("importe-transferir")).toContainText("480.000");
+  await expect(seg.getByTestId("importe-transferir")).toContainText("540.000");
 });
 
 test("costos y ganancia son privados: ni clientes ni anónimos acceden", async ({ page, browser }) => {

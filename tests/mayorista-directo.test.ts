@@ -7,7 +7,7 @@ import { publishTiers, saveRules, saveTier } from "@/features/mayorista/precios"
 import { collectionFromTitle, createDirectOrder, createDirectQuestion, directCatalog, directEstimate, directEstimateWithUsd, isSlim, directLinkToken, directMetrics, directOrderWhatsappText, describeDirectDelivery, groupFor, quoteDirect, sectionFor, setDirectShippingCost } from "@/features/mayorista/directo";
 import { setManualRate, setMode } from "@/features/fx/service";
 import { SaleError } from "@/features/sales/errors";
-import { canView, customerOrderView, setAgreedAmount, setStage } from "@/features/pedidos/service";
+import { canView, cancelOrder, customerOrderView, listOrders, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { confirmPayment } from "@/features/pedidos/pagos";
 import { hashToken } from "@/features/inquiries/service";
 import { senaFor, transferDue } from "@/features/pedidos/etapas";
@@ -261,7 +261,7 @@ describe("pedido invitado", () => {
     expect(describeDirectDelivery({ method: "envio", zone: "interior", street: "Corrientes", number: "1", locality: "Rosario", province: "Santa Fe", postalCode: "2000" })).toMatch(/^Fuera de Buenos Aires\. Envío a Corrientes 1/);
   });
 
-  it("circuito mayorista de siempre: el pedido no fija importe ni pide seña; recién con importe y etapa confirmados se transfiere y el comprobante queda en revisión", async () => {
+  it("la solicitud queda en revisión y al aprobar se habilita la seña del 10% y el comprobante", async () => {
     await abrir();
     const lines = surtido(6, 0);
     const q = await quoteDirect(db, { lines });
@@ -270,20 +270,41 @@ describe("pedido invitado", () => {
     expect(track).toMatchObject({ agreedMinor: null, stage: "solicitud_recibida" });
     let view = (await customerOrderView(db, r.reference))!;
     expect(transferDue({ ...view, confirmedMinor: 0 })).toBeNull(); // todavía no se pide transferir
-    await setAgreedAmount(db, r.reference, { agreedMinor: q.totalArsMinor }, actor);
-    view = (await customerOrderView(db, r.reference))!;
-    expect(transferDue({ ...view, confirmedMinor: 0 })).toBeNull(); // importe cargado, pero la tienda no confirmó la etapa
-    await setStage(db, r.reference, { stage: "confirmado_tienda", occurredAt: Date.now(), idempotencyKey: key() }, actor);
+    const filter = { kind: "mayorista", search: r.reference };
+    expect(await listOrders(db, filter)).toEqual([]);
+    expect(await listOrders(db, { ...filter, review: "pending" })).toMatchObject([{ reference: r.reference }]);
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+    const receipt = { inquiryId: r.reference, viewer: { kind: "invitado" as const }, file: pdf, originalName: "comprobante.pdf" };
+    expect((await err(uploadReceipt(db, new LocalReceiptStore(), receipt))).code).toBe("order_rule");
+
+    await setAgreedAmount(db, r.reference, { agreedMinor: q.totalArsMinor }, actor, Date.now(), true);
+    expect(await listOrders(db, { ...filter, review: "pending" })).toEqual([]);
+    expect(await listOrders(db, filter)).toMatchObject([{ reference: r.reference, stage: "confirmado_tienda", confirmedMinor: 0 }]);
+    expect((await err(cancelOrder(db, r.reference, { reason: "Sin disponibilidad", idempotencyKey: key() }, actor, Date.now(), true))).code).toBe("order_rule");
     view = (await customerOrderView(db, r.reference))!;
     const sena = senaFor(q.totalArsMinor, "mayorista")!;
     expect(transferDue({ ...view, confirmedMinor: 0 })).toEqual({ kind: "sena", amountMinor: sena });
-    const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
-    const up = await uploadReceipt(db, new LocalReceiptStore(), { inquiryId: r.reference, viewer: { kind: "invitado" }, file: pdf, originalName: "comprobante.pdf" });
+    const up = await uploadReceipt(db, new LocalReceiptStore(), receipt);
     view = (await customerOrderView(db, r.reference))!;
     expect(view.paymentStatus).toBe("comprobante_en_revision");
     await confirmPayment(db, r.reference, { kind: "sena", amountMinor: sena, method: "transferencia", paidAt: Date.now(), receiptId: up.id, idempotencyKey: key() }, actor);
     const [rc] = await db.select().from(paymentReceipts).where(eq(paymentReceipts.id, up.id));
     expect(rc.status).toBe("aceptado");
+  });
+
+  it("una solicitud rechazada queda en su bandeja y no se puede aprobar", async () => {
+    await abrir();
+    const lines = surtido(3, 0);
+    const q = await quoteDirect(db, { lines });
+    const { reference } = await createDirectOrder(db, { lines, expectedTotalMinor: q.totalArsMinor, ...contacto, idempotencyKey: key() }, { sessionTokenHash: SES });
+    const filter = { kind: "mayorista", search: reference };
+    await cancelOrder(db, reference, { reason: "Sin disponibilidad", idempotencyKey: key() }, actor, Date.now(), true);
+    expect(await listOrders(db, { ...filter, review: "pending" })).toEqual([]);
+    expect(await listOrders(db, { ...filter, review: "rejected" })).toMatchObject([{ reference, cancelled: true }]);
+    expect(await listOrders(db, filter)).toEqual([]);
+    expect((await err(setAgreedAmount(db, reference, { agreedMinor: q.totalArsMinor }, actor, Date.now(), true))).code).toBe("order_rule");
+    const view = (await customerOrderView(db, reference))!;
+    expect(transferDue({ ...view, confirmedMinor: 0 })).toBeNull();
   });
 
   it("avisa al dueño por correo (una sola vez) y arma el resumen para WhatsApp con los importes guardados", async () => {

@@ -342,7 +342,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
       {open && checkout ? (
         <main id="finalizar" className="mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 lg:pt-10" data-testid="checkout-directo">
           <button type="button" onClick={closeCheckout} className="min-h-11 text-sm font-bold underline" data-testid="volver-catalogo">← {done ? "Volver al catálogo" : "Seguir comprando"}</button>
-          <h2 className="display mt-2 text-[clamp(2.2rem,8vw,3.6rem)] normal-case leading-none">{done ? "Pedido enviado." : "Finalizar compra."}</h2>
+          <h2 className="display mt-2 text-[clamp(2.2rem,8vw,3.6rem)] normal-case leading-none">{done ? "Solicitud recibida." : "Finalizar compra."}</h2>
           <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
             <div className="min-w-0 rounded-2xl bg-emerald p-5 text-paper sm:p-6">
               {done && done.kind === "pedido" ? <OrderDone done={done} onWhatsapp={() => trackWhatsapp(done)} />
@@ -774,14 +774,14 @@ function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" 
   const url = typeof window === "undefined" ? done.trackingPath : `${location.origin}${done.trackingPath}`;
   return (
     <div role="status" data-testid="pedido-enviado">
-      <p className="text-xl font-extrabold">Recibimos tu pedido <span className="font-mono">{done.reference}</span>.</p>
+      <p className="text-xl font-extrabold">Recibimos tu solicitud <span className="font-mono">{done.reference}</span>.</p>
 
       {done.whatsappUrl && <div className="mt-4">
-        <a href={done.whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={onWhatsapp} data-meta-contact="custom"
-          className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-gold px-5 py-2.5 font-extrabold text-ink sm:w-auto">
-          Enviar por WhatsApp
+        <a href={done.whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={onWhatsapp} data-meta-contact="custom" aria-describedby="mayorista-whatsapp-ayuda"
+          className="flex min-h-16 w-full items-center justify-center rounded-xl bg-gold px-4 py-4 text-center text-lg font-extrabold text-ink shadow-sm hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper sm:min-h-20 sm:text-2xl">
+          Enviar pedido por WhatsApp
         </a>
-        <p className="mt-2 text-sm text-paper/85">Abrí el chat con el resumen listo y tocá «Enviar» en WhatsApp.</p>
+        <p id="mayorista-whatsapp-ayuda" className="mt-3 text-sm text-paper"><b>Último paso:</b> se abre el chat con tu resumen listo. Tocá «Enviar» en WhatsApp para que lo recibamos ahí.</p>
       </div>}
 
       <div className="mt-5 rounded-xl bg-white p-4 text-ink" data-testid="monto-a-confirmar">

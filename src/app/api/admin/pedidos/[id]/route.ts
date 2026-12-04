@@ -36,6 +36,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "open": return (await openTracking(db, id)).track;
         case "stage": return setStage(db, id, b, actor);
         case "agreed": return setAgreedAmount(db, id, b, actor);
+        case "approve_wholesale_request": return setAgreedAmount(db, id, b, actor, Date.now(), true);
+        case "reject_wholesale_request": return cancelOrder(db, id, b, actor, Date.now(), true);
         case "note": return addNote(db, id, b, actor);
         case "cancel": return cancelOrder(db, id, b, actor);
         case "payment": return confirmPayment(db, id, b, actor);

@@ -87,6 +87,7 @@ export async function uploadReceipt(db: Db, store: ReceiptStore, p: { inquiryId:
   const [track] = await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, p.inquiryId));
   if (!track) return fail(409, "order_rule", "Este pedido todavía no tiene seguimiento: la tienda lo abre cuando confirma el pedido.");
   if (track.cancelledAt || track.stage === "entregado") return fail(409, "order_rule", "Este pedido ya no admite comprobantes.");
+  if (track.kind === "mayorista" && track.agreedMinor === null) return fail(409, "order_rule", "Esperá a que la tienda confirme el importe antes de subir un comprobante.");
   const [pend] = await db.select({ n: sql<number>`count(*)::int` }).from(paymentReceipts).where(and(eq(paymentReceipts.inquiryId, p.inquiryId), eq(paymentReceipts.status, "pendiente_revision")));
   if (pend.n >= MAX_PENDING_RECEIPTS) return fail(429, "order_rule", "Ya hay varios comprobantes esperando revisión. Esperá a que la tienda los revise.");
   const clean = await sanitize(p.file, type);
@@ -98,6 +99,7 @@ export async function uploadReceipt(db: Db, store: ReceiptStore, p: { inquiryId:
       await trackLock(tx, p.inquiryId);
       const [current] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, p.inquiryId));
       if (!current || current.cancelledAt || current.stage === "entregado") return fail(409, "order_rule", "Este pedido ya no admite comprobantes.");
+      if (current.kind === "mayorista" && current.agreedMinor === null) return fail(409, "order_rule", "Esperá a que la tienda confirme el importe antes de subir un comprobante.");
       const hold = await assertHoldActive(tx, p.inquiryId, now);
       if (hold && (await paymentTotals(tx, p.inquiryId)).pendingReceipts) return fail(409, "order_rule", "Ya hay un comprobante de preventa en revisión.");
       await tx.insert(paymentReceipts).values({ id, inquiryId: p.inquiryId, uploadedByUserId: p.viewer.userId ?? null, uploaderKind: p.viewer.kind, storageKey: key, contentType: type, bytes: clean.length, sha256: digest, originalName, declaredAmountMinor: p.declaredAmountMinor ?? null, note, status: "pendiente_revision", createdAt: now });
