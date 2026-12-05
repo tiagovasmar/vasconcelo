@@ -31,10 +31,11 @@ export default async function AdminMayoristas() {
     <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Mayoristas</h1>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Link href="/admin/precios-mayoristas" className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 font-bold text-white">Editar precios mayoristas</Link>
-        <Link href="/admin/pedidos?tipo=mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Ver pedidos mayoristas</Link>
-      </div>
+      <nav className="mt-3 flex flex-wrap gap-2" aria-label="Gestión mayorista">
+        <Link href="/admin/mayoristas/solicitud-de-pedido" className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 font-bold text-white">Solicitud de pedido</Link>
+        <Link href="/admin/pedidos?tipo=mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Pedidos mayoristas</Link>
+        <Link href="/admin/precios-mayoristas" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Editar precios mayoristas</Link>
+      </nav>
       <p className="mt-2 max-w-3xl text-sm text-ink/75" data-testid="mayoristas-politica">
         La aprobación de cuentas es {mayorista.approval === "manual" ? "manual: la hacés vos" : "automática"}. Los precios dependen de la cantidad y se ven solo en cuentas aprobadas. Es siempre por pedido (el stock minorista no cuenta), con transferencia o efectivo al precio mayorista.
       </p>

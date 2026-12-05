@@ -514,7 +514,13 @@ test("mayorista: solicitud, tramos, pedido, seña y envío internacional", async
 
   await go(ownerPage, "/admin/pedidos?tipo=mayorista");
   await expect(ownerPage.getByRole("link", { name: ref, exact: true })).toHaveCount(0);
-  await ownerPage.getByRole("link", { name: "Solicitudes por aprobar" }).click();
+  await go(ownerPage, "/admin/mayoristas");
+  await ownerPage.getByRole("link", { name: "Solicitud de pedido", exact: true }).click();
+  await expect(ownerPage).toHaveURL(/\/admin\/mayoristas\/solicitud-de-pedido$/);
+  await expect(ownerPage.getByRole("heading", { name: "Solicitud de pedido", exact: true })).toBeVisible();
+  await ownerPage.getByRole("link", { name: "Rechazadas", exact: true }).click();
+  await expect(ownerPage.getByRole("link", { name: "Rechazadas", exact: true })).toHaveAttribute("aria-current", "page");
+  await ownerPage.getByRole("link", { name: "Por aprobar", exact: true }).click();
   await ownerPage.getByTestId("solicitudes-mayoristas").getByRole("link").filter({ hasText: ref }).click();
   await expect(ownerPage.getByTestId("admin-pago")).toHaveCount(0);
   const approval = ownerPage.getByTestId("aprobar-solicitud");

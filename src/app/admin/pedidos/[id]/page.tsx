@@ -54,7 +54,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const { inquiry: i, track, events, payments, receipts, incidents, refunds, items, totals, notices, deliveries } = d;
   const ep = `/api/admin/pedidos/${id}`;
   const kind = (track?.kind ?? "stock") as TrackKind;
-  const requestsHref = "/admin/pedidos?tipo=mayorista&vista=solicitudes";
+  const requestsHref = "/admin/mayoristas/solicitud-de-pedido";
   const quotedArs = i.subtotalMinor - i.discountMinor - i.comboDiscountMinor - i.promotionDiscountMinor;
   const archived = kind === "mayorista" && await isRecordArchived(db, "wholesale", id);
   const lossRecords = kind === "mayorista" ? await listOrderLosses(db, id) : [];
@@ -151,7 +151,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   );
   return (
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
-      <p className="text-sm"><Link href={review ? requestsHref + (track?.cancelledAt ? "&estado=rechazadas" : "") : kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos"} className="underline underline-offset-4">← {review ? "Solicitudes mayoristas" : kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
+      <p className="text-sm"><Link href={review ? requestsHref + (track?.cancelledAt ? "?estado=rechazadas" : "") : kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos"} className="underline underline-offset-4">← {review ? "Solicitud de pedido" : kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
       <p className="eyebrow mt-3 text-emerald">{review ? "Solicitud mayorista" : kindName[kind]} <span className="font-mono">{id}</span></p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{i.contactName ?? "Sin nombre"}</h1>
       <p className="mt-1 text-sm text-ink/75">{i.userId ? "Con cuenta" : "Invitado"} · {i.contactPhone ?? "sin teléfono"} · {when(i.createdAt)}</p>
