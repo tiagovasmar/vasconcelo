@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { cache } from "react";
 import { z } from "zod";
 import { catalog } from "@/content/catalog";
+import { store } from "@/content/store";
 import { getDb, type Db } from "@/db/client";
 import { lockKey } from "@/db/lock";
 import { adminSettings } from "@/db/schema";
@@ -25,19 +26,41 @@ export function instagramProfile(value: string): string | null {
   }
 }
 
+function whatsappInvite(value: string): string | null {
+  try {
+    const url = new URL(value);
+    const code = /^\/([A-Za-z0-9_-]{8,100})\/?$/.exec(url.pathname)?.[1];
+    if (url.protocol !== "https:" || url.host !== "chat.whatsapp.com" || url.username || url.password || !code) return null;
+    return "https://chat.whatsapp.com/" + code;
+  } catch {
+    return null;
+  }
+}
+
+const homeDefaults = { community: true, inStock: true, featured: true, wholesale: true };
 const configSchema = z.object({
   instagram: z.string().trim().max(300).refine((s) => !s || instagramProfile(s) !== null, "Ingresá el @usuario o el enlace HTTPS del perfil de Instagram."),
   upcomingEnabled: z.boolean(),
+  whatsappGroupUrl: z.string().trim().max(300).refine(value => whatsappInvite(value) !== null, "Ingresá un enlace de invitación de chat.whatsapp.com.").default(store.whatsappGroupUrl),
+  homeSections: z.object({
+    community: z.boolean().default(true),
+    inStock: z.boolean().default(true),
+    featured: z.boolean().default(true),
+    wholesale: z.boolean().default(true),
+  }).default(homeDefaults),
   products: z.record(z.string(), visibility),
 });
 export type StorefrontConfig = z.infer<typeof configSchema>;
-const defaults: StorefrontConfig = { instagram: "vasconcelo.tcg", upcomingEnabled: true, products: {} };
+const defaults: StorefrontConfig = { instagram: "vasconcelo.tcg", upcomingEnabled: true, whatsappGroupUrl: store.whatsappGroupUrl, homeSections: homeDefaults, products: {} };
 
 export async function readStorefrontConfig(db: Db) {
   const [row] = await db.select().from(adminSettings).where(eq(adminSettings.key, key));
   if (row) try {
     const parsed = configSchema.safeParse(JSON.parse(row.value));
-    if (parsed.success) return { config: { ...parsed.data, instagram: instagramProfile(parsed.data.instagram) ?? "" }, version: row.updatedAt };
+    if (parsed.success) return {
+      config: { ...parsed.data, instagram: instagramProfile(parsed.data.instagram) ?? "", whatsappGroupUrl: whatsappInvite(parsed.data.whatsappGroupUrl) ?? store.whatsappGroupUrl },
+      version: row.updatedAt,
+    };
   } catch {
     // El formulario permite volver a guardar el ajuste si el valor almacenado es ilegible.
   }
@@ -49,10 +72,15 @@ export const storefrontOnce = cache(async () => (await readStorefrontConfig(getD
 export async function saveStorefrontConfig(db: Db, input: unknown, email: string) {
   const result = configSchema.extend({ expectedVersion: z.number().int().min(0) }).safeParse(input);
   if (!result.success) throw new SaleError(400, "invalid_input", result.error.issues[0]?.message ?? "Revisá la configuración.");
-  const { expectedVersion, products, instagram, upcomingEnabled } = result.data;
+  const { expectedVersion, products, ...settings } = result.data;
   const eligible = new Set(catalog.products.filter((p) => !p.retired).map((p) => p.id));
   const currentProducts = Object.fromEntries(Object.entries(products).filter(([id]) => eligible.has(id)));
-  const config = { instagram: instagramProfile(instagram) ?? "", upcomingEnabled, products: currentProducts };
+  const config = {
+    ...settings,
+    instagram: instagramProfile(settings.instagram) ?? "",
+    whatsappGroupUrl: whatsappInvite(settings.whatsappGroupUrl) ?? store.whatsappGroupUrl,
+    products: currentProducts,
+  };
   return db.transaction(async (tx) => {
     await lockKey(tx, `setting:${key}`);
     const [row] = await tx.select().from(adminSettings).where(eq(adminSettings.key, key));

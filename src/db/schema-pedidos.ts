@@ -28,7 +28,7 @@ export const adminRecordArchives = pgTable("admin_record_archives", {
   archivedAt: ms("archived_at"),
   updatedAt: ms("updated_at").notNull(),
   updatedByEmail: text("updated_by_email").notNull(),
-}, (t) => [primaryKey({ columns: [t.kind, t.recordId] }), check("admin_record_archives_kind", sql`${t.kind} in ('purchase', 'wholesale')`)]);
+}, (t) => [primaryKey({ columns: [t.kind, t.recordId] }), check("admin_record_archives_kind", sql`${t.kind} in ('purchase', 'wholesale', 'customer')`)]);
 
 /** «Avisame cuando vuelva». No reserva stock ni garantiza precio; no es una consulta ni una venta. Un aviso activo por producto y correo. */
 export const restockAlerts = pgTable(

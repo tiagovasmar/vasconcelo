@@ -4,6 +4,13 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { StorefrontConfig } from "@/features/admin/storefront";
 
+const homeSections = [
+  { key: "community", label: "Grupo de WhatsApp e Instagram" },
+  { key: "inStock", label: "Productos en stock" },
+  { key: "featured", label: "Productos destacados" },
+  { key: "wholesale", label: "Invitación a comprar por mayor" },
+] as const;
+
 type ProductOption = { id: string; title: string; sku: string; automatic: boolean };
 
 export function AdminStorefrontSettings({ initial, version, options }: { initial: StorefrontConfig; version: number; options: ProductOption[] }) {
@@ -46,8 +53,22 @@ export function AdminStorefrontSettings({ initial, version, options }: { initial
   return (
     <form onSubmit={save} className="mt-6">
       <fieldset disabled={busy} className="grid min-w-0 gap-5">
-        <section className="rounded-xl border border-ink/15 bg-white p-4 sm:p-5" aria-labelledby="config-instagram">
-          <h2 id="config-instagram" className="text-lg font-semibold">Instagram</h2>
+        <section className="rounded-xl border border-ink/15 bg-white p-4 sm:p-5" aria-labelledby="config-inicio">
+          <h2 id="config-inicio" className="text-lg font-semibold">Secciones del inicio</h2>
+          <div className="mt-2 grid gap-x-6 sm:grid-cols-2">
+            {homeSections.map(({ key, label }) => <label key={key} className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" className="size-5" checked={config.homeSections[key]} onChange={(event) => {
+                const checked = event.target.checked;
+                setConfig(current => ({ ...current, homeSections: { ...current.homeSections, [key]: checked } }));
+              }} />
+              {label}
+            </label>)}
+          </div>
+        </section>
+        <section className="rounded-xl border border-ink/15 bg-white p-4 sm:p-5" aria-labelledby="config-social">
+          <h2 id="config-social" className="text-lg font-semibold">WhatsApp e Instagram</h2>
+          <label htmlFor="whatsapp-group-url" className="mt-3 block text-sm font-semibold">Enlace de invitación al grupo de WhatsApp</label>
+          <input id="whatsapp-group-url" type="url" required value={config.whatsappGroupUrl} onChange={(event) => setConfig({ ...config, whatsappGroupUrl: event.target.value })} maxLength={300} className="mt-1 min-h-11 w-full max-w-md rounded-md border border-ink/40 px-3" />
           <label htmlFor="instagram-profile" className="mt-3 block text-sm font-semibold">Usuario o enlace del perfil</label>
           <input id="instagram-profile" value={config.instagram} onChange={(event) => setConfig({ ...config, instagram: event.target.value })} placeholder="@usuario" maxLength={300} className="mt-1 min-h-11 w-full max-w-md rounded-md border border-ink/40 px-3" />
           <p className="mt-1 text-sm text-ink/75">Completalo para mostrar el botón de Instagram al lado de WhatsApp en el inicio.</p>

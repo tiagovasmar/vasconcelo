@@ -12,7 +12,7 @@ import { COST_LABELS } from "@/features/pedidos/mayorista-costos";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { AccessLinkButton } from "@/components/access-link-button";
-import { AdminWholesaleOrder } from "@/components/admin-wholesale-order";
+import { AdminWholesaleOrder, AdminWholesaleTracking } from "@/components/admin-wholesale-order";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
@@ -112,13 +112,24 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     : wholesaleRate ? orderUsdEquivalent(totals.confirmedMinor, wholesaleRate) : null;
   const depositUsd = wholesaleRate && d.senaMinor !== null ? senaUsdFor(track?.agreedUsdMinor ?? null, kind) ?? orderUsdEquivalent(d.senaMinor, wholesaleRate) : null;
   const balance = remainingOrderBalance(agreedWithShipping, totals.confirmedMinor);
-  const useUsd = track?.agreedUsdMinor != null;
+  const agreedUsd = track?.agreedUsdMinor ?? null;
+  const useUsd = agreedUsd !== null;
   const paidUsd = balance === 0 && totals.confirmedMinor === track?.agreedMinor ? track?.agreedUsdMinor ?? confirmedUsd
     : totals.confirmedMinor === d.senaMinor ? depositUsd : confirmedUsd;
   const remainingDeposit = remainingOrderBalance(d.senaMinor, totals.confirmedMinor);
   const needsWholesaleDeposit = kind === "mayorista" && !track?.cancelledAt && track?.stage !== "entregado"
     && remainingDeposit !== null && remainingDeposit > 0;
   const amountForSummary = (ars: number, usd: number | null = null) => useUsd && usd !== null ? formatUSD(usd) : formatARS(ars);
+  const shippingUsd = agreedUsd !== null && track?.agreedMinor
+    ? Math.round((track.shippingCostMinor ?? 0) * agreedUsd / track.agreedMinor)
+    : 0;
+  const summaryTotalUsd = agreedUsd === null ? null : agreedUsd + shippingUsd;
+  const summaryBalanceUsd = summaryTotalUsd === null || paidUsd === null ? null
+    : balance === 0 ? 0 : Math.max(0, summaryTotalUsd - paidUsd);
+  const summaryMoney = (ars: number, usd: number | null) => <>
+    {amountForSummary(ars, usd)}
+    {useUsd && usd !== null && <span className="block text-sm font-medium text-ink/75">{formatARS(ars)} ARS</span>}
+  </>;
   const canEditRate = kind === "mayorista" && i.source === "manual" && totals.confirmedMinor === 0;
   const excess = agreedWithShipping === null ? 0 : Math.max(0, totals.confirmedMinor - paidRefunds - agreedWithShipping);
   const adjustmentFields = totals.confirmedMinor > 0 ? [{ name: "adjustmentReason", label: "Motivo de la corrección", required: true, maxLength: 300 }] : [];
@@ -155,10 +166,43 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       <p className="eyebrow mt-3 text-emerald">{review ? "Solicitud mayorista" : kindName[kind]} <span className="font-mono">{id}</span></p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{i.contactName ?? "Sin nombre"}</h1>
       <p className="mt-1 text-sm text-ink/75">{i.userId ? "Con cuenta" : "Invitado"} · {i.contactPhone ?? "sin teléfono"} · {when(i.createdAt)}</p>
-      {needsWholesaleDeposit && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald/30 bg-emerald/10 p-4" data-testid="deposito-mayorista">
-        <div><p className="text-sm font-semibold">Seña del {depositPercent(kind)}% {totals.confirmedMinor > 0 ? "pendiente" : ""}</p><p className="text-xl font-extrabold tabular-nums">{formatARS(remainingDeposit)}</p></div>
-        <a className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-white" href="#admin-pago">Registrar seña del {depositPercent(kind)}%</a>
-      </div>}
+      {!review && track && kind === "mayorista" && <section className={card} aria-labelledby="mayorista-resumen">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="mayorista-resumen" className="text-lg font-semibold">Resumen del pedido</h2>
+          <AdminRecordDelete kind="wholesale" recordId={id} archived={archived} />
+        </div>
+        {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">Este pedido está en Eliminados. Sus pagos, ventas y seguimiento se conservan.</p>}
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+          <div><dt className="text-ink/75">Total acordado{track.shippingCostMinor != null ? " con envío" : ""}</dt><dd className="text-lg font-bold" data-testid="mayorista-total">{agreedWithShipping === null ? "A confirmar" : summaryMoney(agreedWithShipping, summaryTotalUsd)}</dd></div>
+          <div><dt className="text-ink/75">Pagos confirmados</dt><dd className="text-lg font-bold" data-testid="mayorista-pagado">{summaryMoney(totals.confirmedMinor, paidUsd)}</dd></div>
+          <div className="rounded-lg bg-emerald/10 px-3 py-2 sm:-my-2"><dt className="font-semibold text-emerald">Queda por pagar</dt><dd className="text-lg font-bold" data-testid="mayorista-saldo">{track.cancelledAt ? lostWhole ? "Cerrado por pérdida · ver saldo del cliente" : "Pedido cancelado" : balance === null ? "A confirmar" : summaryMoney(balance, summaryBalanceUsd)}</dd></div>
+        </dl>
+        {shippingPending && !track.cancelledAt && <p className="mt-2 text-sm text-ink/75">Envío a domicilio pendiente de cotizar.</p>}
+        {excess > 0 && <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm" data-testid="mayorista-excedente"><b>Excedente recibido: {formatARS(excess)}.</b> Está incluido en lo cobrado. Revisá si corresponde corregir el total acordado o devolver la diferencia; no se suma automáticamente a la venta ni a la ganancia.</p>}
+        {wholesaleRate && <p className="mt-1 text-xs text-ink/75">Cotización acordada: {formatRate(wholesaleRate)} por USD.</p>}
+        {needsWholesaleDeposit && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald/30 bg-emerald/10 p-4" data-testid="deposito-mayorista">
+          <div><p className="text-sm font-semibold">Seña del {depositPercent(kind)}% {totals.confirmedMinor > 0 ? "pendiente" : ""}</p><p className="text-xl font-extrabold tabular-nums">{formatARS(remainingDeposit)}</p></div>
+          <a className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-white" href="#admin-pago">Registrar seña del {depositPercent(kind)}%</a>
+        </div>}
+        <nav aria-label="Gestión del pedido mayorista" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
+          <a className="underline" href="#productos">Productos</a>
+          <a className="underline" href="#admin-pago">Pagos</a>
+          <a className="underline" href="#entrega">Entregas</a>
+          <a className="underline" href="#admin-mayorista-guia">Seguimiento</a>
+          <a className="underline" href="#admin-mayorista-costos">Costos y ganancia</a>
+        </nav>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-semibold underline">Editar contacto</summary>
+          <div className="mt-2"><AdminForm endpoint={ep} compact fixed={{ action: "wholesale_contact" }} fields={[
+            { name: "contactName", label: "Cliente o comercio", required: true, defaultValue: i.contactName ?? "", maxLength: 100 },
+            { name: "contactPhone", label: "Teléfono / WhatsApp", defaultValue: i.contactPhone ?? "", maxLength: 24 },
+          ]} submit="Guardar contacto" ok="Contacto guardado." idempotent={false} resetAfterSave={false} /></div>
+        </details>
+      </section>}
+      {!review && track && kind === "mayorista" && <AdminWholesaleOrder id={id}
+        costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
+        refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission}
+        logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} />}
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
         <h2 id="productos-mayoristas" className={h2}>{review ? "Productos solicitados" : "Productos del pedido"}</h2>
         {!review && <p className="mt-1 text-xs text-ink/75">Marcá cada producto cuando hayas pedido la cantidad indicada al proveedor. Las notas son internas.</p>}
@@ -252,33 +296,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <div className="mt-3 flex flex-wrap items-center gap-2"><CopyButton text={`${origin}${directTrackingPath(id)}`} label="Copiar enlace del seguimiento privado" className="border border-ink/25" /><span className="text-xs text-ink/70">Es privado: compartilo solo con este cliente (por ejemplo, por WhatsApp).</span></div>
         </>}
       </section>}
-      {!review && track && kind === "mayorista" && <section className={card} aria-labelledby="mayorista-resumen">
-        <h2 id="mayorista-resumen" className={h2}>Resumen del pedido</h2>
-        {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">Este pedido está en Eliminados. Sus pagos, ventas y seguimiento se conservan.</p>}
-        <div className="mt-3"><AdminRecordDelete kind="wholesale" recordId={id} archived={archived} /></div>
-        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-          <div><dt className="text-ink/75">Total acordado</dt><dd className="text-lg font-bold">{track.agreedMinor === null ? "A confirmar" : amountForSummary(track.agreedMinor, track.agreedUsdMinor)}</dd></div>
-          <div><dt className="text-ink/75">Pagos confirmados</dt><dd className="text-lg font-bold" data-testid="mayorista-pagado">{amountForSummary(totals.confirmedMinor, paidUsd)}</dd></div>
-          <div className="rounded-lg bg-emerald/10 px-3 py-2 sm:-my-2"><dt className="font-semibold text-emerald">Queda por pagar</dt><dd className="text-lg font-bold" data-testid="mayorista-saldo">{track.cancelledAt ? lostWhole ? "Cerrado por pérdida · ver saldo del cliente" : "Pedido cancelado" : balance === null ? "A confirmar" : amountForSummary(balance, track.agreedUsdMinor === null || paidUsd === null ? null : Math.max(0, track.agreedUsdMinor - paidUsd))}</dd></div>
-        </dl>
-        {!track.cancelledAt && <p className="mt-2 text-sm text-ink/75">La seña se resta del total cuando confirmás el pago.</p>}
-        {excess > 0 && <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm" data-testid="mayorista-excedente"><b>Excedente recibido: {formatARS(excess)}.</b> Está incluido en lo cobrado. Revisá si corresponde corregir el total acordado o devolver la diferencia; no se suma automáticamente a la venta ni a la ganancia.</p>}
-        {wholesaleRate && <p className="mt-1 text-xs text-ink/75">Cotización acordada: {formatRate(wholesaleRate)} por USD.</p>}
-        <nav aria-label="Gestión del pedido mayorista" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
-          <a className="underline" href="#productos">Productos</a>
-          <a className="underline" href="#admin-pago">Pagos</a>
-          <a className="underline" href="#entrega">Entregas</a>
-          <a className="underline" href="#admin-mayorista-guia">Seguimiento</a>
-          <a className="underline" href="#admin-mayorista-costos">Costos y ganancia</a>
-        </nav>
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-semibold underline">Editar contacto</summary>
-          <div className="mt-2"><AdminForm endpoint={ep} compact fixed={{ action: "wholesale_contact" }} fields={[
-            { name: "contactName", label: "Cliente o comercio", required: true, defaultValue: i.contactName ?? "", maxLength: 100 },
-            { name: "contactPhone", label: "Teléfono / WhatsApp", defaultValue: i.contactPhone ?? "", maxLength: 24 },
-          ]} submit="Guardar contacto" ok="Contacto guardado." idempotent={false} resetAfterSave={false} /></div>
-        </details>
-      </section>}
+
 
       {review ? null : !track ? (
         <section className={card}>
@@ -344,10 +362,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           </section>
 
           <AdminOrderCustomer inquiry={i} track={track} payments={payments} refunded={paidRefunds} items={items} costs={wholesaleCosts} />
-          {kind === "mayorista" && <AdminWholesaleOrder id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber}
-            costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
-            refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission}
-            logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} />}
+          {kind === "mayorista" && <AdminWholesaleTracking id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber} />}
 
           {kind === "mayorista" && <AdminWholesaleAdditions endpoint={ep} version={track.updatedAt} blocked={additionBlock} agreedUsd={track.agreedUsdMinor} agreedArs={track.agreedMinor}
             needsRate={!i.fxRate10k && !(track.agreedMinor !== null && track.agreedUsdMinor)}

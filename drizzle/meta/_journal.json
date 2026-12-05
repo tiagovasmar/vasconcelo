@@ -204,6 +204,13 @@
       "when": 1796265194025,
       "tag": "0028_rubros_gastos",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796433799759,
+      "tag": "0029_archivar_perfiles_clientes",
+      "breakpoints": true
     }
   ]
 }

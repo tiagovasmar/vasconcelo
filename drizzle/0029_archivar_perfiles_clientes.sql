@@ -1,0 +1,2 @@
+ALTER TABLE "admin_record_archives" DROP CONSTRAINT "admin_record_archives_kind";--> statement-breakpoint
+ALTER TABLE "admin_record_archives" ADD CONSTRAINT "admin_record_archives_kind" CHECK ("admin_record_archives"."kind" in ('purchase', 'wholesale', 'customer'));

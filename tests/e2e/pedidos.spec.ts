@@ -73,6 +73,68 @@ async function crearEncargo(page: Page, qty = 2): Promise<string> {
 }
 const admin = (ref: string, data: Record<string, unknown>) => api(ownerPage.request, `/api/admin/pedidos/${ref}`, { idempotencyKey: key(), ...data });
 
+test("configuración del inicio, resumen mayorista en pesos y perfiles eliminados", async () => {
+  const name = "Cliente de prueba para archivar";
+  const order = await api(ownerPage.request, "/api/admin/pedidos/mayoristas", {
+    contactName: name, amountUsdMinor: 10_000, rateMinor: 150_000, note: null,
+    lines: [{ productId: "storm-sobre", quantity: 1 }], idempotencyKey: key(),
+  });
+  expect(order.ok(), await order.text()).toBe(true);
+  const { reference } = await order.json();
+  const payment = await admin(reference, { action: "payment", kind: "sena", method: "transferencia", amountMinor: 1_500_000, paidAt: Date.now() });
+  expect(payment.ok(), await payment.text()).toBe(true);
+
+  await go(ownerPage, "/admin/pedidos/" + reference);
+  await expect(ownerPage.getByTestId("mayorista-total")).toContainText("150.000");
+  await expect(ownerPage.getByTestId("mayorista-pagado")).toContainText("15.000");
+  await expect(ownerPage.getByTestId("mayorista-saldo")).toContainText("135.000");
+  await expect(ownerPage.getByTestId("mayorista-total")).toContainText("USD");
+  await expect(ownerPage.locator("section[aria-labelledby='mayorista-resumen'] + section")).toHaveAttribute("aria-labelledby", "admin-mayorista-costos");
+  const costs = ownerPage.locator("section[aria-labelledby='admin-mayorista-costos']");
+  await costs.getByText("Producto", { exact: true }).click();
+  const cost = costs.getByTestId("costo-mercaderia-usd");
+  await expect(cost).toBeVisible();
+  await cost.getByLabel(/Importe de producto/).fill("60");
+  await cost.getByRole("button", { name: "Guardar en USD" }).click();
+  await expect(costs.getByTestId("resultado-mayorista")).toContainText("40");
+
+  await go(ownerPage, "/admin/clientes");
+  await ownerPage.getByRole("link", { name, exact: true }).click();
+  ownerPage.once("dialog", dialog => dialog.accept());
+  await ownerPage.getByRole("button", { name: "Eliminar perfil de la lista" }).click();
+  await expect(ownerPage.getByText(/Perfil en Eliminados/)).toBeVisible();
+  await expect(ownerPage.getByRole("link", { name: reference, exact: true })).toBeVisible();
+  await go(ownerPage, "/admin/clientes");
+  await expect(ownerPage.getByRole("link", { name, exact: true })).toHaveCount(0);
+  await ownerPage.getByRole("link", { name: "Ver perfiles eliminados" }).click();
+  await ownerPage.getByRole("link", { name, exact: true }).click();
+  ownerPage.once("dialog", dialog => dialog.accept());
+  await ownerPage.getByRole("button", { name: "Restaurar", exact: true }).click();
+  await expect(ownerPage.getByRole("button", { name: "Eliminar perfil de la lista" })).toBeVisible();
+  await go(ownerPage, "/admin/clientes");
+  await expect(ownerPage.getByRole("link", { name, exact: true })).toBeVisible();
+
+  await go(ownerPage, "/admin/tienda");
+  const section = ownerPage.getByRole("checkbox", { name: "Invitación a comprar por mayor" });
+  const invitation = ownerPage.getByLabel("Enlace de invitación al grupo de WhatsApp");
+  const currentUrl = await invitation.inputValue();
+  const testUrl = "https://chat.whatsapp.com/PruebaDeConfiguracion";
+  await section.uncheck();
+  await invitation.fill(testUrl);
+  await ownerPage.getByRole("button", { name: "Guardar configuración" }).click();
+  await expect(ownerPage.getByText("Configuración guardada.", { exact: true })).toBeVisible();
+  await go(ownerPage, "/");
+  await expect(ownerPage.getByTestId("llamada-mayoristas")).toHaveCount(0);
+  await expect(ownerPage.getByTestId("unirse-grupo-whatsapp")).toHaveAttribute("href", testUrl);
+  await go(ownerPage, "/admin/tienda");
+  await expect(section).not.toBeChecked();
+  await expect(invitation).toHaveValue(testUrl);
+  await section.check();
+  await invitation.fill(currentUrl);
+  await ownerPage.getByRole("button", { name: "Guardar configuración" }).click();
+  await expect(ownerPage.getByText("Configuración guardada.", { exact: true })).toBeVisible();
+});
+
 test("proveedores de Taobao: guarda, busca, sugiere en compras y permite archivar", async ({ request }) => {
   const endpoint = "/api/admin/proveedores";
   const data = { action: "create", name: "Cartas Shanghái", url: "https://item.taobao.com/item.htm?id=123", note: "Cajas japonesas", idempotencyKey: key() };

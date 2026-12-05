@@ -72,12 +72,12 @@ export async function saveCustomer(db: Db, raw: unknown, email: string, now = Da
   });
 }
 
-export async function listCustomers(db: Db, search = "") {
+export async function listCustomers(db: Db, search = "", { archived = false }: { archived?: boolean } = {}) {
   const q = search.trim().slice(0, 100).replace(/[%_\\]/g, "");
   const digits = /^[+\d()\s-]+$/.test(q) ? phoneKey(q) : null;
   const direct = q ? await db.select({ id: customers.id }).from(customers).where(or(ilike(customers.name, `%${q}%`), ilike(customers.phone, `%${q}%`), ilike(customers.email, `%${q}%`), digits ? ilike(customers.normalizedPhone, `%${digits}%`) : undefined)).limit(100) : [];
   const ids = q ? [...new Set(await Promise.all(direct.map((c) => canonicalCustomerId(db, c.id))))] : [];
-  return db.select().from(customers).where(and(visibleCustomerFilter(), q ? inArray(customers.id, ids) : undefined)).orderBy(desc(customers.updatedAt), customers.name).limit(100);
+  return db.select().from(customers).where(and(visibleCustomerFilter(), recordArchiveFilter("customer", sql`${customers.id}`, archived), q ? inArray(customers.id, ids) : undefined)).orderBy(desc(customers.updatedAt), customers.name).limit(100);
 }
 
 /** Unificación explícita del dueño: no suma ni genera pagos, y conserva el perfil anterior como alias. */
