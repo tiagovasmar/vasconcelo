@@ -1,3 +1,5 @@
+import { awaitingWholesaleWhatsapp, WHATSAPP_ORDER_STATUS } from "@/features/mayorista/whatsapp-order-status";
+import { resolveWholesaleWhatsappCustomer } from "@/features/customers/service";
 import { holdState } from "@/features/importaciones/hold-state";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
 import { importShipmentItems } from "@/features/importaciones/tracking";
@@ -42,13 +44,35 @@ type TrackRow = typeof orderTracks.$inferSelect;
 const directQuestion = sql<boolean>`exists (select 1 from ${inquiryAttributions} where ${inquiryAttributions.inquiryId} = ${inquiries.id} and ${inquiryAttributions.intent} = 'consulta')`;
 
 export function isWholesaleOrderRequest(inquiry: { source: string; status: string }, track: Pick<TrackRow, "kind" | "stage" | "agreedMinor"> | null, question: boolean) {
-  return inquiry.source === "web" && inquiry.status === "consulta_mayorista" && !question
+  return inquiry.source === "web" && (inquiry.status === "consulta_mayorista" || awaitingWholesaleWhatsapp(inquiry.status)) && !question
     && track?.kind === "mayorista" && track.stage === "solicitud_recibida" && track.agreedMinor === null;
 }
 
 async function isWholesaleRequestForTrack(tx: Tx, track: TrackRow) {
   const [inquiry] = await tx.select({ source: inquiries.source, status: inquiries.status, question: directQuestion }).from(inquiries).where(eq(inquiries.id, track.inquiryId));
   return Boolean(inquiry && isWholesaleOrderRequest(inquiry, track, inquiry.question));
+}
+
+export async function confirmWholesaleWhatsapp(db: Db, id: string, actor: Actor, now = Date.now()) {
+  return db.transaction(async tx => {
+    await trackLock(tx, id);
+    const [inquiry] = await tx.select().from(inquiries).where(eq(inquiries.id, id));
+    const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, id));
+    if (!inquiry || !track) return fail(404, "not_found", "La solicitud no existe.");
+    if (track.cancelledAt) return fail(409, "order_rule", "La solicitud fue rechazada.");
+    if (inquiry.status === "consulta_mayorista" && isWholesaleOrderRequest(inquiry, track, false)) return { changed: false };
+    if (!awaitingWholesaleWhatsapp(inquiry.status) || !isWholesaleOrderRequest(inquiry, track, false)) {
+      return fail(409, "order_rule", "La solicitud no está esperando WhatsApp.");
+    }
+    const customer = inquiry.contactName && inquiry.contactPhone ? await resolveWholesaleWhatsappCustomer(
+      tx, inquiry.contactName, inquiry.contactPhone, inquiry.status === WHATSAPP_ORDER_STATUS.primero, actor.email, now,
+    ) : null;
+    await tx.update(inquiries).set({ status: "consulta_mayorista", customerId: customer?.id ?? inquiry.customerId }).where(eq(inquiries.id, id));
+    await tx.update(orderTracks).set({ updatedAt: now }).where(eq(orderTracks.inquiryId, id));
+    await tx.insert(orderEvents).values({ inquiryId: id, kind: "system", publicText: "Recibimos tu pedido por WhatsApp. Ahora revisamos disponibilidad e importe.",
+      internalText: customer ? "Perfil de cliente vinculado." : "Sin coincidencia de cliente para vincular.", occurredAt: now, createdAt: now, actorEmail: actor.email });
+    return { changed: true };
+  });
 }
 
 export function kindOf(inq: { orderKind: string }, lines: Array<{ fulfillment: string }>): TrackKind {
@@ -296,6 +320,10 @@ export async function setAgreedAmount(db: Db, inquiryId: string, body: unknown, 
     } else {
       agreedMinor = input.agreedMinor;
     }
+    if (track.kind === "mayorista" && track.stage === "solicitud_recibida") {
+      const [order] = await tx.select({ status: inquiries.status }).from(inquiries).where(eq(inquiries.id, inquiryId));
+      if (order && awaitingWholesaleWhatsapp(order.status)) return fail(409, "order_rule", "Primero confirmá que recibiste el pedido por WhatsApp.");
+    }
     const unchanged = replacementRate === null && track.agreedMinor === agreedMinor && track.agreedUsdMinor === agreedUsdMinor;
     if (await holdState(tx, inquiryId, now) && !unchanged) return fail(409, "order_rule", "El importe de la preventa quedó acordado al solicitar la reserva.");
     if (track.cancelledAt) return fail(409, "order_rule", "El pedido está cancelado.");
@@ -540,18 +568,20 @@ export async function wholesaleLogisticsFacts(db: Db, inquiryIds: string[]): Pro
   return out;
 }
 
-export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean; review?: "pending" | "rejected" } = {}): Promise<AdminOrderRow[]> {
+export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean; review?: "pending" | "rejected" | "whatsapp" } = {}): Promise<AdminOrderRow[]> {
   const query = opts.search?.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
   const pattern = query ? `%${query}%` : null;
-  const isRequest = sql`(${inquiries.source} = 'web' and ${inquiries.status} = 'consulta_mayorista' and not ${directQuestion} and ${orderTracks.kind} = 'mayorista' and ${orderTracks.stage} = 'solicitud_recibida' and ${orderTracks.agreedMinor} is null)`;
-  const reviewFilter = opts.review === "pending"
-    ? sql`${isRequest} and ${orderTracks.cancelledAt} is null`
-    : opts.review === "rejected"
-      ? sql`${isRequest} and ${orderTracks.cancelledAt} is not null`
-      : sql`not ${isRequest}`;
+  const needsWhatsapp = inArray(inquiries.status, Object.values(WHATSAPP_ORDER_STATUS));
+  const isRequest = sql`(${inquiries.source} = 'web' and (${inquiries.status} = 'consulta_mayorista' or ${needsWhatsapp}) and not ${directQuestion} and ${orderTracks.kind} = 'mayorista' and ${orderTracks.stage} = 'solicitud_recibida' and ${orderTracks.agreedMinor} is null)`;
+  const reviewFilter = {
+    pending: sql`${isRequest} and not (${needsWhatsapp}) and ${orderTracks.cancelledAt} is null`,
+    whatsapp: sql`${isRequest} and ${needsWhatsapp} and ${orderTracks.cancelledAt} is null`,
+    rejected: sql`${isRequest} and ${orderTracks.cancelledAt} is not null`,
+  };
+  const visibility = opts.review ? reviewFilter[opts.review] : sql`not ${isRequest}`;
   const rows = await db.select({ t: orderTracks, name: inquiries.contactName, phone: inquiries.contactPhone, rate10k: inquiries.fxRate10k, createdAt: inquiries.createdAt, deliveryJson: inquiries.deliveryJson }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
     .where(and(
-      reviewFilter,
+      visibility,
       recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`, opts.archived),
       opts.kind ? eq(orderTracks.kind, opts.kind) : undefined,
       opts.stage ? eq(orderTracks.stage, opts.stage) : undefined,

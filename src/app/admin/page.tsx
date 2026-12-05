@@ -22,11 +22,11 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const db = getDb();
   const { month, period } = currentAccountingMonth();
   const [attention, report] = await Promise.all([adminAttention(db), profitReport(db, period)]);
-  const { receipt, ready, purchase, failed, wholesalePending } = attention;
+  const { receipt, ready, purchase, failed } = attention;
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${month}-01T00:00:00Z`));
   const pending = [
-    { icon: "wholesale", label: "Solicitudes mayoristas pendientes", n: wholesalePending, action: "Revisar solicitudes", href: "/admin/mayoristas#solicitudes" },
+    { icon: "wholesale", label: "Solicitud de pedido mayorista", n: null, action: "Revisar solicitudes", href: "/admin/mayoristas/solicitud-de-pedido" },
     { icon: "receipt", label: "Comprobantes por revisar", n: receipt?.n ?? 0, action: "Revisar comprobantes", href: receipt ? `/admin/pedidos/${receipt.id}#comprobantes` : "/admin/pedidos?pendiente=comprobantes" },
     { icon: "delivery", label: "Pedidos listos para entregar", n: ready?.n ?? 0, action: "Ver entrega", href: ready ? `/admin/pedidos/${ready.id}#entrega` : "/admin/pedidos?pendiente=retiro" },
     { icon: "truck", label: "Compras por recibir", n: purchase?.n ?? 0, action: "Ver recepción", href: purchase ? `/admin/compras/${purchase.id}#recepcion` : "/admin/compras" },
@@ -44,13 +44,13 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         {pending.map((item) => (
           <article key={item.label} className="flex min-w-0 flex-col rounded-xl border border-ink/15 bg-white p-3 transition-colors hover:border-emerald/40 sm:p-4">
             <Link href={item.href} prefetch={false} className="group grid flex-1 content-start gap-2 rounded-sm text-left hover:text-emerald">
-              <span className="flex items-center justify-between gap-2"><span className="grid h-9 w-9 place-items-center rounded-lg bg-emerald/10 text-emerald"><AdminIcon name={item.icon as AdminIconName} /></span><strong className="text-3xl font-bold leading-none tabular-nums sm:text-4xl">{item.n}</strong></span>
+              <span className="flex items-center justify-between gap-2"><span className="grid h-9 w-9 place-items-center rounded-lg bg-emerald/10 text-emerald"><AdminIcon name={item.icon as AdminIconName} /></span>{item.n !== null && <strong className="text-3xl font-bold leading-none tabular-nums sm:text-4xl">{item.n}</strong>}</span>
               <span className="text-sm font-semibold">{item.label}</span>
-              <span className="text-xs text-ink/75 group-hover:underline">{item.n ? item.action : "Ver sección"} ↗</span>
+              <span className="text-xs text-ink/75 group-hover:underline">{item.n === 0 ? "Ver sección" : item.action} ↗</span>
             </Link>
-            {item.n > 1 && item.label === "Comprobantes por revisar" && <Link href="/admin/pedidos?pendiente=comprobantes" prefetch={false} className="mt-2 text-xs underline">Ver todos</Link>}
-            {item.n > 1 && item.label === "Pedidos listos para entregar" && <Link href="/admin/pedidos?pendiente=retiro" prefetch={false} className="mt-2 text-xs underline">Ver todos</Link>}
-            {item.n > 1 && item.label === "Compras por recibir" && <Link href="/admin/compras?recepcion=pendiente" prefetch={false} className="mt-2 text-xs underline">Ver todas</Link>}
+            {(item.n ?? 0) > 1 && item.label === "Comprobantes por revisar" && <Link href="/admin/pedidos?pendiente=comprobantes" prefetch={false} className="mt-2 text-xs underline">Ver todos</Link>}
+            {(item.n ?? 0) > 1 && item.label === "Pedidos listos para entregar" && <Link href="/admin/pedidos?pendiente=retiro" prefetch={false} className="mt-2 text-xs underline">Ver todos</Link>}
+            {(item.n ?? 0) > 1 && item.label === "Compras por recibir" && <Link href="/admin/compras?recepcion=pendiente" prefetch={false} className="mt-2 text-xs underline">Ver todas</Link>}
           </article>
         ))}
       </div>

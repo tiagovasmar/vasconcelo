@@ -12,11 +12,13 @@ export default async function AdminSolicitudDePedido({ searchParams }: { searchP
   await requireAdmin(path);
   const params = await searchParams;
   const rejected = params.estado === "rechazadas";
+  const whatsapp = params.estado === "whatsapp";
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const rows = await listOrders(getDb(), { kind: "mayorista", review: rejected ? "rejected" : "pending", search });
+  const rows = await listOrders(getDb(), { kind: "mayorista", review: rejected ? "rejected" : whatsapp ? "whatsapp" : "pending", search });
 
   const tabs = [
-    { label: "Por aprobar", href: path, active: !rejected },
+    { label: "Por aprobar", href: path, active: !rejected && !whatsapp },
+    { label: "Esperando WhatsApp", href: path + "?estado=whatsapp", active: whatsapp },
     { label: "Rechazadas", href: `${path}?estado=rechazadas`, active: rejected },
   ];
 
@@ -42,7 +44,7 @@ export default async function AdminSolicitudDePedido({ searchParams }: { searchP
           </Link>
         </li>)}
       </ul> : <p role="status" className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">
-        {search ? "No encontramos solicitudes con ese filtro." : rejected ? "No hay solicitudes rechazadas." : "No hay solicitudes por aprobar."}
+        {search ? "No encontramos solicitudes con ese filtro." : rejected ? "No hay solicitudes rechazadas." : whatsapp ? "No hay solicitudes esperando WhatsApp." : "No hay solicitudes por aprobar."}
       </p>}
     </div>
   );

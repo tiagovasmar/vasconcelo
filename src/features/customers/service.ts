@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import { adminSettings, productAudit, customerCreditEntries, customers, inquiries, inquiryLines, inquirySales, orderLosses, orderPayments, orderRefunds, orderTracks, saleLines, sales } from "@/db/schema";
 import { SaleError } from "@/features/sales/errors";
 import { isRecordArchived, recordArchiveFilter } from "@/features/admin/record-archives";
+import { WHATSAPP_ORDER_STATUS } from "@/features/mayorista/whatsapp-order-status";
 import { canonicalCustomerId, customerMergeKey, visibleCustomerFilter } from "./aliases";
 
 const optionalText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -37,6 +38,25 @@ export async function resolveCustomer(tx: Tx, raw: { customerId?: string | null;
   }
   const [created] = await tx.insert(customers).values({ id: createId ?? `CL-${randomUUID()}`, ...value, normalizedPhone, normalizedEmail, createdAt: now, updatedAt: now, updatedByEmail: email }).returning();
   return created;
+}
+
+/** Una coincidencia de nombre y teléfono vincula el historial interno, sin dar acceso a pedidos anteriores. */
+export async function resolveWholesaleWhatsappCustomer(tx: Tx, name: string, phone: string, firstOrder: boolean, email: string, now: number) {
+  const digits = phoneKey(phone);
+  if (!digits) return null;
+  const local = /^(?:549|54|0)?(\d{10})$/.exec(digits)?.[1] ?? /^0?(11)15(\d{8})$/.exec(digits)?.slice(1).join("");
+  const candidates = local ? [...new Set([digits, local, "54" + local, "549" + local, "0" + local,
+    ...(local.startsWith("11") ? ["1115" + local.slice(2), "01115" + local.slice(2)] : []),
+  ])] : [digits];
+  await lockKey(tx, "customer-whatsapp:" + (local ?? digits));
+  const comparableName = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").trim().replace(/\s+/g, " ");
+  const found = await tx.select({ id: customers.id, name: customers.name }).from(customers).where(inArray(customers.normalizedPhone, candidates));
+  const ids = [...new Set(await Promise.all(found.filter(customer => comparableName(customer.name) === comparableName(name))
+    .map(customer => canonicalCustomerId(tx, customer.id))))];
+  if (ids.length === 1) return resolveCustomer(tx, { customerId: ids[0] }, email, now);
+  if (found.length || !firstOrder) return null;
+  const customer = await resolveCustomer(tx, { customer: { name, phone } }, email, now);
+  return customer && comparableName(customer.name) === comparableName(name) ? customer : null;
 }
 
 export async function saveCustomer(db: Db, raw: unknown, email: string, now = Date.now()) {
@@ -115,7 +135,7 @@ export async function mergeCustomers(db: Db, raw: unknown, actor: { id: string; 
 /** Pedidos anteriores al registro de clientes. También conserva cancelados y entregados. */
 export async function wholesaleOrdersWithoutCustomer(db: Db) {
   return db.select({ id: inquiries.id, name: inquiries.contactName, phone: inquiries.contactPhone, createdAt: inquiries.createdAt })
-    .from(inquiries).where(and(eq(inquiries.orderKind, "mayorista"), isNull(inquiries.customerId), recordArchiveFilter("wholesale", sql`${inquiries.id}`)))
+    .from(inquiries).where(and(eq(inquiries.orderKind, "mayorista"), isNull(inquiries.customerId), notInArray(inquiries.status, Object.values(WHATSAPP_ORDER_STATUS)), recordArchiveFilter("wholesale", sql`${inquiries.id}`)))
     .orderBy(inquiries.createdAt, inquiries.id).limit(100);
 }
 

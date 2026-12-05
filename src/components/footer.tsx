@@ -2,7 +2,7 @@ import Link from "next/link";
 import { store } from "@/content/store";
 
 const cols = [
-  { title: "Tienda", links: [["/sellados", "Todos los sellados"], ["/sellados?disp=stock", "En stock"], ["/expansiones", "Expansiones"], ["/mayoristas", "Mayoristas"], ["/carrito", "Carrito"]] },
+  { title: "Tienda", links: [["/sellados", "Todos los sellados"], ["/sellados?disp=stock", "En stock"], ["/expansiones", "Expansiones"], ["/carrito", "Carrito"]] },
   { title: "Ayuda", links: [["/como-comprar", "Cómo comprar"], ["/como-comprar#envios", "Envíos y retiros"], ["/cuenta", "Mi cuenta"]] },
   { title: "Legal (borrador)", links: [["/privacidad", "Privacidad"], ["/condiciones", "Condiciones"]] },
 ] as const;

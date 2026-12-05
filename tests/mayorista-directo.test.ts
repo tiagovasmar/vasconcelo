@@ -7,7 +7,8 @@ import { publishTiers, saveRules, saveTier } from "@/features/mayorista/precios"
 import { collectionFromTitle, createDirectOrder, createDirectQuestion, directCatalog, directEstimate, directEstimateWithUsd, isSlim, directLinkToken, directMetrics, directOrderWhatsappText, describeDirectDelivery, groupFor, quoteDirect, sectionFor, setDirectShippingCost } from "@/features/mayorista/directo";
 import { setManualRate, setMode } from "@/features/fx/service";
 import { SaleError } from "@/features/sales/errors";
-import { canView, cancelOrder, customerOrderView, listOrders, setAgreedAmount, setStage } from "@/features/pedidos/service";
+import { canView, cancelOrder, confirmWholesaleWhatsapp, customerOrderView, listOrders, setAgreedAmount, setStage } from "@/features/pedidos/service";
+import { listCustomers, saveCustomer } from "@/features/customers/service";
 import { confirmPayment } from "@/features/pedidos/pagos";
 import { hashToken } from "@/features/inquiries/service";
 import { senaFor, transferDue } from "@/features/pedidos/etapas";
@@ -290,6 +291,47 @@ describe("pedido invitado", () => {
     await confirmPayment(db, r.reference, { kind: "sena", amountMinor: sena, method: "transferencia", paidAt: Date.now(), receiptId: up.id, idempotencyKey: key() }, actor);
     const [rc] = await db.select().from(paymentReceipts).where(eq(paymentReceipts.id, up.id));
     expect(rc.status).toBe("aceptado");
+  });
+
+  it("separa el borrador hasta recibir WhatsApp y vincula un cliente habitual por nombre y teléfono", async () => {
+    await abrir();
+    const profile = await saveCustomer(db, { customer: { name: "Lucía Fernández", phone: "+54 9 11 3456-7890" } }, actor.email);
+    const lines = surtido(3, 0);
+    const q = await quoteDirect(db, { lines });
+    async function draft(contactName: string, contactPhone: string, customerType: "habitual" | "primero") {
+      return createDirectOrder(db, { lines, expectedTotalMinor: q.totalArsMinor, ...contacto, contactName, contactPhone, customerType, idempotencyKey: key() }, { sessionTokenHash: SES });
+    }
+    async function order(reference: string) {
+      const [row] = await db.select().from(inquiries).where(eq(inquiries.id, reference));
+      return row;
+    }
+
+    const { reference } = await draft("Lucia Fernandez", "11 3456 7890", "habitual");
+    const filter = { kind: "mayorista", search: reference };
+    expect(await listOrders(db, filter)).toEqual([]);
+    expect(await listOrders(db, { ...filter, review: "pending" })).toEqual([]);
+    expect(await listOrders(db, { ...filter, review: "whatsapp" })).toMatchObject([{ reference }]);
+    expect((await order(reference)).customerId).toBeNull();
+    expect((await err(setAgreedAmount(db, reference, { agreedMinor: q.totalArsMinor }, actor, Date.now(), true))).code).toBe("order_rule");
+
+    await confirmWholesaleWhatsapp(db, reference, actor);
+    expect(await confirmWholesaleWhatsapp(db, reference, actor)).toEqual({ changed: false });
+    expect(await listOrders(db, { ...filter, review: "pending" })).toMatchObject([{ reference }]);
+    expect((await order(reference)).customerId).toBe(profile?.id);
+    await setAgreedAmount(db, reference, { agreedMinor: q.totalArsMinor }, actor, Date.now(), true);
+    expect(await listOrders(db, filter)).toMatchObject([{ reference }]);
+
+    const wrong = await draft("Otra Persona", "11 3456 7890", "habitual");
+    await confirmWholesaleWhatsapp(db, wrong.reference, actor);
+    expect((await order(wrong.reference)).customerId).toBeNull();
+    expect(await listCustomers(db)).toHaveLength(1);
+
+    const first = await draft("Juan Perez", "11 4567 8901", "primero");
+    const second = await draft("Juan Pérez", "+54 9 11 4567 8901", "primero");
+    expect(await listCustomers(db)).toHaveLength(1);
+    await Promise.all([confirmWholesaleWhatsapp(db, first.reference, actor), confirmWholesaleWhatsapp(db, second.reference, actor)]);
+    expect((await order(first.reference)).customerId).toBe((await order(second.reference)).customerId);
+    expect(await listCustomers(db)).toHaveLength(2);
   });
 
   it("una solicitud rechazada queda en su bandeja y no se puede aprobar", async () => {

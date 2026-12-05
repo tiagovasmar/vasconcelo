@@ -14,6 +14,7 @@ import { confirmedBoosters } from "@/features/catalog/per-booster";
 import { listAllProducts, listProducts } from "@/features/catalog/data";
 import { newReference } from "@/features/inquiries/service";
 import { isFullName, normalizeName } from "@/features/inquiries/schemas";
+import { awaitingWholesaleWhatsapp, WHATSAPP_ORDER_STATUS } from "./whatsapp-order-status";
 import { ensureTrack, trackLock } from "@/features/pedidos/service";
 import { senaFor, senaUsdFor } from "@/features/pedidos/etapas";
 import { reserveCampaignUses } from "@/features/promos/campaign-service";
@@ -209,6 +210,7 @@ export const DirectOrderSchema = z.object({
   contactName: z.string({ error: "Escribí tu nombre y apellido." }).transform(normalizeName).refine(isFullName, "Escribí tu nombre y apellido (solo letras)."),
   contactPhone: PHONE,
   delivery: DirectDeliverySchema,
+  customerType: z.enum(["primero", "habitual"]).optional(),
   note: z.string().trim().max(500).nullish().transform((v) => (v ? v : null)),
   utm: UtmSchema,
   idempotencyKey: KEY,
@@ -298,8 +300,10 @@ export type DirectOrderResult = { reference: string; replayed: boolean; tracking
 
 export async function createDirectOrder(db: Db, body: unknown, ctx: { sessionTokenHash: string }, now = Date.now()): Promise<DirectOrderResult> {
   const v = parseOr400(DirectOrderSchema, body);
+  const status = v.customerType ? WHATSAPP_ORDER_STATUS[v.customerType] : "consulta_mayorista";
   const key = `${DIRECT_CHANNEL}-${v.idempotencyKey}`;
-  const hash = sha(JSON.stringify([v.lines.map((l) => [l.productId, l.quantity]).sort(), v.contactName, v.contactPhone.replace(/\D/g, ""), v.delivery]));
+  const identity = [v.lines.map((l) => [l.productId, l.quantity]).sort(), v.contactName, v.contactPhone.replace(/\D/g, ""), v.delivery];
+  const hash = sha(JSON.stringify(v.customerType ? [...identity, v.customerType] : identity));
   const replay = async (): Promise<DirectOrderResult | null> => {
     const [dup] = await db.select().from(inquiries).where(eq(inquiries.idempotencyKey, key));
     if (!dup) return null;
@@ -328,9 +332,9 @@ export async function createDirectOrder(db: Db, body: unknown, ctx: { sessionTok
   try {
     await db.transaction(async (tx) => {
       await lockKey(tx, `wholesale-order:${key}`);
-      const customer = await resolveCustomer(tx, { customer: { name: v.contactName, phone: v.contactPhone } }, "tienda-web", now);
+      const customer = v.customerType ? null : await resolveCustomer(tx, { customer: { name: v.contactName, phone: v.contactPhone } }, "tienda-web", now);
       await tx.insert(inquiries).values({
-        id, customerId: customer?.id ?? null, idempotencyKey: key, contentHash: hash, sessionTokenHash: ctx.sessionTokenHash, userId: null, status: "consulta_mayorista", currency: "ARS",
+        id, customerId: customer?.id ?? null, idempotencyKey: key, contentHash: hash, sessionTokenHash: ctx.sessionTokenHash, userId: null, status, currency: "ARS",
         subtotalMinor: quote.subtotalArsMinor, discountMinor: 0, comboDiscountMinor: 0, promotionDiscountMinor: applied.promotionDiscountMinor, promotionsJson: JSON.stringify(applied.promotions),
         fxRate10k: priced.rate10k, fxMode: null, fxSource: null, fxAsOf: now, deliveryMethod: v.delivery.method, deliveryJson: JSON.stringify({ ...v.delivery, shippingCost: v.delivery.method === "envio" ? "a_confirmar" : null }),
         paymentPreference: "mayorista", contactName: v.contactName, contactPhone: v.contactPhone, message: msg, createdAt: now, source: "web", crmStatus: "pendiente", orderKind: "mayorista",
@@ -340,15 +344,15 @@ export async function createDirectOrder(db: Db, body: unknown, ctx: { sessionTok
         const p = catalog.products.find((x) => x.id === l.productId)!;
         return { inquiryId: id, productId: p.id, sku: p.sku, title: p.title, language: p.language, quantity: l.quantity, fulfillment: "mayorista", unitPriceUsdMinor: l.unitUsdMinor, unitPriceMinor: l.unitArsMinor!, lineSubtotalMinor: l.totalArsMinor!, promotionDiscountMinor: applied.lines.find((x) => x.productId === l.productId)?.promotionDiscountMinor ?? 0, baseCurrency: "USD" };
       }));
-      await tx.insert(inquiryEvents).values({ inquiryId: id, kind: "created", detail: "Pedido mayorista enviado desde la landing directa (invitado).", actorEmail: null, createdAt: now });
+      await tx.insert(inquiryEvents).values({ inquiryId: id, kind: "created", detail: v.customerType ? "Solicitud preparada. El envío por WhatsApp sigue pendiente." : "Pedido mayorista enviado desde la landing directa (invitado).", actorEmail: null, createdAt: now });
       await saveAttribution(tx, id, "pedido", v.utm, now);
       await trackLock(tx, id);
-      await ensureTrack(tx, id, now, { text: "Recibimos tu pedido mayorista. Te confirmamos disponibilidad y monto antes de transferir." });
+      await ensureTrack(tx, id, now, { text: v.customerType ? "Para enviar tu solicitud, mandá el resumen por WhatsApp. Revisaremos disponibilidad e importe cuando llegue." : "Recibimos tu pedido mayorista. Te confirmamos disponibilidad y monto antes de transferir." });
       // El importe NO se fija al crear: la tienda confirma disponibilidad e importe y recién ahí se pide la seña (circuito mayorista de siempre).
       await tx.update(orderTracks).set({ accessTokenHash: sha(token), updatedAt: now }).where(eq(orderTracks.inquiryId, id));
       // Aviso al dueño (correo de ADMIN_EMAIL) en la misma transacción: si el correo falla, el pedido queda igual y el aviso, pendiente en la cola.
       const owner = adminEmail();
-      if (owner) await enqueueNotice(tx, {
+      if (owner && !v.customerType) await enqueueNotice(tx, {
         dedupeKey: `mayorista-directo-pedido:${id}`, inquiryId: id, event: "pedido_mayorista_directo", toEmail: owner,
         subject: `Nuevo pedido mayorista ${id} · ${formatUSD(quote.totalUsdMinor)} · ${quote.boxes} ${quote.boxes === 1 ? "caja" : "cajas"}`,
         body: [`${v.contactName} (WhatsApp ${v.contactPhone}) envió un pedido mayorista desde la landing directa.`, "", msg].join("\n"),
@@ -437,8 +441,10 @@ export const transferData = () => ({ alias: transferencia.alias, titular: transf
  */
 export async function directMetrics(db: Db, opts: { days?: number; from?: number; to?: number } = {}, now = Date.now()) {
   const range = { from: opts.from ?? now - (opts.days ?? 30) * 86_400_000, to: opts.to ?? now + 60_000 };
-  const rows = await db.select({ id: inquiryAttributions.inquiryId, intent: inquiryAttributions.intent, source: inquiryAttributions.utmSource, medium: inquiryAttributions.utmMedium, campaign: inquiryAttributions.utmCampaign })
-    .from(inquiryAttributions).where(and(eq(inquiryAttributions.channel, DIRECT_CHANNEL), gte(inquiryAttributions.createdAt, range.from), lt(inquiryAttributions.createdAt, range.to)));
+  const rows = await db.select({ id: inquiryAttributions.inquiryId, intent: inquiryAttributions.intent, source: inquiryAttributions.utmSource, medium: inquiryAttributions.utmMedium, campaign: inquiryAttributions.utmCampaign, status: inquiries.status })
+    .from(inquiryAttributions).innerJoin(inquiries, eq(inquiries.id, inquiryAttributions.inquiryId))
+    .where(and(eq(inquiryAttributions.channel, DIRECT_CHANNEL), gte(inquiryAttributions.createdAt, range.from), lt(inquiryAttributions.createdAt, range.to)))
+    .then(rows => rows.filter(row => !awaitingWholesaleWhatsapp(row.status)));
   const orderIds = rows.filter((r) => r.intent === "pedido").map((r) => r.id);
   const [tracks, paid, inqs] = orderIds.length ? await Promise.all([
     db.select({ id: orderTracks.inquiryId, agreed: orderTracks.agreedMinor, agreedUsd: orderTracks.agreedUsdMinor, cancelled: orderTracks.cancelledAt }).from(orderTracks).where(inArray(orderTracks.inquiryId, orderIds)),

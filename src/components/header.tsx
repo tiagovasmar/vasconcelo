@@ -15,7 +15,6 @@ const nav = [
   { href: "/proximamente", label: "Próximamente" },
   { href: "/expansiones", label: "Expansiones" },
   { href: "/como-comprar", label: "Cómo comprar" },
-  { href: "/mayoristas", label: "Mayoristas" },
 ];
 
 export async function Header() {

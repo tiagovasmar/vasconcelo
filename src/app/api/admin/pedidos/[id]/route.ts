@@ -13,7 +13,7 @@ import { updateWholesaleContact } from "@/features/pedidos/mayorista-manual";
 import { addWholesaleProducts } from "@/features/pedidos/wholesale-additions";
 import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 import { setDirectShippingCost } from "@/features/mayorista/directo";
-import { addNote, cancelOrder, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
+import { addNote, cancelOrder, confirmWholesaleWhatsapp, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
 
@@ -36,6 +36,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "open": return (await openTracking(db, id)).track;
         case "stage": return setStage(db, id, b, actor);
         case "agreed": return setAgreedAmount(db, id, b, actor);
+        case "wholesale_whatsapp_received": return confirmWholesaleWhatsapp(db, id, actor);
         case "approve_wholesale_request": return setAgreedAmount(db, id, b, actor, Date.now(), true);
         case "reject_wholesale_request": return cancelOrder(db, id, b, actor, Date.now(), true);
         case "note": return addNote(db, id, b, actor);

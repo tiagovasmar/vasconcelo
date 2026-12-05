@@ -509,34 +509,19 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     expect((await same.json()).changed).toEqual([]); // sin cambios reales no se escribe nada ni se registra
   });
 
-  test("solicitudes mayoristas: el dueño aprueba a mano; una cuenta común no revisa solicitudes y el catálogo sigue cerrado sin condiciones", async ({ browser }) => {
-    const solicitante = newEmail("solic");
-    const ctxA = await browser.newContext({ baseURL: ADMIN, extraHTTPHeaders: { "x-forwarded-for": randomIp() } });
-    const a = await ctxA.newPage();
-    await signUp(a, ADMIN, "admin", "Comercio Solicitante", solicitante);
-    const creada = await a.request.post(`${ADMIN}/api/mayoristas/solicitud`, { data: { businessName: "Comercio E2E", locality: "Haedo", province: "Buenos Aires", note: "Volumen medio" }, headers: { Origin: ADMIN } });
-    expect(creada.status()).toBe(201);
-    const ref = (await creada.json()).request.reference as string;
-    expect((await a.goto(`${ADMIN}/admin/mayoristas`))?.status()).toBe(404);
-    expect((await a.request.patch(`${ADMIN}/api/admin/mayoristas/${ref}`, { data: { status: "aprobada" }, headers: { Origin: ADMIN } })).status()).toBe(403);
-
-    await go(owner, "/admin/mayoristas");
-    await expect(owner.getByTestId("mayoristas-politica")).toContainText("la hacés vos");
-    await expect(owner.getByTestId("mayoristas-politica")).not.toContainText(/30 ?%/);
-    const fila = owner.getByTestId("mayorista-fila").filter({ hasText: ref });
-    await expect(fila).toContainText("Comercio E2E");
-    await expect(fila).toContainText("Pendiente de revisión");
-    await expect(fila).toContainText(solicitante);
-    owner.once("dialog", (dialog) => void dialog.accept());
-    await fila.getByRole("button", { name: "Aprobar cuenta" }).click();
-    await expect(fila).toContainText("Aprobada");
-    await go(owner, "/admin/mayoristas");
-    await expect(owner.getByTestId("mayorista-fila").filter({ hasText: ref })).toContainText("Aprobada");
-    // Aprobar la cuenta NO abre el catálogo: las condiciones se configuran por separado.
-    await go(a, `${ADMIN}/mayoristas/catalogo`);
-    await expect(a.getByTestId("mayorista-sin-acceso")).toContainText("todavía no está habilitado");
-    await expect(a.getByTestId("tabla-mayorista")).toHaveCount(0);
-    await ctxA.close();
+  test("las cuentas mayoristas dejan de recibir solicitudes; el panel sigue reservado al dueño", async ({ browser }) => {
+    const ctx = await browser.newContext({ baseURL: ADMIN, extraHTTPHeaders: { "x-forwarded-for": randomIp() } });
+    try {
+      const visitor = await ctx.newPage();
+      await signUp(visitor, ADMIN, "admin", "Comercio Solicitante", newEmail("solic"));
+      expect((await visitor.request.post("/api/mayoristas/solicitud", { data: {}, headers: { Origin: ADMIN } })).status()).toBe(410);
+      expect((await visitor.goto("/admin/mayoristas"))?.status()).toBe(404);
+      await go(owner, "/admin/mayoristas");
+      await expect(owner.getByRole("heading", { name: "Historial de cuentas mayoristas" })).toBeVisible();
+      await expect(owner.getByRole("button", { name: "Aprobar cuenta" })).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
   });
 
   test("sin stock: widget de encargo en la ficha, «Sin stock» en tarjetas, fuera de En stock; con stock vuelve la compra; precio por sobre de la caja", async ({ browser }) => {

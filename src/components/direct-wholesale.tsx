@@ -45,6 +45,7 @@ const CATEGORIES: Array<{ id: DirectCategory; label: string; one: string }> = [
 const SAVED = "vas-mayorista-surtido-v1";
 const UTM_KEY = "vas-mayorista-utm-v1";
 const LAST = "vas-mayorista-ultimo-v1";
+const WHATSAPP_DRAFT = "vas-mayorista-whatsapp-v1";
 const UTM_FIELDS = ["source", "medium", "campaign", "content", "term"] as const;
 type Utm = Partial<Record<(typeof UTM_FIELDS)[number], string>>;
 const key = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/-/g, "").padEnd(24, "0");
@@ -102,17 +103,29 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
     let saved: Record<string, number> = {};
     try { saved = JSON.parse(store.get(SAVED) ?? "{}"); } catch { saved = {}; }
     const clean = Object.fromEntries(Object.entries(saved).filter(([id, n]) => ids.has(id) && Number.isInteger(n) && n > 0 && n <= 10_000));
-    let prev: { reference: string; trackingPath: string } | null = null;
+    let prev: typeof last = null;
     try { const p = JSON.parse(store.get(LAST) ?? "null"); if (p && typeof p.reference === "string" && typeof p.trackingPath === "string" && p.trackingPath.startsWith("/seguimiento/")) prev = p; } catch { prev = null; }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- el surtido guardado solo existe en el navegador
     setQty(clean); setLast(prev); setLoaded(true);
+    if (location.hash === "#finalizar") {
+      try {
+        const parked = JSON.parse(sessionStorage.getItem(WHATSAPP_DRAFT) ?? "null");
+        if (prev && parked?.reference === prev.reference && typeof parked.whatsappUrl === "string" && parked.whatsappUrl.startsWith("https://wa.me/")) {
+          setCheckout(true);
+          setDone({ ...prev, kind: "pedido", whatsappUrl: parked.whatsappUrl, whatsappEventId: parked.whatsappEventId ?? null });
+        }
+      } catch { /* guardado opcional en la pestaña */ }
+    }
   }, [cards]);
   useEffect(() => { if (loaded) store.set(SAVED, JSON.stringify(qty)); }, [qty, loaded]);
 
   const rows: WholesaleRow[] = useMemo(() => cards.map((c) => ({ ...c, slug: "", sku: "" })), [cards]);
   const lines = useMemo(() => cards.filter((c) => (qty[c.productId] ?? 0) > 0).map((c) => ({ productId: c.productId, quantity: qty[c.productId] })), [cards, qty]);
   const trackWhatsapp = (order: Extract<Done, { kind: "pedido" }>) => {
-    if (!preview && order.whatsappEventId) trackMeta("WholesaleWhatsAppClick", wholesaleMetaData("directo", lines), order.whatsappEventId, true);
+    if (!preview && order.whatsappEventId) {
+      trackMeta("WholesaleWhatsAppClick", wholesaleMetaData("directo", lines), order.whatsappEventId, true);
+      trackMeta("Lead", { content_ids: lines.map(l => l.productId), content_type: "product", num_items: lines.reduce((total, line) => total + line.quantity, 0) }, "lead:" + order.reference, true);
+    }
   };
   const linesKey = JSON.stringify(lines);
   const local = useMemo(() => (rules ? quote(rows, rules, lines, rate10k) : null), [rows, rules, lines, rate10k]);
@@ -342,7 +355,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
       {open && checkout ? (
         <main id="finalizar" className="mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-8 lg:pt-10" data-testid="checkout-directo">
           <button type="button" onClick={closeCheckout} className="min-h-11 text-sm font-bold underline" data-testid="volver-catalogo">← {done ? "Volver al catálogo" : "Seguir comprando"}</button>
-          <h2 className="display mt-2 text-[clamp(2.2rem,8vw,3.6rem)] normal-case leading-none">{done ? "Solicitud recibida." : "Finalizar compra."}</h2>
+          <h2 className="display mt-2 text-[clamp(2.2rem,8vw,3.6rem)] normal-case leading-none">{done ? "Enviá tu pedido." : "Finalizar compra."}</h2>
           <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
             <div className="min-w-0 rounded-2xl bg-emerald p-5 text-paper sm:p-6">
               {done && done.kind === "pedido" ? <OrderDone done={done} onWhatsapp={() => trackWhatsapp(done)} />
@@ -351,9 +364,10 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                     onDone={(d) => {
                       setDone(d);
                       store.set(SAVED, null); sentRef.current = true; // el carrito guardado se borra ya; en pantalla se vacía al salir del checkout (mientras, el resumen muestra lo enviado)
-                      setLast({ reference: d.reference, trackingPath: d.trackingPath }); store.set(LAST, JSON.stringify({ reference: d.reference, trackingPath: d.trackingPath }));
-                      if (!preview && d.reference && d.reference !== "undefined") trackMeta("WholesaleOrderSubmitted", wholesaleMetaData("directo", lines), `wholesale-submitted:${d.reference}`, true);
-                      if (!preview) trackMeta("Lead", { content_ids: lines.map((l) => l.productId), content_type: "product", value: totalUsd / 100, currency: "USD", num_items: units }, `lead:${d.reference}`, true);
+                      const recent = { reference: d.reference, trackingPath: d.trackingPath };
+                      setLast(recent);
+                      store.set(LAST, JSON.stringify(recent));
+                      try { sessionStorage.setItem(WHATSAPP_DRAFT, JSON.stringify(d)); } catch { /* guardado opcional en la pestaña */ }
                       window.scrollTo({ top: 0 });
                     }} />}
             </div>
@@ -692,7 +706,7 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; status: 
 const errorsFrom = (details: unknown): Errors => Array.isArray(details) ? Object.fromEntries(details.filter((d) => d && typeof d.path === "string").map((d) => [d.path, d.message])) : {};
 
 function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrder, utm, pickup, onStale, onDone }: { preview: boolean; lines: Array<{ productId: string; quantity: number }>; expectedTotal: number | null; expectedTotalUsd: number | null; canOrder: boolean; utm: Utm; pickup: string; onStale: (q: DirectQuote) => void; onDone: (d: Extract<Done, { kind: "pedido" }>) => void }) {
-  const [f, setF] = useState({ name: "", phone: "", method: "" as "" | DirectDeliveryMethod, area: "", note: "" });
+  const [f, setF] = useState({ customerType: "" as "" | "primero" | "habitual", name: "", phone: "", method: "" as "" | DirectDeliveryMethod, area: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
@@ -705,6 +719,7 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
     e.preventDefault();
     if (sending.current) return; // doble toque: el segundo no sale
     const local: Errors = {};
+    if (!f.customerType) local.customerType = "Elegí si ya pediste anteriormente.";
     if (f.name.trim().split(/\s+/).length < 2) local.contactName = "Escribí tu nombre y apellido.";
     if (f.phone.replace(/\D/g, "").length < 8) local.contactPhone = "Escribí tu teléfono con característica.";
     if (!f.method) local["delivery.method"] = "Elegí cómo recibís el pedido.";
@@ -716,7 +731,7 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
     if (!preview) trackMeta("WholesaleOrderSubmitClick", wholesaleMetaData("directo", lines), `wholesale-click:${idem.current}`);
     const delivery = f.method === "retiro" ? { method: "retiro" } : { method: f.method, area: f.area.trim() || null };
     try {
-      const r = await post("/api/mayorista-directo/pedido", { lines, expectedTotalMinor: expectedTotal, expectedTotalUsdMinor: expectedTotalUsd, contactName: f.name, contactPhone: f.phone, delivery, note: f.note || null, utm, idempotencyKey: idem.current });
+      const r = await post("/api/mayorista-directo/pedido", { lines, expectedTotalMinor: expectedTotal, expectedTotalUsdMinor: expectedTotalUsd, customerType: f.customerType, contactName: f.name, contactPhone: f.phone, delivery, note: f.note || null, utm, idempotencyKey: idem.current });
       if (r.ok) {
         idem.current = key();
         onDone({
@@ -727,7 +742,7 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
         return;
       }
       const details = r.data.error?.details as { quote?: DirectQuote } | unknown;
-      if (r.data.error?.code === "stale" && details && typeof details === "object" && "quote" in details && details.quote) { onStale(details.quote as DirectQuote); setMsg("El total cambió. Revisalo en el resumen y volvé a tocar «Confirmar pedido»."); return; }
+      if (r.data.error?.code === "stale" && details && typeof details === "object" && "quote" in details && details.quote) { onStale(details.quote as DirectQuote); setMsg("El total cambió. Revisalo en el resumen y volvé a tocar «Preparar pedido para WhatsApp»."); return; }
       setErrors(errorsFrom(details));
       setMsg(r.data.error?.message ?? "No pudimos enviar el pedido. Volvé a intentar.");
     } catch {
@@ -743,12 +758,25 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
   return (
     <form onSubmit={submit} noValidate className="space-y-4" data-testid="form-pedido-directo">
       <fieldset className="space-y-3">
-        <legend className="display text-2xl normal-case text-gold">1. Tus datos</legend>
+        <legend className="display text-2xl normal-case text-gold">1. ¿Ya compraste?</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {([["primero", "Mi primer pedido"], ["habitual", "Ya pedí anteriormente"]] as const).map(([value, label]) => (
+            <label key={value} className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 font-semibold ${f.customerType === value ? "border-gold bg-paper text-ink" : "border-paper/50"}`}>
+              <input type="radio" name="customerType" checked={f.customerType === value} onChange={() => setF(current => ({ ...current, customerType: value }))} className="size-5 accent-emerald" />
+              {label}
+            </label>
+          ))}
+        </div>
+        {f.customerType === "habitual" && <p className="text-sm text-paper/85">Usá el mismo nombre y teléfono de tu pedido anterior.</p>}
+        {errors.customerType && <p className="text-sm font-semibold text-vermilion-bright">{errors.customerType}</p>}
+      </fieldset>
+      <fieldset className="space-y-3">
+        <legend className="display text-2xl normal-case text-gold">2. Tus datos</legend>
         <Field id="contactName" label="Nombre y apellido" error={errors.contactName}><input id="contactName" autoComplete="name" value={f.name} onChange={set("name")} className={field} {...err("contactName")} /></Field>
         <Field id="contactPhone" label="Teléfono (WhatsApp)" error={errors.contactPhone}><input id="contactPhone" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} placeholder="11 2345 6789" className={field} {...err("contactPhone")} /></Field>
       </fieldset>
       <fieldset>
-        <legend className="display text-2xl normal-case text-gold">2. Entrega</legend>
+        <legend className="display text-2xl normal-case text-gold">3. Entrega</legend>
         <p className="mt-1 text-sm text-paper/80">Elegí qué necesitás: los detalles los coordinamos por WhatsApp.</p>
         <div className="mt-2 grid gap-2">
           {DIRECT_DELIVERY_METHODS.map((m) => (
@@ -762,7 +790,7 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
         {(f.method === "envio" || f.method === "encuentro") && <div className="mt-3"><Field id="delivery.area" label={f.method === "envio" ? "Localidad (opcional)" : "Zona de CABA (opcional)"} error={errors["delivery.area"]}><input id="delivery.area" maxLength={120} value={f.area} onChange={set("area")} placeholder={f.method === "envio" ? "Ej.: Rosario, Santa Fe" : "Ej.: Caballito"} className={field} {...err("delivery.area")} /></Field></div>}
       </fieldset>
       <Field id="note" label="Nota (opcional)"><textarea id="note" rows={2} maxLength={500} value={f.note} onChange={set("note")} className={`${field} py-2`} /></Field>
-      <button type="submit" disabled={busy || !canOrder} className="min-h-13 w-full rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-50" data-testid="enviar-pedido-directo">{busy ? "Enviando…" : "Confirmar pedido"}</button>
+      <button type="submit" disabled={busy || !canOrder} className="min-h-13 w-full rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-50" data-testid="enviar-pedido-directo">{busy ? "Preparando…" : "Preparar pedido para WhatsApp"}</button>
       <p className="text-xs text-paper/80">Enviar el pedido no te compromete a pagar: te confirmamos disponibilidad y monto antes de que transfieras la seña.</p>
       {msg && <p role="alert" className="rounded-lg bg-paper px-3 py-2 text-sm font-bold text-vermilion" data-testid="error-pedido">{msg}</p>}
     </form>
@@ -774,7 +802,7 @@ function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" 
   const url = typeof window === "undefined" ? done.trackingPath : `${location.origin}${done.trackingPath}`;
   return (
     <div role="status" data-testid="pedido-enviado">
-      <p className="text-xl font-extrabold">Recibimos tu solicitud <span className="font-mono">{done.reference}</span>.</p>
+      <p className="text-xl font-extrabold">Tu pedido <span className="font-mono">{done.reference}</span> está listo para enviar.</p>
 
       {done.whatsappUrl && <div className="mt-4">
         <a href={done.whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={onWhatsapp} data-meta-contact="custom" aria-describedby="mayorista-whatsapp-ayuda"
@@ -786,7 +814,7 @@ function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" 
 
       <div className="mt-5 rounded-xl bg-white p-4 text-ink" data-testid="monto-a-confirmar">
         <p className="font-extrabold">Todavía no transfieras.</p>
-        <p className="mt-1 text-sm">Te confirmamos disponibilidad y monto por WhatsApp. Cuando esté confirmado vas a ver en tu seguimiento la seña del 10% en pesos, el alias y dónde subir el comprobante.</p>
+        <p className="mt-1 text-sm">Cuando recibamos el mensaje, revisamos disponibilidad y monto. Al aprobar tu pedido vas a ver en tu seguimiento la seña del 10% en pesos, el alias y dónde subir el comprobante.</p>
       </div>
 
       <p className="mt-4 text-sm">Tu seguimiento (estado, pagos y comprobantes) es privado: <Link href={done.trackingPath} className="font-bold underline" data-testid="ver-seguimiento">abrir seguimiento</Link>.</p>

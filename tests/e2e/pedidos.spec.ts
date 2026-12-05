@@ -115,7 +115,7 @@ test("configuración del inicio, resumen mayorista en pesos y perfiles eliminado
   await expect(ownerPage.getByRole("link", { name, exact: true })).toBeVisible();
 
   await go(ownerPage, "/admin/tienda");
-  const section = ownerPage.getByRole("checkbox", { name: "Invitación a comprar por mayor" });
+  const section = ownerPage.getByRole("checkbox", { name: "Productos en stock" });
   const invitation = ownerPage.getByLabel("Enlace de invitación al grupo de WhatsApp");
   const currentUrl = await invitation.inputValue();
   const testUrl = "https://chat.whatsapp.com/PruebaDeConfiguracion";
@@ -124,7 +124,7 @@ test("configuración del inicio, resumen mayorista en pesos y perfiles eliminado
   await ownerPage.getByRole("button", { name: "Guardar configuración" }).click();
   await expect(ownerPage.getByText("Configuración guardada.", { exact: true })).toBeVisible();
   await go(ownerPage, "/");
-  await expect(ownerPage.getByTestId("llamada-mayoristas")).toHaveCount(0);
+  await expect(ownerPage.locator("[data-testid=home-en-stock], [data-testid=home-en-stock-vacio]")).toHaveCount(0);
   await expect(ownerPage.getByTestId("unirse-grupo-whatsapp")).toHaveAttribute("href", testUrl);
   await go(ownerPage, "/admin/tienda");
   await expect(section).not.toBeChecked();
@@ -417,7 +417,42 @@ test("«Avisame cuando vuelva»: consentimiento, sin duplicados, cancelación y 
   expect((await ownerPage.request.get(`${ORIGIN}/admin/consultas`)).ok()).toBe(true);
 });
 
-test("mayorista: solicitud, tramos, pedido, seña y envío internacional", async ({ page, browser }, testInfo) => {
+test("checkout directo exige WhatsApp y registra la seña después de la recepción", async ({ page }) => {
+  await api(ownerPage.request, "/api/admin/mayorista", { action: "tier", productId: "storm-caja", minQty: 1, unitPriceUsdMinor: 8000 });
+  await api(ownerPage.request, "/api/admin/mayorista", { action: "publish", productId: "storm-caja" });
+  const settings = { minBoxes: 3, minUnits: null, minAmountMinor: null, combine: "producto", delayText: "Entre 8 y 15 días", delayFrom: "La seña", refundPeriod: "5 días", cancellationPolicy: "A coordinar con la tienda" };
+  expect((await api(ownerPage.request, "/api/admin/mayorista", { action: "rules", ...settings })).ok()).toBe(true);
+  expect((await api(ownerPage.request, "/api/admin/mayorista", { action: "catalog_access", open: true })).ok()).toBe(true);
+  await page.addInitScript(() => {
+    localStorage.setItem("vas-mayorista-surtido-v1", JSON.stringify({ "storm-caja": 3 }));
+  });
+  await go(page, "/mayorista-directo");
+  await page.getByTestId("ir-pedido").click();
+  await page.getByLabel("Ya pedí anteriormente").check();
+  await page.getByLabel("Nombre y apellido").fill("Cliente Mayorista");
+  await page.getByLabel("Teléfono (WhatsApp)").fill("11 5550 0001");
+  await page.getByTestId("entrega-retiro").check();
+  await page.getByTestId("enviar-pedido-directo").click();
+  const done = page.getByTestId("pedido-enviado");
+  await expect(done.getByRole("link", { name: "Enviar pedido por WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
+  const reference = (await done.innerText()).match(/TT-[A-Z0-9]{8}/)![0];
+
+  await go(ownerPage, "/admin/mayoristas");
+  await expect(ownerPage.getByRole("navigation", { name: "Gestión mayorista" }).getByRole("link", { name: "Pedidos mayoristas pendientes", exact: true })).toHaveAttribute("href", "/admin/pedidos?tipo=mayorista&saldo=pendientes");
+  await ownerPage.getByRole("navigation", { name: "Gestión mayorista" }).getByRole("link", { name: "Solicitud de pedido", exact: true }).click();
+  await expect(ownerPage.getByText(reference, { exact: false })).toHaveCount(0);
+  await ownerPage.getByRole("link", { name: "Esperando WhatsApp" }).click();
+  await ownerPage.getByTestId("solicitudes-mayoristas").getByRole("link").filter({ hasText: reference }).click();
+  await expect(ownerPage.getByTestId("aprobar-solicitud")).toHaveCount(0);
+  ownerPage.once("dialog", dialog => dialog.accept());
+  await ownerPage.getByRole("button", { name: "Recibí el pedido por WhatsApp" }).click();
+  await ownerPage.getByTestId("aprobar-solicitud").getByRole("button", { name: "Aprobar solicitud" }).click();
+  await expect(ownerPage.getByTestId("deposito-mayorista")).toContainText("36.000");
+  await go(ownerPage, "/admin/pedidos?tipo=mayorista&saldo=pendientes");
+  await expect(ownerPage.getByRole("link", { name: reference, exact: true })).toBeVisible();
+});
+
+test.skip("flujo anterior con cuenta: solicitud, tramos, pedido, seña y envío internacional", async ({ page, browser }, testInfo) => {
   test.setTimeout(90_000);
   const mail = newEmail("mayor");
   await signUp(page, "Marta Gómez", mail);

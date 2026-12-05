@@ -244,17 +244,6 @@ export default async function Home() {
 
       {homeSections.featured && <section className="border-t border-ink/10 bg-paper" aria-labelledby="feat-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow kicker text-emerald">En el catálogo</p><h2 id="feat-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Para tu próxima apertura.</h2></div><ArrowLink href="/sellados">Ver todos los productos</ArrowLink></div><FxNote className="mt-4" /><ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{destacados.map((p) => <li key={p.id}><ProductCard product={p} /></li>)}</ul></div></section>}
 
-      {homeSections.wholesale && <section className="border-y border-ink/10 bg-white" aria-labelledby="may-home-title" data-testid="llamada-mayoristas">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-8 gap-y-4 px-4 py-8 sm:px-8 sm:py-10">
-          <div className="max-w-2xl">
-            <p className="eyebrow kicker text-emerald">Mayoristas</p>
-            <h2 id="may-home-title" className="title-rule mt-3 text-xl font-semibold leading-tight tracking-tight sm:text-2xl">¿Comprás por mayor? Pedidos por cantidad, con precio por tramo.</h2>
-            <p className="mt-3 text-sm text-ink/70">Solicitá tu cuenta mayorista: la tienda la aprueba a mano y los precios dependen de la cantidad. Los pedidos son siempre por encargo; las condiciones (compra mínima y demoras) las define la tienda.</p>
-          </div>
-          <ArrowLink href="/mayoristas">Ver mayoristas</ArrowLink>
-        </div>
-      </section>}
-
       <section className="bg-paper" aria-labelledby="how-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><p className="eyebrow kicker text-emerald">Simple, de principio a fin</p><h2 id="how-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Armás el pedido. Lo coordinamos.</h2><ol className="mt-7 grid gap-4 md:grid-cols-3">{[{ icon: <CartIcon />, title: "Elegí tus productos", text: "Agregá sobres y cajas al carrito." }, { icon: <ChatIcon />, title: "Continuá por WhatsApp", text: "Enviá el pedido con tu entrega y preferencia de pago." }, { icon: <CubeIcon />, title: "Recibí tu próxima apertura", text: "Andreani, moto en CABA y AMBA o retiro por la zona." }].map((s, i) => <li key={s.title} className="rounded-xl border border-ink/10 bg-white p-5"><div className="flex items-center justify-between text-emerald">{s.icon}<span className="text-xs font-semibold">0{i + 1}</span></div><h3 className="mt-4 text-lg font-bold">{s.title}</h3><p className="mt-2 text-sm leading-relaxed text-ink/70">{s.text}</p></li>)}</ol><div className="mt-6"><p className="mt-3 text-xs text-ink/65">Disponibilidad, importe final y entrega se confirman en el chat. <Link href="/como-comprar" className="underline">Cómo comprar</Link></p></div></div></section>
     </>
   );

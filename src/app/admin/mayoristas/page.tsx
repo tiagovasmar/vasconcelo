@@ -34,16 +34,17 @@ export default async function AdminMayoristas() {
       <nav className="mt-3 flex flex-wrap gap-2" aria-label="Gestión mayorista">
         <Link href="/admin/mayoristas/solicitud-de-pedido" className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 font-bold text-white">Solicitud de pedido</Link>
         <Link href="/admin/pedidos?tipo=mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Pedidos mayoristas</Link>
+        <Link href="/admin/pedidos?tipo=mayorista&saldo=pendientes" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Pedidos mayoristas pendientes</Link>
         <Link href="/admin/precios-mayoristas" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Editar precios mayoristas</Link>
       </nav>
       <p className="mt-2 max-w-3xl text-sm text-ink/75" data-testid="mayoristas-politica">
-        La aprobación de cuentas es {mayorista.approval === "manual" ? "manual: la hacés vos" : "automática"}. Los precios dependen de la cantidad y se ven solo en cuentas aprobadas. Es siempre por pedido (el stock minorista no cuenta), con transferencia o efectivo al precio mayorista.
+        Compartí el enlace del catálogo directo con tus clientes. Hacen el pedido sin cuenta y lo envían por WhatsApp.
       </p>
 
       <section className={card} aria-labelledby="apertura-mayorista">
         <h2 id="apertura-mayorista" className="text-base font-semibold">Acceso al catálogo</h2>
         <p className="mt-2 text-sm font-semibold" data-testid="estado-catalogo-mayorista">
-          {rules.open && missing.length === 0 ? "Catálogo ABIERTO para cuentas aprobadas." : missing.length ? "Catálogo CERRADO. Hay requisitos pendientes." : "Catálogo CERRADO. Listo para habilitar."}
+          {rules.open && missing.length === 0 ? "Catálogo directo ABIERTO." : missing.length ? "Catálogo CERRADO. Hay requisitos pendientes." : "Catálogo CERRADO. Listo para habilitar."}
         </p>
         {missing.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink/80">{missing.map((item) => <li key={item}>{item}</li>)}</ul>}
         <div className="mt-3 flex flex-wrap items-start gap-3">
@@ -81,7 +82,7 @@ export default async function AdminMayoristas() {
       <WholesaleExport includeDrafts />
 
       <section id="solicitudes" className={`${card} scroll-mt-4`}>
-        <h2 className="text-base font-semibold">Solicitudes de cuenta</h2>
+        <h2 className="text-base font-semibold">Historial de cuentas mayoristas</h2>
         <p role="status" className="mt-1 text-sm text-ink/70" data-testid="mayoristas-cantidad">{rows.length} {rows.length === 1 ? "solicitud" : "solicitudes"}</p>
         <p className="mt-1 text-sm font-semibold text-emerald">{pending.length} {pending.length === 1 ? "pendiente de revisión" : "pendientes de revisión"}</p>
         {rows.length === 0 ? (
@@ -97,10 +98,6 @@ export default async function AdminMayoristas() {
                 <p className="mt-1 break-words text-ink/75">{r.name} · {r.email} · {r.locality}, {r.province}</p>
                 {r.note && <p className="mt-2 whitespace-pre-wrap border-l-4 border-emerald pl-3">{r.note}</p>}
                 <p className="mt-2 text-xs text-ink/75">{r.reference} · solicitada el {when(r.createdAt)}{r.reviewedAt ? ` · revisada el ${when(r.reviewedAt)}${r.reviewedByEmail ? ` por ${r.reviewedByEmail}` : ""}` : ""}</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {r.status !== "aprobada" && <AdminButton endpoint={`/api/admin/mayoristas/${r.reference}`} method="PATCH" body={{ status: "aprobada" }} label="Aprobar cuenta" ok="Cuenta aprobada." confirmText={`¿Aprobar la cuenta de ${r.businessName}? Va a ver los precios mayoristas cuando el catálogo esté abierto.`} />}
-                  {r.status !== "rechazada" && <AdminButton endpoint={`/api/admin/mayoristas/${r.reference}`} method="PATCH" body={{ status: "rechazada" }} label={r.status === "aprobada" ? "Revocar aprobación" : "Rechazar"} ok="Listo." danger confirmText="¿Seguro? La persona deja de ver precios mayoristas." />}
-                </div>
               </li>
             ))}
           </ul>

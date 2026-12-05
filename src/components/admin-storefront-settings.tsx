@@ -8,7 +8,6 @@ const homeSections = [
   { key: "community", label: "Grupo de WhatsApp e Instagram" },
   { key: "inStock", label: "Productos en stock" },
   { key: "featured", label: "Productos destacados" },
-  { key: "wholesale", label: "Invitación a comprar por mayor" },
 ] as const;
 
 type ProductOption = { id: string; title: string; sku: string; automatic: boolean };

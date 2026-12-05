@@ -18,7 +18,6 @@ const steps = [
 const faqs: Array<[string, React.ReactNode]> = [
   ["¿Qué formas de pago aceptan?", `Podés pagar por transferencia o en efectivo. Coordinamos el pago por WhatsApp. ${PAY_ON_DELIVERY_NOTICE}`],
   ["¿Qué es un encargo?", "Es una consulta por un producto sin precio o stock confirmado (o agotado). Consultar no reserva mercadería ni compromete el pedido: el proveedor, la disponibilidad, la cotización y la fecha se confirman antes. Una vez cotizado, podés encargar abonando una seña del 20%; el saldo (80%) y la entrega se coordinan con la tienda. Los plazos, la devolución de la seña y la vigencia de la cotización se informan cuando estén definidos."],
-  ["¿Hay precios mayoristas?", <>Hay un catálogo mayorista solo por pedido, con precios según la cantidad, para cuentas que la tienda aprueba a mano (la compra mínima y las demoras todavía las define la tienda). <Link href="/mayoristas" className="underline">Más información y solicitud</Link>.</>],
   ["¿Pago en la web?", "No. En el sitio no se cobra nada ni se piden datos bancarios. El pago se acuerda con la tienda por WhatsApp."],
   ["¿Abrir WhatsApp confirma mi compra?", "No. Abrir el chat no confirma pago, reserva ni venta. Hasta que la tienda te confirme en el chat, el pedido es una consulta."],
   ["¿Por qué el envío figura «a coordinar»?", "Porque el costo y el plazo dependen de la localidad y del medio elegido, y la tienda los confirma por WhatsApp. El sitio muestra el subtotal de productos, no un importe final."],

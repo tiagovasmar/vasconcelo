@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { inquiryLines } from "@/db/schema";
+import { awaitingWholesaleWhatsapp } from "@/features/mayorista/whatsapp-order-status";
 import { AdminOrderCustomer } from "@/components/admin-order-customer";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { AdminWholesaleLineCheck } from "@/components/admin-wholesale-line-check";
@@ -60,6 +61,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const lossRecords = kind === "mayorista" ? await listOrderLosses(db, id) : [];
   const attribution = await attributionFor(db, id);
   const review = isWholesaleOrderRequest(i, track, attribution?.intent === "consulta");
+  const awaitingWhatsapp = review && awaitingWholesaleWhatsapp(i.status);
   const hdr = await headers();
   const origin = `${hdr.get("x-forwarded-proto")?.split(",")[0] ?? (process.env.NODE_ENV === "production" ? "https" : "http")}://${hdr.get("x-forwarded-host")?.split(",")[0] ?? hdr.get("host") ?? "localhost"}`;
   const directOrder = attribution?.channel === "mayorista-directo" && attribution.intent === "pedido";
@@ -162,7 +164,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   );
   return (
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
-      <p className="text-sm"><Link href={review ? requestsHref + (track?.cancelledAt ? "?estado=rechazadas" : "") : kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos"} className="underline underline-offset-4">← {review ? "Solicitud de pedido" : kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
+      <p className="text-sm"><Link href={review ? requestsHref + (track?.cancelledAt ? "?estado=rechazadas" : awaitingWhatsapp ? "?estado=whatsapp" : "") : kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos"} className="underline underline-offset-4">← {review ? "Solicitud de pedido" : kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
       <p className="eyebrow mt-3 text-emerald">{review ? "Solicitud mayorista" : kindName[kind]} <span className="font-mono">{id}</span></p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{i.contactName ?? "Sin nombre"}</h1>
       <p className="mt-1 text-sm text-ink/75">{i.userId ? "Con cuenta" : "Invitado"} · {i.contactPhone ?? "sin teléfono"} · {when(i.createdAt)}</p>
@@ -246,8 +248,14 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         </> : <p className="mt-2 text-sm text-ink/75">Este pedido todavía no tiene productos cargados.</p>}
       </section>}
       {review && <section className={card} data-testid="revision-solicitud-mayorista">
-        <h2 className={h2}>{track?.cancelledAt ? "Solicitud rechazada" : "Revisar solicitud"}</h2>
+        <h2 className={h2}>{track?.cancelledAt ? "Solicitud rechazada" : awaitingWhatsapp ? "Esperando WhatsApp" : "Revisar solicitud"}</h2>
+        {awaitingWhatsapp && !track?.cancelledAt && <div className="mt-3 space-y-3">
+          <p className="text-sm text-ink/75">Buscá este número de pedido en WhatsApp y confirmá la recepción desde acá.</p>
+          <AdminButton endpoint={ep} body={{ action: "wholesale_whatsapp_received" }} label="Recibí el pedido por WhatsApp" ok="Recepción confirmada." confirmText="¿Recibiste por WhatsApp el mensaje con esta referencia?" />
+        </div>}
         {!track?.cancelledAt && <>
+          {!awaitingWhatsapp && <>
+          {i.customerId && <Link href={`/admin/clientes/${i.customerId}`} className="mt-2 inline-block text-sm font-semibold underline">Ver perfil del cliente</Link>}
           <p className="mt-2 text-sm text-ink/75">Confirmá el total de los productos. Al aprobar, la solicitud pasa a Pedidos mayoristas y se habilita la seña del 10%.</p>
           <div className="mt-3"><AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
             name: "agreedMinor", label: "Total acordado de productos en pesos", type: "pesos", required: true,
@@ -261,6 +269,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
               help: `Se usa la cotización del pedido de ${formatRate(wholesaleRate)} por USD.`,
             }]} submit="Aprobar en USD" ok="Solicitud aprobada." idempotent={false} /></div>
           </details>}
+          </>}
           <details className="mt-4">
             <summary className="cursor-pointer text-sm font-semibold text-vermilion underline">Rechazar solicitud</summary>
             <div className="mt-2"><AdminForm endpoint={ep} compact fixed={{ action: "reject_wholesale_request" }} fields={[
