@@ -23,7 +23,7 @@ Una recepción de reventa registra una entrada por las unidades buenas. Las unid
 - **Eliminar compra.** Sin movimientos va a «Eliminadas» y se restaura. Con reservas, ventas, asignaciones, costos cerrados, pagos, despachos o stock recibido, se muestran esas dependencias y solo se ofrece **archivarla**: sale de la lista principal y conserva todos los movimientos.
 - **Aviso de costo pendiente.** El inicio del panel ya no muestra el aviso general. Avisa solo si hay ventas con costo pendiente hace **más de 12 días** desde la fecha de la venta (una de 12 días no avisa; una de 13 sí). El aviso abre `/admin/costos?todo=1&costo=pendiente&dias=12`, que se recalcula en cada visita: al completar el costo, la venta sale de la lista y del aviso.
 
-Migración `0031_compras_listas_asignaciones` (solo aditiva): tabla `import_purchase_suggestions` con protección de filas y columna `mode` en `admin_record_archives`. **No aplicada en Supabase.**
+Migración `0031_compras_listas_asignaciones` (solo aditiva): tabla `import_purchase_suggestions` con protección de filas y columna `mode` en `admin_record_archives`. Aplicada en Supabase el 06/12/2026.
 
 Vista previa ficticia con este escenario: `PREVIEW_COMPRAS_ESCENARIO=1` en `scripts/preview-pedidos.ts` (configuración local «vista-compras-3164-dev»; datos en `scripts/dev-compras-escenario.ts`).
 
@@ -51,7 +51,7 @@ Migración `0032_compras_yen_miami` (solo aditiva):
 - en `shipments`, las columnas `leg`, `freight_currency`, `freight_original_minor`, `customs_currency`, `customs_original_minor` y `customs_rate_10k`;
 - la tabla `import_transit_parcels`, con protección de filas.
 
-**No aplicada en Supabase.** Requiere también la `0031`.
+Aplicada en Supabase el 06/12/2026, junto con la `0031`.
 
 ## Publicación y preventa
 

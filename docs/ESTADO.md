@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+> **06/12/2026 (3) — PUBLICANDO yenes, ruta Japón → Miami y menú (autorización expresa del dueño).** Respaldo verificado `backups/tienda-20261206-194027` (base completa y 34 fotos). Migraciones `0031` y `0032` aplicadas en Supabase: quedan 33 registradas. `import_purchase_suggestions` e `import_transit_parcels` tienen protección de filas y no se pueden leer desde la API pública. Se conservan 26 ventas y 24 consultas. `main` avanza sin reescribir historia.
+
 > **06/12/2026 (2) — Yenes, ruta Japón → Miami → Argentina y menú reorganizado (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), sección «Yenes y ruta Japón → Miami → Argentina».
 > - Compras en JPY; envíos Japón → Miami con salida y llegada; despacho a Argentina que junta varios envíos a Miami, compras de Miami y compras directas; costos por tramo en USD/JPY/ARS con cotización y reparto por unidad; costo del pedido con los dos tramos.
 > - Pestañas en despachos, envíos a Miami y detalle de compra; menú del panel con 11 secciones.
@@ -17,7 +19,7 @@
 >
 >   Capturas en `docs/capturas/compras-miami/`. En la vista, la barra lateral cortaba «Compras e importaciones»: se ensanchó a 13,5rem. Ese ajuste no tiene captura posterior.
 > - **Aprobado por el dueño (06/12/2026).** Sin publicar ni push hasta que lo pida.
-> - Pendiente: aplicar la `0031` y la `0032` antes de publicar.
+> - `0031` y `0032` aplicadas en Supabase (ver entrada «06/12/2026 (3)»).
 
 > **06/12/2026 — Compras: lista de compra, asignaciones a pedidos, reparto del despacho, eliminar compra y aviso de costos (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), sección «Lista de compra, asignaciones y reparto del despacho».
 > - Bug A corregido: una compra abierta con unidades asignadas acepta subir de 6 a 7, y bajar mientras cubra lo comprometido; si no cubre, explica qué está vinculado.
