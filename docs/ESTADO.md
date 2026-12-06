@@ -1,5 +1,20 @@
 # Estado del proyecto
 
+> **06/12/2026 — PUBLICADO en https://vasconcelo.shop (commit `72a8148`, `main` avanzada desde `cece360` sin reescribir historia), con autorización expresa del dueño.**
+> - Respaldo verificado previo: `backups/tienda-20261206-004355`, base completa y 34 fotos. Hay además uno anterior, `-004306`, sin fotos.
+> - Migraciones `0029` y `0030` aplicadas en Supabase; quedan 31 registradas. Las 13 tablas nuevas tienen protección de filas y no se pueden leer desde la API pública (anon ni authenticated). Se conservan 23 ventas y 23 consultas.
+> - Verificado en producción sin registrar pedidos (el envío del pedido se bloqueó en la prueba):
+>   - el banner 1 es Aura Seeker y está «Comprá por juego»;
+>   - ficha con «Agregar al carrito» y «Comprar ya»;
+>   - carrito lateral;
+>   - resumen con productos, entrega y total;
+>   - botón «Finalizar compra»;
+>   - «Cómo comprar» con alias y CVU;
+>   - las rutas nuevas del panel piden ingresar.
+>
+>   Capturas `produccion-*.png` en `docs/capturas/checkout-minorista/`.
+> - **No probado en producción:** registrar un pedido real, subir un comprobante y las pantallas del panel con sesión del dueño (no se usaron credenciales reales).
+
 > **06/12/2026 — Saldo por cliente y lote integrado para publicar (rama `codex/compras-importaciones`).** En `/admin/clientes`: la ficha muestra «Falta cobrar» y de qué operaciones; la lista tiene el resumen de clientes con saldo, la etiqueta «Debe …» y la vista `?deuda=1`. Ver [VENTAS-Y-PANEL-DIC-2026.md](VENTAS-Y-PANEL-DIC-2026.md), sección 9. Por pedido del dueño, este commit reúne el trabajo de Codex terminado en esta carpeta:
 > - checkout minorista;
 > - Cómo comprar;
