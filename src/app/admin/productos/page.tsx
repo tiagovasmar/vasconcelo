@@ -36,6 +36,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const incoming = await incomingProducts(db);
   const fx = await currentRate(db);
   const low = await getLowStock(db);
+  const inStock = (r: { stock: number | null; state: RowState }) => r.state !== "retired" && (r.stock ?? 0) > 0;
   const expOf = (ids: string[]) => ids.map((id) => catalog.expansions.find((e) => e.id === id)).filter((e) => e !== undefined);
   const all = (await adminProducts(db, catalog.products, fx)).map((a): AdminRow & { search: string; lang: string; game: CatalogGame; kindId: string; expIds: string[]; createdAt: string } => {
     const p = a.product;
@@ -50,7 +51,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
       search: norm(`${p.title} ${p.originalTitle ?? ""} ${p.sku} ${p.id} ${exps.map((e) => `${e.name} ${e.code ?? ""}`).join(" ")}`),
     };
   }).sort((a, b) =>
-    (recientes
+    // Pedido del dueño (05/12/2026): lo que tiene stock va siempre arriba, con cualquier orden elegido.
+    Number(inStock(b)) - Number(inStock(a))
+    || (recientes
       ? b.createdAt.localeCompare(a.createdAt)
       : Number(b.usdMinor !== null || b.arsMinor !== null) - Number(a.usdMinor !== null || a.arsMinor !== null))
     || a.title.localeCompare(b.title, "es"));
@@ -106,8 +109,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
         <div>
           <label htmlFor="admin-orden" className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Ordenar por</label>
           <select id="admin-orden" name="orden" defaultValue={recientes ? "recientes" : ""} className="mt-1 block min-h-11 rounded-md border border-ink/40 bg-white px-3 text-base">
-            <option value="">Con precio primero</option>
-            <option value="recientes">Más recientes</option>
+            <option value="">En stock primero, después con precio</option>
+            <option value="recientes">En stock primero, después más recientes</option>
           </select>
         </div>
         {estado !== "todos" && <input type="hidden" name="estado" value={estado} />}

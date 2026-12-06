@@ -5,6 +5,7 @@ import { ProductTags } from "./product-tags";
 import { ProductImage, tileBg, tileIsDark } from "./product-image";
 import { StockBadge } from "./stock-badge";
 import { commercialState } from "@/features/catalog/commercial";
+import { catalogAvailability } from "@/features/catalog/query";
 import { isLowStock } from "@/features/admin/settings";
 import { lowStockThreshold } from "@/features/admin/low-stock-server";
 import { Price } from "./price";
@@ -28,7 +29,7 @@ function FlameIcon({ className = "" }: { className?: string }) {
  * Etiqueta naranja «BAJO STOCK» (cápsula con dos llamas SVG blancas a cada lado) centrada sobre el borde superior, cuando hay entre 1 y N unidades
  * (N lo define el dueño en /admin; 0 = sin etiqueta). Con stock 0 va «Sin stock», nunca la etiqueta. Es pequeña (≈ 28 px de alto) y deja libres el formato y los favoritos.
  */
-export async function ProductCard({ product: p, index, lowPriority = false }: { product: Product; index?: number; lowPriority?: boolean }) {
+export async function ProductCard({ product: p, index, lowPriority = false, upcoming = false }: { product: Product; index?: number; lowPriority?: boolean; upcoming?: boolean }) {
   const state = commercialState(p);
   const dark = tileIsDark(p);
   const low = p.active && isLowStock(p.stockQuantity, Boolean(p.orderOnly), await lowStockThreshold());
@@ -65,6 +66,7 @@ export async function ProductCard({ product: p, index, lowPriority = false }: { 
           </div>
         </Link>
         <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3">
+          <StockBadge product={p} catalogStatus={catalogAvailability(p, upcoming)} className="mb-2 self-start" />
           <ProductTags product={p} className="mb-1" />
           <h3 className="text-sm font-bold leading-tight sm:text-base">
             <Link href={href} className="hover:text-emerald hover:underline">
@@ -77,7 +79,6 @@ export async function ProductCard({ product: p, index, lowPriority = false }: { 
             <Price product={p} className="min-w-0" />
             <AddToCartIcon productId={p.id} title={p.title} imageSrc={p.images[0] && hasAsset(p.images[0].src) ? p.images[0].src : null} priceMinor={p.priceMinor ?? 0} max={maxFor(p)} state={state} />
           </div>
-          <StockBadge product={p} className="mt-1.5 self-start" />
           <Link href={href} className="mt-auto inline-block self-start whitespace-nowrap border-b border-ink pt-2 text-xs font-medium hover:text-emerald sm:text-sm">
             {p.game && p.game !== "pokemon" ? "Ver contenido" : <><span className="sm:hidden">Ver contenido</span><span className="hidden sm:inline">Ver cartas y contenido</span></>}&nbsp;↗
           </Link>

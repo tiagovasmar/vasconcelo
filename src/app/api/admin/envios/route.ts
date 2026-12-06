@@ -1,5 +1,6 @@
-import { addPurchasesToShipment, receiveShipment } from "@/features/importaciones/service";
+import { addPurchasesToShipment, receiveGroupedDispatch, receiveShipment } from "@/features/importaciones/service";
 import { getDb } from "@/db/client";
+import { addLinesToShipment, createDispatchFromLines, receiveDispatchLines } from "@/features/importaciones/dispatch-lines";
 import { flushQuietly } from "@/features/avisos/outbox";
 import { createShipment, createWholesaleDispatch, removeShipmentItem, scheduleShipmentStock, setShipmentItem, updateShipmentCosts, updateShipmentCustomsPayment, updateShipmentMetadata, updateShipmentStatus } from "@/features/pedidos/envios";
 import { SaleError } from "@/features/sales/errors";
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
     const out = await (async (): Promise<unknown> => {
       switch (b.action) {
         case "receive_all": return receiveShipment(db, String(b.shipmentId ?? ""), actor);
+        case "receive_group": return receiveGroupedDispatch(db, b, actor);
         case "create": return createShipment(db, b, actor);
         case "wholesale_dispatch": return createWholesaleDispatch(db, b, actor);
         case "create_dispatch": return db.transaction(async (tx) => {
@@ -29,6 +31,9 @@ export async function POST(req: Request) {
           return dispatch;
         });
         case "purchases": return addPurchasesToShipment(db, b);
+        case "create_dispatch_lines": return createDispatchFromLines(db, b, actor);
+        case "lines": return addLinesToShipment(db, b, actor);
+        case "receive_lines": return receiveDispatchLines(db, b, actor);
         case "item": return setShipmentItem(db, String(b.shipmentId ?? ""), { lineId: Number(b.lineId), quantity: b.quantity });
         case "remove_item": return removeShipmentItem(db, String(b.shipmentId ?? ""), Number(b.lineId));
         case "metadata": return updateShipmentMetadata(db, String(b.shipmentId ?? ""), b);

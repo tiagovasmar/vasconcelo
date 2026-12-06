@@ -30,7 +30,7 @@ export default async function ConsultaPage({ params, searchParams }: { params: P
 
   return (
     <ConsultaDetail
-      tracking={view ? <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} /> : null}
+      tracking={view ? <OrderTracking view={view} whatsappNumber={await getWhatsappNumber()} /> : null}
       inquiry={inquiry}
       payFirst={payFirst}
       // Con transferencia de stock propio, primero se ven el importe, el alias y la carga del comprobante: el chat no se abre solo (el botón sigue a mano).

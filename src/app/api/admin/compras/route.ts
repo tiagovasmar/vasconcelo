@@ -2,7 +2,7 @@ import { releaseReservation } from "@/features/importaciones/preorders";
 import { getDb } from "@/db/client";
 import { flushQuietly } from "@/features/avisos/outbox";
 import { confirmPurchase, createPurchase } from "@/features/costos/service";
-import { createImportCustomerSale, markOrdered, payPurchase, receiveParcel, removeDestination, saveDestination, setParcel, setPublication } from "@/features/importaciones/service";
+import { createImportCustomerSale, markOrdered, payPurchase, receiveParcel, receivePurchase, removeDestination, saveDestination, setParcel, setPublication } from "@/features/importaciones/service";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
 
@@ -22,6 +22,11 @@ export async function POST(req: Request) {
       case "parcel": return setParcel(db, b);
       case "pay": return payPurchase(db, b, user);
       case "release": return releaseReservation(db, String(b.inquiryId ?? ""));
+      case "receive_purchase": {
+        const result = await receivePurchase(db, b, user);
+        await flushQuietly(db);
+        return result;
+      }
       case "receive": {
         const result = await receiveParcel(db, b, user);
         await flushQuietly(db);

@@ -42,7 +42,7 @@ test("amplía un mayorista y registra varios pagos con fechas y referencias", as
       await page.getByRole("form", { name: "Filtrar contabilidad por mes" }).getByRole("combobox").selectOption("todo");
       await page.getByRole("form", { name: "Filtrar contabilidad por mes" }).getByRole("button", { name: "Ver mes" }).click();
       await expect(page.getByRole("heading", { name: "Resultado histórico", exact: true })).toBeVisible();
-      await page.getByRole("navigation", { name: "Contabilidad", exact: true }).getByRole("link", { name: "Registrar ventas", exact: true }).click();
+      await page.getByRole("navigation", { name: "Ventas", exact: true }).getByRole("link", { name: "Registrar venta", exact: true }).click();
       await expect(page.getByTestId("form-venta")).toBeVisible();
       await expect(navigation.getByRole("link", { name: "Contabilidad", exact: true })).toHaveAttribute("aria-current", "true");
     }

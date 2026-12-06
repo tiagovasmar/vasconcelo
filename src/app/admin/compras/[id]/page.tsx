@@ -8,7 +8,8 @@ import { ImportDocumentForm } from "@/components/import-document-form";
 import { PurchaseForm } from "@/components/purchase-form";
 import { getDb } from "@/db/client";
 import { expenseShares, itemBaseCostMinor, listPurchases } from "@/features/costos/service";
-import { linkableLines, purchaseRelations } from "@/features/importaciones/service";
+import { availableImportUnits, linkableLines, purchaseRelations } from "@/features/importaciones/service";
+import { purchaseDistribution } from "@/features/importaciones/dispatch-lines";
 import { listShipments } from "@/features/pedidos/envios";
 import { SHIPMENT_LABEL, type ShipmentStatus } from "@/features/pedidos/etapas";
 import { formatUSD } from "@/features/fx/convert";
@@ -20,6 +21,7 @@ import { AdminRecordDelete } from "@/components/admin-record-delete";
 import { isRecordArchived } from "@/features/admin/record-archives";
 
 const EP = "/api/admin/compras";
+const dispatches = "/admin/compras?vista=despachos";
 const section = "space-y-3 rounded-xl border border-ink/20 bg-white p-4 sm:p-5";
 const tile = "min-w-0 space-y-3 rounded-lg border border-ink/15 bg-paper-2 p-3";
 const date = (ms: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(ms);
@@ -43,10 +45,11 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
     await purchaseRelations(db, p.id, p.items.map((i) => i.id));
   const lines = await linkableLines(db, p.items.map((i) => i.productId));
   const shipments = await listShipments(db);
+  const distribution = p.managedImport ? await purchaseDistribution(db, p.id) : [];
   const holdHours = preorderHours();
   const draft = p.status === "borrador";
-  const assignable = p.items.map((item) => ({ id: item.id, title: title(item.productId), available: item.quantity - allocations.filter((a) => a.itemId === item.id).reduce((sum, a) => sum + a.quantity, 0) })).filter((item) => item.available > 0);
-  const saleRate10k = draft && assignable.length > 0 ? (await currentRate(db)).rate10k : null;
+  const assignable = p.items.map((item) => ({ id: item.id, title: title(item.productId), available: availableImportUnits(item.quantity, allocations.filter((a) => a.itemId === item.id), parcels.map(({ parcel }) => parcel)) })).filter((item) => item.available > 0);
+  const saleRate10k = p.managedImport && !archived && assignable.length > 0 ? (await currentRate(db)).rate10k : null;
   const base = p.items.map((i) => itemBaseCostMinor(p, i.unitPriceOriginalMinor, i.quantity));
   const merchandise = base.reduce((n, x) => n + x, 0);
   const shares = p.expenses.map((e) => e.shares.length ? p.items.map((i) => e.shares.find((s) => s.itemId === i.id)?.shareMinor ?? 0) : expenseShares(p.items, base, e));
@@ -57,6 +60,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
   const accepted = parcels.reduce((n, { parcel }) => n + parcel.accepted, 0);
   const reconciled = parcels.reduce((n, { parcel }) => n + parcel.accepted + parcel.missing + parcel.damaged, 0);
   const preparing = shipments.filter((s) => s.status === "preparando");
+  const dispatchGroups = [...Map.groupBy(parcels.filter(({ parcel }) => parcel.quantity > 0), ({ shipment }) => shipment.id).values()];
   const paid = payments.reduce((n, { expense }) => n + expense.amountMinor, 0);
   return (
     <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-8 sm:px-8">
@@ -69,6 +73,69 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">Esta compra está en Eliminados. Sus pagos, costos y stock siguen registrados.</p>}
         <div className="mt-3"><AdminRecordDelete kind="purchase" recordId={id} archived={archived} /></div>
       </header>
+      {p.managedImport && !archived && <section className={section} aria-labelledby="operar-compra" id="operaciones">
+        <h2 id="operar-compra" className="text-lg font-semibold">Despacho, stock y reservas</h2>
+        {dispatchGroups.length === 0 && reconciled < totalUnits && <div className="rounded-lg bg-emerald/10 p-3">
+          <p className="mb-2 text-sm">Si ya tenés la mercadería, ingresá las unidades en buen estado. Las reservadas quedan para sus clientes.</p>
+          <AdminButton endpoint={EP} body={{ action: "receive_purchase", purchaseId: p.id }} label="Recibir compra e ingresar stock" ok="Compra recibida." confirmText="¿Llegaron todas las unidades de esta compra en buen estado?" />
+        </div>}
+        {dispatchGroups.map((group) => {
+          const { shipment } = group[0];
+          const pending = group.reduce((sum, { parcel }) => sum + parcel.quantity - parcel.accepted - parcel.missing - parcel.damaged, 0);
+          const scheduled = shipment.availableAt !== null;
+          return <article key={shipment.id} className={tile}>
+            <h3 className="font-semibold">{shipment.label}</h3>
+            <p className="text-sm">{SHIPMENT_LABEL[shipment.status as ShipmentStatus]} · {pending} por recibir de esta compra</p>
+            {pending > 0 && <AdminButton endpoint={EP} body={{ action: "receive_purchase", purchaseId: p.id, shipmentId: shipment.id }}
+              label={scheduled ? "Registrar recepción de esta compra" : "Recibir e ingresar esta compra a stock"}
+              ok="Recepción guardada." confirmText="¿Llegaron todas las unidades pendientes de esta compra en buen estado? Se registrará la llegada del despacho y la recepción de esta compra." />}
+            {shipment.status !== "recibido_argentina" && shipment.status !== "en_transito" && <details>
+              <summary className="cursor-pointer text-sm font-semibold underline">Marcar despacho en camino</summary>
+              <AdminForm endpoint="/api/admin/envios" compact fixed={{ action: "status", shipmentId: shipment.id, status: "en_transito" }}
+                fields={[{ name: "occurredAt", label: "Fecha de salida", type: "date", required: true }]} submit="Guardar salida" />
+            </details>}
+            {scheduled && <div className="text-sm">
+              <p>Fecha programada para habilitar el stock libre del despacho · {date(shipment.availableAt!)}.</p>
+              <AdminButton endpoint="/api/admin/envios" body={{ action: "availability", shipmentId: shipment.id, availableAt: null }} label="Habilitar stock al recibir" ok="Disponibilidad actualizada." confirmText="¿Querés habilitar el stock libre de todo el despacho al confirmar la recepción?" />
+            </div>}
+            <Link href={`${dispatches}#${shipment.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline">Ver despacho y costos</Link>
+          </article>;
+        })}
+        {assignable.length > 0 && <ImportCustomerSale purchaseId={p.id} items={assignable} defaultRate10k={saleRate10k} />}
+        <div className="flex flex-wrap gap-x-4 text-sm font-semibold">
+          <Link href={`${dispatches}&compra=${encodeURIComponent(p.id)}#crear-despacho-compras`} className="inline-flex min-h-11 items-center underline">{dispatchGroups.length ? "Gestionar despachos agrupados" : "Agrupar esta compra en un despacho"}</Link>
+          {dispatchGroups.length > 0 && <a href="#recepcion" className="inline-flex min-h-11 items-center underline">Ver detalle de recepción, faltantes y daños</a>}
+        </div>
+      </section>}
+      {p.managedImport && distribution.length > 0 && <section className={section} id="reparto" aria-labelledby="reparto-titulo">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="reparto-titulo" className="text-lg font-semibold">Reparto entre despachos</h2>
+          <Link href={`${dispatches}&compra=${encodeURIComponent(p.id)}#crear-despacho-compras`} className="text-sm font-semibold underline">Asignar lo pendiente a un despacho</Link>
+        </div>
+        <p className="text-sm text-ink/75">Qué salió, qué llegó y qué falta de cada producto. Las cantidades en un despacho en preparación se pueden corregir desde el despacho; las que ya viajaron o se revisaron quedan fijas.</p>
+        {distribution.map((d) => <article key={d.itemId} className={tile} data-testid="reparto-producto">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold">{title(d.productId)}</h3>
+            <span className="text-sm">{d.quantity} compradas</span>
+          </div>
+          <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 lg:grid-cols-7">
+            {([
+              ["Pendiente de asignar", d.totals.unassigned], ["En despacho sin salir", d.totals.preparing], ["En tránsito", d.totals.traveling],
+              ["Llegó, sin revisar", d.totals.arrivedPending], ["Recibidas buenas", d.totals.good], ["Dañadas", d.totals.damaged], ["Faltantes", d.totals.missing],
+            ] as const).map(([label, value]) => <div key={label} className={`rounded-md p-2 ${value ? "bg-white" : "bg-white/50 text-ink/60"}`}><dt className="text-xs">{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}
+          </dl>
+          {d.rows.length > 0 && <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-ink/70"><th className="py-1">Despacho</th><th>Estado</th><th className="text-right">Viajan</th><th className="text-right">Buenas</th><th className="text-right">Dañadas</th><th className="text-right">Faltan</th><th className="text-right">Pendientes</th><th className="pl-3">Destino</th></tr></thead>
+            <tbody className="divide-y divide-ink/10">{d.rows.map((r) => <tr key={r.parcel.id}>
+              <td className="py-1.5"><Link href={`${dispatches}#${r.shipment.id}`} className="font-semibold underline">{r.shipment.label}</Link></td>
+              <td>{r.shipment.status === "preparando" ? "Asignado, sin salir" : SHIPMENT_LABEL[r.shipment.status as ShipmentStatus]}</td>
+              <td className="text-right tabular-nums">{r.parcel.quantity}</td><td className="text-right tabular-nums">{r.parcel.accepted}</td><td className="text-right tabular-nums">{r.parcel.damaged}</td><td className="text-right tabular-nums">{r.parcel.missing}</td><td className="text-right font-semibold tabular-nums">{r.pending}</td>
+              <td className="pl-3 text-xs">{r.destination === "reventa" ? "Stock libre" : r.destination === "personal" ? "Uso personal" : <>Cliente {r.sale && <Link href={`/admin/ventas/${r.sale.saleId}`} className="underline">{r.sale.saleId}{r.sale.contact ? ` · ${r.sale.contact}` : ""}</Link>}{r.order && <Link href={`/admin/pedidos/${r.order.inquiryId}`} className="underline">{r.order.inquiryId}</Link>}</>}</td>
+            </tr>)}</tbody>
+          </table>}
+        </article>)}
+      </section>}
+
       <section className={section}>
         <h2 className="text-lg font-semibold">Resumen</h2>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -96,7 +163,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
 
       <section className={section}>
         <h2 className="text-lg font-semibold">Costos y reparto</h2>
-        {parcels.some(({ shipment }) => shipment.freightMinor !== null || shipment.customsMinor !== null) && <p className="text-sm text-ink/75">Los importes de envío y aduana del despacho se reparten por unidad al cerrar los costos. <Link href="/admin/envios" className="underline">Ver Despachos</Link></p>}
+        {parcels.some(({ shipment }) => shipment.freightMinor !== null || shipment.customsMinor !== null) && <p className="text-sm text-ink/75">Los importes de envío y aduana del despacho se reparten por unidad al cerrar los costos. <Link href={dispatches} className="underline">Ver despachos</Link></p>}
         {p.expenses.map((e, k) => <details className={tile} key={e.id}>
           <summary className="cursor-pointer text-sm font-semibold">{expenseName(e.kind)}{e.description && ` · ${e.description}`} · {money(e.amountMinor)} · {e.certainty} · {allocationName(e.allocation)}</summary>
           {e.amountMinor !== null && <ul className="space-y-1 text-sm">{p.items.map((i, j) => <li key={i.id}>{title(i.productId)} · {money(shares[k][j])}</li>)}</ul>}
@@ -108,7 +175,6 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
       {p.managedImport && <section className={section}>
         <h2 className="text-lg font-semibold">Destinos y publicación</h2>
         <p className="text-sm text-ink/75">Asigná cada unidad. Las personales participan en el reparto de gastos y quedan fuera del costo comercial. {holdHours ? `Preventa activa: ${holdHours} h para cargar el comprobante en lotes que ya salieron.` : "La preventa queda en preparación hasta definir la vigencia de la retención y el tratamiento de transferencias tardías."}</p>
-        {draft && assignable.length > 0 && <ImportCustomerSale purchaseId={p.id} items={assignable} defaultRate10k={saleRate10k} />}
         {p.items.map((i) => {
           const own = allocations.filter((a) => a.itemId === i.id);
           const remaining = i.quantity - own.reduce((n, a) => n + a.quantity, 0);
@@ -122,13 +188,13 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
           ];
           return <article key={i.id} className={tile}>
             <h3 className="font-semibold">{title(i.productId)}</h3>
-            <p className="text-sm">{i.quantity} compradas · {remaining} libres para reventa o asignación</p>
+            <p className="text-sm">{i.quantity} compradas · {remaining} sin asignar</p>
             {own.map((a) => {
               const assigned = parcels.filter(({ parcel }) => parcel.allocationId === a.id);
               const order = lines.orders.find((l) => l.id === a.orderLineId);
               const sale = lines.sold.find((l) => l.id === a.saleLineId);
               return <div key={a.id} className="space-y-2 rounded-lg bg-white p-3">
-                <p className="text-sm font-semibold">{a.quantity} × {names[a.destination as keyof typeof names]} {order && <Link href={`/admin/pedidos/${order.ref}`} className="underline">{order.ref}</Link>} {sale && <Link href={`/admin/ventas/${sale.ref}`} className="underline">{sale.ref}</Link>}</p>
+                <p className="text-sm font-semibold">{a.quantity} × {sale?.status === "agendada" ? "Apartado para cliente" : names[a.destination as keyof typeof names]} {order && <Link href={`/admin/pedidos/${order.ref}`} className="underline">{order.ref}</Link>} {sale && <Link href={`/admin/ventas/${sale.ref}`} className="underline">{sale.ref}</Link>}</p>
                 {draft && !assigned.length && !sale?.imported && <details>
                   <summary className="cursor-pointer text-sm underline">Editar destino</summary>
                   <AdminForm endpoint={EP} fixed={{ action: "destination", itemId: i.id, id: a.id }} fields={destinationFields.map((f) => ({ ...f, defaultValue: String(a[f.name as "destination" | "quantity" | "orderLineId" | "saleLineId"] ?? "") }))} submit="Guardar destino" />
@@ -162,7 +228,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
       <section className={section} id="recepcion">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Envíos y recepción</h2>
-          <Link href="/admin/envios" className="text-sm font-semibold underline">Crear o actualizar envíos</Link>
+          <Link href={dispatches} className="text-sm font-semibold underline">Ver despachos agrupados</Link>
         </div>
         {p.managedImport && <details open={!p.orderedAt || undefined}>
           <summary className="cursor-pointer text-sm font-semibold">{p.orderedAt ? "Corregir fecha de compra al proveedor" : "Marcar comprado al proveedor"}</summary>
@@ -173,7 +239,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
           const item = p.items.find((i) => i.id === a.itemId)!;
           const pending = parcel.quantity - parcel.accepted - parcel.missing - parcel.damaged;
           return <article className={tile} key={parcel.id} id={`recepcion-${parcel.id}`}>
-            <h3 className="font-semibold"><Link href={`/admin/envios#${shipment.id}`} className="underline">{shipment.label}</Link> · {title(item.productId)}</h3>
+            <h3 className="font-semibold"><Link href={`${dispatches}#${shipment.id}`} className="underline">{shipment.label}</Link> · {title(item.productId)}</h3>
             <p className="text-sm">{names[a.destination as keyof typeof names]} · {parcel.quantity} u. · {SHIPMENT_LABEL[shipment.status as ShipmentStatus]}</p>
             <p className="break-words text-sm">{[[shipment.sentAt, "Salida del proveedor"], [shipment.originReceivedAt, "Depósito de origen"], [shipment.transitAt, "Despacho internacional"], [shipment.customsPaidAt, "Pago de impuestos"], [shipment.arrivedAt, "Argentina"]].map(([d, label]) => d ? `${label} ${date(Number(d))}` : "").filter(Boolean).join(" · ")}</p>
             {(shipment.carrier || shipment.trackingNumber) && <p className="break-words text-sm">{shipment.carrier} {shipment.trackingNumber}</p>}

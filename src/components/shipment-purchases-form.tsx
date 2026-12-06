@@ -7,11 +7,11 @@ import { newKey } from "./admin-form";
 type Purchase = { id: string; supplier: string; reference: string | null; date: number; quantity: number };
 const dateLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 
-export function ShipmentPurchasesForm({ shipmentId, purchases }: { shipmentId?: string; purchases: Purchase[] }) {
+export function ShipmentPurchasesForm({ shipmentId, purchases, initialPurchaseId }: { shipmentId?: string; purchases: Purchase[]; initialPurchaseId?: string }) {
   const router = useRouter();
   const [label, setLabel] = useState("");
   const key = useRef(newKey());
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(initialPurchaseId ? [initialPurchaseId] : []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -44,7 +44,7 @@ export function ShipmentPurchasesForm({ shipmentId, purchases }: { shipmentId?: 
     }
   }
 
-  return <details className="mt-3 border-t border-ink/10 pt-3">
+  return <details className="mt-3 border-t border-ink/10 pt-3" open={Boolean(initialPurchaseId) || undefined}>
     <summary className="cursor-pointer text-sm font-semibold">{shipmentId ? "Sumar compras de stock" : "Nuevo despacho de compras"}</summary>
     <form onSubmit={submit} className="space-y-2">
       {!shipmentId && <label className="mt-2 block text-sm font-semibold">Nombre del despacho

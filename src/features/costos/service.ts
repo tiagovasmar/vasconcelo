@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
-  customerCreditEntries, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importReservations, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
+  customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importReservations, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
 } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import type { Actor } from "@/features/catalog/overrides";
@@ -360,6 +360,14 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     db.select({ id: customerCreditEntries.sourceInquiryId, n: sql<string>`sum(${customerCreditEntries.arsMinor})` }).from(customerCreditEntries).where(inArray(customerCreditEntries.sourceInquiryId, inquiryIds)).groupBy(customerCreditEntries.sourceInquiryId),
     db.select({ id: orderPayments.inquiryId, n: sql<string>`sum(${orderPayments.amountMinor})` }).from(orderPayments).where(and(inArray(orderPayments.inquiryId, inquiryIds), eq(orderPayments.status, "confirmado"), sql`${orderPayments.creditEntryId} is null`)).groupBy(orderPayments.inquiryId),
   ]);
+  // Ventas con cobro en partes (seña y saldo registrados en la venta): lo cobrado sale de esos cobros, no del total.
+  const [plans, planSums] = await Promise.all([
+    db.select({ id: saleCollectionPlans.saleId }).from(saleCollectionPlans).where(inArray(saleCollectionPlans.saleId, saleIds)),
+    db.select({ id: salePayments.saleId, n: sql<string>`sum(${salePayments.amountMinor})` }).from(salePayments)
+      .where(and(inArray(salePayments.saleId, saleIds), eq(salePayments.status, "confirmado"))).groupBy(salePayments.saleId),
+  ]);
+  const planSum = new Map(planSums.map(({ id, n }) => [id, Number(n)]));
+  const planned = new Map(plans.map(({ id }) => [id, planSum.get(id) ?? 0]));
   const released = new Map(releasedCredits.map(({ id, n }) => [id, Number(n)]));
   const paid = new Map(payments.map(({ id, n }) => [id, Number(n) - (released.get(id) ?? 0)]));
   const cash = new Map(cashPayments.map(({ id, n }) => [id, Math.max(0, Number(n) - (released.get(id) ?? 0))]));
@@ -393,9 +401,10 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     const tracked = track?.kind === "mayorista" && track.cancelledAt === null && track.agreedMinor !== null;
     const received = s.paymentMethod.startsWith("tarjeta") ? s.receivedMinor : s.totalMinor;
     const recorded = linked && (tracked || paid.has(linked.link.inquiryId) || s.idempotencyKey.startsWith("comprobante-"));
-    const collected = recorded ? collectedFor(linked.link.inquiryId) : received;
+    const inParts = !linked && planned.has(s.id);
+    const collected = inParts ? planned.get(s.id)! : recorded ? collectedFor(linked.link.inquiryId) : received;
     const revenue = tracked ? track.agreedMinor! + (track.shippingCostMinor ?? 0) : s.totalMinor;
-    const outstanding = recorded || tracked ? Math.max(0, revenue - (linked ? settledFor(linked.link.inquiryId) : collected ?? 0)) : received === null ? s.totalMinor : 0;
+    const outstanding = inParts ? Math.max(0, revenue - collected!) : recorded || tracked ? Math.max(0, revenue - (linked ? settledFor(linked.link.inquiryId) : collected ?? 0)) : received === null ? s.totalMinor : 0;
     return { kind: "venta", channel: track?.kind === "mayorista" ? "mayorista" : "minorista", ref: s.id, at: s.createdAt, day, label: items.map((l) => `${l.quantity} × ${l.title}`).join(", "),
       revenueMinor: revenue, grossMinor: items.reduce((sum, l) => sum + l.unitPriceMinor * l.quantity, 0), discountMinor: items.reduce((sum, l) => sum + l.discountMinor, 0),
       costMinor: cost, costPending: cost === null, commissionMinor: tracked ? 0 : commission, collectedMinor: collected, outstandingMinor: outstanding,

@@ -20,7 +20,16 @@ import { applyOverrides } from "@/features/catalog/overrides";
 const all = realCatalog.products.filter((product) => (product.game ?? "pokemon") === "pokemon");
 const collectibles = [...figures, ...balls];
 const collectibleIds = new Set(collectibles.map((p) => p.id));
-const zh = all.filter((p) => p.language === "zh" && !collectibleIds.has(p.id) && !p.id.startsWith("zh-151-") && !p.id.startsWith("zh-30th-") && !["zh-30-zhounian-caja", "zh-black-bolt-slim-caja", "zh-white-flare-slim-caja"].includes(p.id));
+const zhAll = all.filter((p) => p.language === "zh" && !collectibleIds.has(p.id) && !p.id.startsWith("zh-151-") && !p.id.startsWith("zh-30th-") && !["zh-30-zhounian-caja", "zh-black-bolt-slim-caja", "zh-white-flare-slim-caja"].includes(p.id));
+/**
+ * Lote original de las 16 carpetas (13/10/2026). Las tandas posteriores del dueño (cajas Slim/Jumbo y Gem Pack con precio USD del 24/11/2026,
+ * borradores del 02/12/2026) tienen sus propias reglas y se prueban aparte al final del archivo.
+ */
+// Gem Pack Vol. 6 nació en este lote y la tanda del 24/11/2026 la redefinió con el mismo id (SKU, fotos y precio USD nuevos):
+// cuenta como ficha del lote, pero precio, fotos y textos se prueban con la tanda nueva.
+const REDEFINED = new Set(["zh-baoshibao-vol6-caja"]);
+const zh = zhAll.filter((p) => p.createdAt === "2026-10-13" || REDEFINED.has(p.id));
+const zhLater = zhAll.filter((p) => !zh.includes(p));
 /** Fichas chinas publicadas (sin las retiradas). */
 const zhPub = zh.filter((p) => p.active);
 const zhExp = realCatalog.expansions.filter((e) => e.language === "zh" && !["zh-black-bolt", "zh-white-flare"].includes(e.id));
@@ -44,7 +53,8 @@ describe("catálogo chino: cobertura de las 16 fuentes y formatos", () => {
   it("las 16 fuentes del dueño están representadas por al menos una ficha y cada ficha cita su fuente", () => {
     expect(datos.fuentes).toHaveLength(17);
     for (const fu of datos.fuentes) {
-      expect(zh.some((p) => p.sku.includes(fu.id)), fu.id).toBe(true);
+      // La fuente se reconoce por el SKU original o, si la ficha se redefinió después, por el registro del lote (`fuente`).
+      expect(zh.some((p) => p.sku.includes(fu.id) || datos.productos.some((d) => d.fuente === fu.id && d.id === p.id)) || zhLater.some((p) => datos.productos.some((d) => d.fuente === fu.id && d.id === p.id)), fu.id).toBe(true);
       const src = realCatalog.sources.find((s) => s.id === `zh-src-${fu.id}`);
       expect(src?.url, fu.id).toBe(fu.url);
     }
@@ -116,8 +126,17 @@ describe("catálogo chino: cobertura de las 16 fuentes y formatos", () => {
 
 describe("catálogo chino: precio y stock no se inventan; compra deshabilitada", () => {
   it("todas las fichas chinas quedan «Precio a confirmar» y no comprables; el servidor las rechaza aunque lleguen precio y cantidad", () => {
+    // El dueño cargó después precio USD a Gem Pack Vol. 6 (tanda del 24/11/2026) y a la caja de Terastal Gathering: no se inventó, pero sin stock siguen sin poder comprarse.
+    const priced = new Set(["zh-baoshibao-vol6-caja", "zh-taijing-shengju-caja"]);
     for (const p of zh) {
-      expect(p.priceMinor, p.sku).toBeNull();
+      expect(p.priceMinor, p.sku).toBeNull(); // nunca un precio en pesos inventado
+      if (priced.has(p.id)) {
+        expect(p.priceUsdMinor, p.sku).toBeGreaterThan(0);
+        expect(p.stockQuantity ?? 0, p.sku).toBe(0);
+        expect(isPurchasable(p), p.sku).toBe(false);
+        continue;
+      }
+      expect(p.priceUsdMinor ?? null, p.sku).toBeNull();
       expect(p.stockQuantity, p.sku).toBeNull();
       expect(commercialState(p)).toBe("pending");
       expect(isPurchasable(p)).toBe(false);
@@ -158,7 +177,14 @@ describe("catálogo chino: fotos propias del proyecto, con procedencia", () => {
           expect(i.status).toBe("reference");
           continue;
         }
-        expect(i.src.startsWith("/images/products/zh/"), p.id).toBe(true);
+        if (!i.src.startsWith("/images/products/zh/")) {
+          // Portadas recortadas que el dueño aportó después (Vol. 6 y caja de Terastal): siguen siendo referencia de proveedor, nunca foto del stock.
+          expect(fs.existsSync(pub(i.src)), i.src).toBe(true);
+          expect(i.source, i.src).toBe("supplier");
+          expect(i.status, i.src).toBe("reference");
+          expect(i.license, i.src).toBeTruthy();
+          continue;
+        }
         expect(i.source).toBe("supplier");
         expect(i.status).toBe("reference");
         expect(i.view, i.src).toBeDefined();
@@ -182,12 +208,9 @@ describe("catálogo chino: fotos propias del proyecto, con procedencia", () => {
   });
 
   it("la primera imagen de cada ficha es la unidad vendida (sobre, caja o kit); los gráficos de contenido van después y se rotulan", () => {
-    // Única excepción documentada: el material del proveedor de 宝石包 VOL.6 no trae una foto limpia de la caja (solo un render
-    // diminuto dentro de un cartel), así que la primera imagen son los sobres que trae, rotulados como tales.
-    const sinFotoDeLaUnidad = ["zh-baoshibao-vol6-caja"];
+    // 宝石包 VOL.6 era la excepción (no había foto limpia de la caja); desde la tanda del 24/11/2026 tiene portada de la caja cerrada.
     for (const p of zh) {
-      if (!sinFotoDeLaUnidad.includes(p.id)) expect(p.images[0].view, p.id).not.toBe("contents");
-      else expect(p.images[0].alt).toMatch(/sobres de .* que trae la caja/);
+      expect(p.images[0].view, p.id).not.toBe("contents");
       for (const i of p.images.slice(1).filter((x) => x.view === "contents")) expect(i.alt).toMatch(/según el gráfico del proveedor/);
     }
   });
@@ -195,15 +218,18 @@ describe("catálogo chino: fotos propias del proyecto, con procedencia", () => {
 
 describe("catálogo chino: búsqueda y filtros", () => {
   it("idioma, formato y colección", () => {
-    expect(f({ idioma: "zh" })).toHaveLength(43);
-    expect(f({ idioma: "ja" })).toHaveLength(22); // 16 + las seis cajas del 14/10/2026
+    // Conteos públicos al 05/12/2026: incluyen las cajas chinas Slim/Jumbo/Gem Pack (24/11/2026) y las japonesas del 24 al 30/11/2026.
+    // Los borradores del 02/12/2026 están inactivos y no cuentan.
+    expect(f({ idioma: "zh" })).toHaveLength(57);
+    expect(f({ idioma: "ja" })).toHaveLength(29); // 22 + siete cajas del 24 al 30/11/2026
     expect(f({ formato: "kit" })).toHaveLength(5);
-    expect(f({ formato: "especial" })).toHaveLength(10);
+    expect(f({ formato: "especial" })).toHaveLength(12);
     expect(f({ formato: "ilustraciones" })).toHaveLength(2);
-    expect(f({ formato: "caja", idioma: "zh" })).toHaveLength(9);
-    expect(f({ formato: "caja" })).toHaveLength(23);
+    expect(f({ formato: "caja", idioma: "zh" })).toHaveLength(21);
+    expect(f({ formato: "caja" })).toHaveLength(42);
     expect(f({ formato: "sobre" })).toHaveLength(24); // 8 japoneses + 16 chinos
-    expect(f({ expansion: "zh-gongzhu-rongguang" })).toHaveLength(1); // el de 20 cartas fue retirado
+    // el sobre de 20 cartas fue retirado; queda el de 5 y la caja Slim del 24/11/2026
+    expect(f({ expansion: "zh-gongzhu-rongguang" }).map((p) => p.id).sort()).toEqual(["zh-gongzhu-rongguang-slim-caja", "zh-gongzhu-rongguang-sobre-5"]);
     expect(f({ expansion: "zh-30-zhounian" })).toHaveLength(11);
   });
   it("se busca por nombre chino, por romanización, por código del envase y por texto en español", () => {
@@ -214,21 +240,25 @@ describe("catálogo chino: búsqueda y filtros", () => {
     expect(f({ q: "ogerpon" })).toHaveLength(2);
     expect(f({ q: "storm" })).toHaveLength(2); // sigue encontrando las japonesas
   });
-  it("paginación: 65 sellados públicos en 6 páginas, accesorios solo como adicionales", () => {
-    expect(f({})).toHaveLength(65);
-    expect(Math.ceil(f({}).length / 12)).toBe(6);
+  it("paginación: 86 sellados públicos en 8 páginas, accesorios solo como adicionales", () => {
+    expect(f({})).toHaveLength(86);
+    expect(Math.ceil(f({}).length / 12)).toBe(8);
   });
 });
 
-it("las tres figuras y las dos Poké Balls tienen ficha, foto y contenido, con precio pendiente y stock inicial cero", () => {
+it("las tres figuras y las dos Poké Balls tienen ficha, foto y contenido, precio USD del dueño y stock inicial cero", () => {
   expect(collectibleIds.size).toBe(5);
   expect(f({ idioma: "zh", formato: "especial" }).filter((p) => collectibleIds.has(p.id))).toHaveLength(5);
   for (const p of collectibles) {
-    expect(p).toMatchObject({ kind: "special-box", stockQuantity: 0, priceMinor: null, priceUsdMinor: null });
-    expect(p.contents.length).toBeGreaterThan(0);
-    expect(p.images[0]).toMatchObject({ status: "reference", view: "front" });
-    expect(fs.existsSync(pub(p.images[0].src)), p.id).toBe(true);
-    expect(isPurchasable(p)).toBe(false);
+    // precio USD cargado por el dueño; sin stock no se pueden comprar
+    const live = all.find((x) => x.id === p.id)!;
+    expect(live).toMatchObject({ kind: "special-box", stockQuantity: 0, priceMinor: null });
+    expect(live.priceUsdMinor ?? 0).toBeGreaterThan(0);
+    expect(live.contents.length).toBeGreaterThan(0);
+    expect(live.images[0].status).toBe("reference");
+    expect(["front", "closed"]).toContain(live.images[0].view);
+    expect(fs.existsSync(pub(live.images[0].src)), p.id).toBe(true);
+    expect(isPurchasable(live)).toBe(false);
   }
 });
 
@@ -286,7 +316,8 @@ describe("catálogo chino: nombre principal en inglés, nombres anteriores como 
   });
   it("las fichas conservan slug, id y SKU", () => {
     expect(zh.map((p) => p.slug)).toEqual(zh.map((p) => p.id));
-    expect(zh.find((p) => p.sku === "ZH-1070975018438")!.slug).toBe("zh-baoshibao-vol6-caja");
+    // la tanda del 24/11/2026 cambió el SKU de Vol. 6 (ZH-1070975018438 → ZH-CBB6-BOX) pero conservó id y slug
+    expect(zh.find((p) => p.sku === "ZH-CBB6-BOX")!.slug).toBe("zh-baoshibao-vol6-caja");
   });
   it("kits y cajas especiales: nombre inglés propio con su denominación y sin colección única", () => {
     const kit = zh.find((p) => p.id === "zh-kit-mengleigu-ex")!;
@@ -312,7 +343,7 @@ describe("catálogo chino: sobres individuales de 20 cartas retirados", () => {
       expect(all.find((p) => p.id === id)!.active, id).toBe(true);
     }
     // las cajas japonesas que traen 20 sobres no se tocan
-    expect(all.filter((p) => p.language === "ja").every((p) => p.active)).toBe(true);
+    expect(all.filter((p) => p.language === "ja" && !p.draftNote).every((p) => p.active)).toBe(true); // los borradores del 02/12/2026 esperan revisión
   });
   it("no aparecen en búsquedas, filtros ni conteos públicos", () => {
     for (const p of retirados) {
@@ -348,7 +379,8 @@ describe("catálogo chino: cajas con cantidades confirmadas o pendientes, sin co
     expect(p.contents[0]).toMatchObject({ label: "Sobres por caja", quantity: 18 });
     expect(p.contents[1]).toMatchObject({ label: "Cartas por sobre", quantity: 4 });
     expect(p.description + p.contents.map((c) => c.note ?? "").join(" ")).not.toMatch(/se confirma con el proveedor|盲盒|unidad de venta/);
-    expect(p.description).toContain("每盒18包");
+    expect(p.description).toContain("宝石包 VOL.6");
+    expect(p.description).toContain("18 sobres de 4 cartas");
   });
   it("las cajas estándar indican la cantidad por formato y citan la referencia comercial", () => {
     for (const [id, packs] of [["zh-shengxiang-xingyin-caja", 20], ["zh-anying-duohui-caja", 20], ["zh-taijing-shengju-caja", 10]] as const) {
@@ -361,6 +393,28 @@ describe("catálogo chino: cajas con cantidades confirmadas o pendientes, sin co
   });
   it("Terastal Gathering: la caja de 10 sobres y el sobre de 10 cartas son fichas distintas", () => {
     expect(caja("zh-taijing-shengju-caja").description).toContain("10 sobres de 10 cartas");
-    expect(caja("zh-taijing-shengju-caja").images.map((i) => i.view)).toEqual(["closed", "detail", "detail"]);
+    expect(caja("zh-taijing-shengju-caja").images.map((i) => i.view)).toEqual(["closed", "closed", "detail", "detail"]); // portada recortada agregada adelante
+  });
+});
+
+describe("catálogo chino: tandas posteriores del dueño (24/11/2026 y borradores del 02/12/2026)", () => {
+  it("las cajas publicadas después tienen precio base en USD cargado, ningún precio en pesos fijo inventado y stock inicial cero o desconocido", () => {
+    const pubLater = zhLater.filter((p) => p.active);
+    expect(pubLater.length).toBeGreaterThan(0);
+    for (const p of pubLater) {
+      expect(p.region, p.id).toBe("CN");
+      expect(p.priceUsdMinor ?? 0, p.id).toBeGreaterThan(0);
+      expect(p.stockQuantity ?? 0, p.id).toBe(0);
+      expect(isPurchasable(p), p.id).toBe(false);
+      expect(p.images.every((i) => i.status !== "demo" || i.src === "/images/products/foto-pendiente.svg"), p.id).toBe(true);
+    }
+  });
+  it("los borradores del 02/12/2026 no se publican solos y no aparecen en la tienda", () => {
+    const drafts = zhLater.filter((p) => p.draftNote);
+    expect(drafts.length).toBeGreaterThan(0);
+    for (const p of drafts) {
+      expect(p.active, p.id).toBe(false);
+      expect(f({ q: p.sku }).map((x) => x.id), p.id).not.toContain(p.id);
+    }
   });
 });

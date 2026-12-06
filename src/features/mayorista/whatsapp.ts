@@ -9,7 +9,7 @@ const KEY = "wholesale_order_whatsapp";
 
 export async function readWholesaleWhatsapp(db: Db) {
   const [row] = await db.select({ value: adminSettings.value }).from(adminSettings).where(eq(adminSettings.key, KEY));
-  return parseWhatsappNumber(row?.value) ?? getWhatsappNumber();
+  return parseWhatsappNumber(row?.value) ?? await getWhatsappNumber();
 }
 
 export async function saveWholesaleWhatsapp(db: Db, raw: unknown, email: string) {

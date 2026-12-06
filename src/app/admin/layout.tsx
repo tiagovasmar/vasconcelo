@@ -16,12 +16,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link href="/admin" className="display text-xl italic tracking-tight" aria-label={`${store.name}, inicio del administrador`}>{store.name}</Link>
             <span className="eyebrow text-gold">Panel del dueño</span>
           </div>
+          <form action="/admin/buscar" role="search" className="order-3 flex w-full gap-1 sm:order-none sm:w-auto sm:flex-1 sm:max-w-sm">
+            <input type="search" name="q" placeholder="Buscar venta, cliente, producto…" aria-label="Buscar en el panel" className="min-h-10 min-w-0 flex-1 rounded-md border border-paper/30 bg-paper/95 px-3 text-sm text-ink placeholder:text-ink/55" />
+            <button className="min-h-10 rounded-md bg-gold px-3 text-sm font-semibold text-ink">Buscar</button>
+          </form>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <AdminNotificationsLink />
             <Link href="/" className="inline-flex min-h-10 items-center text-sm underline-offset-4 hover:underline">Ver la tienda ↗</Link>
           </div>
         </header>
-        <div className="grid min-h-[calc(100dvh-4rem)] min-w-0 lg:grid-cols-[11rem_minmax(0,1fr)]">
+        <div className="grid min-h-[calc(100dvh-4rem)] min-w-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[11rem_minmax(0,1fr)]">
           <Suspense fallback={<div className="min-w-0 lg:col-span-2">{children}</div>}>
             <AdminNavigation>{children}</AdminNavigation>
           </Suspense>

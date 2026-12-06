@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import type { Tx } from "@/db/lock";
-import { accountingExpenses, orderPayments, orderTracks, sales, storefrontVisits } from "@/db/schema";
+import { accountingExpenses, orderPayments, orderTracks, saleCollectionPlans, salePayments, sales, storefrontVisits } from "@/db/schema";
 import { accountingDateFilter, accountingDay, saleAccountingDay, type AccountingPeriod } from "./period";
 import { SaleError } from "@/features/sales/errors";
 
@@ -57,7 +57,10 @@ export async function accountingOverview(db: Db, period: AccountingPeriod = {}) 
     db.select().from(accountingExpenses).where(eq(accountingExpenses.paymentMethod, "pendiente")).orderBy(desc(accountingExpenses.spentAt), desc(accountingExpenses.createdAt)),
     db.select({
       gross: sql<string>`coalesce(sum(${sales.totalMinor}), 0)`,
-      net: sql<string>`coalesce(sum(case when ${sales.paymentMethod} like 'tarjeta%' then ${sales.receivedMinor} else ${sales.totalMinor} end), 0)`,
+      // Con cobro en partes, lo cobrado son los cobros confirmados de la venta (seña, saldo), no el total.
+      net: sql<string>`coalesce(sum(case when exists (select 1 from ${saleCollectionPlans} where ${saleCollectionPlans.saleId} = ${sales.id})
+        then (select coalesce(sum(${salePayments.amountMinor}), 0) from ${salePayments} where ${salePayments.saleId} = ${sales.id} and ${salePayments.status} = 'confirmado')
+        when ${sales.paymentMethod} like 'tarjeta%' then ${sales.receivedMinor} else ${sales.totalMinor} end), 0)`,
       pending: sql<string>`count(*) filter (where ${sales.paymentMethod} like 'tarjeta%' and ${sales.receivedMinor} is null)`,
     }).from(sales).where(and(eq(sales.status, "registrada"), accountingDateFilter(saleAccountingDay, period))),
     db.select({ total: sql<string>`coalesce(sum(${accountingExpenses.amountMinor}), 0)` }).from(accountingExpenses).where(expenseFilter),

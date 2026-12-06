@@ -13,7 +13,7 @@ test("inicio: Cajas y Sobres abren el catálogo filtrado; Packs es «Próximamen
   await expect(cat.locator("a[href*='formato=pack']")).toHaveCount(0);
   // el orden: banner, categorías, cartas destacadas, colecciones (japonesas y chinas juntas); ya no hay una sección china aparte
   const order = await page.$$eval("main section[aria-labelledby]", (s) => s.map((x) => x.getAttribute("aria-labelledby")!));
-  expect(order[0]).toBe("banner-title-storm-emeralda");
+  expect(order.find((id) => id.startsWith("banner-title-"))).toBe("banner-title-aura-seeker");
   expect(order.filter((x) => !x.startsWith("banner-title")).slice(0, 5)).toEqual(["whatsapp-group-title", "cat-title", "cards-title", "collections-title", "feat-title"]);
   expect(order).not.toContain("zh-title");
 

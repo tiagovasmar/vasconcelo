@@ -49,7 +49,11 @@ function deliveryPayload(d: DeliveryDraft) {
   return { method: d.method };
 }
 
-export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }) {
+/** Textos informativos editables desde /admin/tienda. No cambian precios, descuentos ni stock. */
+export type CartInfoTexts = { pickupNotice: string; payOnDelivery: string };
+const defaultInfo: CartInfoTexts = { pickupNotice: PICKUP_NOTICE, payOnDelivery: PAY_ON_DELIVERY_NOTICE };
+
+export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappConfigured: boolean; info?: CartInfoTexts }) {
   const cart = useCart();
   const { user } = useAccount();
   const prefilled = useRef(false);
@@ -193,7 +197,7 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
                 <Link href={`/productos/${line.product.slug}`} className="font-bold leading-tight hover:underline">{line.product.title}</Link>
                 {line.product.packSize
                   ? <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65" data-testid={`pack-${item.productId}`}>{kindLabel[line.product.kind]} · pack de {line.product.packSize} unidades (cada unidad del carrito es un pack) · SKU {line.product.sku}</p>
-                  : <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65"><LanguageBadge language={line.product.language} size="plain" /> · {kindLabel[line.product.kind]} sellado · SKU {line.product.sku}</p>}
+                  : <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65"><LanguageBadge language={line.product.language} size="plain" /> · {kindLabel[line.product.kind]} · SKU {line.product.sku}</p>}
               </>
             ) : (
               <>
@@ -430,13 +434,13 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
             </div>
           )}
           {delivery.method === "retiro" && (
-            <p className="mt-5 max-w-xl border-l-4 border-emerald bg-emerald/10 p-3 text-sm font-semibold" data-testid="aviso-retiro" role="note">{PICKUP_NOTICE}</p>
+            <p className="mt-5 max-w-xl border-l-4 border-emerald bg-emerald/10 p-3 text-sm font-semibold" data-testid="aviso-retiro" role="note">{info.pickupNotice}</p>
           )}
         </section>
 
         <section aria-labelledby="pago-title" className="border border-ink/25 bg-white/70 p-4 sm:p-6">
           <h2 id="pago-title" className="display text-3xl normal-case">¿Cómo preferís pagar?</h2>
-          {delivery.method === "moto" && <p className="mt-2 text-sm">{PAY_ON_DELIVERY_NOTICE} Confirmá la cobertura por WhatsApp.</p>}
+          {delivery.method === "moto" && <p className="mt-2 text-sm">{info.payOnDelivery} Confirmá la cobertura por WhatsApp.</p>}
           <fieldset className="mt-4 space-y-2" aria-describedby={show("payment") ? "err-payment" : undefined}>
             <legend className="sr-only">Método de pago</legend>
             {paymentMethods.map((m) => (
@@ -460,21 +464,41 @@ export function CartView({ whatsappConfigured }: { whatsappConfigured: boolean }
             <div className="mt-1 flex flex-wrap gap-2"><input key={cart.couponCode} id="cart-coupon" name="coupon" defaultValue={cart.couponCode} maxLength={32} pattern="[A-Za-z0-9_-]{3,32}" placeholder="Ingresá tu código" className="min-h-11 min-w-0 flex-1 border border-ink/30 bg-white px-3 uppercase" /><button type="submit" className="min-h-11 bg-ink px-4 text-white">Aplicar</button>{cart.couponCode && <button type="button" onClick={() => cartActions.setCouponCode("")} className="min-h-11 px-2 underline">Quitar</button>}</div>
             {couponError && <p role="alert" className="mt-2 text-sm text-vermilion">{couponError} Podés quitarlo para continuar.</p>}
             {validation.fresh && validation.data?.couponNotice && <p role="status" className="mt-2 text-sm">{validation.data.couponNotice}</p>}
-            {sp?.promotions?.map((p) => <p key={p.id} className="mt-2 text-sm text-emerald">{p.code || p.name}: −{money(p.discountMinor)}</p>)}
           </form>
           {stockView.length > 0 ? (
-            <>
-              <dl className="mt-4 space-y-2 text-base">
-                <div className="flex justify-between"><dt>{mixed ? "Productos disponibles" : "Productos"} ({units})</dt><dd data-testid="resumen-productos">{money(subtotal)}</dd></div>
-                {comboOff > 0 && <div className="flex justify-between text-emerald"><dt>Descuento combo caja + sobres ({"10"}%)</dt><dd className="font-semibold" data-testid="resumen-descuento-combo">−{money(comboOff)}</dd></div>}
-                <div className="flex justify-between"><dt>Envío</dt><dd className="font-semibold" data-testid="resumen-envio">{envioTexto}</dd></div>
-                <div className="flex items-end justify-between border-t border-ink/20 pt-3"><dt className="text-lg font-bold">{anyOff ? "Subtotal sin descuento" : "Subtotal de productos"}</dt><dd className="text-3xl font-extrabold" data-testid="resumen-subtotal">{money(subtotal)}</dd></div>
-                {promotionOff > 0 && <div className="flex justify-between text-emerald"><dt>Cupones y promociones</dt><dd>−{money(promotionOff)}</dd></div>}
-                {anyOff && <div className="flex items-end justify-between"><dt className="font-bold">Productos con descuento</dt><dd className="text-2xl font-extrabold" data-testid="resumen-total-descuento">{money(totalFinal)}</dd></div>}
+            <div className="mt-4 space-y-3 text-base" data-testid="resumen-grupos">
+              <section aria-labelledby="res-productos" className="rounded-md bg-white/70 p-3">
+                <h3 id="res-productos" className="text-xs font-bold uppercase tracking-[.12em] text-ink/70">Productos</h3>
+                <ul className="mt-2 space-y-1.5 text-sm" data-testid="resumen-lineas">
+                  {stockView.map((v) => {
+                    const pl = pricedOf(v.item.productId);
+                    const pending = v.line?.status === "pending_commercial" || v.line?.status === "unavailable" || v.line?.status === "retired" || v.line?.status === "out_of_stock";
+                    return <li key={v.item.productId} className="flex justify-between gap-3"><span className="min-w-0"><b>{v.item.quantity} ×</b> {v.line?.product?.title ?? v.item.title ?? "Producto"}</span><span className="shrink-0 font-semibold">{pending ? "—" : money(pl?.listTotalMinor ?? unitOf(v) * v.item.quantity)}</span></li>;
+                  })}
+                </ul>
+                <dl className="mt-2 border-t border-ink/15 pt-2">
+                  <div className="flex justify-between"><dt>{mixed ? "Subtotal disponibles" : "Subtotal"} ({units} {units === 1 ? "unidad" : "unidades"})</dt><dd className="font-semibold" data-testid="resumen-productos">{money(subtotal)}</dd></div>
+                </dl>
+              </section>
+              {anyOff && <section aria-labelledby="res-descuentos" className="rounded-md bg-white/70 p-3 text-emerald">
+                <h3 id="res-descuentos" className="text-xs font-bold uppercase tracking-[.12em]">Descuentos</h3>
+                <dl className="mt-2 space-y-1 text-sm">
+                  {comboOff > 0 && <div className="flex justify-between"><dt>Combo caja + sobres ({"10"}%)</dt><dd className="font-semibold" data-testid="resumen-descuento-combo">−{money(comboOff)}</dd></div>}
+                  {promotionOff > 0 && (sp?.promotions?.length ? sp.promotions.map((p) => <div key={p.id} className="flex justify-between"><dt>{p.code || p.name}</dt><dd className="font-semibold">−{money(p.discountMinor)}</dd></div>) : <div className="flex justify-between"><dt>Cupones y promociones</dt><dd className="font-semibold">−{money(promotionOff)}</dd></div>)}
+                </dl>
+              </section>}
+              <section aria-labelledby="res-envio" className="rounded-md bg-white/70 p-3">
+                <h3 id="res-envio" className="text-xs font-bold uppercase tracking-[.12em] text-ink/70">Envío</h3>
+                <dl className="mt-2 text-sm"><div className="flex justify-between gap-3"><dt>{delivery.method === "retiro" ? `Retiro en ${PICKUP_ADDRESS}` : delivery.method === "andreani" ? "Andreani" : delivery.method === "moto" ? "Moto CABA/AMBA" : "Sin elegir"}</dt><dd className="shrink-0 font-semibold" data-testid="resumen-envio">{delivery.method === "retiro" ? "Sin costo" : "Se cotiza aparte"}</dd></div></dl>
+              </section>
+              <dl className="border-t-2 border-ink pt-3">
+                {anyOff && <div className="flex justify-between text-sm text-ink/70"><dt>Antes de descuentos</dt><dd data-testid="resumen-subtotal"><s>{money(subtotal)}</s></dd></div>}
+                <div className="flex items-end justify-between gap-3"><dt className="text-lg font-bold leading-tight">{delivery.method === "retiro" ? "Total a pagar" : "Total de productos"}</dt><dd className="text-3xl font-extrabold" data-testid={anyOff ? "resumen-total-descuento" : "resumen-subtotal"}>{money(totalFinal)}</dd></div>
+                {delivery.method !== "retiro" && <p className="mt-1 text-sm font-semibold" data-testid="resumen-envio-aparte">+ envío, que se cotiza y se coordina aparte por WhatsApp.</p>}
               </dl>
-              <div className="min-h-[3.1rem]">{fx && stockView.some((v) => v.line?.unitPriceUsdMinor) && <p className="mt-1 text-xs text-ink/70" data-testid="resumen-fx">Precios en pesos calculados con {fx.mode === "manual" ? "la cotización fijada por la tienda" : "el dólar blue (venta)"} a {formatRate(fx.rate10k)} por dólar, redondeados a múltiplos de $100 por unidad. La consulta que prepares guarda esta cotización.</p>}</div>
-              <p className="mt-1 text-xs text-ink/70">{mixed ? "No incluye los productos por encargo (sin cotizar). " : ""}{storeCheckout ? (delivery.method === "retiro" ? "El horario de retiro se coordina por WhatsApp." : "El envío se cotiza y se paga aparte; lo coordinamos por WhatsApp.") : delivery.method === "retiro" ? "El importe final y el horario de retiro se confirman por WhatsApp." : "Envío e importe final se confirman por WhatsApp."}</p>
-            </>
+              <div className="min-h-[3.1rem]">{fx && stockView.some((v) => v.line?.unitPriceUsdMinor) && <p className="text-xs text-ink/70" data-testid="resumen-fx">Precios en pesos calculados con {fx.mode === "manual" ? "la cotización fijada por la tienda" : "el dólar blue (venta)"} a {formatRate(fx.rate10k)} por dólar, redondeados a múltiplos de $100 por unidad. La consulta que prepares guarda esta cotización.</p>}</div>
+              <p className="text-xs text-ink/70">{mixed ? "No incluye los productos por encargo (sin cotizar). " : ""}{storeCheckout ? (delivery.method === "retiro" ? "El horario de retiro se coordina por WhatsApp." : "") : delivery.method === "retiro" ? "El importe final y el horario de retiro se confirman por WhatsApp." : "Envío e importe final se confirman por WhatsApp."}</p>
+            </div>
           ) : (
             <dl className="mt-4 space-y-2 text-base">
               <div className="flex justify-between"><dt>Productos con precio</dt><dd data-testid="resumen-productos">—</dd></div>

@@ -24,11 +24,11 @@ export default async function ConsultaDeCuenta({ params }: { params: Promise<{ r
     <Link href="/cuenta/consultas" className="text-sm font-semibold underline">Volver a mis pedidos</Link>
     <h1 className="mt-3 text-3xl font-semibold">Tu preventa</h1>
     <p className="mt-2 text-sm">Entrega elegida · {describeDelivery(inquiry.delivery)}</p>
-    <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} />
+    <OrderTracking view={view} whatsappNumber={await getWhatsappNumber()} />
   </div>;
   return (
     <ConsultaDetail
-      tracking={view ? <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} /> : null}
+      tracking={view ? <OrderTracking view={view} whatsappNumber={await getWhatsappNumber()} /> : null}
       inquiry={inquiry}
       payFirst={stockTransferPhase(view)}
       autoOpen={false}

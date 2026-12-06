@@ -49,9 +49,14 @@ describe("lote de precios de venta (USD)", () => {
     // variantes retiradas de 20 cartas y productos fuera del lote: siguen sin precio
     for (const p of v.filter((x) => x.retired)) expect(p.priceUsdMinor, p.id).toBeNull();
     expect(usd("zh-30-zhounian-caja")).toBe(14_000);
-    expect(v.filter((p) => p.priceUsdMinor !== null)).toHaveLength(lote.items.length + 3);
+    // Con precio: el lote + los precios base que ya trae el catálogo (tandas posteriores del dueño, p. ej. las cajas del 24/11/2026). Nada más.
+    const loteIds = new Set(lote.items.map((i) => i.id));
+    const conPrecioBase = base.filter((p) => !loteIds.has(p.id) && p.priceUsdMinor != null).map((p) => p.id).sort();
+    expect(v.filter((p) => p.priceUsdMinor != null && !loteIds.has(p.id)).map((p) => p.id).sort()).toEqual(conPrecioBase);
+    expect(v.filter((p) => p.priceUsdMinor !== null)).toHaveLength(lote.items.length + conPrecioBase.length);
+    for (const id of conPrecioBase) expect(usd(id), id).toBe(base.find((p) => p.id === id)!.priceUsdMinor); // la carga no pisa el precio base
     expect(usd("zh-taijing-shengju-sobre-10")).toBeNull();
-    expect(usd("zh-taijing-shengju-caja")).toBeNull();
+    expect(usd("zh-taijing-shengju-caja")).toBe(11_500); // precio base cargado por el dueño después de este lote
   });
 
   it("convierte con el dólar blue y redondea a múltiplos de $100 (mitades hacia arriba)", async () => {

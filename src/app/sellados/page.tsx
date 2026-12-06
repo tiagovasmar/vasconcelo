@@ -6,7 +6,8 @@ import { ProductCard } from "@/components/product-card";
 import { FxNote } from "@/components/fx-note";
 import { ArrowIcon } from "@/components/icons";
 import { listExpansions, listProducts } from "@/features/catalog/data";
-import { filterProducts, hasActiveFilters, isAvailable, paginate, parseQuery, toSearchParams, type CatalogQuery, type RawParams } from "@/features/catalog/query";
+import { publicUpcoming } from "@/features/importaciones/public-upcoming";
+import { availabilityFilters, filterProducts, hasActiveFilters, isAvailable, paginate, parseQuery, toSearchParams, type CatalogQuery, type RawParams } from "@/features/catalog/query";
 import { kindSlug, languageLabel } from "@/content/schema";
 import { catalogHref, gameLabel, gameSearchParams, parseGame } from "@/content/games";
 import { GameNavigation } from "@/components/game-navigation";
@@ -15,6 +16,27 @@ export const metadata: Metadata = {
   title: "Todos los sellados",
   description: "Sobres, cajas y mazos de Pokémon, One Piece y Dragon Ball. Buscá por nombre o código y filtrá por formato, idioma, disponibilidad y precio.",
 };
+
+const formatOrder: Array<[Exclude<CatalogQuery["kind"], "">, string]> = [["box", "Cajas"], ["booster", "Sobres"], ["special-box", "Cajas especiales"], ["kit", "Kits de mazo"], ["bundle", "Bundles"], ["pack", "Packs"], ["illustration-set", "Sets de ilustraciones"], ["accessory", "Accesorios"]];
+
+/** Fila de accesos rápidos: en el celular se desliza de costado (una sola línea, sin mover la página); en pantallas grandes se acomoda en varias líneas. */
+function ChipRow({ label: text, short, children }: { label: string; short?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <p className="w-[4.6rem] shrink-0 text-[.68rem] font-bold uppercase tracking-[.1em] text-ink/70 sm:w-28">{short ? <><span className="sm:hidden" aria-hidden="true">{short}</span><span className="max-sm:sr-only">{text}</span></> : text}</p>
+      <div className="-mr-4 flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 pr-4 [scrollbar-width:none] sm:mr-0 sm:flex-wrap sm:overflow-visible sm:pr-0">{children}</div>
+    </div>
+  );
+}
+
+function Chip({ href, active, children, testId }: { href: string; active: boolean; children: React.ReactNode; testId?: string }) {
+  return (
+    <Link href={href} aria-current={active ? "page" : undefined} data-testid={testId}
+      className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition hover:border-emerald ${active ? "border-emerald bg-emerald text-white" : "border-ink/25 bg-white text-ink"}`}>
+      {children}
+    </Link>
+  );
+}
 
 const field = "h-12 w-full border border-ink/40 bg-white px-3 text-base sm:text-sm";
 const label = "mb-1 block text-[.68rem] font-bold uppercase tracking-[.14em] text-ink/70";
@@ -30,17 +52,20 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
   const sortKey = (u: URLSearchParams) => [...u.entries()].map(([k, v]) => `${k}=${v}`).sort().join("&");
   if (sortKey(canonical) !== sortKey(current)) redirect(pageHref(q, q.page));
   const hasExpansions = game === "pokemon" || game === "todos";
-  const expansions = hasExpansions ? await listExpansions() : [];
+  const [expansions, products, upcoming] = await Promise.all([hasExpansions ? listExpansions() : [], listProducts(), publicUpcoming()]);
   // Solo se ofrecen idiomas y expansiones que tienen productos activos en el catálogo actual.
-  const activos = (await listProducts()).filter((product) => game === "todos" || (product.game ?? "pokemon") === game);
+  const activos = products.filter((product) => game === "todos" || (product.game ?? "pokemon") === game);
   const idiomas = Object.entries(languageLabel).filter(([k]) => k !== "na" && activos.some((p) => p.language === k)); // «No aplica» (accesorios) no es un idioma que se filtre
   const conProductos = expansions.filter((e) => activos.some((p) => p.expansionIds.includes(e.id)));
-  const result = paginate(filterProducts(activos, expansions, q), q.page);
+  const result = paginate(filterProducts(activos, expansions, q, upcoming), q.page);
   const active = hasActiveFilters(q);
   const soloStock = q.availability === "stock";
   const stockTotal = activos.filter(isAvailable).length;
   const soloFiltroStock = soloStock && !q.q && !q.kind && !q.language && !q.expansion && q.minPrice === null && q.maxPrice === null;
-  const activeCount = [q.q, q.kind, q.language, q.expansion, q.availability === "stock", q.minPrice !== null, q.maxPrice !== null].filter(Boolean).length;
+  const activeCount = [q.expansion, q.minPrice !== null, q.maxPrice !== null, q.sort !== "nuevos"].filter(Boolean).length;
+  const formatos = formatOrder.filter(([kind]) => activos.some((p) => p.kind === kind));
+  // Una búsqueda dentro de un juego que no encuentra nada avisa si hay resultados en los demás juegos (la búsqueda global no queda limitada a Pokémon).
+  const otherGames = q.q && game !== "todos" && result.total === 0 ? filterProducts(products, expansions.length ? expansions : await listExpansions(), { ...q, page: 1 }, upcoming).length : 0;
 
   return (
     <>
@@ -68,40 +93,42 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
             </nav>
           </div>
 
-          <div className="mt-3 sm:mt-5"><GameNavigation current={game === "todos" ? undefined : game} emphasizePokemon={false} /></div>
+          <form method="get" action="/sellados" role="search" aria-label="Buscar productos" className="mt-3 sm:mt-5">
+            <label htmlFor="f-q" className="sr-only">Buscar por nombre, código, SKU o referencia en inglés</label>
+            <div className="flex max-w-2xl gap-2">
+              {game !== "pokemon" && <input type="hidden" name="juego" value={game} />}
+              {[...toSearchParams({ ...q, q: "", page: 1 }).entries()].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+              <input id="f-q" name="q" type="search" defaultValue={q.q} placeholder="Nombre, código (SV9, OP-14), SKU o inglés" maxLength={80} enterKeyHint="search" className={field + " min-w-0 rounded-lg"} data-testid="buscador-catalogo" />
+              <button type="submit" className="min-h-12 shrink-0 rounded-lg bg-emerald px-4 text-sm font-bold text-white hover:bg-ink">Buscar</button>
+            </div>
+          </form>
+
+          <div className="mt-3 space-y-2 sm:mt-4" data-testid="accesos-filtros">
+            <ChipRow label="Juego">
+              <GameNavigation current={game} includeAll compact params={toSearchParams({ q: q.q, availability: q.availability, kind: q.kind, language: q.language, sort: q.sort })} />
+            </ChipRow>
+            <ChipRow label="Disponibilidad" short="Stock">
+              {availabilityFilters.map(({ id, label: text }) => <Chip key={id} href={pageHref({ ...q, availability: id }, 1)} active={q.availability === id} testId={`disp-${id}`}>{text}</Chip>)}
+            </ChipRow>
+            <ChipRow label="Formato">
+              <Chip href={pageHref({ ...q, kind: "" }, 1)} active={!q.kind}>Todos</Chip>
+              {formatos.map(([kind, text]) => <Chip key={kind} href={pageHref({ ...q, kind }, 1)} active={q.kind === kind}>{text}</Chip>)}
+            </ChipRow>
+            {idiomas.length > 1 && <ChipRow label="Idioma">
+              <Chip href={pageHref({ ...q, language: "" }, 1)} active={!q.language}>Todos</Chip>
+              {idiomas.map(([k, v]) => <Chip key={k} href={pageHref({ ...q, language: k as CatalogQuery["language"] }, 1)} active={q.language === k}>{v}</Chip>)}
+            </ChipRow>}
+          </div>
 
           <div className="mt-3 sm:mt-6">
             <FilterShell activeCount={activeCount}>
-              <form method="get" action="/sellados" role="search" aria-label="Buscar y filtrar" className="px-4 pb-4 pt-4 lg:p-0">
+              <form id="catalog-filters" method="get" action="/sellados" aria-label="Filtros del catálogo" className="px-4 pb-4 pt-4 lg:p-0">
                 {game !== "pokemon" && <input type="hidden" name="juego" value={game} />}
-                <div className={`grid gap-3 ${hasExpansions ? "lg:grid-cols-[2fr_repeat(3,1fr)]" : "lg:grid-cols-[2fr_repeat(2,1fr)]"}`}>
-                  <div>
-                    <label htmlFor="f-q" className={label}>Buscar</label>
-                    <input id="f-q" name="q" type="search" defaultValue={q.q} placeholder="Nombre, expansión o código" maxLength={80} className={field} />
-                  </div>
-                  <div>
-                    <label htmlFor="f-formato" className={label}>Formato</label>
-                    <select id="f-formato" name="formato" defaultValue={q.kind ? kindSlug[q.kind] : ""} className={field}>
-                      <option value="">Todos</option>
-                      <option value="sobre">Sobres</option>
-                      <option value="pack">Packs</option>
-                      <option value="caja">Cajas</option>
-                      <option value="bundle">Bundles</option>
-                      <option value="kit">Kits de mazo</option>
-                      <option value="especial">Cajas especiales</option>
-                      <option value="ilustraciones">Sets de ilustraciones</option>
-                      {activos.some((p) => p.kind === "accessory") && <option value="accesorios">Accesorios</option>}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="f-idioma" className={label}>Idioma</label>
-                    <select id="f-idioma" name="idioma" defaultValue={q.language} className={field}>
-                      <option value="">Todos</option>
-                      {idiomas.map(([k, v]) => (
-                        <option key={k} value={k}>{v}</option>
-                      ))}
-                    </select>
-                  </div>
+                {q.q && <input type="hidden" name="q" value={q.q} />}
+                {q.availability !== "todos" && <input type="hidden" name="disp" value={q.availability} />}
+                {q.kind && <input type="hidden" name="formato" value={kindSlug[q.kind]} />}
+                {q.language && <input type="hidden" name="idioma" value={q.language} />}
+                <div className="grid gap-3">
                   {hasExpansions && <div>
                     <label htmlFor="f-expansion" className={label}>Expansión</label>
                     <select id="f-expansion" name="expansion" defaultValue={q.expansion} className={field}>
@@ -124,15 +151,11 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
                   <div>
                     <label htmlFor="f-orden" className={label}>Ordenar por</label>
                     <select id="f-orden" name="orden" defaultValue={q.sort} className={field}>
-                      <option value="nuevos">Más recientes</option>
+                      <option value="nuevos">En stock primero</option>
                       <option value="precio-asc">Precio: menor a mayor</option>
                       <option value="precio-desc">Precio: mayor a menor</option>
                     </select>
                   </div>
-                  <label className="flex h-12 items-center gap-3 self-end border border-ink/40 bg-white px-3 text-sm lg:mt-0">
-                    <input type="checkbox" name="disp" value="stock" defaultChecked={q.availability === "stock"} className="h-5 w-5 accent-[#0b4032]" />
-                    Solo con stock
-                  </label>
                   <div className="flex gap-2 self-end">
                     <button type="submit" className="h-12 flex-1 bg-ink px-6 text-sm font-bold text-paper hover:bg-emerald lg:flex-none">Aplicar</button>
                     {active && (
@@ -168,15 +191,21 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
             <div className="mt-4 border border-dashed border-ink/40 bg-white/50 p-8 text-center sm:p-14">
               <p className="display text-4xl normal-case sm:text-5xl">No encontramos productos con esos filtros.</p>
               <p className="mx-auto mt-3 max-w-md text-sm text-ink/70">Probá con otra palabra, ampliá el rango de precio o quitá algún filtro.</p>
-              <Link href={catalogHref(game)} className="mt-6 inline-flex items-center gap-3 bg-gold px-6 py-3.5 font-bold hover:bg-ink hover:text-paper">
-                Limpiar filtros <ArrowIcon />
-              </Link>
+              {otherGames > 0 ? (
+                <Link href={catalogHref("todos", toSearchParams({ ...q, page: 1 }))} className="mt-6 inline-flex items-center gap-3 bg-gold px-6 py-3.5 font-bold hover:bg-ink hover:text-paper" data-testid="buscar-todos-los-juegos">
+                  Ver {otherGames} {otherGames === 1 ? "resultado" : "resultados"} en todos los juegos <ArrowIcon />
+                </Link>
+              ) : (
+                <Link href={catalogHref(game)} className="mt-6 inline-flex items-center gap-3 bg-gold px-6 py-3.5 font-bold hover:bg-ink hover:text-paper">
+                  Limpiar filtros <ArrowIcon />
+                </Link>
+              )}
             </div>
           ) : (
             <ul className="mt-3 grid grid-cols-2 gap-x-2.5 gap-y-4 max-[359px]:grid-cols-1 sm:mt-4 sm:gap-5 lg:grid-cols-4">
               {result.items.map((p) => (
                 <li key={p.id}>
-                  <ProductCard product={p} />
+                  <ProductCard product={p} upcoming={upcoming.has(p.id)} />
                 </li>
               ))}
             </ul>

@@ -1,0 +1,340 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "@/db/client";
+import { lockKey } from "@/db/lock";
+import { accountingExpenses, cardAccounts, cardCharges, cardCycleFiles, cardCycles, cardImports, cardMatches, expenseDetails } from "@/db/schema";
+import { SaleError } from "@/features/sales/errors";
+import { getReceiptStore } from "@/server/receipt-store";
+import { CHARGE_KINDS, rowFingerprint } from "./card-parse";
+import { registerExpense } from "./service";
+
+/**
+ * Conciliación de tarjeta por ciclo. REGLA PRINCIPAL: importar filas, confirmar, rechazar, vincular o deshacer SOLO escribe en las tablas card_*.
+ * No crea gastos, no mueve caja, no cambia costos, márgenes ni saldos. El único camino que crea un gasto es `registerExpenseFromCharge`
+ * (acción explícita, revisada y confirmada por el dueño, idempotente por cargo).
+ */
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const Ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const Key = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
+const DAY = 86_400_000;
+const ymdMs = (ymd: string) => Date.parse(`${ymd}T12:00:00-03:00`);
+const arDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
+
+export async function createCard(db: Db, body: unknown) {
+  const parsed = z.object({ alias: z.string().trim().min(2).max(40), last4: z.string().trim().regex(/^\d{4}$/).optional().nullable().or(z.literal("")) }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Escribí un alias y, si querés, solo los últimos 4 dígitos.");
+  if (/\d{5,}/.test(parsed.data.alias.replace(/[\s-]/g, ""))) throw new SaleError(400, "invalid_input", "El alias no puede contener números de tarjeta. Usá un nombre (ej.: «Visa negocio») y los últimos 4 dígitos aparte.");
+  const id = `TJ-${sha(`${parsed.data.alias}|${parsed.data.last4 ?? ""}`).slice(0, 8).toUpperCase()}`;
+  await db.insert(cardAccounts).values({ id, alias: parsed.data.alias, last4: parsed.data.last4 || null, createdAt: Date.now() }).onConflictDoNothing();
+  return { cardId: id };
+}
+
+export async function createCycle(db: Db, body: unknown, email: string) {
+  const DateIn = z.union([Ymd, z.number().int().min(0).transform((n) => arDay.format(new Date(n)))]);
+  const parsed = z.object({ idempotencyKey: Key, cardId: z.string().min(3).max(40), startsOn: DateIn, endsOn: DateIn, reportedArsMinor: z.number().int().optional().nullable(), reportedUsdMinor: z.number().int().optional().nullable(), note: z.string().trim().max(300).optional().nullable() }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá la tarjeta y las fechas del ciclo.");
+  const v = parsed.data;
+  if (v.endsOn < v.startsOn) throw new SaleError(400, "invalid_input", "El cierre no puede ser anterior al inicio del ciclo.");
+  const [card] = await db.select().from(cardAccounts).where(eq(cardAccounts.id, v.cardId));
+  if (!card) throw new SaleError(404, "not_found", "La tarjeta no existe.");
+  const id = `CI-${sha(v.idempotencyKey).slice(0, 10).toUpperCase()}`;
+  await db.insert(cardCycles).values({ id, cardId: v.cardId, startsOn: v.startsOn, endsOn: v.endsOn, reportedArsMinor: v.reportedArsMinor ?? null, reportedUsdMinor: v.reportedUsdMinor ?? null, note: v.note || null, createdAt: Date.now(), createdByEmail: email }).onConflictDoNothing();
+  return { cycleId: id };
+}
+
+export async function updateCycleTotals(db: Db, body: unknown) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), reportedArsMinor: z.number().int().optional().nullable(), reportedUsdMinor: z.number().int().optional().nullable() }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá los totales informados.");
+  await db.update(cardCycles).set({ reportedArsMinor: parsed.data.reportedArsMinor ?? null, reportedUsdMinor: parsed.data.reportedUsdMinor ?? null }).where(eq(cardCycles.id, parsed.data.cycleId));
+  return { saved: true };
+}
+
+const ALLOWED = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/csv", "text/plain"]);
+
+/** Captura o archivo del resumen, guardado en el almacén PRIVADO. Subir la misma captura dos veces se avisa y no duplica. */
+export async function uploadCycleFile(db: Db, cycleId: string, file: File) {
+  if (!ALLOWED.has(file.type)) throw new SaleError(415, "unsupported", "Formato no admitido: subí PNG, JPG, WEBP, PDF o CSV.");
+  if (file.size > 8 * 1024 * 1024) throw new SaleError(413, "too_large", "El archivo supera 8 MB.");
+  const [cycle] = await db.select().from(cardCycles).where(eq(cardCycles.id, cycleId));
+  if (!cycle) throw new SaleError(404, "not_found", "El ciclo no existe.");
+  const data = Buffer.from(await file.arrayBuffer());
+  const hash = sha(data.toString("base64"));
+  const [dup] = await db.select().from(cardCycleFiles).where(and(eq(cardCycleFiles.cycleId, cycleId), eq(cardCycleFiles.sha256, hash)));
+  if (dup) return { fileId: dup.id, duplicate: true };
+  const id = `AR-${hash.slice(0, 12).toUpperCase()}`;
+  const storageKey = `tarjeta-${cycleId}-${hash.slice(0, 24)}`;
+  await getReceiptStore().put(storageKey, data, file.type);
+  await db.insert(cardCycleFiles).values({ id, cycleId, storageKey, filename: file.name.slice(0, 120) || "captura", contentType: file.type, bytes: file.size, sha256: hash, createdAt: Date.now() }).onConflictDoNothing();
+  return { fileId: id, duplicate: false };
+}
+
+export async function readCycleFile(db: Db, fileId: string) {
+  const [f] = await db.select().from(cardCycleFiles).where(eq(cardCycleFiles.id, fileId));
+  if (!f) return null;
+  const data = await getReceiptStore().get(f.storageKey);
+  return data ? { file: f, data } : null;
+}
+
+const RowInput = z.object({
+  occurredOn: Ymd, postedOn: Ymd.optional().nullable().or(z.literal("")), description: z.string().trim().min(1, "Falta el concepto.").max(200),
+  merchant: z.string().trim().max(120).optional().nullable(), installmentNo: z.number().int().min(1).max(99).optional().nullable(), installmentTotal: z.number().int().min(1).max(99).optional().nullable(),
+  amountMinor: z.number().int().refine((n) => n !== 0, "El importe no puede ser cero."), currency: z.enum(["ARS", "USD"]), kind: z.enum(Object.keys(CHARGE_KINDS) as [keyof typeof CHARGE_KINDS, ...Array<keyof typeof CHARGE_KINDS>]),
+});
+
+/**
+ * Guarda las filas revisadas del borrador. Antes de duplicar avisa:
+ * - mismo contenido ya importado en el ciclo (archivo reimportado);
+ * - filas que ya existen (capturas superpuestas): se devuelven para que el dueño decida; `keep` = índices que son cargos gemelos reales.
+ */
+export async function importCharges(db: Db, body: unknown, email: string) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), idempotencyKey: Key, fileId: z.string().max(40).optional().nullable(), rows: z.array(z.unknown()).min(1).max(500), keep: z.array(z.number().int()).default([]), skip: z.array(z.number().int()).default([]) }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "No hay filas para importar.");
+  const v = parsed.data;
+  const rows = v.rows.map((r, i) => {
+    const p = RowInput.safeParse(r);
+    if (!p.success) throw new SaleError(400, "invalid_input", `Fila ${i + 1}: ${p.error.issues[0]?.message ?? "revisá fecha, concepto e importe"}. Nunca se completa un importe por aproximación: escribilo vos.`);
+    if (/\d{12,}/.test(p.data.description.replace(/[\s-]/g, ""))) throw new SaleError(400, "invalid_input", `Fila ${i + 1}: el concepto parece tener un número de tarjeta. Borralo antes de guardar.`);
+    return p.data;
+  });
+  const contentHash = sha(JSON.stringify(rows.map((r) => rowFingerprint(r))));
+  const importId = `IM-${sha(v.idempotencyKey).slice(0, 12).toUpperCase()}`;
+  return db.transaction(async (tx) => {
+    await lockKey(tx, `card-cycle:${v.cycleId}`);
+    const [prior] = await tx.select().from(cardImports).where(eq(cardImports.id, importId));
+    if (prior) return { replayed: true, importId, imported: prior.rows };
+    const [cycle] = await tx.select().from(cardCycles).where(eq(cardCycles.id, v.cycleId));
+    if (!cycle) throw new SaleError(404, "not_found", "El ciclo no existe.");
+    const existing = await tx.select().from(cardCharges).where(and(eq(cardCharges.cycleId, v.cycleId), isNull(cardCharges.discardedAt)));
+    const sameImport = (await tx.select({ id: cardImports.id }).from(cardImports).where(and(eq(cardImports.cycleId, v.cycleId), eq(cardImports.contentHash, contentHash))))[0];
+    const seen = new Map<string, number>();
+    for (const c of existing) seen.set(rowFingerprint(c), (seen.get(rowFingerprint(c)) ?? 0) + 1);
+    const duplicates = rows.map((r, i) => ({ i, r })).filter(({ r, i }) => seen.has(rowFingerprint(r)) && !v.keep.includes(i) && !v.skip.includes(i));
+    if (sameImport && !v.keep.length && !v.skip.length) throw new SaleError(409, "duplicate", "Ese mismo contenido ya se importó en este ciclo. Si de verdad son otras filas, revisalas una por una.", { duplicates: rows.map((_, i) => i), sameImport: true });
+    if (duplicates.length) throw new SaleError(409, "duplicate", `${duplicates.length} ${duplicates.length === 1 ? "fila ya está" : "filas ya están"} en el ciclo (¿capturas superpuestas?). Elegí si son cargos gemelos reales o si no se importan.`, { duplicates: duplicates.map((d) => d.i) });
+    const toInsert = rows.filter((_, i) => !v.skip.includes(i));
+    const now = Date.now();
+    await tx.insert(cardImports).values({ id: importId, cycleId: v.cycleId, fileId: v.fileId || null, contentHash, rows: toInsert.length, createdAt: now, createdByEmail: email });
+    if (toInsert.length) await tx.insert(cardCharges).values(toInsert.map((r) => ({
+      cycleId: v.cycleId, importId, kind: r.kind, occurredOn: r.occurredOn, postedOn: r.postedOn || null, description: r.description, merchant: r.merchant || null,
+      installmentNo: r.installmentNo ?? null, installmentTotal: r.installmentTotal ?? null, amountMinor: r.amountMinor, currency: r.currency, createdAt: now,
+    })));
+    return { replayed: false, importId, imported: toInsert.length, skipped: v.skip.length };
+  });
+}
+
+/* ---------------- Comparación ---------------- */
+
+type Charge = typeof cardCharges.$inferSelect;
+type Expense = { id: string; spentAt: number; day: string; amountMinor: number; description: string; category: string; paymentMethod: string; currency: "ARS" | "USD"; amountUsdMinor: number | null; cardId: string | null };
+export type Suggestion = { chargeId: number; expenseId: string; score: number; reasons: string[]; ambiguous: boolean };
+
+const words = (s: string) => new Set(s.toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^A-Z0-9]+/).filter((w) => w.length >= 3));
+const comparable = (c: Charge) => !["saldo_anterior", "pago"].includes(c.kind);
+
+function score(c: Charge, e: Expense): { score: number; reasons: string[] } | null {
+  const amount = e.currency === "USD" ? e.amountUsdMinor : e.amountMinor;
+  if (e.currency !== c.currency || amount === null) return null;
+  const reasons: string[] = [];
+  let s = 10;
+  reasons.push(`misma moneda (${c.currency})`);
+  if (e.cardId) { s += 10; reasons.push("gasto cargado con esta tarjeta"); } else if (e.paymentMethod === "tarjeta") { s += 5; reasons.push("gasto pagado con tarjeta"); }
+  const abs = Math.abs(c.amountMinor);
+  if (abs === amount) { s += 45; reasons.push("mismo importe"); }
+  else if (c.installmentTotal && c.installmentTotal > 1 && Math.abs(abs * c.installmentTotal - amount) <= c.installmentTotal * 100) { s += 40; reasons.push(`la cuota ${c.installmentNo ?? "?"}/${c.installmentTotal} × ${c.installmentTotal} coincide con el gasto total`); }
+  else if (Math.abs(abs - amount) <= Math.max(abs, amount) * 0.1) { s += 20; reasons.push(`importe parecido (diferencia ${((abs - amount) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2 })})`); }
+  else return null;
+  const days = Math.abs(ymdMs(c.occurredOn) - ymdMs(e.day)) / DAY;
+  if (days <= 3) { s += 20; reasons.push(days === 0 ? "misma fecha" : `${Math.round(days)} día(s) de diferencia`); }
+  else if (days <= 10) { s += 8; reasons.push(`${Math.round(days)} días de diferencia`); }
+  else if (!c.installmentTotal) return null;
+  const common = [...words(`${c.description} ${c.merchant ?? ""}`)].filter((w) => words(e.description).has(w));
+  if (common.length) { s += 15; reasons.push(`concepto en común: ${common.slice(0, 3).join(", ")}`); }
+  return { score: s, reasons };
+}
+
+export async function cycleComparison(db: Db, cycleId: string) {
+  const [cycle] = await db.select().from(cardCycles).where(eq(cardCycles.id, cycleId));
+  if (!cycle) return null;
+  const [[card], charges, matches, files, imports] = await Promise.all([
+    db.select().from(cardAccounts).where(eq(cardAccounts.id, cycle.cardId)),
+    db.select().from(cardCharges).where(eq(cardCharges.cycleId, cycleId)).orderBy(cardCharges.occurredOn, cardCharges.id),
+    db.select().from(cardMatches).where(eq(cardMatches.cycleId, cycleId)),
+    db.select().from(cardCycleFiles).where(eq(cardCycleFiles.cycleId, cycleId)).orderBy(cardCycleFiles.createdAt),
+    db.select().from(cardImports).where(eq(cardImports.cycleId, cycleId)).orderBy(cardImports.createdAt),
+  ]);
+  const confirmed = matches.filter((m) => m.decision === "confirmado" && m.undoneAt === null);
+  const rejected = matches.filter((m) => m.decision === "rechazado" && m.undoneAt === null);
+  // «Mis gastos registrados» del ciclo: pagados con tarjeta (o cargados con esta tarjeta) entre 7 días antes del inicio y 3 después del cierre, más los ya vinculados.
+  const from = ymdMs(cycle.startsOn) - 7 * DAY, to = ymdMs(cycle.endsOn) + 3 * DAY;
+  const linkedIds = [...new Set(confirmed.map((m) => m.expenseId))];
+  const rows = await db.select({ e: accountingExpenses, d: expenseDetails }).from(accountingExpenses).leftJoin(expenseDetails, eq(expenseDetails.expenseId, accountingExpenses.id))
+    .where(or(
+      and(sql`${accountingExpenses.spentAt} between ${from} and ${to}`, or(eq(expenseDetails.cardId, cycle.cardId), and(eq(accountingExpenses.paymentMethod, "tarjeta"), isNull(expenseDetails.cardId)))),
+      linkedIds.length ? inArray(accountingExpenses.id, linkedIds) : sql`false`,
+    ));
+  const expenses: Expense[] = rows.map(({ e, d }) => ({ id: e.id, spentAt: e.spentAt, day: arDay.format(new Date(e.spentAt)), amountMinor: e.amountMinor, description: e.description, category: e.category, paymentMethod: e.paymentMethod,
+    currency: (d?.currency === "USD" ? "USD" : "ARS") as "ARS" | "USD", amountUsdMinor: d?.amountUsdMinor ?? null, cardId: d?.cardId ?? null }))
+    .sort((a, b) => a.spentAt - b.spentAt);
+  const matchedCharge = new Map(confirmed.map((m) => [m.chargeId, m]));
+  const matchedExpense = new Set(confirmed.map((m) => m.expenseId));
+  const live = charges.filter((c) => c.discardedAt === null);
+
+  const suggestions: Suggestion[] = [];
+  for (const c of live) {
+    if (matchedCharge.has(c.id) || c.personal || !comparable(c)) continue;
+    const cands = expenses.filter((e) => !matchedExpense.has(e.id) && !rejected.some((r) => r.chargeId === c.id && r.expenseId === e.id))
+      .map((e) => ({ e, r: score(c, e) })).filter((x): x is { e: Expense; r: { score: number; reasons: string[] } } => x.r !== null && x.r.score >= 45)
+      .sort((a, b) => b.r.score - a.r.score);
+    if (!cands.length) continue;
+    const ambiguous = cands.length > 1 && cands[1].r.score >= cands[0].r.score - 5;
+    for (const x of ambiguous ? cands.slice(0, 3) : cands.slice(0, 1)) suggestions.push({ chargeId: c.id, expenseId: x.e.id, score: x.r.score, reasons: x.r.reasons, ambiguous });
+  }
+
+  const expenseAmount = (e: Expense) => (e.currency === "USD" ? e.amountUsdMinor ?? 0 : e.amountMinor);
+  const groups = new Map<string, number[]>();
+  for (const m of confirmed) groups.set(m.expenseId, [...(groups.get(m.expenseId) ?? []), m.chargeId]);
+  const chargeState = (c: Charge) => {
+    if (c.discardedAt) return "descartada" as const;
+    if (c.personal) return "personal" as const;
+    if (!comparable(c)) return c.kind as "saldo_anterior" | "pago";
+    const m = matchedCharge.get(c.id);
+    if (!m) return "solo_tarjeta" as const;
+    const e = expenses.find((x) => x.id === m.expenseId);
+    const sum = (groups.get(m.expenseId) ?? []).reduce((n, id) => n + Math.abs(live.find((x) => x.id === id)?.amountMinor ?? 0), 0);
+    const isInstallment = c.installmentTotal && c.installmentTotal > 1 && e && Math.abs(Math.abs(c.amountMinor) * c.installmentTotal - expenseAmount(e)) <= c.installmentTotal * 100;
+    return e && (sum === expenseAmount(e) || isInstallment) ? "coincide" as const : "diferencia" as const;
+  };
+  const expenseState = (e: Expense) => {
+    const ids = groups.get(e.id);
+    if (!ids) return "solo_registros" as const;
+    return ids.some((id) => { const c = live.find((x) => x.id === id); return c && chargeState(c) === "coincide"; }) ? "coincide" as const : "diferencia" as const;
+  };
+
+  const totals = (["ARS", "USD"] as const).map((cur) => {
+    const cs = live.filter((c) => c.currency === cur);
+    const cycleRows = cs.filter((c) => comparable(c) && !c.personal);
+    const linked = cycleRows.filter((c) => matchedCharge.has(c.id));
+    const es = expenses.filter((e) => e.currency === cur);
+    const diffs = [...groups.entries()].map(([eid, ids]) => {
+      const e = es.find((x) => x.id === eid);
+      if (!e) return 0;
+      const sum = ids.reduce((n, id) => n + Math.abs(live.find((x) => x.id === id && x.currency === cur)?.amountMinor ?? 0), 0);
+      const c = live.find((x) => x.id === ids[0]);
+      if (c?.installmentTotal && c.installmentTotal > 1 && ids.length === 1 && Math.abs(Math.abs(c.amountMinor) * c.installmentTotal - expenseAmount(e)) <= c.installmentTotal * 100) return 0;
+      return sum - expenseAmount(e);
+    }).filter((d) => d !== 0);
+    return {
+      currency: cur,
+      rowsTotal: cs.reduce((n, c) => n + c.amountMinor, 0),
+      cycleConsumption: cycleRows.reduce((n, c) => n + c.amountMinor, 0),
+      previousBalance: cs.filter((c) => c.kind === "saldo_anterior").reduce((n, c) => n + c.amountMinor, 0),
+      payments: cs.filter((c) => c.kind === "pago").reduce((n, c) => n + c.amountMinor, 0),
+      personal: cs.filter((c) => c.personal).reduce((n, c) => n + c.amountMinor, 0),
+      linked: linked.reduce((n, c) => n + c.amountMinor, 0),
+      differences: diffs.reduce((n, d) => n + d, 0), differenceCount: diffs.length,
+      onlyCard: cycleRows.filter((c) => !matchedCharge.has(c.id)).reduce((n, c) => n + c.amountMinor, 0),
+      onlyCardCount: cycleRows.filter((c) => !matchedCharge.has(c.id)).length,
+      onlyMine: es.filter((e) => !matchedExpense.has(e.id)).reduce((n, e) => n + expenseAmount(e), 0),
+      onlyMineCount: es.filter((e) => !matchedExpense.has(e.id)).length,
+      reported: cur === "ARS" ? cycle.reportedArsMinor : cycle.reportedUsdMinor,
+    };
+  });
+  return { cycle, card: card!, charges, files, imports, expenses, confirmed, suggestions, chargeState, expenseState, totals, groups };
+}
+
+/* ---------------- Decisiones (solo conciliación) ---------------- */
+
+export async function confirmMatch(db: Db, body: unknown, email: string) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), chargeIds: z.array(z.number().int()).min(1).max(50), expenseId: z.string().min(3).max(80) }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Elegí los cargos y el gasto a vincular.");
+  const v = parsed.data;
+  return db.transaction(async (tx) => {
+    await lockKey(tx, `card-cycle:${v.cycleId}`);
+    const charges = await tx.select().from(cardCharges).where(and(eq(cardCharges.cycleId, v.cycleId), inArray(cardCharges.id, v.chargeIds)));
+    if (charges.length !== v.chargeIds.length) throw new SaleError(404, "not_found", "Algún cargo no pertenece a este ciclo.");
+    if (charges.some((c) => c.discardedAt)) throw new SaleError(409, "order_rule", "Un cargo descartado no se puede vincular.");
+    const [expense] = await tx.select().from(accountingExpenses).where(eq(accountingExpenses.id, v.expenseId));
+    if (!expense) throw new SaleError(404, "not_found", "El gasto no existe.");
+    const active = await tx.select().from(cardMatches).where(and(inArray(cardMatches.chargeId, v.chargeIds), eq(cardMatches.decision, "confirmado"), isNull(cardMatches.undoneAt)));
+    const already = active.filter((m) => m.expenseId === v.expenseId).map((m) => m.chargeId);
+    const other = active.filter((m) => m.expenseId !== v.expenseId);
+    if (other.length) throw new SaleError(409, "already_linked", "Alguna línea de la tarjeta ya está vinculada a otro gasto: una línea no se cuenta dos veces. Deshacé ese vínculo primero.");
+    const now = Date.now();
+    const fresh = v.chargeIds.filter((id) => !already.includes(id));
+    if (fresh.length) await tx.insert(cardMatches).values(fresh.map((chargeId) => ({ cycleId: v.cycleId, chargeId, expenseId: v.expenseId, decision: "confirmado", createdAt: now, createdByEmail: email })));
+    return { linked: fresh.length, replayed: fresh.length === 0 };
+  });
+}
+
+export async function rejectSuggestion(db: Db, body: unknown, email: string) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), chargeId: z.number().int(), expenseId: z.string().min(3).max(80) }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Sugerencia inválida.");
+  const v = parsed.data;
+  const [exists] = await db.select().from(cardMatches).where(and(eq(cardMatches.chargeId, v.chargeId), eq(cardMatches.expenseId, v.expenseId), eq(cardMatches.decision, "rechazado"), isNull(cardMatches.undoneAt)));
+  if (!exists) await db.insert(cardMatches).values({ cycleId: v.cycleId, chargeId: v.chargeId, expenseId: v.expenseId, decision: "rechazado", createdAt: Date.now(), createdByEmail: email });
+  return { rejected: true };
+}
+
+export async function undoMatch(db: Db, body: unknown) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), chargeId: z.number().int() }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Vínculo inválido.");
+  const [charge] = await db.select().from(cardCharges).where(eq(cardCharges.id, parsed.data.chargeId));
+  const updated = await db.update(cardMatches).set({ undoneAt: Date.now() })
+    .where(and(eq(cardMatches.cycleId, parsed.data.cycleId), eq(cardMatches.chargeId, parsed.data.chargeId), isNull(cardMatches.undoneAt))).returning({ id: cardMatches.id });
+  return { undone: updated.length, note: charge?.createdExpenseId ? "El gasto creado desde este cargo sigue registrado en Contabilidad: deshacer el vínculo no lo borra." : undefined };
+}
+
+export async function setChargeFlags(db: Db, body: unknown) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), chargeId: z.number().int(), personal: z.boolean().optional(), note: z.string().trim().max(300).optional().nullable(), discard: z.boolean().optional(), discardReason: z.string().trim().max(200).optional().nullable() }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá la marca del cargo.");
+  const v = parsed.data;
+  const set: Partial<typeof cardCharges.$inferInsert> = {};
+  if (v.personal !== undefined) set.personal = v.personal;
+  if (v.note !== undefined) set.note = v.note || null;
+  if (v.discard === true) { set.discardedAt = Date.now(); set.discardReason = v.discardReason || "Fila duplicada"; }
+  if (v.discard === false) { set.discardedAt = null; set.discardReason = null; }
+  if (v.discard === true) {
+    const [m] = await db.select().from(cardMatches).where(and(eq(cardMatches.chargeId, v.chargeId), eq(cardMatches.decision, "confirmado"), isNull(cardMatches.undoneAt)));
+    if (m) throw new SaleError(409, "already_linked", "Deshacé el vínculo antes de descartar la fila.");
+  }
+  await db.update(cardCharges).set(set).where(and(eq(cardCharges.id, v.chargeId), eq(cardCharges.cycleId, v.cycleId)));
+  return { saved: true };
+}
+
+/**
+ * «Registrar este gasto»: la ÚNICA acción de la conciliación que crea un gasto. El dueño revisa y confirma los datos.
+ * Idempotente por cargo: un segundo clic, otra pestaña o una reimportación no crean otro gasto (el id del gasto sale del cargo).
+ */
+export async function registerExpenseFromCharge(db: Db, body: unknown, email: string) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), chargeId: z.number().int(), description: z.string().trim().min(1).max(300), category: z.enum(["general", "publicidad", "mercaderia", "envio", "impuestos"]), spentAt: z.number().int().min(0), amountMinor: z.number().int().positive().optional().nullable(), note: z.string().trim().max(300).optional().nullable() }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá concepto, categoría, fecha e importe.");
+  const v = parsed.data;
+  return db.transaction(async (tx) => {
+    await lockKey(tx, `card-charge:${v.chargeId}`);
+    const [charge] = await tx.select().from(cardCharges).where(and(eq(cardCharges.id, v.chargeId), eq(cardCharges.cycleId, v.cycleId)));
+    if (!charge) throw new SaleError(404, "not_found", "El cargo no existe en este ciclo.");
+    if (charge.createdExpenseId) return { replayed: true, expenseId: charge.createdExpenseId };
+    if (charge.discardedAt || charge.amountMinor <= 0 || !["consumo", "cuota", "impuesto", "comision"].includes(charge.kind)) throw new SaleError(409, "order_rule", "Solo se registra como gasto un consumo, cuota, impuesto o comisión vigente.");
+    const [linked] = await tx.select().from(cardMatches).where(and(eq(cardMatches.chargeId, charge.id), eq(cardMatches.decision, "confirmado"), isNull(cardMatches.undoneAt)));
+    if (linked) throw new SaleError(409, "already_linked", "Ese cargo ya está vinculado a un gasto registrado.");
+    const [cycle] = await tx.select().from(cardCycles).where(eq(cardCycles.id, v.cycleId));
+    let amountMinor = charge.amountMinor;
+    if (charge.currency === "USD") {
+      if (!v.amountMinor) throw new SaleError(400, "invalid_input", "Es un cargo en dólares: indicá cuántos pesos representa (con la cotización del resumen).");
+      amountMinor = v.amountMinor;
+    }
+    const expenseId = `tarjeta-cargo-${charge.id}-${cycle!.id}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+    await registerExpense(tx, { idempotencyKey: expenseId, spentAt: v.spentAt, amountMinor, description: v.description, category: v.category, paymentMethod: "tarjeta" }, email);
+    await tx.insert(expenseDetails).values({ expenseId, accountId: "tarjeta-credito-ars", cardId: cycle!.cardId, note: v.note || `Desde el resumen de tarjeta: ${charge.description}`, currency: charge.currency, amountUsdMinor: charge.currency === "USD" ? charge.amountMinor : null }).onConflictDoNothing();
+    await tx.update(cardCharges).set({ createdExpenseId: expenseId }).where(eq(cardCharges.id, charge.id));
+    await tx.insert(cardMatches).values({ cycleId: v.cycleId, chargeId: charge.id, expenseId, decision: "confirmado", createdAt: Date.now(), createdByEmail: email });
+    return { replayed: false, expenseId };
+  });
+}
+
+export async function listCards(db: Db) {
+  const [cards, cycles] = await Promise.all([db.select().from(cardAccounts).orderBy(cardAccounts.alias), db.select().from(cardCycles).orderBy(sql`${cardCycles.endsOn} desc`)]);
+  return cards.map((c) => ({ ...c, cycles: cycles.filter((x) => x.cardId === c.id) }));
+}

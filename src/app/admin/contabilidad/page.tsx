@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdminAccountingSummary } from "@/components/admin-accounting-summary";
 import { AdminExpenses } from "@/components/admin-expenses";
+import { AccountingLedgerSummary } from "@/components/accounting-ledger-summary";
 import { averageCosts, profitReport } from "@/features/costos/service";
 import { listProductCosts } from "@/features/costos/product-costs";
 import { accountingOverview } from "@/features/contabilidad/service";
@@ -46,7 +47,13 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
   return <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8">
     <p className="eyebrow text-emerald">Panel del dueño</p><h1 className="mt-2 text-3xl font-semibold">Contabilidad</h1>
     <p className="mt-2 text-sm text-ink/75">Registrá ventas y gastos, y revisá costos, pérdidas y resultados. El resumen de cobros e importes pendientes está en Facturación.</p>
-    <Link href="/admin/ventas" className="mt-4 inline-flex min-h-11 items-center rounded bg-ink px-4 font-semibold text-white">Registrar una venta</Link>
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Link href="/admin/ventas" className="inline-flex min-h-11 items-center rounded bg-ink px-4 font-semibold text-white">Registrar una venta</Link>
+      <Link href={`/admin/contabilidad/movimientos${typeof selectedMonth === "string" ? `?mes=${selectedMonth}` : ""}`} className="inline-flex min-h-11 items-center rounded border border-ink px-4 font-semibold">Movimientos y CSV</Link>
+      <Link href="/admin/contabilidad/movimientos#registrar" className="inline-flex min-h-11 items-center rounded border border-ink px-4 font-semibold">Gasto manual o transferencia</Link>
+      <Link href="/admin/contabilidad/tarjetas" className="inline-flex min-h-11 items-center rounded border border-ink px-4 font-semibold">Conciliación de tarjeta</Link>
+      <Link href="/admin/contabilidad/movimientos#recurrentes" className="inline-flex min-h-11 items-center rounded border border-ink px-4 font-semibold">Gastos de todos los meses</Link>
+    </div>
     <form action="/admin/contabilidad" className="mt-5 flex flex-wrap items-end gap-3" aria-label="Filtrar contabilidad por mes">
       <label className="grid gap-1 text-sm font-semibold">Mes<select name="mes" defaultValue={selectedMonth === "todo" ? "todo" : months.includes(String(selectedMonth)) ? String(selectedMonth) : currentMonth} className="min-h-11 rounded border border-ink/30 bg-white px-3"><option value="todo">Todo el historial</option>{months.map((month) => <option key={month} value={month}>{monthLabel.format(new Date(`${month}-01T00:00:00Z`))}</option>)}</select></label>
       <button className="min-h-11 rounded bg-ink px-4 font-semibold text-white">Ver mes</button>
@@ -56,6 +63,7 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
       <label className="grid gap-1 text-sm">Hasta<input type="date" name="hasta" defaultValue={period.to} className="min-h-11 rounded border border-ink/30 bg-white px-3" /></label><button className="min-h-11 rounded bg-ink px-4 font-semibold text-white">Ver período</button>
     </form>
     {error && <p role="alert" className="mt-3 text-vermilion">{error} Se muestra el historial completo.</p>}
+    <AccountingLedgerSummary db={db} period={period} pendingSpent={overview.pendingSpent} pendingCount={overview.pendingExpenses.length} />
     <section className="mt-5 rounded-xl border border-ink/15 bg-white p-4"><h2 className="mb-3 font-semibold">{filtered ? "Resultado del período" : "Resultado histórico"}</h2><AdminAccountingSummary report={report} />
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">{[["Costos registrados del período", recordedTotal], ["Gastos por pagar", overview.pendingSpent]].map(([label, value]) => <div key={String(label)} className="rounded bg-paper-2 p-3"><dt className="text-xs text-ink/75">{label}</dt><dd className="mt-1 font-bold">{formatARS(Number(value))}</dd></div>)}</dl>
       <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{costGroups.map(({ key, label, total }) => <div key={key} className="rounded border border-ink/15 p-2.5"><dt className="text-xs text-ink/75">{label}</dt><dd className="mt-1 font-semibold">{formatARS(total)}</dd></div>)}</dl>

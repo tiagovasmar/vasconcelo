@@ -14,6 +14,9 @@ const products = realCatalog.products.filter((product) => (product.game ?? "poke
 const anniversarySets = products.filter((p) => p.rarityReview?.sourceIds.includes("zh-30th-sets-oficial"));
 const slim = (id: string) => id.startsWith("zh-151-") || ["zh-black-bolt-slim-caja", "zh-white-flare-slim-caja"].includes(id);
 const withoutRarityReview = new Set(["zh-30-zhounian-caja", ...[...figures, ...balls].map((p) => p.id)]);
+/** Las cajas cargadas desde el 24/11/2026 (y los borradores del 02/12/2026) no tienen revisión de rarezas detallada: la ficha muestra igual «Sin confirmación documental». */
+const REVIEW_CUTOFF = "2026-11-24";
+const reviewed = (p: (typeof products)[number]) => p.createdAt < REVIEW_CUTOFF;
 const pub = (p: string) => path.join(process.cwd(), "public", p.replace(/^\//, ""));
 
 describe("qué garantiza cada caja (contenido físico / rarezas documentadas / observada)", () => {
@@ -24,8 +27,8 @@ describe("qué garantiza cada caja (contenido físico / rarezas documentadas / o
   });
 
   it("cada caja, caja especial y kit trae su revisión de rarezas con fuentes que existen; los sobres no", () => {
-    const aplicables = products.filter((p) => !withoutRarityReview.has(p.id) && !slim(p.id) && ["box", "special-box", "kit"].includes(p.kind));
-    expect(aplicables).toHaveLength(8 + 6 + 4 + 2 + 3 + 5); // incluye los cinco kits y cajas especiales del aniversario
+    const aplicables = products.filter((p) => reviewed(p) && !withoutRarityReview.has(p.id) && !slim(p.id) && ["box", "special-box", "kit"].includes(p.kind));
+    expect(aplicables).toHaveLength(8 + 6 + 4 + 2 + 3 + 5 - 1); // incluye los cinco kits y cajas especiales del aniversario; Gem Pack Vol. 6 se redefinió el 24/11/2026
     for (const p of aplicables) {
       expect(p.rarityReview, p.id).toBeDefined();
       expect(p.rarityReview!.status).toBe("not_documented");
@@ -33,6 +36,8 @@ describe("qué garantiza cada caja (contenido físico / rarezas documentadas / o
       for (const s of p.rarityReview!.sourceIds) expect(sources.some((x) => x.id === s), `${p.id} → ${s}`).toBe(true);
     }
     for (const p of products.filter((x) => !aplicables.includes(x))) expect(p.rarityReview, p.id).toBeUndefined();
+    // las posteriores tampoco prometen rarezas: ninguna garantía de rareza apunta a ellas
+    for (const p of products.filter((x) => !reviewed(x))) expect(guarantees.filter((g) => p.guaranteeIds.includes(g.id) && g.type === "rarity"), p.id).toEqual([]);
   });
 
   it("no hay ninguna garantía de rareza cargada (ninguna fuente revisada la documenta) y ninguna cifra de AR por caja", () => {
@@ -42,11 +47,11 @@ describe("qué garantiza cada caja (contenido físico / rarezas documentadas / o
   });
 
   it("las cajas japonesas citan la ficha de la caja y la página oficial de la expansión; las chinas, la publicación del proveedor", () => {
-    for (const p of products.filter((x) => x.kind === "box" && x.language === "ja" && x.rarityReview!.sourceIds[0].startsWith("box-"))) {
+    for (const p of products.filter((x) => x.kind === "box" && x.language === "ja" && x.rarityReview?.sourceIds[0]?.startsWith("box-"))) {
       expect(p.rarityReview!.sourceIds, p.id).toEqual([`box-${p.expansionIds[0]}`, `exp-${p.expansionIds[0]}`]);
       expect(p.rarityReview!.note).toMatch(/Pokémon Center Online/);
     }
-    for (const p of products.filter((x) => ["box", "special-box", "kit"].includes(x.kind) && x.language === "zh" && !slim(x.id) && !withoutRarityReview.has(x.id) && !anniversarySets.includes(x))) {
+    for (const p of products.filter((x) => ["box", "special-box", "kit"].includes(x.kind) && x.language === "zh" && reviewed(x) && !slim(x.id) && !withoutRarityReview.has(x.id) && !anniversarySets.includes(x))) {
       expect(p.rarityReview!.sourceIds, p.id).toHaveLength(1);
       expect(p.rarityReview!.sourceIds[0]).toMatch(/^zh-src-/);
       expect(p.rarityReview!.note).toMatch(/no declara rarezas garantizadas/);

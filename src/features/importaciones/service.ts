@@ -13,8 +13,10 @@ import {
   importReceipts, importReservations, inquiries, inquiryLines, inquirySales, orderEvents, orderTracks, saleLines, sales, shipmentItems, shipments,
 } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
+import { isRecordArchived } from "@/features/admin/record-archives";
 import { registerExpense } from "@/features/contabilidad/service";
 import { advanceFromFacts, lineProgress, sha, trackLock } from "@/features/pedidos/service";
+import { createShipment, updateShipmentStatus } from "@/features/pedidos/envios";
 import { rank, type TrackKind } from "@/features/pedidos/etapas";
 import { mayPackOrderLine } from "@/features/pedidos/wholesale-line-checks";
 import { SaleError } from "@/features/sales/errors";
@@ -27,6 +29,12 @@ const ref = z.string().trim().min(1).max(80);
 const qty = z.number().int().min(0).max(1_000_000);
 const date = z.number().int().positive().max(4_102_444_800_000);
 const key = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
+const businessDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
+
+function receiptTime(now: number) {
+  // El panel guarda las fechas sin horario al mediodía de Argentina.
+  return Math.max(now, Date.parse(`${businessDay.format(now)}T12:00:00-03:00`));
+}
 
 const conflict = (message: string): never => { throw new SaleError(409, "order_rule", message); };
 const missing = (message: string): never => { throw new SaleError(404, "not_found", message); };
@@ -128,6 +136,7 @@ export async function saveDestination(db: Db, body: unknown) {
 const CustomerSale = z.object({
   customerId: z.string().optional(), customer: CustomerInput.optional(),
   purchaseId: ref,
+  kind: z.enum(["sale", "reservation"]).default("sale"),
   customerContact: z.string().trim().min(2, "Ingresá el nombre o contacto del cliente.").max(150),
   items: z.array(z.object({ itemId: id, quantity: qty.positive(), unitPriceMinor: z.number().int().positive().max(100_000_000_000) })).min(1).max(100),
   usdRate10k: SaleUsdRate.optional(),
@@ -139,7 +148,7 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
   const selected = [...v.items].sort((a, b) => a.itemId - b.itemId);
   if (new Set(selected.map((line) => line.itemId)).size !== selected.length) return conflict("Cargá una sola línea por artículo de la compra.");
   const amounts = saleAmountsInPesos(selected.map((line) => ({ ...line, discountMinor: 0 })), v.usdRate10k);
-  const contentHash = sha(JSON.stringify([v.purchaseId, v.customerContact, selected, ...(v.usdRate10k ? [v.usdRate10k] : []), ...(v.customerId || v.customer ? [{ customerId: v.customerId, customer: v.customer }] : [])]));
+  const contentHash = sha(JSON.stringify([v.purchaseId, v.customerContact, selected, ...(v.usdRate10k ? [v.usdRate10k] : []), ...(v.customerId || v.customer ? [{ customerId: v.customerId, customer: v.customer }] : []), ...(v.kind === "reservation" ? [v.kind] : [])]));
   const rate = v.usdRate10k ?? (await getEffectiveRate(db, now)).rate10k;
   return db.transaction(async (tx) => {
     await lockKey(tx, `sale:${v.idempotencyKey}`);
@@ -148,15 +157,22 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
       if (previous.hash !== contentHash) return conflict("Ya existe otra venta con esta operación.");
       return { id: previous.id, replayed: true };
     }
+    // La recepción y la preventa pública toman primero el candado del despacho y después el de la compra.
+    const shipmentIds = await purchaseShipmentIds(tx, v.purchaseId);
+    for (const shipmentId of shipmentIds) await lockKey(tx, `shipment:${shipmentId}`);
     const p = await purchase(tx, v.purchaseId);
-    if (!p.managedImport || p.status !== "borrador") return conflict("Registrá el destino en una compra de importación con costos abiertos.");
+    if (!p.managedImport || await isRecordArchived(tx, "purchase", p.id)) return conflict("Elegí una compra de importación activa.");
+    const currentShipments = await purchaseShipmentIds(tx, p.id);
+    if (currentShipments.some((shipmentId) => !shipmentIds.includes(shipmentId))) return conflict("La compra cambió de despacho. Actualizá la página antes de reservar.");
     const items = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, p.id));
     const allocations = await tx.select().from(importAllocations).where(inArray(importAllocations.itemId, items.map((item) => item.id)));
+    const parcels = await tx.select().from(importParcels).where(inArray(importParcels.allocationId, allocations.map((a) => a.id))).orderBy(importParcels.id);
     const saleId = newSaleId();
     const customer = await resolveCustomer(tx, { customerId: v.customerId, customer: v.customer ?? { name: v.customerContact.slice(0, 120) } }, actor.email, now);
     await tx.insert(sales).values({
       id: saleId, customerId: customer?.id ?? null, idempotencyKey: v.idempotencyKey, contentHash, totalMinor: amounts.totalMinor, totalUsdMinor: amounts.totalUsdMinor, customerContact: v.customerContact,
       stockFromImport: true, paymentMethod: "pendiente", status: "agendada", fxRate10k: rate,
+      note: v.kind === "reservation" ? "Reserva de mercadería en camino" : null,
       createdAt: now, createdByUserId: actor.id, createdByEmail: actor.email,
     });
     for (const line of amounts.items) {
@@ -164,16 +180,55 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
       if (!item) return missing("Uno de los artículos no pertenece a esta compra.");
       const product = catalog.products.find((candidate) => candidate.id === item.productId);
       if (!product) return missing("Uno de los productos ya no figura en el catálogo.");
-      const taken = allocations.filter((a) => a.itemId === item.id).reduce((sum, a) => sum + a.quantity, 0);
-      if (line.quantity > item.quantity - taken) return conflict(`Hay ${item.quantity - taken} unidades de «${product.title}» libres para asignar.`);
+      const assigned = allocations.filter((a) => a.itemId === item.id);
+      const relatedParcels = parcels.filter((parcel) => assigned.some((a) => a.id === parcel.allocationId));
+      const free = availableImportUnits(item.quantity, assigned, relatedParcels);
+      if (line.quantity > free) return conflict(`Hay ${free} unidades entrantes de «${product.title}» libres para asignar.`);
       const [saleLine] = await tx.insert(saleLines).values({
         saleId, productId: product.id, sku: product.sku, title: product.title, language: product.language,
         quantity: line.quantity, unitPriceMinor: line.unitPriceMinor, unitPriceUsdMinor: line.unitPriceUsdMinor, lineTotalMinor: line.lineTotalMinor, baseCurrency: "ARS",
       }).returning({ id: saleLines.id });
-      await tx.insert(importAllocations).values({ itemId: item.id, destination: "vendido", saleLineId: saleLine.id, quantity: line.quantity });
+      const [reserved] = await tx.insert(importAllocations).values({ itemId: item.id, destination: "vendido", saleLineId: saleLine.id, quantity: line.quantity }).returning();
+      let remaining = line.quantity;
+      const reservedByShipment = new Map<string, number>();
+      for (const source of assigned.filter((a) => a.destination === "reventa")) {
+        const sourceParcels = relatedParcels.filter((parcel) => parcel.allocationId === source.id);
+        const start = remaining;
+        for (const parcel of sourceParcels) {
+          const take = Math.min(remaining, pendingImportUnits(parcel));
+          if (!take) continue;
+          await tx.update(importParcels).set({ quantity: parcel.quantity - take, revision: parcel.revision + 1 }).where(eq(importParcels.id, parcel.id));
+          reservedByShipment.set(parcel.shipmentId, (reservedByShipment.get(parcel.shipmentId) ?? 0) + take);
+          remaining -= take;
+        }
+        remaining -= Math.min(remaining, source.quantity - sourceParcels.reduce((sum, parcel) => sum + parcel.quantity, 0));
+        if (remaining !== start) await tx.update(importAllocations).set({ quantity: source.quantity - (start - remaining) }).where(eq(importAllocations.id, source.id));
+      }
+      if (reservedByShipment.size) await tx.insert(importParcels).values([...reservedByShipment].map(([shipmentId, quantity]) => ({ allocationId: reserved.id, shipmentId, quantity })));
     }
     return { id: saleId, replayed: false };
   });
+}
+
+async function purchaseShipmentIds(tx: Tx, purchaseId: string) {
+  const rows = await tx.selectDistinct({ id: importParcels.shipmentId }).from(importParcels)
+    .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
+    .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
+    .where(eq(costPurchaseItems.purchaseId, purchaseId)).orderBy(importParcels.shipmentId);
+  return rows.map((row) => row.id);
+}
+
+function pendingImportUnits(parcel: Pick<typeof importParcels.$inferSelect, "quantity" | "accepted" | "missing" | "damaged">) {
+  return parcel.quantity - parcel.accepted - parcel.missing - parcel.damaged;
+}
+
+export function availableImportUnits(quantity: number, allocations: Pick<typeof importAllocations.$inferSelect, "id" | "destination" | "quantity">[], parcels: (Parameters<typeof pendingImportUnits>[0] & { allocationId: number })[]) {
+  return quantity - allocations.reduce((taken, a) => {
+    if (a.destination !== "reventa") return taken + a.quantity;
+    // De reventa se pueden reservar unidades sin embarcar y unidades embarcadas que todavía no llegaron.
+    return taken + parcels.filter((parcel) => parcel.allocationId === a.id)
+      .reduce((reviewed, parcel) => reviewed + parcel.quantity - pendingImportUnits(parcel), 0);
+  }, 0);
 }
 
 async function assertEditableDestination(tx: Tx, saleLineId: number | null) {
@@ -444,22 +499,23 @@ export async function receiveParcel(db: Db | Tx, body: unknown, actor: Actor, no
   });
 }
 
-export async function receiveShipment(db: Db, shipmentId: string, actor: Actor, now = Date.now()) {
+export async function receiveShipment(db: Db | Tx, shipmentId: string, actor: Actor, now = Date.now(), purchaseId?: string) {
   return db.transaction(async (tx) => {
     await lockKey(tx, `shipment:${shipmentId}`);
     const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, shipmentId));
     if (!shipment || shipment.status !== "recibido_argentina") return conflict("Primero registrá la llegada del despacho a Argentina.");
-    const items = await tx.selectDistinct({ purchaseId: costPurchaseItems.purchaseId, productId: costPurchaseItems.productId, orderLineId: importAllocations.orderLineId }).from(importParcels)
+    const items = await tx.select({ parcelId: importParcels.id, purchaseId: costPurchaseItems.purchaseId, productId: costPurchaseItems.productId, orderLineId: importAllocations.orderLineId }).from(importParcels)
       .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
-      .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId)).where(eq(importParcels.shipmentId, shipmentId));
+      .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
+      .where(and(eq(importParcels.shipmentId, shipmentId), purchaseId ? eq(costPurchaseItems.purchaseId, purchaseId) : undefined));
     for (const purchaseId of [...new Set(items.map((item) => item.purchaseId))].sort()) await lockKey(tx, `cost-purchase:${purchaseId}`);
     const orderIds = items.flatMap((item) => item.orderLineId === null ? [] : [item.orderLineId]);
     const orders = await tx.selectDistinct({ id: inquiryLines.inquiryId }).from(inquiryLines).where(inArray(inquiryLines.id, orderIds)).orderBy(inquiryLines.inquiryId);
     for (const order of orders) await trackLock(tx, order.id);
     for (const productId of [...new Set(items.map((item) => item.productId))].sort()) await lockKey(tx, `override:${productId}`);
-    const rows = await tx.select().from(importParcels).where(eq(importParcels.shipmentId, shipmentId)).orderBy(importParcels.id);
+    const rows = await tx.select().from(importParcels).where(inArray(importParcels.id, items.map((item) => item.parcelId))).orderBy(importParcels.id);
     // Un envío puede tener varios artículos o artículos repetidos de distintas compras.
-    const pending = rows.filter((row) => row.accepted + row.missing + row.damaged < row.quantity);
+    const pending = rows.filter((row) => pendingImportUnits(row) > 0);
     for (const row of pending) {
       await receiveParcel(tx, {
         parcelId: row.id, accepted: row.quantity - row.missing - row.damaged, missing: row.missing, damaged: row.damaged,
@@ -468,6 +524,42 @@ export async function receiveShipment(db: Db, shipmentId: string, actor: Actor, 
       }, actor, now);
     }
     return { changed: pending.length > 0 };
+  });
+}
+
+export async function receivePurchase(db: Db, body: unknown, actor: Actor, now = Date.now()) {
+  const v = parse(z.object({ purchaseId: ref, shipmentId: ref.optional(), idempotencyKey: key }), body);
+  return db.transaction(async (tx) => {
+    const direct = v.shipmentId ? null : await createShipment(tx, {
+      label: `Recepción directa · ${v.purchaseId}`.slice(0, 80),
+      idempotencyKey: sha(`purchase-receive:${v.purchaseId}`).slice(0, 48),
+    }, actor, now);
+    const shipmentId = v.shipmentId ?? direct!.id;
+    await lockKey(tx, `shipment:${shipmentId}`);
+    if (!v.shipmentId) {
+      const p = await purchase(tx, v.purchaseId);
+      if (!p.managedImport || await isRecordArchived(tx, "purchase", v.purchaseId)) return conflict("Elegí una compra de importación activa.");
+      const currentShipments = await purchaseShipmentIds(tx, p.id);
+      if (currentShipments.some((existing) => existing !== shipmentId)) return conflict("La compra ya tiene un despacho. Registrá la recepción desde ese despacho dentro de la compra.");
+      if (!direct?.replayed) await addPurchasesToShipment(tx, { shipmentId, purchaseIds: [p.id] });
+    }
+    const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, shipmentId));
+    if (!shipment || !(await purchaseShipmentIds(tx, v.purchaseId)).includes(shipmentId)) return missing("El despacho no contiene artículos de esta compra.");
+    if (v.shipmentId && await isRecordArchived(tx, "purchase", v.purchaseId)) return conflict("Restaurá la compra antes de ingresar su mercadería.");
+    if (shipment.status !== "recibido_argentina") {
+      await updateShipmentStatus(tx, shipmentId, { status: "recibido_argentina", occurredAt: receiptTime(now), idempotencyKey: v.idempotencyKey }, actor, now);
+    }
+    const receipt = await receiveShipment(tx, shipmentId, actor, now, v.purchaseId);
+    return { ...receipt, replayed: !receipt.changed };
+  });
+}
+
+export async function receiveGroupedDispatch(db: Db, body: unknown, actor: Actor, now = Date.now()) {
+  const { shipmentId, idempotencyKey } = parse(z.object({ shipmentId: ref, idempotencyKey: key }), body);
+  return db.transaction(async (tx) => {
+    await updateShipmentStatus(tx, shipmentId, { status: "recibido_argentina", occurredAt: receiptTime(now), idempotencyKey }, actor, now);
+    const result = await receiveShipment(tx, shipmentId, actor, now);
+    return { ...result, replayed: !result.changed };
   });
 }
 

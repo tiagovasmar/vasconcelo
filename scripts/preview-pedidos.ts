@@ -31,7 +31,7 @@ async function main() {
     SUPABASE_URL: "", SUPABASE_SECRET_KEY: "", MAIL_PROVIDER: "", MAIL_API_KEY: "", MAIL_FROM: "",
     MAIL_DIR: path.join(dir, "mail"), RECEIPTS_DIR: path.join(dir, "receipts"), UPLOADS_DIR: path.join(dir, "uploads"),
     DEV_PEDIDOS_PASSWORD_FILE: path.join(dir, "clientes.txt"), DEV_ADMIN_PASSWORD_FILE: path.join(dir, "admin.txt"),
-    NEXT_DIST_DIR: `.next-preview-pedidos-${suffix}`, WHATSAPP_NUMBER: "", CATALOG_FIXTURE: "",
+    NEXT_DIST_DIR: `.next-preview-pedidos-${suffix}`, WHATSAPP_NUMBER: process.env.PREVIEW_WHATSAPP_NUMBER ?? "", CATALOG_FIXTURE: "",
   });
   fs.writeFileSync(path.join(dir, "acceso.txt"), `Vista previa FICTICIA: http://localhost:${port}\nCliente: ana.prueba@example.com\nMayorista aprobada: marta.prueba@example.com\nContraseña clientes: clientes.txt\nAdministrador: ${env.ADMIN_EMAIL}\nContraseña admin: admin.txt\nBase nueva descartable; ninguna condición es comercial real.\n`);
   const run = (args: string[]) => new Promise<void>((resolve, reject) => {
@@ -42,6 +42,12 @@ async function main() {
   try {
     await run(["node_modules/tsx/dist/cli.mjs", "scripts/dev-admin.ts"]);
     await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-pedidos.ts"]);
+    // PREVIEW_PEDIDOS_DEV=1: misma base descartable, pero con `next dev` (recarga en caliente) para iterar sin compilar cada vez.
+    if (process.env.PREVIEW_PEDIDOS_DEV === "1") {
+      console.log(`Vista previa FICTICIA (desarrollo): http://localhost:${port}. Accesos solo en ${path.join(dir, "acceso.txt")}`);
+      await run(["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", String(port)]);
+      return;
+    }
     await run(["node_modules/next/dist/bin/next", "build"]);
     console.log(`Vista previa FICTICIA: http://localhost:${port}. Accesos solo en ${path.join(dir, "acceso.txt")}`);
     await run(["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)]);

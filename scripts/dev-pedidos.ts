@@ -1,4 +1,5 @@
 import propuesta from "../src/content/real/propuesta-mayorista.json";
+import bandaiMayorista from "../src/content/real/bandai-mayorista-noviembre.json";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -140,6 +141,20 @@ async function main() {
       await saveTier(db, { productId: product.id, minQty, unitPriceUsdMinor: Math.round(usd * 100) }, actor, at(9));
     }
     if (!product.draft) await publishTiers(db, product.id, actor, at(9));
+  }
+  // Precios mayoristas YA APROBADOS y publicados en la tienda real con sus scripts (`cargar-bandai-mayorista`, `cargar-vstar-universe`,
+  // `cargar-destiny-rivals-slim`): se replican acá para que la landing mayorista se vea con el mismo surtido (One Piece, Dragon Ball, VSTAR, Slim).
+  const aprobados: Array<{ id: string; usd: number }> = [
+    ...bandaiMayorista.map((q) => ({ id: q.productId, usd: q.wholesaleUsd })),
+    { id: "vstar-universe-caja", usd: 150 },
+    { id: "zh-gongzhu-rongguang-slim-caja", usd: 42 },
+  ];
+  for (const { id, usd } of aprobados) {
+    if (!realCatalog.products.some((p) => p.id === id) || propuesta.some((p) => p.id === id)) continue;
+    const current = (await loadOverrides(db)).get(id);
+    await saveProductChange(db, realCatalog.products, id, { visible: true, expectedVersion: current?.updatedAt ?? 0 }, actor);
+    await saveTier(db, { productId: id, minQty: 1, unitPriceUsdMinor: usd * 100 }, actor, at(9));
+    await publishTiers(db, id, actor, at(9));
   }
   await saveRules(db, { minBoxes: 3, minUnits: null, minAmountMinor: null, combine: "producto", delayText: "entre 8 y 15 días", delayFrom: "la confirmación de la seña", refundPeriod: "Plazo FICTICIO de prueba, pendiente de definición real", cancellationPolicy: mayorista.cancellationPolicy, open: true }, actor, at(9));
 

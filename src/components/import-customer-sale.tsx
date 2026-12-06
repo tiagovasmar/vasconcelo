@@ -17,6 +17,7 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
   const signature = useRef("");
   const [customer, setCustomer] = useState<CustomerSelection>({});
   const [contact, setContact] = useState("");
+  const [kind, setKind] = useState<"reservation" | "sale">("reservation");
   const [currency, setCurrency] = useState<"ARS" | "USD">("ARS");
   const [rateText, setRateText] = useState(defaultRate10k ? formatRate(defaultRate10k) : "");
   const [selected, setSelected] = useState<Record<number, { quantity: string; price: string }>>({});
@@ -35,7 +36,7 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
       itemId: item.id, quantity: Number(selected[item.id].quantity), unitPriceMinor: parsePrice(selected[item.id].price),
     }));
     const clientContact = contact.trim() || [customer.customer?.name, customer.customer?.phone].filter(Boolean).join(" · ");
-    const payload = { action: "customer_sale", purchaseId, customerContact: clientContact, ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: lines, usdRate10k: usdRate10k ?? undefined };
+    const payload = { action: "customer_sale", purchaseId, kind, customerContact: clientContact, ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: lines, usdRate10k: usdRate10k ?? undefined };
     const nextSignature = JSON.stringify(payload); if (signature.current !== nextSignature) { signature.current = nextSignature; operation.current = newKey(); }
     if (lines.some((line) => !line.unitPriceMinor)) {
       setError("Ingresá un precio por unidad en cada producto seleccionado.");
@@ -50,7 +51,7 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
         body: JSON.stringify({ ...payload, idempotencyKey: operation.current }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data?.error?.message ?? "No se pudo crear la venta."); return; }
+      if (!res.ok) { setError(data?.error?.message ?? "No se pudo guardar la operación."); return; }
       setSaved(data.id);
       setSelected({});
       setContact("");
@@ -62,10 +63,16 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
   }
 
   return <details className="rounded-lg border border-ink/15 p-3">
-    <summary className="cursor-pointer font-semibold">Asignar a un cliente y crear venta</summary>
+    <summary className="cursor-pointer font-semibold">Reservar o vender antes de que llegue</summary>
     <form className="mt-3 space-y-3" onSubmit={submit}>
-      <p className="text-sm">Seleccioná los productos del cliente. Se guardan juntos en una venta pendiente de entrega.</p>
+      <p className="text-sm">Asigná las unidades al cliente con el precio acordado. Quedan apartadas de la mercadería libre y se gestionan desde Ventas.</p>
       <fieldset disabled={busy} className="space-y-3">
+        <label className="block max-w-md text-sm font-semibold">Operación
+          <select className={input} value={kind} onChange={(event) => setKind(event.target.value === "sale" ? "sale" : "reservation")}>
+            <option value="reservation">Reservar para un cliente</option>
+            <option value="sale">Registrar venta pendiente de entrega</option>
+          </select>
+        </label>
         <AdminCustomerPicker value={customer} onChange={setCustomer} />
         <label className="text-sm font-semibold">Referencia de contacto adicional (opcional)
           <input className={input} value={contact} onChange={(e) => setContact(e.target.value)} maxLength={150} />
@@ -106,9 +113,9 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
           </div>;
         })}
       </fieldset>
-      <button disabled={!chosen.length || busy} className="min-h-11 rounded bg-ink px-4 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : "Crear venta"}</button>
+      <button disabled={!chosen.length || busy} className="min-h-11 rounded bg-ink px-4 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : kind === "reservation" ? "Guardar reserva" : "Registrar venta"}</button>
       {error && <p role="alert" className="text-sm text-vermilion">{error}</p>}
-      {saved && <p role="status" className="text-sm">Venta creada. <Link href={`/admin/ventas/${saved}`} className="underline">Ver {saved}</Link></p>}
+      {saved && <p role="status" className="text-sm">Unidades apartadas. <Link href={`/admin/ventas/${saved}`} className="underline">Ver {saved}</Link></p>}
     </form>
   </details>;
 }

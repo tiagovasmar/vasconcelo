@@ -10,6 +10,7 @@ import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 import { PurchaseForm } from "@/components/purchase-form";
 import { AdminRecordDelete } from "@/components/admin-record-delete";
+import { AdminPurchaseDispatches } from "@/components/admin-purchase-dispatches";
 
 const field = "w-full min-w-0 rounded-lg border border-ink/40 bg-white p-2.5";
 const dateOf = (date: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(date);
@@ -18,6 +19,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   await requireAdmin("/admin/compras");
   const params = await searchParams;
   const get = (key: string) => typeof params[key] === "string" ? params[key] : "";
+  if (get("vista") === "despachos") return <AdminPurchaseDispatches selectedPurchase={get("compra")} showCustomerDispatches={get("clientes") === "1"} />;
   const q = get("q").trim().toLowerCase();
   const supplier = get("proveedor").trim().toLowerCase();
   const from = get("desde");
@@ -51,8 +53,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
-        <p className="mt-2 text-sm text-ink/75">Guardá cada pedido al proveedor con su fecha y sus productos. Cuando la mercadería salga del almacén, agrupá las compras en Despachos.</p>
-        <Link href="/admin/envios" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline">Ir a Despachos</Link>
+        <nav aria-label="Compras e importaciones" className="mt-2 flex flex-wrap gap-4 text-sm font-semibold"><span aria-current="page" className="min-h-11 content-center">Compras</span><Link href="/admin/compras?vista=despachos" className="min-h-11 content-center underline">Despachos agrupados</Link></nav>
+        <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Si viajaron varias compras juntas, usá Despachos agrupados.</p>
       </header>
       <details open={get("nueva") === "1" || undefined} className="rounded-xl border border-ink/20 bg-white p-4">
         <summary className="cursor-pointer font-semibold">+ Registrar compra</summary>
@@ -96,6 +98,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             </div>
             <div className="flex flex-col items-end gap-2">
               <span className="rounded-full bg-paper-2 px-3 py-1 text-xs">{stages[p.stage]} · {p.status === "confirmada" ? "Costos cerrados" : "Costos abiertos"}</span>
+              {p.managedImport && !archived && p.stage !== "finalizada" && <Link href={`/admin/compras/${p.id}#operaciones`} className="min-h-10 content-center text-sm font-semibold underline">Recibir o reservar</Link>}
               <AdminRecordDelete kind="purchase" recordId={p.id} archived={archived} />
             </div>
           </li>;

@@ -83,7 +83,7 @@ export function OrderTracking({ view, whatsappNumber, linkToken, direct }: { vie
   const comprobantes = (
         <div className="min-w-0" data-testid="bloque-comprobantes">
           {due && !bank && <p className="mb-4 rounded-lg border-l-4 border-gold bg-gold/15 p-3 text-sm font-semibold" data-testid="sin-datos-bancarios">Todavía no cargamos los datos para transferir. Te los pasamos por WhatsApp: no transfieras a otra cuenta.</p>}
-          {due && bank && <div className="mb-4 min-w-0 rounded-lg border border-emerald/30 bg-emerald/5 p-4" data-testid="datos-transferencia">
+          {due && bank && <div id="datos-transferencia" className="mb-4 min-w-0 scroll-mt-20 rounded-lg border border-emerald/30 bg-emerald/5 p-4" data-testid="datos-transferencia">
             <h3 className="text-base font-bold">{due.kind === "sena" ? "Transferí la seña" : due.kind === "total" ? "Transferí el total de tu pedido" : "Completá el pago de tu pedido"}</h3>
             <p className="mt-2 text-2xl font-extrabold" data-testid="importe-transferir">{formatARS(due.amountMinor)}</p>
             <dl className="mt-3 space-y-2 text-sm">
@@ -97,10 +97,10 @@ export function OrderTracking({ view, whatsappNumber, linkToken, direct }: { vie
               <CopyButton text={amountForBank(due.amountMinor)} label="Copiar importe" className="border-2 border-ink text-ink" testId="copiar-importe" />
             </div>
             {due.kind === "sena" && orderTotal !== null && <p className="mt-3 text-sm" data-testid="saldo-entrega">Después de la seña queda <b>{formatARS(Math.max(0, orderTotal - confirmedMinor - due.amountMinor))}</b> para pagar al recibir.</p>}
-            {due.kind === "total" && <p className="mt-3 text-sm" data-testid="envio-aparte">Este importe corresponde a los productos. Si elegiste envío, lo cotizamos por WhatsApp.</p>}
+            {due.kind === "total" && <p className="mt-3 text-sm" data-testid="envio-aparte">Este importe corresponde solo a los productos. Si elegiste envío, lo cotizamos y se paga aparte; te lo pasamos por WhatsApp.</p>}
             <p className="mt-3 text-sm">Usá el alias o el CVU y verificá el titular antes de transferir. Después subí el comprobante.</p>
           </div>}
-          <h3 className="text-base font-bold">Comprobantes de transferencia</h3>
+          <h3 id="subir-comprobante" className="scroll-mt-20 text-base font-bold">Comprobantes de transferencia</h3>
           <p className="mt-1 text-xs text-ink/70">Subir un comprobante no confirma el pago: la tienda lo revisa y confirma el ingreso.</p>
           {view.receipts.length > 0 && (
             <ul className="mt-2 divide-y divide-ink/10 text-sm" aria-label="Comprobantes subidos">
@@ -117,7 +117,7 @@ export function OrderTracking({ view, whatsappNumber, linkToken, direct }: { vie
         </div>
   );
   return (
-    <section aria-labelledby="seguimiento-title" className="mt-8 border border-ink/25 bg-white/80 p-5" data-testid="seguimiento">
+    <section id="seguimiento" aria-labelledby="seguimiento-title" className="mt-8 scroll-mt-20 border border-ink/25 bg-white/80 p-5" data-testid="seguimiento">
       <p className="eyebrow text-vermilion">{view.preorder ? "Preventa" : kindName[view.kind]} · {view.reference}</p>
       <h2 id="seguimiento-title" className="display mt-1 text-3xl normal-case sm:text-4xl">Seguimiento de tu pedido</h2>
       <p className="mt-2 text-lg font-bold" data-testid="etapa-actual">{view.cancelled ? "Pedido cancelado" : awaitingPayment ? awaitingPaymentLabel : view.stageLabel}</p>

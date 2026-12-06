@@ -62,6 +62,18 @@ describe("valores del panel sobre el catálogo por código", () => {
     expect(prices.map((l) => [l.oldValue, l.newValue])).toEqual([["1000", "1100"], ["null", "1000"]]); // más nuevo primero
   });
 
+  it("filtra y pagina el historial de precios de un producto sin ocupar lugar con cambios de stock", async () => {
+    const stock = await saveProductChange(db, base, "storm-sobre", edit({ stock: 7 }), actor, 1_000);
+    await resetProduct(db, base, "storm-sobre", stock.version, actor, 2_000);
+    const price = await saveProductChange(db, base, "storm-sobre", edit({ priceUsdMinor: 1_100, stock: 8 }), actor, 3_000);
+    await resetProduct(db, base, "storm-sobre", price.version, actor, 4_000);
+    await saveProductChange(db, base, "storm-caja", edit({ priceUsdMinor: 15_000 }), actor, 5_000);
+    const filter = { productId: "storm-sobre", pricesOnly: true, limit: 1 };
+    expect(await listAudit(db, filter)).toMatchObject([{ field: "reset", createdAt: 4_000 }]);
+    expect(await listAudit(db, { ...filter, offset: 1 })).toMatchObject([{ field: "price_usd_minor", oldValue: "null", newValue: "1100" }]);
+    expect(await listAudit(db, { ...filter, offset: 2 })).toEqual([]);
+  });
+
   it("no escribe nada si no cambia nada", async () => {
     const r = await saveProductChange(db, base, "storm-sobre", edit(), actor);
     expect(r.changed).toEqual([]);

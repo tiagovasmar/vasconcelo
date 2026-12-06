@@ -13,8 +13,8 @@ const fmt = (ms: number) =>
   new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(ms));
 
 /** Detalle de una consulta (invitado o cuenta). Siempre «consulta preparada»: nunca una compra ni un pago. */
-export function ConsultaDetail({ inquiry, autoOpen, links, tracking, payFirst = null }: { inquiry: InquiryView; autoOpen: boolean; links: Array<{ href: string; label: string }>; tracking?: React.ReactNode; /** Compra de stock por transferencia: el pago y el comprobante van arriba, con el encabezado de la etapa del pago. */ payFirst?: StockTransferPhase | null }) {
-  const number = getWhatsappNumber();
+export async function ConsultaDetail({ inquiry, autoOpen, links, tracking, payFirst = null }: { inquiry: InquiryView; autoOpen: boolean; links: Array<{ href: string; label: string }>; tracking?: React.ReactNode; /** Compra de stock por transferencia: el pago y el comprobante van arriba, con el encabezado de la etapa del pago. */ payFirst?: StockTransferPhase | null }) {
+  const number = await getWhatsappNumber();
   const launch = launchFor(inquiry, number);
   const summary = launch.mode === "summary";
   const hasEncargo = inquiry.lines.some((l) => l.fulfillment === "encargo");
@@ -101,6 +101,28 @@ export function ConsultaDetail({ inquiry, autoOpen, links, tracking, payFirst = 
   );
 }
 
+/**
+ * Una sola acción destacada por estado del pago: ver los datos para transferir (falta), ver el seguimiento (comprobante en revisión o pago
+ * confirmado). En «falta» se ofrece además, como enlace secundario, ir directo a subir el comprobante para quien ya transfirió.
+ */
+function PrimaryAction({ phase }: { phase: StockTransferPhase }) {
+  const main = phase === "falta" ? { href: "#datos-transferencia", label: "Ver datos para transferir", hint: "Total, alias y CVU de la tienda." }
+    : phase === "revision" ? { href: "#seguimiento", label: "Ver el seguimiento", hint: "Tu comprobante está en revisión: no hace falta subir otro." }
+    : { href: "#seguimiento", label: "Ver el seguimiento", hint: "Las etapas de tu pedido y la entrega." };
+  return (
+    <div className="mt-5 flex flex-col gap-2 border-2 border-emerald bg-emerald/10 p-4 sm:flex-row sm:items-center sm:justify-between" data-testid="accion-principal">
+      <div className="min-w-0">
+        <p className="text-xs font-bold uppercase tracking-[.12em] text-emerald">Próximo paso</p>
+        <p className="text-sm text-ink/80">{main.hint}</p>
+      </div>
+      <div className="flex flex-col items-stretch gap-1.5 sm:items-end">
+        <a href={main.href} className="inline-flex min-h-12 items-center justify-center bg-emerald px-6 text-base font-bold text-paper hover:bg-ink" data-testid={`accion-${phase}`}>{main.label} ↓</a>
+        {phase === "falta" && <a href="#subir-comprobante" className="text-center text-sm font-semibold underline hover:text-emerald" data-testid="ir-subir-comprobante">Ya transferí: subir comprobante</a>}
+      </div>
+    </div>
+  );
+}
+
 /** Encabezado tipo tienda para una compra de stock propio por transferencia: gracias, pasos del pago, seguimiento (total, alias y comprobante) y WhatsApp solo para dudas. */
 function StorePurchaseHeader({ inquiry, phase, tracking, whatsapp }: { inquiry: InquiryView; phase: StockTransferPhase; tracking?: React.ReactNode; whatsapp: React.ReactNode }) {
   const first = (inquiry.contactName ?? "").trim().split(/\s+/)[0];
@@ -131,6 +153,7 @@ function StorePurchaseHeader({ inquiry, phase, tracking, whatsapp }: { inquiry: 
           );
         })}
       </ol>
+      <PrimaryAction phase={phase} />
       {tracking}
       <section aria-labelledby="dudas-title" className="mt-6 border border-ink/20 bg-white/60 p-4 sm:p-5" data-testid="dudas-whatsapp">
         <h2 id="dudas-title" className="text-base font-bold">¿Dudas con tu compra o la entrega?</h2>

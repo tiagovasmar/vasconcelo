@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     // Stock propio por transferencia: se abre el seguimiento con el importe del servidor para transferir y subir el comprobante enseguida (idempotente).
     await openStockTransfer(getDb(), inquiry.reference).catch(() => undefined);
     await captureMetaAttribution(getDb(), inquiry.reference, req).catch(() => undefined);
-    const number = getWhatsappNumber();
+    const number = await getWhatsappNumber();
     const launch = launchFor(inquiry, number);
     const res = json({
       reference: inquiry.reference,

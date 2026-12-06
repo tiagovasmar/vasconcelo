@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
@@ -251,10 +251,21 @@ export async function writeStock(tx: Tx, p: Product, row: OverrideRow | undefine
 }
 
 export type AuditEntry = typeof productAudit.$inferSelect;
-export async function listAudit(db: Db, opts: { productId?: string; limit?: number } = {}): Promise<AuditEntry[]> {
-  const q = db.select().from(productAudit);
-  const rows = opts.productId ? q.where(eq(productAudit.productId, opts.productId)) : q;
-  return rows.orderBy(desc(productAudit.createdAt), desc(productAudit.id)).limit(Math.min(opts.limit ?? 200, 1000));
+export async function listAudit(db: Db, opts: { productId?: string; pricesOnly?: boolean; limit?: number; offset?: number } = {}): Promise<AuditEntry[]> {
+  const priceChange = opts.pricesOnly ? or(
+    inArray(productAudit.field, ["price_usd_minor", "price_ars_minor", "price_minor"]),
+    sql`case when ${productAudit.field} = 'reset' then
+      (${productAudit.oldValue}::jsonb ->> 'priceUsdMinor') is distinct from (${productAudit.newValue}::jsonb ->> 'priceUsdMinor')
+      or (${productAudit.oldValue}::jsonb ->> 'priceArsMinor') is distinct from (${productAudit.newValue}::jsonb ->> 'priceArsMinor')
+      or coalesce(${productAudit.oldValue}::jsonb ->> 'legacyPriceMinor', ${productAudit.oldValue}::jsonb ->> 'priceMinor')
+        is distinct from coalesce(${productAudit.newValue}::jsonb ->> 'legacyPriceMinor', ${productAudit.newValue}::jsonb ->> 'priceMinor')
+      else false end`,
+  ) : undefined;
+  return db.select().from(productAudit).where(and(
+    opts.productId ? eq(productAudit.productId, opts.productId) : undefined,
+    priceChange,
+  )).orderBy(desc(productAudit.createdAt), desc(productAudit.id))
+    .limit(Math.min(opts.limit ?? 200, 1000)).offset(opts.offset ?? 0);
 }
 
 export const STOCK_INIT_FLAG = "stock-inicial-cero-2026-10-14";

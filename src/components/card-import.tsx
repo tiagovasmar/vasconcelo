@@ -1,0 +1,118 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { newKey } from "./admin-form";
+import { CHARGE_KINDS, parseArAmount, parseArDate, parseStatementText, type ChargeKind, type DraftRow } from "@/features/contabilidad/card-parse";
+
+const cell = "min-h-9 w-full rounded border bg-white px-1.5 text-sm";
+const bad = "border-vermilion bg-vermilion/10";
+
+/**
+ * Carga de filas del resumen: subir capturas (respaldo privado), pegar la tabla o subir el CSV, revisar el borrador y guardar.
+ * Nada se guarda hasta «Guardar filas». Los datos dudosos quedan resaltados y vacíos: nunca se completa un importe por aproximación.
+ */
+export function CardImport({ cycleId }: { cycleId: string }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [rows, setRows] = useState<DraftRow[]>([]);
+  const [dups, setDups] = useState<number[]>([]);
+  const [choice, setChoice] = useState<Record<number, "keep" | "skip">>({});
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [uploads, setUploads] = useState<string[]>([]);
+  const key = useRef(newKey());
+  const [gen, setGen] = useState(0);
+
+  function load(t: string) {
+    const parsed = parseStatementText(t);
+    setRows(parsed);
+    setGen((g) => g + 1);
+    setDups([]); setChoice({}); key.current = newKey();
+    setMsg(parsed.length ? { ok: true, text: `${parsed.length} filas en el borrador. Revisalas antes de guardar.` } : { ok: false, text: "No encontré filas. Revisá que cada línea tenga fecha, concepto e importe." });
+  }
+  function edit(i: number, patch: Partial<DraftRow>) {
+    key.current = newKey();
+    setRows((old) => old.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  }
+  async function upload(files: FileList | null) {
+    if (!files?.length) return;
+    const out: string[] = [];
+    for (const file of Array.from(files)) {
+      const form = new FormData();
+      form.set("cycleId", cycleId); form.set("file", file);
+      const res = await fetch("/api/admin/contabilidad/tarjetas", { method: "POST", body: form });
+      const data = await res.json().catch(() => null);
+      out.push(res.ok ? `${file.name}: ${data?.duplicate ? "ya estaba subida (no se duplicó)" : "guardada en privado"}` : `${file.name}: ${data?.error?.message ?? "no se pudo subir"}`);
+    }
+    setUploads(out);
+    router.refresh();
+  }
+  const invalid = rows.map((r) => !parseArDate(r.occurredOn) || r.amountMinor === null || !r.description.trim());
+
+  async function save() {
+    if (busy || !rows.length || invalid.some(Boolean)) return;
+    setBusy(true); setMsg(null);
+    try {
+      const keep = Object.entries(choice).filter(([, v]) => v === "keep").map(([k]) => Number(k));
+      const skip = Object.entries(choice).filter(([, v]) => v === "skip").map(([k]) => Number(k));
+      const res = await fetch("/api/admin/contabilidad/tarjetas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        action: "import", cycleId, idempotencyKey: key.current, keep, skip,
+        rows: rows.map((r) => ({ occurredOn: r.occurredOn, postedOn: r.postedOn || null, description: r.description, merchant: r.merchant || null, installmentNo: r.installmentNo, installmentTotal: r.installmentTotal, amountMinor: r.amountMinor, currency: r.currency, kind: r.kind })),
+      }) });
+      const data = await res.json().catch(() => null);
+      if (res.status === 409 && data?.error?.details?.duplicates) { setDups(data.error.details.duplicates); setMsg({ ok: false, text: data.error.message }); return; }
+      if (!res.ok) { setMsg({ ok: false, text: data?.error?.message ?? "No se pudo guardar." }); return; }
+      setMsg({ ok: true, text: data.replayed ? "Esas filas ya estaban guardadas: no se duplicaron." : `Guardadas ${data.imported} filas${data.skipped ? ` (${data.skipped} repetidas sin importar)` : ""}. No se creó ningún gasto.` });
+      setRows([]); setText(""); setDups([]); setChoice({}); key.current = newKey();
+      router.refresh();
+    } catch { setMsg({ ok: false, text: "Se cortó la conexión. Reintentá: la misma carga no se guarda dos veces." }); } finally { setBusy(false); }
+  }
+
+  return <section className="mt-6 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="h-cargar" data-testid="cargar-resumen">
+    <h2 id="h-cargar" className="text-lg font-semibold">Cargar el resumen</h2>
+    <div className="mt-3 grid gap-4 lg:grid-cols-2">
+      <div>
+        <p className="text-sm font-semibold">1. Capturas del resumen (opcional, respaldo privado)</p>
+        <input type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" className="mt-1 block text-sm" onChange={(e) => upload(e.target.files)} aria-label="Subir capturas del resumen" />
+        <p className="mt-1 text-xs text-ink/70">No se leen automáticamente (no hay OCR configurado). Podés subir varias; una captura repetida no se duplica.</p>
+        {uploads.length > 0 && <ul className="mt-1 text-xs" role="status">{uploads.map((u) => <li key={u}>{u}</li>)}</ul>}
+      </div>
+      <div>
+        <p className="text-sm font-semibold">2. Pegá la tabla o subí el CSV</p>
+        <textarea className="mt-1 block min-h-28 w-full rounded-md border border-ink/40 bg-white p-2 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder={"05/12/2026;META ADS;52.000,00\n…"} aria-label="Filas del resumen" />
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+          <button type="button" className="min-h-11 rounded-lg bg-ink px-4 font-semibold text-paper" onClick={() => load(text)}>Armar borrador</button>
+          <label className="cursor-pointer underline">Subir CSV<input type="file" accept=".csv,text/csv,text/plain" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const t = await f.text(); setText(t); load(t); } }} /></label>
+          <a href="/api/admin/contabilidad/tarjetas/plantilla" className="underline">Descargar plantilla CSV</a>
+        </div>
+        <p className="mt-1 text-xs text-ink/70">Formato argentino: 05/12/2026 y 12.450,50. Columnas: fecha, presentación, concepto, comercio, cuota (02/06), importe, moneda, tipo.</p>
+      </div>
+    </div>
+    {rows.length > 0 && <div className="mt-4">
+      <p className="text-sm font-semibold">3. Revisá el borrador ({rows.length} filas). Lo resaltado en rojo falta o es dudoso.</p>
+      <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[1100px] text-sm" data-testid="borrador-filas">
+        <thead><tr className="text-left text-xs text-ink/70"><th>Fecha</th><th>Presentación</th><th>Concepto original</th><th>Comercio</th><th>Cuota</th><th>Importe</th><th>Moneda</th><th>Tipo</th><th></th></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={`${gen}-${i}`} className={dups.includes(i) ? "bg-gold/20" : ""}>
+          <td className="p-0.5"><input type="date" className={`${cell} ${!r.occurredOn ? bad : "border-ink/30"}`} value={r.occurredOn} onChange={(e) => edit(i, { occurredOn: e.target.value })} aria-label={`Fecha fila ${i + 1}`} /></td>
+          <td className="p-0.5"><input type="date" className={`${cell} ${r.doubts.includes("presentación") ? bad : "border-ink/30"}`} value={r.postedOn} onChange={(e) => edit(i, { postedOn: e.target.value })} aria-label={`Presentación fila ${i + 1}`} /></td>
+          <td className="p-0.5"><input className={`${cell} ${!r.description.trim() || r.doubts.includes("número enmascarado") ? bad : "border-ink/30"}`} value={r.description} maxLength={200} onChange={(e) => edit(i, { description: e.target.value })} aria-label={`Concepto fila ${i + 1}`} /></td>
+          <td className="p-0.5"><input className={`${cell} border-ink/30`} value={r.merchant} maxLength={120} onChange={(e) => edit(i, { merchant: e.target.value })} aria-label={`Comercio fila ${i + 1}`} /></td>
+          <td className="p-0.5"><input className={`${cell} w-16 ${r.doubts.includes("cuota") ? bad : "border-ink/30"}`} value={r.installmentNo ? `${r.installmentNo}/${r.installmentTotal}` : ""} placeholder="—" onChange={(e) => { const m = /^(\d{1,2})\/(\d{1,2})$/.exec(e.target.value.trim()); edit(i, { installmentNo: m ? Number(m[1]) : null, installmentTotal: m ? Number(m[2]) : null }); }} aria-label={`Cuota fila ${i + 1}`} /></td>
+          <td className="p-0.5"><input className={`${cell} w-28 text-right ${r.amountMinor === null ? bad : "border-ink/30"}`} defaultValue={r.amountMinor === null ? "" : (r.amountMinor / 100).toLocaleString("es-AR", { minimumFractionDigits: 2 })} placeholder={r.amountText ? `¿${r.amountText}?` : "Escribilo"} onBlur={(e) => { const a = parseArAmount(e.target.value); edit(i, { amountMinor: a.minor, doubts: r.doubts.filter((d) => d !== "importe").concat(a.doubtful ? ["importe"] : []) }); }} aria-label={`Importe fila ${i + 1}`} /></td>
+          <td className="p-0.5"><select className={`${cell} border-ink/30`} value={r.currency} onChange={(e) => edit(i, { currency: e.target.value as "ARS" | "USD" })} aria-label={`Moneda fila ${i + 1}`}><option>ARS</option><option>USD</option></select></td>
+          <td className="p-0.5"><select className={`${cell} border-ink/30`} value={r.kind} onChange={(e) => edit(i, { kind: e.target.value as ChargeKind })} aria-label={`Tipo fila ${i + 1}`}>{Object.entries(CHARGE_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+          <td className="p-0.5 text-xs">
+            {dups.includes(i) ? <span className="flex flex-col gap-1"><b>Ya está en el ciclo</b>
+              <label><input type="radio" name={`dup-${i}`} checked={choice[i] === "skip"} onChange={() => setChoice((c) => ({ ...c, [i]: "skip" }))} /> No importar</label>
+              <label><input type="radio" name={`dup-${i}`} checked={choice[i] === "keep"} onChange={() => setChoice((c) => ({ ...c, [i]: "keep" }))} /> Es otro cargo real (gemelo)</label>
+            </span> : <button type="button" className="underline" onClick={() => { setRows((old) => old.filter((_, j) => j !== i)); setGen((g) => g + 1); }}>Quitar</button>}
+          </td>
+        </tr>)}</tbody>
+      </table></div>
+      {invalid.some(Boolean) && <p className="mt-1 text-sm text-vermilion" role="alert">Completá fecha, concepto e importe de las filas resaltadas (no se completa nada por aproximación).</p>}
+      <button type="button" disabled={busy || invalid.some(Boolean) || dups.some((d) => !choice[d])} onClick={save} className="mt-3 min-h-11 rounded-lg bg-emerald px-5 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : `Guardar ${rows.length} filas en la conciliación`}</button>
+    </div>}
+    {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-sm font-semibold ${msg.ok ? "text-emerald" : "text-vermilion"}`}>{msg.text}</p>}
+  </section>;
+}

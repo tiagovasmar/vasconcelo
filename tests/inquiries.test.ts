@@ -7,7 +7,7 @@ import { catalog } from "@/content/catalog";
 import { allowRequest, createInquiry, getInquiryFor, hashToken, InquiryError, launchFor } from "@/features/inquiries/service";
 import { evaluateCart } from "@/features/inquiries/pricing";
 import { buildLaunch, buildMessage, WA_URL_SOFT_LIMIT, type MessageData } from "@/features/inquiries/message";
-import { parseWhatsappNumber } from "@/features/inquiries/config";
+import { parseWhatsappNumber } from "@/features/inquiries/whatsapp-number";
 import { CreateInquirySchema } from "@/features/inquiries/schemas";
 import { formatARS } from "@/lib/format";
 

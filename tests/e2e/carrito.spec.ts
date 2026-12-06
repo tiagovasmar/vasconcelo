@@ -81,7 +81,7 @@ test.describe("cantidades, importes y avisos", () => {
     await seed(page, base);
     await open(page);
     await expect(page.getByTestId("resumen-subtotal")).toContainText("61.000");
-    await expect(page.getByTestId("resumen-envio")).toHaveText("A coordinar");
+    await expect(page.getByTestId("resumen-envio")).toHaveText("Se cotiza aparte");
     await expect(page.getByTestId("subtotal-storm-sobre")).toContainText("19.000");
     await page.getByRole("button", { name: "Más" }).first().click();
     await expect(page.getByTestId("cantidad-storm-sobre")).toHaveText("3");

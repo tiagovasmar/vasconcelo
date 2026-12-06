@@ -8,15 +8,17 @@ import { isListedProduct } from "@/features/catalog/visibility";
 const bandai = realCatalog.products.filter((product) => product.game === "one-piece" || product.game === "dragon-ball");
 
 it("mantiene separadas las ediciones y ofrece las tres variantes japonesas por encargo", () => {
-  expect(bandai.filter((product) => product.game === "dragon-ball")).toHaveLength(13);
-  expect(bandai.filter((product) => product.game === "one-piece" && isListedProduct(product))).toHaveLength(14);
+  // Conteos al 05/12/2026 (ediciones sumadas por el dueño después de la carga inicial); los borradores del 02/12/2026 no se listan.
+  expect(bandai.filter((product) => product.game === "dragon-ball")).toHaveLength(17);
+  expect(bandai.filter((product) => product.game === "one-piece" && isListedProduct(product))).toHaveLength(24);
+  expect(bandai.filter((product) => product.draftNote).every((product) => !product.active && !isListedProduct(product))).toBe(true);
   for (const code of ["op-08", "op-17", "eb-05"]) {
     expect(bandai.find((product) => product.slug === `one-piece-${code}-ja`)).toMatchObject({ active: true, language: "ja", region: "JP", orderOnly: true });
   }
   expect(bandai.filter((product) => product.title.startsWith("Emperors in the New World")).map((product) => product.language).sort()).toEqual(["ja", "zh"]);
   expect(bandai.find((product) => product.slug === "one-piece-opc-10-zh")?.kind).toBe("booster");
   expect(bandai.find((product) => product.slug === "dragon-ball-fb10-ja")?.kind).toBe("booster");
-  expect(bandai.every((product) => product.orderOnly && product.priceUsdMinor === null && product.stockQuantity === 0)).toBe(true);
+  expect(bandai.every((product) => product.orderOnly && (product.priceUsdMinor ?? null) === null && product.stockQuantity === 0)).toBe(true);
 });
 
 it("declara sobres y cartas por sobre en las cajas publicadas de los tres juegos", () => {

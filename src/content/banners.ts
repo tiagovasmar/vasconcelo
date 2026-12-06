@@ -3,8 +3,7 @@ import recortes from "./colecciones/imagenes-recortes.json";
 
 /**
  * Un banner por colección: arte (recorte de una ilustración de carta oficial, ver imagenes-inicio.json), colores y composición propios.
- * Textos en español, sin fechas ni campañas del sitio japonés. `expansionId` coincide con el catálogo.
- * Orden del carrusel del inicio: arranca con Storm Emeralda y sigue por lanzamiento, de más nuevo a más viejo.
+ * Textos en español, sin fechas ni campañas del fabricante.
  */
 type Photo = { src: string; width: number; height: number; alt: string; /** true = el archivo conserva su fondo blanco (sin transparencia) */ opaque?: boolean };
 
@@ -13,14 +12,21 @@ export type Banner = {
   slug: string;
   title: string;
   code: string;
-  /** Pokémon protagonista (nombre en español/latino). */
+  gameLabel?: string;
+  productId?: string;
+  productHref?: string;
+  /** Texto y destino del botón principal editados en /admin/tienda (vacío = «Ver productos» y la colección). */
+  ctaText?: string;
+  ctaHref?: string;
+  officialGallery?: string;
+  /** Personaje o serie protagonista. */
   hero: string;
   tagline: string;
   /** Texto fantasma del fondo. */
   ghost: string;
   /** Paleta propia de la colección (colores CSS). */
   palette: { b1: string; b2: string; b3: string; glow: string; glow2: string; slab: string; bolt: string; bolt2: string };
-  art: { src: string; width: number; height: number; alt: string };
+  art: Photo & { frame?: { ratio: string; position: string; scale?: number } };
   /** Foto del sobre y de la caja cerrada (recortes registrados) para la composición. */
   booster?: Photo;
   box?: Photo;
@@ -43,7 +49,7 @@ const def = (b: Omit<Banner, "art" | "booster" | "box"> & { artAlt: string }): B
   return { ...rest, art: art(b.expansionId, artAlt), booster: foto(b.expansionId, "sobre", `Sobre individual de ${b.title}`), box: foto(b.expansionId, "caja-referencia-2", `Caja cerrada de ${b.title}`) };
 };
 
-export const banners: Banner[] = [
+const expansionBanners: Banner[] = [
   def({ expansionId: "storm-emeralda", slug: "storm-emeralda", title: "Storm Emeralda", code: "M6", hero: "Mega Rayquaza ex", ghost: "STORM EMERALDA", artAlt: "Mega Rayquaza ex, ilustración de una carta oficial de Storm Emeralda",
     tagline: "Cajas y sobres japoneses sellados de la expansión de la tormenta esmeralda.", layout: { flip: false, tilt: 0 },
     palette: { b1: "#03100b", b2: "#0b4032", b3: "#04130d", glow: "rgba(46,200,140,.36)", glow2: "rgba(212,184,114,.24)", slab: "rgba(15,90,69,.55)", bolt: "#d4b872", bolt2: "#2ee6a6" } }),
@@ -70,4 +76,55 @@ export const banners: Banner[] = [
     palette: { b1: "#03060d", b2: "#0d2447", b3: "#04070d", glow: "rgba(74,163,255,.36)", glow2: "rgba(212,184,114,.22)", slab: "rgba(16,50,100,.55)", bolt: "#7cc4ff", bolt2: "#d4b872" } }),
 ];
 
-export const getBanner = (expansionId: string): Banner | undefined => banners.find((b) => b.expansionId === expansionId);
+const auraSeeker: Banner = {
+  expansionId: "aura-seeker", slug: "aura-seeker", title: "Aura Seeker", code: "M7",
+  hero: "Mega Lucario Z ex", ghost: "AURA SEEKER", tagline: "La expansión japonesa de Mega Lucario Z ex, en caja sellada de 30 sobres.",
+  officialGallery: "https://www.pokemon-card.com/ex/m7/#anchor-pickup",
+  layout: { flip: false, tilt: 0 },
+  palette: { b1: "#06101b", b2: "#113556", b3: "#070e24", glow: "rgba(52,207,255,.39)", glow2: "rgba(247,56,149,.3)", slab: "rgba(23,88,137,.55)", bolt: "#82deff", bolt2: "#ff62aa" },
+  // Arte y sobre de la página oficial de Pokémon Card Japón indicada arriba.
+  art: { src: "/images/banners/aura-seeker-arte.webp", alt: "Mega Lucario Z ex, ilustración oficial de Aura Seeker", width: 608, height: 839, frame: { ratio: "3 / 2", position: "50% 12%", scale: 1.3 } },
+  booster: { src: "/images/banners/aura-seeker-sobre.webp", alt: "Sobre japonés de Aura Seeker", width: 320, height: 616 },
+  box: { src: "/images/products/aura-seeker/caja-sin-fondo.webp", alt: "Caja japonesa de Aura Seeker", width: 1087, height: 642 },
+};
+
+const azureSeasSeven: Banner = {
+  expansionId: "one-piece-op14", slug: "one-piece-op14", productId: "one-piece-op-14-ja",
+  gameLabel: "One Piece Card Game", title: "The Azure Sea’s Seven", code: "OP-14",
+  hero: "Los Siete Guerreros del Mar", ghost: "AZURE SEA’S SEVEN", tagline: "Mihawk y Boa Hancock protagonizan esta expansión de One Piece. Caja japonesa de 24 sobres.",
+  officialGallery: "https://www.onepiece-cardgame.com/cardlist/?series=550114",
+  layout: { flip: false, tilt: -1 },
+  palette: { b1: "#090b1e", b2: "#292459", b3: "#0c091c", glow: "rgba(106,113,255,.42)", glow2: "rgba(242,94,139,.23)", slab: "rgba(71,60,156,.48)", bolt: "#c1b0ff", bolt2: "#f1669a" },
+  // Arte y envases de https://www.onepiece-cardgame.com/products/boosters/op14.php.
+  art: { src: "/images/banners/op14-arte.webp", alt: "Mihawk y Boa Hancock en el arte oficial de OP-14", width: 1120, height: 1120, frame: { ratio: "3 / 2", position: "50% 28%" } },
+  booster: { src: "/images/banners/op14-sobre.webp", alt: "Sobre japonés de The Azure Sea’s Seven", width: 284, height: 574 },
+  box: { src: "/images/banners/op14-caja.webp", alt: "Caja japonesa de The Azure Sea’s Seven", width: 353, height: 587 },
+};
+
+const dualEvolution: Banner = {
+  expansionId: "dragon-ball-fb09", slug: "dragon-ball-fb09", productId: "dragon-ball-fb09-ja",
+  gameLabel: "Dragon Ball Super Card Game", title: "Dual Evolution", code: "FB09",
+  hero: "Dragon Ball Fusion World", ghost: "DUAL EVOLUTION", tagline: "Son Goku y las cartas de Evolución Fusión en la caja japonesa de 24 sobres.",
+  officialGallery: "https://www.dbs-cardgame.com/fw/jp/products/01_343.html",
+  layout: { flip: false, tilt: 1 },
+  palette: { b1: "#180a06", b2: "#613112", b3: "#200f13", glow: "rgba(255,141,46,.43)", glow2: "rgba(255,213,98,.24)", slab: "rgba(149,66,23,.57)", bolt: "#ffd073", bolt2: "#ff6c38" },
+  // Carta FB09-025 y sobre de la página oficial japonesa de Bandai.
+  art: { src: "/images/banners/fb09-arte.webp", alt: "Son Goku en la ilustración oficial de la carta FB09-025", width: 864, height: 1209, frame: { ratio: "3 / 2", position: "50% 26%" } },
+  booster: { src: "/images/banners/fb09-sobre.webp", alt: "Sobre japonés de Dual Evolution", width: 201, height: 400 },
+  box: { src: "/images/products/dragon-ball-fb09-ja/envase-v2.webp", alt: "Caja japonesa de Dual Evolution", width: 362, height: 600 },
+};
+
+/**
+ * Carrusel del inicio (pedido del dueño, 05/12/2026): Aura Seeker primero, después Dual Evolution y The Azure Sea’s Seven, y luego las demás
+ * colecciones. White Flare y Black Bolt ya no van en el carrusel (su banner sigue en el detalle de la expansión, vía `getBanner`).
+ */
+const fueraDelCarrusel = new Set(["heat-wave-arena", "mega-dream-ex", "white-flare", "black-bolt"]);
+export const banners: Banner[] = [
+  auraSeeker,
+  dualEvolution,
+  azureSeasSeven,
+  ...expansionBanners.filter((b) => !fueraDelCarrusel.has(b.expansionId)),
+];
+
+export const getBanner = (expansionId: string): Banner | undefined =>
+  expansionId === auraSeeker.expansionId ? auraSeeker : expansionBanners.find((b) => b.expansionId === expansionId);

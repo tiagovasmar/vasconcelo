@@ -175,12 +175,12 @@ test.describe("pedido: nombre y apellido, retiro y método de pago", () => {
     await go(page, "/carrito");
     const vista = page.getByTestId("vista-previa");
     await page.getByRole("radio", { name: /Retiro/ }).check();
-    await expect(page.getByTestId("resumen-envio")).toHaveText("No aplica: retiro");
+    await expect(page.getByTestId("resumen-envio")).toHaveText("Sin costo");
     await expect(vista).toContainText("Entrega: Retiro en Av. Rivadavia 14600");
     await expect(vista).not.toContainText("Envío:");
     await expect(page.getByTestId("aviso-retiro")).toContainText("Consultá por WhatsApp el horario para retirar y la dirección exacta.");
     await page.getByLabel(/^Moto/).check();
-    await expect(page.getByTestId("resumen-envio")).toHaveText("A coordinar");
+    await expect(page.getByTestId("resumen-envio")).toHaveText("Se cotiza aparte");
     await expect(vista).toContainText("Envío: a coordinar");
     await page.getByLabel(/^Andreani/).check();
     await expect(vista).toContainText("Envío: a coordinar");

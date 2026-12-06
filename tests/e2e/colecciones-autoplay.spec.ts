@@ -3,7 +3,7 @@ import { go } from "./helpers";
 
 // Avance automático del carrusel del inicio (cada 6 s). El reloj del navegador es simulado (page.clock) para no esperar tiempos reales.
 // Servidor con el catálogo REAL; escritorio y móvil.
-const ORDEN = ["storm-emeralda", "30th-celebration", "abyss-eye", "mega-dream-ex", "inferno-x", "heat-wave-arena", "white-flare", "black-bolt"];
+const ORDEN = ["aura-seeker", "dragon-ball-fb09", "one-piece-op14", "storm-emeralda", "30th-celebration", "abyss-eye", "inferno-x"];
 const activo = async (page: Page) => (await page.locator("[data-testid^=diapositiva-][data-active=true]").getAttribute("data-testid"))!.replace("diapositiva-", "");
 const MS = 6000;
 /** Saca el mouse y el foco del carrusel (en el móvil emulado un clic también deja el «mouse» encima). */
@@ -35,17 +35,17 @@ const avanzar = async (page: Page, ms: number) => { await page.clock.runFor(ms);
 
 test("avanza cada 6 segundos y, tras el último banner, vuelve al primero", async ({ page }) => {
   await abrir(page);
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await avanzar(page, MS / 3); // con el reloj congelado alcanza con un margen: no se mide el límite exacto
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await avanzar(page, MS);
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
   for (const id of ORDEN.slice(2)) {
     await avanzar(page, MS + 100);
     await expect.poll(() => activo(page), id).toBe(id);
   }
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("storm-emeralda"); // vuelve al primero
+  await expect.poll(() => activo(page)).toBe("aura-seeker"); // vuelve al primero
 });
 
 test("el avance automático no roba el foco ni se anuncia a lectores de pantalla; el manual sí se anuncia", async ({ page }) => {
@@ -53,11 +53,11 @@ test("el avance automático no roba el foco ni se anuncia a lectores de pantalla
   const fuera = page.getByRole("link", { name: "Cómo comprar" }).first();
   await fuera.focus();
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
   await expect(fuera).toBeFocused();
   await expect(page.getByTestId("carrusel-anuncio")).toHaveText("");
   await page.getByTestId("carrusel-siguiente").click();
-  await expect(page.getByTestId("carrusel-anuncio")).toHaveText(/Banner 3 de 8: Abyss Eye/);
+  await expect(page.getByTestId("carrusel-anuncio")).toHaveText(/Banner 3 de 9: 30th CELEBRATION/);
 });
 
 test("se pausa con el mouse encima y se reanuda al sacarlo", async ({ page, isMobile }) => {
@@ -67,23 +67,23 @@ test("se pausa con el mouse encima y se reanuda al sacarlo", async ({ page, isMo
   await page.mouse.move(caja.x + caja.width / 2, caja.y + 120);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 2);
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await page.mouse.move(5, 5);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
 });
 
 test("se pausa con el foco dentro del carrusel y se reanuda al salir", async ({ page }) => {
   await abrir(page);
-  await page.getByTestId("banner-storm-emeralda").getByRole("link", { name: "Ver productos" }).focus();
+  await page.getByTestId("banner-aura-seeker").getByRole("link", { name: "Ver productos" }).focus();
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 2);
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await page.getByRole("link", { name: "Cómo comprar" }).first().focus();
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
 });
 
 test("se pausa con la pestaña oculta", async ({ page }) => {
@@ -92,11 +92,11 @@ test("se pausa con la pestaña oculta", async ({ page }) => {
   await estado("hidden");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 2);
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await estado("visible");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
 });
 
 test("el botón de pausa/reanudar es accesible y la pausa manual se conserva al quitar el mouse o el foco", async ({ page }) => {
@@ -108,27 +108,27 @@ test("el botón de pausa/reanudar es accesible y la pausa manual se conserva al 
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await salir(page, false); // el mouse y el foco salen del carrusel: la pausa de la persona sigue
   await avanzar(page, MS * 3);
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await pausa.click();
   await expect(pausa).toHaveAccessibleName("Pausar el avance automático de los banners");
   await salir(page);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
 });
 
 test("la navegación manual reinicia la cuenta de 6 segundos", async ({ page }) => {
   await abrir(page);
   await avanzar(page, 3000); // la mitad de la cuenta
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await page.getByTestId("carrusel-siguiente").click();
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
   await asentado(page);
   await salir(page); // saca el mouse y el foco del carrusel para que la cuenta corra
   await avanzar(page, 3000); // con la cuenta anterior ya habría avanzado (3 s + 3 s); con la cuenta reiniciada pasaron solo 3 s
-  expect(await activo(page)).toBe("30th-celebration");
+  expect(await activo(page)).toBe("storm-emeralda");
   await avanzar(page, MS);
-  await expect.poll(() => activo(page)).toBe("abyss-eye");
+  await expect.poll(() => activo(page)).toBe("30th-celebration");
 });
 
 test("con movimiento reducido arranca detenido y no avanza solo; el botón permite activarlo", async ({ page }) => {
@@ -137,12 +137,12 @@ test("con movimiento reducido arranca detenido y no avanza solo; el botón permi
   await go(page, "/");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 3);
-  expect(await activo(page)).toBe("storm-emeralda");
+  expect(await activo(page)).toBe("aura-seeker");
   await page.getByTestId("carrusel-pausa").click();
   await salir(page);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("30th-celebration");
+  await expect.poll(() => activo(page)).toBe("storm-emeralda");
 });
 
 test("al salir del inicio no queda ningún temporizador del carrusel pendiente", async ({ page }) => {

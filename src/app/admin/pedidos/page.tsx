@@ -84,7 +84,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
         {kind === "mayorista" && <div className="flex flex-wrap gap-2">
           {!archived && <Link href="/admin/mayoristas/solicitud-de-pedido" className="inline-flex min-h-11 items-center rounded-md border border-emerald px-4 text-sm font-bold text-emerald">Solicitud de pedido</Link>}
           <Link href="/admin/pedidos/nuevo-mayorista" className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-paper">Nuevo pedido mayorista</Link>
-          {!archived && <Link href="/admin/envios#despacho-mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/30 px-4 text-sm font-semibold">Agrupar en un despacho</Link>}
+          {!archived && <Link href="/admin/compras?vista=despachos&clientes=1#despacho-mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/30 px-4 text-sm font-semibold">Agrupar en un despacho</Link>}
         </div>}
       </div>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná los pedidos aprobados y los que cargaste manualmente." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al aprobar una solicitud mayorista o desde el detalle de cualquier consulta."}</p>

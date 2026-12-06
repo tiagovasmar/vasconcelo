@@ -150,7 +150,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
             </ol></details>
             {!track.cancelledAt && (
               <div className="mt-4">
-                <p className="mb-2 text-xs text-ink/70">Cargá la etapa con su fecha real. El transporte internacional se actualiza desde <Link href="/admin/envios" className="underline">Envíos</Link>.</p>
+                <p className="mb-2 text-xs text-ink/70">Cargá la etapa con su fecha real. El transporte internacional se actualiza desde <Link href="/admin/compras?vista=despachos&clientes=1" className="underline">Envíos</Link>.</p>
                 <AdminForm endpoint={ep} fields={[
                   { name: "stage", label: "Nueva etapa", type: "select", options: stageOptions, required: true, defaultValue: track.stage },
                   { name: "occurredAt", label: "Fecha real", type: "date", required: true },

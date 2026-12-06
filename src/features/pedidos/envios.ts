@@ -183,7 +183,7 @@ const ARRIVAL_STAGE: Record<string, Stage> = { enviado_proveedor: "enviado_prove
  * Avanza un envío agrupado (siempre hacia adelante, con la fecha real). Para cada pedido con artículos en el envío: deja un hecho en su línea de tiempo con QUÉ viajó, avisa
  * (una sola vez) y, solo si TODAS las unidades del pedido ya alcanzaron esa etapa, avanza también la etapa del pedido. Lo que no viajó no se marca como recibido.
  */
-export async function updateShipmentStatus(db: Db, shipmentId: string, body: unknown, actor: Actor, now = Date.now()): Promise<{ status: string; changed: boolean; orders: number }> {
+export async function updateShipmentStatus(db: Db | Tx, shipmentId: string, body: unknown, actor: Actor, now = Date.now()): Promise<{ status: string; changed: boolean; orders: number }> {
   const input = parseOr400(ShipmentStatusSchema, body);
   return db.transaction(async (tx) => {
     await lockKey(tx, `shipment:${shipmentId}`);
@@ -295,6 +295,7 @@ export async function shipmentPurchaseContents(db: Db) {
   return db.select({
     shipmentId: importParcels.shipmentId, purchaseId: costPurchaseItems.purchaseId, itemId: costPurchaseItems.id, allocationId: importAllocations.id,
     quantity: importParcels.quantity, accepted: importParcels.accepted, destination: importAllocations.destination, missing: importParcels.missing, damaged: importParcels.damaged,
+    parcelId: importParcels.id, revision: importParcels.revision, orderLineId: importAllocations.orderLineId, saleLineId: importAllocations.saleLineId, productId: costPurchaseItems.productId,
   }).from(importParcels).innerJoin(importAllocations, eq(importParcels.allocationId, importAllocations.id))
     .innerJoin(costPurchaseItems, eq(importAllocations.itemId, costPurchaseItems.id));
 }

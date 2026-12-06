@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { formatUSD, parseUsdInput, usdInputText, usdToArsMinor } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 import { useUnsavedGuard } from "./use-unsaved-guard";
@@ -46,8 +46,9 @@ export const stateInfo: Record<RowState, { label: string; cls: string; help: str
   retired: { label: "Retirado", cls: "bg-ink/15 text-ink ring-ink/30", help: "Retirado por código: no se edita desde el panel." },
 };
 
-const field = "block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/30 disabled:bg-paper disabled:text-ink/50";
-const cap = "block text-[.65rem] font-bold uppercase tracking-[.12em] text-ink/65 lg:hidden";
+const field = "block h-8 w-full rounded border border-ink/25 bg-white px-2 text-right text-base tabular-nums outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/30 disabled:bg-transparent disabled:text-ink/55 sm:text-sm";
+const cell = "border-r border-ink/10 px-2 py-1";
+const cellTitle = "border-b border-r border-ink/20 px-2 py-2 text-left font-semibold";
 
 type Draft = { usd: string; stock: string; /** Precio fijo en pesos enteros (solo productos con precio base en pesos). */ ars: string };
 const initial = (r: AdminRow): Draft => ({ usd: usdInputText(r.usdMinor), stock: r.stock === null ? "" : String(r.stock), ars: r.priceBase === "ars" && r.arsMinor !== null ? String(r.arsMinor / 100) : "" });
@@ -67,6 +68,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
   const [versions, setVersions] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [msgs, setMsgs] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [openActions, setOpenActions] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bStockMode, setBStockMode] = useState<"set" | "add" | "sub">("set");
   const [bStock, setBStock] = useState("");
@@ -244,7 +246,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
         <p role="status" aria-live="polite" className="text-sm text-ink/70">{dirtyIds.length > 0 ? `Tenés ${dirtyIds.length} fila${dirtyIds.length === 1 ? "" : "s"} con cambios sin guardar.` : "Todo guardado."}</p>
       </div>
 
-      <div className="mb-3 rounded-lg border border-ink/15 bg-white p-3" data-testid="edicion-multiple">
+      <div className="mb-2 rounded-lg border border-ink/15 bg-white px-3 py-1" data-testid="edicion-multiple">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={selectable.length > 0 && chosen.length === selectable.length} onChange={(e) => setSelected(e.target.checked ? new Set(selectable.map((r) => r.id)) : new Set())} className="h-5 w-5 accent-emerald" data-testid="seleccionar-todo" /> Seleccionar los {selectable.length} productos de esta lista
@@ -278,81 +280,116 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
         {bMsg && <p role="status" aria-live="polite" className={`mt-2 text-sm font-medium ${bMsg.ok ? "text-emerald" : "text-vermilion"}`} data-testid="masivo-mensaje">{bMsg.text}</p>}
       </div>
 
-      <div className="hidden grid-cols-[96px_minmax(0,2.4fr)_100px_minmax(0,1.1fr)_110px_100px_110px_88px] items-end gap-3 px-3 pb-1 text-[.65rem] font-bold uppercase tracking-[.12em] text-ink/65 lg:grid" aria-hidden="true">
-        <span /><span>Producto</span><span>Idioma</span><span>Precio base (USD) / fijo (ARS)</span><span>En pesos</span><span>Stock (packs en accesorios)</span><span>Estado</span><span />
+      <div role="region" aria-label="Planilla editable de precios y stock" tabIndex={0} className="max-h-[72vh] overflow-auto rounded-lg border border-ink/20 bg-white focus-visible:outline-emerald">
+        <table className="w-full min-w-[930px] table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="admin-lista">
+          <colgroup>
+            <col className="w-10" /><col /><col className="w-[97px]" /><col className="w-[112px]" />
+            <col className="w-[95px]" /><col className="w-[70px]" /><col className="w-[124px]" /><col className="w-[202px]" />
+          </colgroup>
+          <thead className="sticky top-0 z-10 bg-paper-2 text-xs text-ink">
+            <tr>
+              <th scope="col" className={cellTitle}><span className="sr-only">Selección</span></th>
+              <th scope="col" className={cellTitle}>Producto</th>
+              <th scope="col" className={cellTitle}>Idioma</th>
+              <th scope="col" className={cellTitle}>Precio base</th>
+              <th scope="col" className={cellTitle}>En pesos</th>
+              <th scope="col" className={cellTitle} title="Stock en packs para accesorios">Stock</th>
+              <th scope="col" className={cellTitle}>Estado</th>
+              <th scope="col" className="border-b border-ink/20 px-2 py-2 text-left font-semibold">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, index) => {
+              const d = draftOf(r);
+              const dirty = dirtyOf(r);
+              const original = initial(r);
+              const isArs = r.priceBase === "ars";
+              const parsedUsd = d.usd.trim() === "" ? null : parseUsdInput(d.usd);
+              const live = parsedUsd !== null && rate10k ? usdToArsMinor(parsedUsd, rate10k) : null;
+              const priceEdited = isArs ? d.ars !== original.ars : d.usd.trim() !== original.usd.trim();
+              const previewArs = isArs ? (/^\d{1,8}$/.test(d.ars) && Number(d.ars) > 0 ? Number(d.ars) * 100 : null) : live;
+              const shownArs = priceEdited ? previewArs : r.arsMinor;
+              const info = stateInfo[r.state];
+              const locked = r.state === "retired";
+              const msg = msgs[r.id];
+              const menuOpen = openActions === r.id;
+              const formId = "guardar-" + r.id;
+              const actionsId = "acciones-" + r.id;
+              const baseUnit = isArs ? "ARS" : "USD";
+              const historyHref = "/admin/historial?tipo=precios&producto=" + encodeURIComponent(r.id);
+              return (
+                <Fragment key={r.id}>
+                  <tr className={(dirty ? "bg-gold/15 " : index % 2 ? "bg-paper/50 " : "bg-white ") + "hover:bg-emerald/5 [&>td]:border-b [&>th]:border-b [&>td]:border-b-ink/15 [&>th]:border-b-ink/15"} data-testid={"admin-fila-" + r.id} data-state={r.state} data-dirty={dirty}>
+                    <td className={cell + " text-center"}>
+                      <input type="checkbox" checked={selected.has(r.id)} disabled={locked} onChange={() => toggle(r.id)} aria-label={"Seleccionar " + r.title} className="size-4 align-middle accent-emerald" data-testid="seleccionar" />
+                    </td>
+                    <th scope="row" className={cell + " font-normal"}>
+                      <div className="flex items-center gap-2">
+                        <div className="size-8 shrink-0 overflow-hidden rounded bg-paper-2" aria-hidden="true">
+                          {r.thumb && <img src={r.thumb} alt="" width="32" height="32" className="h-full w-full object-contain" loading="lazy" />}
+                        </div>
+                        <div className="min-w-0">
+                          <Link href={"/admin/productos/" + encodeURIComponent(r.id)} prefetch={false} className="block truncate font-semibold leading-tight hover:underline" title={r.title}>{r.title}</Link>
+                          <p className="truncate text-[.69rem] leading-tight text-ink/75" title={[r.sku, r.kind, r.expansion].join(" · ")}><span className="font-mono">{r.sku}</span> · {r.kind}</p>
+                        </div>
+                      </div>
+                    </th>
+                    <td className={cell + " text-xs"}>{r.language}</td>
+                    <td className={cell}>
+                      <div className="flex items-center gap-1">
+                        <span className="shrink-0 text-[.65rem] font-semibold text-ink/70" title={isArs ? "Precio fijo en pesos" : "Precio base en dólares"}>{baseUnit}</span>
+                        {isArs ? (
+                          <input form={formId} aria-label={"Precio fijo en pesos (ARS): " + r.title} name="ars" inputMode="numeric" autoComplete="off" value={d.ars} disabled={locked || busy[r.id]} onChange={(e) => set(r, { ars: e.target.value.replace(/\D/g, "").slice(0, 8) })} className={field} data-testid="input-ars" />
+                        ) : (
+                          <input form={formId} aria-label={"Precio base en USD: " + r.title} name="usd" inputMode="decimal" autoComplete="off" value={d.usd} disabled={locked || busy[r.id]} onChange={(e) => set(r, { usd: e.target.value })} placeholder="—" className={field} data-testid="input-usd" />
+                        )}
+                      </div>
+                    </td>
+                    <td className={cell + " whitespace-nowrap text-right font-semibold tabular-nums"} data-testid="ars" aria-live={priceEdited ? "polite" : undefined}>
+                      {shownArs !== null ? <>{priceEdited && "→ "}{formatARS(shownArs)}</> : <span className="text-xs font-normal text-ink/70">{!isArs && (priceEdited ? parsedUsd !== null : r.usdMinor !== null) ? "Sin cotización" : "Pendiente"}</span>}
+                    </td>
+                    <td className={cell}>
+                      <input form={formId} aria-label={(r.packSize ? "Stock disponible — packs de " + r.packSize : "Stock") + ": " + r.title} name="stock" inputMode="numeric" autoComplete="off" value={r.orderOnly ? "" : d.stock} disabled={locked || r.orderOnly || busy[r.id]} onChange={(e) => set(r, { stock: e.target.value })} placeholder="—" className={field} data-testid="input-stock" />
+                    </td>
+                    <td className={cell}>
+                      <span className={"inline-block rounded-full px-2 py-0.5 text-[.68rem] font-semibold ring-1 " + info.cls} data-testid="estado" title={info.help}>{info.label}</span>
+                      <div className="mt-0.5 flex flex-wrap gap-x-1 text-[.65rem] leading-tight text-ink/75">
+                        {r.packSize && <span title={"El stock se carga en packs de " + r.packSize + " unidades."} data-testid="ayuda-packs">Pack ×{r.packSize}</span>}
+                        {Boolean(r.incoming) && <span title={"Próximamente · " + r.incoming + " u."}>+{r.incoming} en camino</span>}
+                        {r.lowStock && lowThreshold > 0 && !dirty && <span data-testid="stock-bajo" className="font-semibold">Stock bajo</span>}
+                      </div>
+                    </td>
+                    <td className="px-2 py-1">
+                      <div className="flex items-center gap-1.5">
+                        <form id={formId} onSubmit={(e) => { e.preventDefault(); if (dirty && !locked && !busy[r.id]) void saveRow(r).then((saved) => { if (saved) router.refresh(); }); }} noValidate>
+                          <button type="submit" disabled={!dirty || busy[r.id] || locked} className="min-h-8 rounded bg-emerald px-2 text-xs font-semibold text-paper hover:bg-emerald-2 disabled:opacity-50" data-testid="guardar-fila">
+                            {busy[r.id] ? "…" : msg?.ok ? <span role="status" data-testid="mensaje" title={msg.text}>{msg.text.length > 14 ? <><span aria-hidden="true">Listo</span><span className="sr-only">{msg.text}</span></> : msg.text}</span> : "Guardar"}
+                          </button>
+                        </form>
+                        <Link href={historyHref} prefetch={false} className="inline-flex min-h-8 items-center px-1 text-xs font-semibold underline underline-offset-2" aria-label={"Historial de precios de " + r.title} data-testid="historial-precios">Historial</Link>
+                        <button type="button" aria-label={"Más acciones para " + r.title} aria-expanded={menuOpen} aria-controls={menuOpen ? actionsId : undefined} onClick={() => setOpenActions(menuOpen ? null : r.id)} className="min-h-8 rounded border border-ink/20 px-2 text-xs font-semibold hover:bg-paper-2">Más</button>
+                      </div>
+                      {msg && !msg.ok && <p role="alert" className="mt-1 text-xs font-medium text-vermilion" data-testid="mensaje">{msg.text}</p>}
+                    </td>
+                  </tr>
+                  {menuOpen && <tr className="bg-paper/60" id={actionsId}>
+                    <td colSpan={8} className="border-b border-ink/15 px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                        <Link href={"/admin/productos/" + encodeURIComponent(r.id)} prefetch={false} className="inline-flex min-h-9 items-center text-sm font-medium underline underline-offset-4" data-testid="editar-ficha">Editar ficha y fotos</Link>
+                        {!locked && <Link href={"/admin/precios-mayoristas?q=" + encodeURIComponent(r.id)} prefetch={false} className="inline-flex min-h-9 items-center text-sm font-medium underline underline-offset-4">Precio mayorista</Link>}
+                        {!locked && r.state !== "hidden" && r.state !== "draft" && (
+                          <button type="button" onClick={() => hideProduct(r)} disabled={busy[r.id]} aria-label={"Quitar " + r.title + " de la tienda"} className="min-h-9 text-sm font-medium text-vermilion underline underline-offset-4 disabled:opacity-50">Quitar de la tienda</button>
+                        )}
+                        {r.usdMinor !== null && r.arsMinor === null && <span className="text-xs text-ink/75">Precio base {formatUSD(r.usdMinor)} · sin cotización utilizable.</span>}
+                      </div>
+                    </td>
+                  </tr>}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-      <ul className="space-y-2" data-testid="admin-lista">
-        {rows.map((r) => {
-          const d = draftOf(r);
-          const dirty = dirtyOf(r);
-          const parsedUsd = d.usd.trim() === "" ? null : parseUsdInput(d.usd);
-          const live = parsedUsd !== null && rate10k ? usdToArsMinor(parsedUsd, rate10k) : null;
-          const info = stateInfo[r.state];
-          const locked = r.state === "retired";
-          const msg = msgs[r.id];
-          return (
-            <li key={r.id} className={`rounded-xl border bg-white p-3 ${dirty ? "border-gold ring-2 ring-gold/50" : "border-ink/15"}`} data-testid={`admin-fila-${r.id}`} data-state={r.state} data-dirty={dirty}>
-              <form onSubmit={(e) => { e.preventDefault(); void saveRow(r).then(() => router.refresh()); }} noValidate className="grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-3 lg:grid-cols-[96px_minmax(0,2.4fr)_100px_minmax(0,1.1fr)_110px_100px_110px_88px] lg:items-center">
-                <div className="flex items-center gap-2">
-                  <input type="checkbox" checked={selected.has(r.id)} disabled={locked} onChange={() => toggle(r.id)} aria-label={`Seleccionar ${r.title}`} className="h-6 w-6 shrink-0 accent-emerald" data-testid="seleccionar" />
-                  <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md bg-paper-2" aria-hidden="true">
-                    {r.thumb ? <img src={r.thumb} alt="" className="h-full w-full object-contain" loading="lazy" /> : <span className="text-[.6rem] text-ink/75">sin foto</span>}
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold leading-tight">{r.title}</p>
-                  <p className="mt-0.5 text-xs text-ink/65">{r.expansion} · <span className="font-mono">{r.sku}</span> · {r.kind}</p>
-                  <p className="mt-1 text-xs lg:hidden">{r.language}</p>
-                </div>
-                <p className="col-span-2 hidden text-xs lg:col-span-1 lg:block">{r.language}</p>
-
-                {r.priceBase === "ars" ? (
-                  <div className="col-span-2 lg:col-span-1">
-                    <label htmlFor={`ars-${r.id}`} className={cap}>Precio fijo (ARS)</label>
-                    <input id={`ars-${r.id}`} aria-label={`Precio fijo en pesos (ARS): ${r.title}`} name="ars" inputMode="numeric" autoComplete="off" value={d.ars} disabled={locked} onChange={(e) => set(r, { ars: e.target.value.replace(/\D/g, "").slice(0, 8) })} placeholder="en pesos" className={field} data-testid="input-ars" />
-                    <span className="mt-1 block text-[.7rem] text-ink/65">Pesos fijos: no cambia con el dólar.</span>
-                  </div>
-                ) : (
-                <div className="col-span-2 lg:col-span-1">
-                  <label htmlFor={`usd-${r.id}`} className={cap}>Precio base (USD)</label>
-                  <input id={`usd-${r.id}`} aria-label={`Precio base en USD: ${r.title}`} name="usd" inputMode="decimal" autoComplete="off" value={d.usd} disabled={locked} onChange={(e) => set(r, { usd: e.target.value })} placeholder="pendiente" className={field} data-testid="input-usd" />
-                </div>
-                )}
-                <div className="col-span-2 lg:col-span-1">
-                  <span className={cap}>En pesos (convertido)</span>
-                  <p className="min-h-11 text-sm font-semibold leading-[2.75rem]" data-testid="ars" aria-live="polite">
-                    {dirty && parsedUsd !== null ? (live !== null ? <span className="text-ink/80">→ {formatARS(live)}</span> : "sin cotización") : r.arsMinor !== null ? formatARS(r.arsMinor) : r.usdMinor !== null ? <span className="text-ink/60">sin cotización</span> : <span className="text-ink/60">pendiente</span>}
-                  </p>
-                </div>
-                <div className="col-span-2 lg:col-span-1">
-                  <label htmlFor={`stock-${r.id}`} className={cap}>{r.packSize ? `Stock disponible — packs de ${r.packSize}` : "Stock"}</label>
-                  <input id={`stock-${r.id}`} aria-label={`${r.packSize ? `Stock disponible — packs de ${r.packSize}` : "Stock"}: ${r.title}`} name="stock" inputMode="numeric" autoComplete="off" value={r.orderOnly ? "" : d.stock} disabled={locked || r.orderOnly} onChange={(e) => set(r, { stock: e.target.value })} placeholder={r.orderOnly ? "por encargo" : "pendiente"} className={field} data-testid="input-stock" />
-                  {r.packSize && <p className="mt-1 text-xs text-ink/70" data-testid="ayuda-packs">1 pack = 5 protectores. Si tenés 100 protectores, cargá 20 packs.</p>}
-                  {Boolean(r.incoming) && <p className="mt-1 text-xs text-ink/75">Próximamente · {r.incoming} u.</p>}
-                  {r.lowStock && lowThreshold > 0 && !dirty && <span className="mt-1 inline-block rounded-full bg-gold/40 px-2 py-0.5 text-[.7rem] font-semibold text-ink ring-1 ring-gold" data-testid="stock-bajo">Stock bajo</span>}
-                </div>
-                <div className="col-span-2 lg:col-span-1">
-                  <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ring-1 ${info.cls}`} data-testid="estado" title={info.help}>{info.label}</span>
-                </div>
-                <div className="col-span-2 flex flex-wrap items-center gap-2 lg:col-span-1 lg:flex-col lg:items-stretch">
-                  <button type="submit" disabled={!dirty || busy[r.id] || locked} className="min-h-11 rounded-lg bg-emerald px-3 text-sm font-semibold text-paper hover:bg-emerald-2 disabled:cursor-not-allowed disabled:opacity-40" data-testid="guardar-fila">{busy[r.id] ? "…" : "Guardar"}</button>
-                  <Link href={`/admin/productos/${encodeURIComponent(r.id)}`} className="text-center text-sm font-medium underline underline-offset-4" data-testid="editar-ficha">Editar ficha y fotos</Link>
-                  {!locked && <Link href={`/admin/precios-mayoristas?q=${encodeURIComponent(r.id)}`} prefetch={false} className="text-center text-sm font-medium underline underline-offset-4">Precio mayorista</Link>}
-                  {!locked && r.state !== "hidden" && r.state !== "draft" && (
-                    <button type="button" onClick={() => hideProduct(r)} disabled={busy[r.id]} aria-label={`Quitar ${r.title} de la tienda`}
-                      className="min-h-11 text-sm font-medium text-vermilion underline underline-offset-4 disabled:opacity-50">Quitar de la tienda</button>
-                  )}
-                </div>
-              </form>
-              {(msg || (r.usdMinor !== null && r.arsMinor === null)) && (
-                <p role="status" aria-live="polite" className={`mt-2 text-xs font-medium ${msg ? (msg.ok ? "text-emerald" : "text-vermilion") : "text-ink/65"}`} data-testid="mensaje">
-                  {msg?.text ?? `Precio base ${formatUSD(r.usdMinor!)}: sin cotización utilizable no se muestra el valor en pesos.`}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }

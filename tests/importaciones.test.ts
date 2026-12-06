@@ -7,7 +7,7 @@ import { accountingOverview } from "@/features/contabilidad/service";
 import { spendingReport } from "@/features/contabilidad/spending";
 import { averageCosts, confirmPurchase, createPurchase, listPurchases } from "@/features/costos/service";
 import { preorderOffers, releaseReservation, requestPreorder } from "@/features/importaciones/preorders";
-import { addPurchasesToShipment, createImportCustomerSale, receiveShipment, incomingProducts, markOrdered, payPurchase, receiveParcel, releaseDueImportStock, saveDestination, setParcel, setPublication, shippablePurchases } from "@/features/importaciones/service";
+import { addPurchasesToShipment, createImportCustomerSale, receiveGroupedDispatch, receivePurchase, receiveShipment, incomingProducts, markOrdered, payPurchase, receiveParcel, releaseDueImportStock, saveDestination, setParcel, setPublication, shippablePurchases } from "@/features/importaciones/service";
 import { createShipment, listShipments, scheduleShipmentStock, updateShipmentCosts, updateShipmentCustomsPayment, updateShipmentStatus } from "@/features/pedidos/envios";
 import { confirmPayment, uploadReceipt } from "@/features/pedidos/pagos";
 import { customerOrderView, lineProgress } from "@/features/pedidos/service";
@@ -69,6 +69,48 @@ const review = (parcelId: number, accepted: number, expectedRevision = 0, overri
 const receiptStore: ReceiptStore = { driver: "local", put: async () => {}, get: async () => null, remove: async () => {} };
 
 describe("Compras e importaciones", () => {
+  it("recibe una compra sin despacho previo y publica solo las unidades libres una vez", async () => {
+    const start = await stock();
+    const p = await purchase(3);
+    await createImportCustomerSale(db, {
+      purchaseId: p.id, kind: "reservation", customerContact: "Cliente de prueba", idempotencyKey: key(),
+      items: [{ itemId: p.itemId, quantity: 1, unitPriceMinor: price }],
+    }, actor, at);
+    expect((await incomingProducts(db)).get(productId)?.quantity).toBe(2);
+    const request = { purchaseId: p.id, idempotencyKey: key() };
+    const results = await Promise.all([receivePurchase(db, request, actor, at), receivePurchase(db, request, actor, at)]);
+    expect(results.filter((r) => r.changed)).toHaveLength(1);
+    expect(await stock()).toBe(start + 2);
+    expect((await incomingProducts(db)).has(productId)).toBe(false);
+    expect(await listShipments(db)).toHaveLength(1);
+    await expect(confirmPurchase(db, p.id, actor)).resolves.toEqual({ changed: true });
+  });
+
+  it("aparta unidades de un despacho en tránsito y permite recibir cada compra por separado", async () => {
+    const start = await stock();
+    const first = await purchase(4);
+    const second = await purchase(3);
+    const sh = await shipment();
+    await addPurchasesToShipment(db, { shipmentId: sh.id, purchaseIds: [first.id, second.id] });
+    await sh.step("en_transito");
+    await confirmPurchase(db, first.id, actor);
+    const draft = {
+      purchaseId: first.id, customerContact: "Cliente de prueba", idempotencyKey: key(),
+      items: [{ itemId: first.itemId, quantity: 2, unitPriceMinor: price }],
+    };
+    const firstSale = await createImportCustomerSale(db, draft, actor, at);
+    await expect(createImportCustomerSale(db, { ...draft, idempotencyKey: key(), items: [{ ...draft.items[0], quantity: 3 }] }, actor, at)).rejects.toThrow(/2 unidades entrantes/);
+    expect((await incomingProducts(db)).get(productId)).toMatchObject({ quantity: 5, traveling: 5 });
+    expect(await stock()).toBe(start);
+    await receivePurchase(db, { purchaseId: first.id, shipmentId: sh.id, idempotencyKey: key() }, actor, at + hour);
+    expect(await stock()).toBe(start + 2);
+    expect((await incomingProducts(db)).get(productId)?.quantity).toBe(3);
+    await completeScheduledSale(db, firstSale.id, { paymentMethod: "efectivo", soldAt: at + hour }, at + hour);
+    await receiveGroupedDispatch(db, { shipmentId: sh.id, idempotencyKey: key() }, actor, at + hour);
+    expect(await stock()).toBe(start + 5);
+    expect((await incomingProducts(db)).has(productId)).toBe(false);
+  });
+
   it("anuncia una compra sola y libera únicamente unidades revisadas a partir de la fecha elegida", async () => {
     const start = await stock();
     const { id } = await createPurchase(db, purchaseBody(3), actor, at, { managedImport: true });

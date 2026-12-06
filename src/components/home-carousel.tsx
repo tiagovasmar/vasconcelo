@@ -33,7 +33,7 @@ const later = (cb: () => void) => {
  * Solo el primer banner pide sus imágenes con prioridad; las de los demás cuando la persona interactúa o el banner contiguo está por mostrarse. El avance
  * automático no mueve el foco ni se anuncia. Los banners que no son el actual son `inert` (no se llega a ellos con teclado ni lector de pantalla).
  */
-export function HomeCarousel({ banners }: { banners: Banner[] }) {
+export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; autoplay?: boolean }) {
   const n = banners.length;
   const [index, setIndex] = useState(0);
   // Desplazamiento en curso: banner de destino y sentido (1 = hacia adelante, -1 = hacia atrás).
@@ -98,7 +98,7 @@ export function HomeCarousel({ banners }: { banners: Banner[] }) {
   const prev = useCallback(() => start((index - 1 + n) % n, -1, true), [start, index, n]);
   const goTo = useCallback((i: number) => { if (i !== index) start(i, i > index ? 1 : -1, true); }, [start, index]);
 
-  const running = n > 1 && !paused && !hover && !focusIn && !hidden && !move;
+  const running = autoplay && n > 1 && !paused && !hover && !focusIn && !hidden && !move;
   // Un solo temporizador por banner: cualquier cambio de banner (manual o automático) lo reinicia y el cleanup lo limpia al desmontar.
   useEffect(() => {
     if (!running) return;
@@ -160,7 +160,7 @@ export function HomeCarousel({ banners }: { banners: Banner[] }) {
     if (i === right) return 2;
     return 3 + i;
   };
-  const x = move ? (move.dir === 1 ? "-200%" : "0%") : "-100%";
+  const x = n === 1 ? "0%" : move ? (move.dir === 1 ? "-200%" : "0%") : "-100%";
   const transform = `translate3d(calc(${x} + ${drag ?? 0}px), 0, 0)`;
   const animate = !instant && drag === null && !reduced;
 
@@ -200,7 +200,7 @@ export function HomeCarousel({ banners }: { banners: Banner[] }) {
           <button type="button" onClick={() => next()} aria-label="Banner siguiente" className={ctl} data-testid="carrusel-siguiente"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span></button>
         </div>
       )}
-      {n > 1 && (
+      {autoplay && n > 1 && (
         <button type="button" onClick={() => setUserPaused(!paused)} aria-label={paused ? "Reanudar el avance automático de los banners" : "Pausar el avance automático de los banners"} className={`${ctl} absolute right-3 top-3 z-20 sm:bottom-6 sm:right-8 sm:top-auto`} data-testid="carrusel-pausa">
           {paused ? (
             <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>

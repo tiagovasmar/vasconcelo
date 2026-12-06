@@ -1,0 +1,157 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
+import { newKey } from "./admin-form";
+
+export type DispatchablePurchase = {
+  id: string; supplier: string; reference: string | null; date: number; pending: number;
+  items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number }> }>;
+};
+const dateLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
+const STATUS: Record<string, string> = { preparando: "en preparación", enviado_proveedor: "salió del proveedor", recibido_origen: "en depósito de origen", en_transito: "en tránsito", recibido_argentina: "llegó a Argentina" };
+const input = "min-h-11 w-20 rounded-md border border-ink/40 bg-white px-2 text-right tabular-nums";
+
+/**
+ * Selector de renglones para armar un despacho: cada compra se despliega y se elige cuántas unidades de cada renglón viajan.
+ * Antes de guardar muestra el resumen por compra, producto y cantidad. El servidor vuelve a validar lo pendiente de cada renglón.
+ */
+export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId }: { purchases: DispatchablePurchase[]; shipmentId?: string; initialPurchaseId?: string }) {
+  const router = useRouter();
+  const [label, setLabel] = useState("");
+  const [open, setOpen] = useState<string[]>(initialPurchaseId ? [initialPurchaseId] : []);
+  const [qty, setQty] = useState<Record<number, string>>({});
+  const [search, setSearch] = useState("");
+  const [review, setReview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const key = useRef(newKey());
+  const prefix = shipmentId ? `add-${shipmentId}` : "nuevo";
+
+  const chosen = useMemo(() => purchases.flatMap((p) => p.items.flatMap((item) => {
+    const n = Number(qty[item.itemId] ?? 0);
+    return Number.isInteger(n) && n > 0 ? [{ purchase: p, item, quantity: n }] : [];
+  })), [purchases, qty]);
+  const invalid = purchases.flatMap((p) => p.items).filter((item) => {
+    const raw = qty[item.itemId];
+    if (raw === undefined || raw === "") return false;
+    const n = Number(raw);
+    return !Number.isInteger(n) || n < 0 || n > item.pending;
+  });
+  const total = chosen.reduce((n, c) => n + c.quantity, 0);
+  const matching = purchases.filter((p) => `${p.supplier} ${p.reference ?? ""} ${p.id} ${p.items.map((i) => i.title).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
+
+  function set(itemId: number, value: string) {
+    key.current = newKey();
+    setReview(false);
+    setQty((old) => ({ ...old, [itemId]: value }));
+  }
+  function selectAllPending(p: DispatchablePurchase) {
+    key.current = newKey();
+    setReview(false);
+    setQty((old) => ({ ...old, ...Object.fromEntries(p.items.map((i) => [i.itemId, String(i.pending)])) }));
+    setOpen((old) => old.includes(p.id) ? old : [...old, p.id]);
+  }
+  function clear(p: DispatchablePurchase) {
+    key.current = newKey();
+    setReview(false);
+    setQty((old) => ({ ...old, ...Object.fromEntries(p.items.map((i) => [i.itemId, ""])) }));
+  }
+
+  async function save() {
+    if (busy || !chosen.length || invalid.length) return;
+    setBusy(true);
+    setError("");
+    const lines = chosen.map((c) => ({ itemId: c.item.itemId, quantity: c.quantity, expectedPending: c.item.pending }));
+    try {
+      const res = await fetch("/api/admin/envios", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(shipmentId ? { action: "lines", shipmentId, operationKey: key.current, lines } : { action: "create_dispatch_lines", label, idempotencyKey: key.current, lines }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) { setError(data?.error?.message ?? "No se pudo guardar el despacho."); return; }
+      setQty({});
+      setLabel("");
+      setReview(false);
+      key.current = newKey();
+      router.refresh();
+    } catch {
+      setError("Se cortó la conexión. Podés reintentar: la misma operación no asigna unidades dos veces.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const grouped = [...Map.groupBy(chosen, (c) => c.purchase.id).values()];
+
+  return <details className="mt-3 border-t border-ink/10 pt-3" open={Boolean(initialPurchaseId) || !shipmentId || undefined}>
+    <summary className="cursor-pointer text-sm font-semibold">{shipmentId ? "Sumar productos de compras" : "Nuevo despacho: elegí productos y cantidades"}</summary>
+    <div className="mt-2 space-y-3">
+      {!shipmentId && <label className="block text-sm font-semibold">Nombre del despacho
+        <input className="block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 font-normal" required minLength={2} maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ej.: Despacho 1 · depósito Shenzhen" />
+      </label>}
+      <p className="text-xs text-ink/75">Desplegá cada compra y escribí cuántas unidades de cada producto viajan en este despacho. Lo que no elijas queda pendiente para otro despacho. Las unidades apartadas para clientes viajan primero y conservan su vínculo.</p>
+      {purchases.length > 4 && <label className="block text-sm">Buscar compras o productos
+        <input className="block min-h-11 w-full rounded border border-ink/40 px-2" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>}
+      <ul className="divide-y divide-ink/10 rounded-lg border border-ink/15">
+        {matching.map((p) => {
+          const expanded = open.includes(p.id);
+          const selected = p.items.reduce((n, i) => n + (Number(qty[i.itemId]) > 0 ? Number(qty[i.itemId]) : 0), 0);
+          return <li key={p.id} className="p-3" data-testid={`compra-${p.id}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button type="button" aria-expanded={expanded} aria-controls={`${prefix}-${p.id}`} onClick={() => setOpen((old) => expanded ? old.filter((x) => x !== p.id) : [...old, p.id])}
+                className="min-h-11 text-left text-sm" aria-label={`${expanded ? "Ocultar" : "Ver productos de"} ${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`}>
+                <span aria-hidden>{expanded ? "▾" : "▸"} </span><b>{p.supplier}{p.reference && ` · ${p.reference}`}</b>
+                <span className="block text-xs text-ink/75">{dateLabel.format(p.date)} · {p.id} · {p.pending} u. sin despacho{selected > 0 && ` · ${selected} elegidas`}</span>
+              </button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => selectAllPending(p)} className="min-h-11 rounded-md border border-emerald px-3 text-sm font-semibold text-emerald hover:bg-emerald hover:text-paper">Seleccionar todo lo pendiente de esta compra</button>
+                {selected > 0 && <button type="button" onClick={() => clear(p)} className="min-h-11 px-2 text-sm underline">Limpiar</button>}
+              </div>
+            </div>
+            {expanded && <table id={`${prefix}-${p.id}`} className="mt-2 w-full text-sm">
+              <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 font-semibold">Producto</th><th className="py-1 px-2 text-right font-semibold">Comprado</th><th className="py-1 pl-3 font-semibold">Ya en despachos</th><th className="py-1 text-right font-semibold">Pendiente</th><th className="py-1 text-right font-semibold">En este despacho</th></tr></thead>
+              <tbody className="divide-y divide-ink/10">
+                {p.items.map((item) => {
+                  const bad = invalid.includes(item);
+                  return <tr key={item.itemId} className="align-middle">
+                    <td className="py-2 pr-2">{item.title}</td>
+                    <td className="py-2 text-right tabular-nums">{item.quantity}</td>
+                    <td className="py-2 pl-3 text-xs text-ink/75">{item.inDispatches.length ? item.inDispatches.map((d) => `${d.quantity} en ${d.label} (${STATUS[d.status] ?? d.status})`).join(" · ") : "—"}</td>
+                    <td className="py-2 text-right font-semibold tabular-nums">{item.pending}</td>
+                    <td className="py-2 text-right">
+                      <span className="inline-flex items-center gap-1">
+                        <input aria-label={`${item.title} de ${p.id}: cantidad para este despacho`} inputMode="numeric" type="number" min={0} max={item.pending} disabled={!item.pending}
+                          className={`${input} ${bad ? "border-vermilion ring-2 ring-vermilion/30" : ""}`} value={qty[item.itemId] ?? ""} placeholder="0" onChange={(e) => set(item.itemId, e.target.value)} />
+                        <button type="button" disabled={!item.pending} onClick={() => set(item.itemId, String(item.pending))} className="min-h-11 px-1 text-xs underline disabled:opacity-40">Todo</button>
+                      </span>
+                      {bad && <span className="block text-xs text-vermilion">Máximo {item.pending}</span>}
+                    </td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>}
+          </li>;
+        })}
+      </ul>
+      <div className="rounded-lg bg-paper-2 p-3 text-sm" aria-live="polite">
+        {chosen.length === 0 ? <p className="text-ink/75">Todavía no elegiste unidades.</p> : <>
+          <p className="font-semibold">Resumen antes de guardar · {total} unidades de {grouped.length} {grouped.length === 1 ? "compra" : "compras"}</p>
+          <ul className="mt-1 space-y-1" data-testid="resumen-despacho">
+            {grouped.map((rows) => <li key={rows[0].purchase.id}><b>{rows[0].purchase.reference ?? rows[0].purchase.id}</b> <span className="text-xs text-ink/70">{rows[0].purchase.id}</span>
+              <ul className="ml-4 list-disc">{rows.map((r) => <li key={r.item.itemId}>{r.quantity} × {r.item.title}{r.quantity < r.item.pending ? ` (quedan ${r.item.pending - r.quantity} pendientes)` : ""}</li>)}</ul>
+            </li>)}
+          </ul>
+        </>}
+      </div>
+      {error && <p role="alert" className="text-sm text-vermilion">{error}</p>}
+      {!review
+        ? <button type="button" disabled={!chosen.length || invalid.length > 0 || (!shipmentId && label.trim().length < 2)} onClick={() => setReview(true)} className="min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-paper disabled:opacity-50">Revisar despacho ({total} u.)</button>
+        : <div className="flex flex-wrap items-center gap-3">
+          <button type="button" disabled={busy} onClick={save} className="min-h-11 rounded-lg bg-emerald px-4 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : shipmentId ? `Confirmar y sumar ${total} u.` : `Confirmar y crear despacho (${total} u.)`}</button>
+          <button type="button" disabled={busy} onClick={() => setReview(false)} className="min-h-11 px-2 text-sm underline">Volver a editar</button>
+        </div>}
+    </div>
+  </details>;
+}

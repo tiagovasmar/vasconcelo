@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { GameNavigation } from "@/components/game-navigation";
+import { catalogGames, catalogHref, gameLabel } from "@/content/games";
+import { GameIcon } from "@/components/game-icons";
 import { SafeImage } from "@/components/safe-image";
 import { ArrowIcon, CartIcon, ChatIcon, CubeIcon, InstagramIcon } from "@/components/icons";
 import { HomeCarousel } from "@/components/home-carousel";
@@ -13,6 +14,7 @@ import { hasAsset } from "@/components/slot";
 import { kindSlug, type Expansion, type Product } from "@/content/schema";
 import { LanguageBadge } from "@/components/language-badge";
 import { storefrontOnce } from "@/features/admin/storefront";
+import { applyBannerContent, resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 import { publicUpcoming, upcomingArrivalLabel } from "@/features/importaciones/public-upcoming";
 
 /** Colecciones japonesas del inicio (las ocho originales, en el orden del catálogo). */
@@ -42,12 +44,21 @@ function ArrowLink({ href, children, className = "" }: { href: string; children:
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections }] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce()]);
+  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections, homeCarousel }] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce()]);
+  const content = await storeContentOnce();
+  const contact = resolvedContact(content);
   const products = allProducts.filter((product) => (product.game ?? "pokemon") === "pokemon");
-  const enStock = allInStock.filter((product) => (product.game ?? "pokemon") === "pokemon");
+  const enStock = allInStock;
   const upcoming = allProducts.filter((product) => incoming.has(product.id));
-  // Un banner por colección que exista en el catálogo (arranca con Storm Emeralda).
-  const slides = banners.filter((b) => expansions.some((e) => e.id === b.expansionId));
+  // Un banner por colección que exista en el catálogo.
+  const bannersById = new Map(banners.map((banner) => [banner.expansionId, banner]));
+  const slides = homeSections.carousel ? homeCarousel.order.flatMap((id) => {
+    const banner = bannersById.get(id);
+    if (!banner || homeCarousel.hidden.includes(id)) return [];
+    if (!banner.productId) return expansions.some((e) => e.id === banner.expansionId) ? [applyBannerContent(banner, content)] : [];
+    const product = allProducts.find((p) => p.id === banner.productId);
+    return product ? [applyBannerContent({ ...banner, productHref: `/productos/${product.slug}` }, content)] : [];
+  }) : [];
   // Cajas: Inferno X y MEGA Dream ex. Sobres: Black Bolt y White Flare. (Con respaldo por formato si faltara alguna.)
   const fill = (kind: Product["kind"], ids: string[], n: number) => {
     const chosen = pickFor(products, kind, ids);
@@ -62,12 +73,18 @@ export default async function Home() {
   // Colecciones del inicio: las ocho japonesas y una selección de las de mejor imagen de otras ediciones, todas en el mismo listado y con su idioma
   // a la vista (bandera y nombre). El resto de las colecciones se recorre desde «Ver cartas de cada colección» y el catálogo con el filtro de idioma.
   const destacadasZh = ["zh-taijing-shengju", "zh-xingcai-jingli", "zh-cuican-guihuan", "zh-30-zhounian"];
-  const collections = [
+  // Colecciones elegidas en /admin/tienda (en ese orden); sin selección, la lista de siempre.
+  const chosenCollections = content.featuredCollections.flatMap((id) => withProduct(expansions.filter((e) => e.id === id)));
+  const defaultCollections = [
     // (solo las ocho japonesas originales: las cajas agregadas después no se suman al inicio)
     ...withProduct(expansions.filter((e) => COLECCIONES_JA_INICIO.includes(e.id))),
     // en las chinas se prefiere el sobre: sus fotos son más nítidas que las de las cajas del proveedor
     ...destacadasZh.flatMap((id) => expansions.filter((e) => e.id === id).map((e) => ({ expansion: e, product: products.find((p) => p.kind === "booster" && p.expansionIds.includes(e.id)) ?? products.find((p) => p.expansionIds.includes(e.id)) })).filter((x) => x.product !== undefined)),
   ];
+  const collections = chosenCollections.length ? chosenCollections : defaultCollections;
+  // Productos destacados elegidos en el panel (publicados y en ese orden); sin selección, los automáticos de siempre.
+  const chosenFeatured = content.featuredProducts.flatMap((id) => allProducts.filter((p) => p.id === id));
+  const featured = chosenFeatured.length ? chosenFeatured : destacados;
   // Formatos especiales (kits de mazo, cajas especiales, sets de ilustraciones): solo si hay productos reales de ese formato.
   const especiales = (["kit", "special-box", "illustration-set"] as const)
     .map((kind) => ({ kind, list: products.filter((p) => p.kind === kind) }))
@@ -82,11 +99,12 @@ export default async function Home() {
   const cards = rare.length === 3 ? rare : withImage.slice(0, 3);
   const stage = "flex h-40 items-center justify-center gap-3 tile-soft px-3 py-3 sm:h-60 sm:gap-6 sm:px-6 sm:py-4";
   const foot = "flex items-center justify-between gap-2 border-t border-gold/50 bg-paper p-3 sm:p-4";
+  const carousel = slides.length > 0 && <HomeCarousel key={slides.map((banner) => banner.expansionId).join(",")} banners={slides} autoplay={homeCarousel.autoplay} />;
   return (
     <>
-      <h1 className="sr-only">Productos sellados de Pokémon TCG en ediciones japonesas y chinas</h1>
-      <HomeCarousel banners={slides} />
-
+      <h1 className="sr-only">Productos sellados de Pokémon, One Piece, Dragon Ball y Disney Lorcana</h1>
+      {homeCarousel.placement === "top" && carousel}
+      {/* Grupo de WhatsApp e Instagram justo debajo del banner (pedido del dueño, 05/12): invita a sumarse antes de recorrer el catálogo. */}
       {homeSections.community && <section aria-labelledby="whatsapp-group-title" className="border-y border-gold/30 bg-emerald text-paper" data-testid="grupo-whatsapp">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
           <div className="flex min-w-0 items-start gap-3">
@@ -107,27 +125,49 @@ export default async function Home() {
           </div>
         </div>
       </section>}
+      {homeSections.games && <section className="border-b border-ink/10 bg-white" aria-labelledby="inicio-juegos" data-testid="home-juegos">
+        <div className="mx-auto max-w-[1440px] px-4 py-4 sm:px-8 sm:py-6">
+          <h2 id="inicio-juegos" className="text-lg font-extrabold sm:text-xl">Comprá por juego</h2>
+          <ul className="mt-3 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+            {catalogGames.map((game) => {
+              const all = allProducts.filter((p) => (p.game ?? "pokemon") === game);
+              const stock = enStock.filter((p) => (p.game ?? "pokemon") === game).length;
+              return (
+                <li key={game}>
+                  <Link href={catalogHref(game)} className="group flex min-h-[4.5rem] items-center gap-2.5 rounded-xl border border-ink/15 bg-paper px-2.5 py-2.5 transition hover:border-emerald hover:bg-emerald hover:text-white sm:gap-3 sm:px-4 sm:py-3" data-testid={`home-juego-${game}`}>
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white shadow-sm sm:h-14 sm:w-14"><GameIcon game={game} className="h-8 w-8 transition group-hover:scale-110 sm:h-10 sm:w-10" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-1.5 text-[.95rem] font-extrabold leading-tight sm:text-lg">{gameLabel[game]}<ArrowIcon className="h-4 w-4 shrink-0 text-emerald group-hover:text-gold max-sm:hidden" /></span>
+                      <span className="mt-0.5 block text-xs text-ink/70 group-hover:text-white/85 sm:text-sm">{all.length} {all.length === 1 ? "producto" : "productos"}{stock ? ` · ${stock} en stock` : ""}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </section>}
 
       {homeSections.inStock && (enStock.length > 0 ? (
         <section aria-labelledby="stock-title" className="border-b border-ink/10 bg-white" data-testid="home-en-stock">
           <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
               <div><p className="eyebrow kicker text-emerald">Para entrega inmediata</p><h2 id="stock-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">En stock.</h2></div>
-              <ArrowLink href="/sellados?disp=stock">Ver todo lo que hay en stock ({enStock.length})</ArrowLink>
+              <ArrowLink href="/sellados?juego=todos&disp=stock">Ver todo lo que hay en stock ({enStock.length})</ArrowLink>
             </div>
-            <ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{enStock.slice(0, 4).map((p) => <li key={p.id}><ProductCard product={p} /></li>)}</ul>
+            <ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{enStock.slice(0, 8).map((p, i) => <li key={p.id} className={i >= 4 ? "max-lg:hidden" : undefined}><ProductCard product={p} /></li>)}</ul>
           </div>
         </section>
       ) : (
         <section aria-label="En stock" className="border-b border-ink/10 bg-white" data-testid="home-en-stock-vacio">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-4 py-2 text-xs sm:py-3 sm:text-sm sm:px-8">
             <p className="text-ink/75"><b className="font-semibold text-ink">En stock:</b> todavía no hay unidades confirmadas. Mirá el catálogo y consultá por encargo.</p>
-            <Link href="/sellados?disp=stock" className="font-semibold underline hover:text-emerald">Ver En stock</Link>
+            <Link href="/sellados?juego=todos&disp=stock" className="font-semibold underline hover:text-emerald">Ver En stock</Link>
           </div>
         </section>
       ))}
 
-      {upcoming.length > 0 && <section aria-labelledby="upcoming-title" className="border-b border-ink/10 bg-white" data-testid="home-proximamente">
+      {homeSections.upcoming && upcoming.length > 0 && <section aria-labelledby="upcoming-title" className="border-b border-ink/10 bg-white" data-testid="home-proximamente">
         <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div><p className="eyebrow kicker text-emerald">Nuestros próximos ingresos</p><h2 id="upcoming-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Próximamente.</h2></div>
@@ -150,13 +190,7 @@ export default async function Home() {
         </div>
       </section>}
 
-      <div className="border-y border-ink/10 bg-white">
-        <div className="mx-auto max-w-[1440px] px-4 py-3 sm:px-8">
-          <GameNavigation emphasizePokemon />
-        </div>
-      </div>
-
-      <section aria-labelledby="cat-title" className="bg-paper">
+      {homeSections.formats && <section aria-labelledby="cat-title" className="bg-paper">
         <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div><p className="eyebrow kicker text-emerald">Formatos</p><h2 id="cat-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">¿Qué querés abrir?</h2></div>
@@ -205,11 +239,11 @@ export default async function Home() {
               ))}
             </ul>
           )}
-          <p className="mt-4 text-xs leading-relaxed text-ink/70 sm:text-sm">Envíos a todo el país · Retiro en Av. Rivadavia 14600 (horario por WhatsApp)</p>
+          <p className="mt-4 text-xs leading-relaxed text-ink/70 sm:text-sm">{contact.shippingText} · Retiro en {contact.pickupAddress} ({contact.hours ? `horario: ${contact.hours}` : "horario por WhatsApp"})</p>
         </div>
-      </section>
+      </section>}
 
-      <section className="relative isolate overflow-hidden bg-[#04130d] text-paper" aria-labelledby="cards-title">
+      {homeSections.cards && <section className="relative isolate overflow-hidden bg-[#04130d] text-paper" aria-labelledby="cards-title">
         <div className="hero-slab absolute inset-0 -z-10 opacity-70" aria-hidden="true" />
         <div className="mx-auto grid max-w-[1440px] items-center gap-10 px-4 py-12 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]">
           <div>
@@ -228,9 +262,11 @@ export default async function Home() {
             ))}
           </ul>
         </div>
-      </section>
+      </section>}
 
-      <section className="bg-white" aria-labelledby="collections-title">
+      {homeCarousel.placement === "after-cards" && carousel}
+
+      {homeSections.collections && <section className="bg-white" aria-labelledby="collections-title">
         <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14">
           <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow kicker text-emerald">Colecciones</p><h2 id="collections-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Elegí tu colección.</h2></div><ArrowLink href="/expansiones">Ver cartas de cada colección</ArrowLink></div>
           <ul className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
@@ -240,11 +276,11 @@ export default async function Home() {
             </Link></li>)}
           </ul>
         </div>
-      </section>
+      </section>}
 
-      {homeSections.featured && <section className="border-t border-ink/10 bg-paper" aria-labelledby="feat-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow kicker text-emerald">En el catálogo</p><h2 id="feat-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Para tu próxima apertura.</h2></div><ArrowLink href="/sellados">Ver todos los productos</ArrowLink></div><FxNote className="mt-4" /><ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{destacados.map((p) => <li key={p.id}><ProductCard product={p} /></li>)}</ul></div></section>}
+      {homeSections.featured && <section className="border-t border-ink/10 bg-paper" aria-labelledby="feat-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow kicker text-emerald">En el catálogo</p><h2 id="feat-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Para tu próxima apertura.</h2></div><ArrowLink href="/sellados">Ver todos los productos</ArrowLink></div><FxNote className="mt-4" /><ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{featured.map((p) => <li key={p.id}><ProductCard product={p} upcoming={incoming.has(p.id)} /></li>)}</ul></div></section>}
 
-      <section className="bg-paper" aria-labelledby="how-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><p className="eyebrow kicker text-emerald">Simple, de principio a fin</p><h2 id="how-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Armás el pedido. Lo coordinamos.</h2><ol className="mt-7 grid gap-4 md:grid-cols-3">{[{ icon: <CartIcon />, title: "Elegí tus productos", text: "Agregá sobres y cajas al carrito." }, { icon: <ChatIcon />, title: "Continuá por WhatsApp", text: "Enviá el pedido con tu entrega y preferencia de pago." }, { icon: <CubeIcon />, title: "Recibí tu próxima apertura", text: "Andreani, moto en CABA y AMBA o retiro por la zona." }].map((s, i) => <li key={s.title} className="rounded-xl border border-ink/10 bg-white p-5"><div className="flex items-center justify-between text-emerald">{s.icon}<span className="text-xs font-semibold">0{i + 1}</span></div><h3 className="mt-4 text-lg font-bold">{s.title}</h3><p className="mt-2 text-sm leading-relaxed text-ink/70">{s.text}</p></li>)}</ol><div className="mt-6"><p className="mt-3 text-xs text-ink/65">Disponibilidad, importe final y entrega se confirman en el chat. <Link href="/como-comprar" className="underline">Cómo comprar</Link></p></div></div></section>
+      {homeSections.buyingGuide && <section className="bg-paper" aria-labelledby="how-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><p className="eyebrow kicker text-emerald">Simple, de principio a fin</p><h2 id="how-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Comprá en tres pasos.</h2><ol className="mt-7 grid gap-4 md:grid-cols-3">{[{ icon: <CartIcon />, title: "Elegí tus productos", text: "Agregá al carrito lo que está en stock, o consultá por encargo lo que no." }, { icon: <ChatIcon />, title: "Finalizá y pagá", text: "Con transferencia ves el total y el alias al finalizar, y subís el comprobante. En efectivo o por encargo, seguís por WhatsApp." }, { icon: <CubeIcon />, title: "Recibí tu próxima apertura", text: "Andreani, moto en CABA y AMBA o retiro en Av. Rivadavia 14600. El envío se cotiza aparte." }].map((s, i) => <li key={s.title} className="rounded-xl border border-ink/10 bg-white p-5"><div className="flex items-center justify-between text-emerald">{s.icon}<span className="text-xs font-semibold">0{i + 1}</span></div><h3 className="mt-4 text-lg font-bold">{s.title}</h3><p className="mt-2 text-sm leading-relaxed text-ink/70">{s.text}</p></li>)}</ol><div className="mt-6"><p className="mt-3 text-xs text-ink/65">El pago se confirma cuando verificamos la transferencia. <Link href="/como-comprar" className="underline">Cómo comprar</Link></p></div></div></section>}
     </>
   );
 }

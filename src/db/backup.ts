@@ -150,7 +150,7 @@ export async function restoreBackup(opts: { backupDir: string; url: string; stor
   try {
     const present: string[] = [];
     for (const spec of dataTables(false)) {
-      const [r] = await sql.unsafe(`select count(*)::int as n from "${spec.name}"`);
+      const [r] = await sql.unsafe(`select count(*)::int as n from "${spec.name}"${spec.seeded ? ` where not (${spec.seeded})` : ""}`);
       if (Number((r as unknown as { n: number }).n) > 0) present.push(spec.name);
     }
     if (present.length && !opts.replace) throw new Error(`El destino no está vacío (${present.join(", ")}). Para reemplazarlo usá --reemplazar (antes se guarda un respaldo de seguridad).`);
@@ -168,6 +168,8 @@ export async function restoreBackup(opts: { backupDir: string; url: string; stor
       for (const spec of TABLES) {
         const m = manifest.tables[spec.name];
         if (!m) continue;
+        // filas sembradas por la migración en el destino recién migrado: manda la versión del respaldo
+        if (spec.seeded && !opts.replace) await t.unsafe(`delete from "${spec.name}" where ${spec.seeded}`);
         const text = fs.readFileSync(path.join(opts.backupDir, "data", `${spec.name}.ndjson`), "utf8");
         const data = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
         rows[spec.name] = await insertRows(t, spec, m.columns, data);

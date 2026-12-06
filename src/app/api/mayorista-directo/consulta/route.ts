@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   const session = await guestSession();
   try {
     const r = await createDirectQuestion(getDb(), body, { sessionTokenHash: session.sessionTokenHash });
-    const number = getWhatsappNumber();
+    const number = await getWhatsappNumber();
     const whatsappUrl = number ? `https://wa.me/${number}?text=${encodeURIComponent(`Hola, les dejé una consulta mayorista (${r.reference}).`)}` : null;
     return session.attach(json({ reference: r.reference, replayed: r.replayed, whatsappUrl }, r.replayed ? 200 : 201));
   } catch (e) {

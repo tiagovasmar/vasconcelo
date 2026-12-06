@@ -1,37 +1,39 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { store } from "@/content/store";
-import { PAY_ON_DELIVERY_NOTICE } from "@/content/checkout-options";
+import { CONTENT_DEFAULTS, resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 import { SearchIcon, TruckIcon, ArrowIcon } from "./icons";
 import { AccountLink } from "./account-provider";
 import { CartLink } from "./cart-widgets";
 import { MobileMenu } from "./mobile-menu";
-import { storefrontOnce } from "@/features/admin/storefront";
 
 const nav = [
   { href: "/", label: "Inicio" },
   { href: "/sellados", label: "Explorar" },
-  { href: "/sellados?disp=stock", label: "En stock" },
-  { href: "/proximamente", label: "Próximamente" },
+  { href: "/sellados?juego=todos&disp=stock", label: "En stock" },
   { href: "/expansiones", label: "Expansiones" },
   { href: "/como-comprar", label: "Cómo comprar" },
 ];
 
 export async function Header() {
   await connection();
-  const showUpcoming = await storefrontOnce().then((config) => config.upcomingEnabled, () => true);
-  const links = nav.filter((item) => showUpcoming || item.href !== "/proximamente");
+  // «Próximamente» salió del menú superior (pedido del dueño, 05/12); la página sigue en /proximamente y en el inicio.
+  const links = nav;
+  const content = await storeContentOnce();
+  const { announcement } = content;
+  const primary = announcement.primary || CONTENT_DEFAULTS.announcementPrimary;
+  const secondary = announcement.secondary || resolvedContact(content).payOnDelivery;
   return (
     <header className="relative z-40">
-      <div className="bg-emerald text-paper">
+      {announcement.enabled && <div className="bg-emerald text-paper" data-testid="aviso-superior">
         <div className="mx-auto flex max-w-[1440px] flex-col items-center gap-1 px-4 py-2 text-center text-xs sm:px-8 md:flex-row md:justify-between md:gap-4 md:text-left">
-          <p className="font-semibold text-gold">Distribuidora de productos TCG asiáticos</p>
+          <p className="font-semibold text-gold">{announcement.href ? <Link href={announcement.href} className="underline-offset-4 hover:underline">{primary}</Link> : primary}</p>
           <p className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="shrink-0"><TruckIcon /></span>
-            <span>{PAY_ON_DELIVERY_NOTICE}</span>
+            <span>{secondary}</span>
           </p>
         </div>
-      </div>
+      </div>}
       <div className="paper-texture border-b border-ink/15">
         <div className="relative mx-auto flex max-w-[1440px] items-center gap-4 px-4 py-3 sm:px-8 lg:gap-10">
           <Link href="/" className="flex shrink-0 flex-col leading-none" aria-label={`${store.name}, inicio`}>

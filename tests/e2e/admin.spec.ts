@@ -584,7 +584,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
   test("lista: filtros por formato y colección; aviso de stock bajo configurable (y validado); edición múltiple de stock y precio", async ({ request }) => {
     // filtros nuevos (se combinan con búsqueda, idioma y estado)
     await go(owner, "/admin?formato=box");
-    const filas = owner.getByTestId("admin-lista").locator("li");
+    const filas = owner.getByTestId("admin-lista").locator("tbody tr[data-testid^='admin-fila-']");
     expect(await filas.count()).toBeGreaterThan(0);
     await expect(row(owner, "storm-caja")).toBeVisible();
     await expect(row(owner, "storm-sobre")).toHaveCount(0);
@@ -608,7 +608,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await expect(owner.getByTestId("mensaje-umbral")).toContainText("se avisa cuando quedan 4 unidades o menos");
     await go(owner, "/admin?estado=low");
     await expect(row(owner, "storm-caja").getByTestId("stock-bajo")).toBeVisible();
-    for (const r of await owner.getByTestId("admin-lista").locator("li").all()) expect(Number(await r.getByTestId("input-stock").inputValue())).toBeLessThanOrEqual(4);
+    for (const r of await owner.getByTestId("admin-lista").locator("tbody tr[data-testid^='admin-fila-']").all()) expect(Number(await r.getByTestId("input-stock").inputValue())).toBeLessThanOrEqual(4);
     await expect(owner.getByRole("link", { name: /^Stock bajo/ }).filter({ has: owner.getByTestId("cuenta-low") })).toHaveAttribute("aria-current", "page");
     await expect(owner.getByTestId("cuenta-low")).not.toHaveText("0");
     // la tienda pública no muestra nada de esto

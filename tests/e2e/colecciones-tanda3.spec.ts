@@ -3,7 +3,7 @@ import { go } from "./helpers";
 
 // Servidor con el catálogo REAL. Tanda 3: banner móvil más corto, fichas simplificadas, «qué garantiza» por caja y cajas sin fondo blanco.
 const sinDesborde = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-const IDS = ["storm-emeralda", "30th-celebration", "abyss-eye", "mega-dream-ex", "inferno-x", "heat-wave-arena", "white-flare", "black-bolt"];
+const IDS = ["aura-seeker", "storm-emeralda", "30th-celebration", "abyss-eye", "one-piece-op14", "inferno-x", "white-flare", "black-bolt", "dragon-ball-fb09"];
 // Alturas medidas ANTES de la tanda (390 → 688 px, 320 → 661 px, 430 → 650 px) y tope nuevo (reducción de 15–25 %, sin recortar textos).
 const TOPES: Array<[number, number, number]> = [[320, 720, 540], [390, 844, 560], [430, 844, 580]];
 
@@ -29,19 +29,19 @@ for (const [ancho, alto, tope] of TOPES) {
     }
     expect(alturas.size, "todos los banners miden lo mismo").toBe(1);
     await sinDesborde(page);
-    // los formatos aparecen en la primera pantalla: el banner termina antes del borde inferior
-    const fin = await page.evaluate(() => { const c = document.querySelector("[data-testid=carrusel]")!.getBoundingClientRect(); return c.bottom + scrollY; });
-    expect(fin, "el banner termina dentro de la primera pantalla").toBeLessThan(alto);
-    await expect(page.locator("#cat-title")).toBeInViewport();
+    // Al llegar al carrusel desde las secciones anteriores, entra completo en la pantalla.
+    const carousel = page.getByTestId("carrusel");
+    await carousel.scrollIntoViewIfNeeded();
+    await expect(carousel).toBeInViewport({ ratio: 0.99 });
   });
 }
 
-test("los dos botones del banner siguen siendo «Ver productos» y «Galería de cartas» (nombre accesible completo) y caben en una fila en celular", async ({ page }) => {
+test("los dos botones del banner siguen siendo «Ver productos» y «Ver cartas» (nombre accesible completo) y caben en una fila en celular", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await go(page, "/");
-  const b = page.getByTestId("banner-storm-emeralda");
+  const b = page.getByTestId("banner-aura-seeker");
   const ver = b.getByRole("link", { name: "Ver productos" });
-  const gal = b.getByRole("link", { name: "Galería de cartas" });
+  const gal = b.getByRole("link", { name: "Ver cartas" });
   const [r1, r2] = await Promise.all([ver.boundingBox(), gal.boundingBox()]);
   expect(Math.abs(r1!.y - r2!.y)).toBeLessThan(4); // misma fila
   expect(r1!.height).toBeGreaterThanOrEqual(44);
@@ -53,7 +53,7 @@ test("el avance automático, la pausa y el botón siguen funcionando con el bann
   await go(page, "/");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await page.clock.runFor(6100);
-  await expect.poll(() => page.locator("[data-active=true]").getAttribute("data-testid")).toBe("diapositiva-30th-celebration");
+  await expect.poll(() => page.locator("[data-active=true]").getAttribute("data-testid")).toBe("diapositiva-storm-emeralda");
   await page.getByTestId("carrusel-pausa").click();
   await expect(page.getByTestId("carrusel-pausa")).toHaveAccessibleName(/Reanudar/);
 });

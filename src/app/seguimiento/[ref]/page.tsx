@@ -52,7 +52,7 @@ export default async function Seguimiento({ params, searchParams }: { params: Pr
             </ol>
             <Link href={`/cuenta/ingresar?next=${encodeURIComponent(`/seguimiento/${ref}`)}`} className="mt-4 inline-block text-sm font-semibold underline">Ingresá con tu cuenta para ver pagos y comprobantes</Link>
           </section>
-        ) : view ? <OrderTracking view={view} whatsappNumber={getWhatsappNumber()} linkToken={k} direct={direct} /> : <p className="mt-6 border-l-4 border-gold bg-white p-4" data-testid="sin-seguimiento">Tu pedido todavía no tiene seguimiento: la tienda lo abre cuando confirma disponibilidad e importe. Escribinos por WhatsApp con tu referencia <b className="font-mono">{ref}</b>.</p>}
+        ) : view ? <OrderTracking view={view} whatsappNumber={await getWhatsappNumber()} linkToken={k} direct={direct} /> : <p className="mt-6 border-l-4 border-gold bg-white p-4" data-testid="sin-seguimiento">Tu pedido todavía no tiene seguimiento: la tienda lo abre cuando confirma disponibilidad e importe. Escribinos por WhatsApp con tu referencia <b className="font-mono">{ref}</b>.</p>}
         <p className="mt-8 text-sm"><Link href="/sellados" className="font-semibold underline">Seguir explorando</Link></p>
       </div>
     </div>

@@ -12,6 +12,8 @@ import { formatARS } from "@/lib/format";
 import { getDb } from "@/db/client";
 import { listSales } from "@/features/sales/service";
 import { requireAdmin } from "@/server/admin";
+import { billingInbox } from "@/features/facturacion/service";
+import { QuickCollect } from "@/components/quick-collect";
 
 export const dynamic = "force-dynamic";
 
@@ -21,10 +23,10 @@ const channels: { value: AccountingChannel; label: string }[] = [
   { value: "mayorista", label: "Mayorista" },
 ];
 
-export default async function Facturacion({ searchParams }: { searchParams: Promise<{ mes?: string | string[]; desde?: string | string[]; hasta?: string | string[]; canal?: string | string[] }> }) {
+export default async function Facturacion({ searchParams }: { searchParams: Promise<{ mes?: string | string[]; desde?: string | string[]; hasta?: string | string[]; canal?: string | string[]; q?: string; comprobante?: string; cobro?: string }> }) {
   await requireAdmin("/admin/facturacion");
   const db = getDb();
-  const { mes, desde, hasta, canal } = await searchParams;
+  const { mes, desde, hasta, canal, q, comprobante, cobro } = await searchParams;
   const channel = channels.find(({ value }) => value === canal)?.value ?? "todos";
   const { month: currentMonth } = currentAccountingMonth();
   const selectedMonth = mes ?? (desde || hasta ? undefined : currentMonth);
@@ -60,6 +62,8 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
     mayorista: summarizeProfitRows(totalReport.rows.filter((row) => row.channel === "mayorista")),
   };
   const report = reports[channel];
+  const inboxFilters = { q: typeof q === "string" ? q.slice(0, 80) : "", doc: ["sin", "externo", "interno", "anulado"].includes(String(comprobante)) ? String(comprobante) : "", cobro: ["cobrada", "parcial", "pendiente"].includes(String(cobro)) ? String(cobro) : "" };
+  const inbox = await billingInbox(db, report.rows.filter((r) => r.kind === "venta"), inboxFilters);
   const billing = new Map<string, number>();
   for (const row of report.rows) billing.set(row.day, (billing.get(row.day) ?? 0) + row.revenueMinor);
   const reportQuery = new URLSearchParams({ ...(period.from ? { desde: period.from } : {}), ...(period.to ? { hasta: period.to } : {}), ...(!filtered ? { todo: "1" } : {}) });
@@ -75,7 +79,7 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
         Consultá las ventas, los cobros, los saldos pendientes y los gastos del negocio. Registrá ventas y gastos en Contabilidad.
       </p>
       <nav aria-label="Ventas y stock" className="mt-4 flex flex-wrap gap-2 text-sm">
-        <Link href="/admin/ventas" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Registrar ventas en Contabilidad</Link>
+        <Link href="/admin/ventas" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Registrar ventas</Link>
         <Link href="/admin/ventas/movimientos" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Movimientos de stock</Link>
         <Link href="#por-cobrar" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Por cobrar</Link>
         <Link href="/admin/ventas#entregas" className="rounded-full border border-ink/30 bg-white px-4 py-1.5 hover:border-emerald">Entregas agendadas{scheduled.length > 0 && ` (${scheduled.length})`}</Link>
@@ -105,6 +109,45 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
         {(filtered || error) && <Link href={`/admin/facturacion?mes=todo${channelQuery}`} className="inline-flex min-h-11 items-center px-2 text-sm underline">Ver todo</Link>}
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-vermilion">{error} Se muestra el historial completo.</p>}
+      <section id="comprobantes" className="mt-6 scroll-mt-24 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="h-comprobantes" data-testid="bandeja-comprobantes">
+        <h2 id="h-comprobantes" className="text-lg font-semibold">Bandeja de comprobantes</h2>
+        <p className="mt-1 text-xs text-ink/75">Una fila por venta del período. El comprobante documenta la venta; el cobro es aparte (registrar un comprobante no suma ingresos). Sin integración fiscal: no se emiten facturas desde acá.</p>
+        <form action="/admin/facturacion#comprobantes" className="mt-3 flex flex-wrap items-end gap-3" aria-label="Buscar y filtrar comprobantes">
+          {typeof selectedMonth === "string" && <input type="hidden" name="mes" value={selectedMonth} />}
+          {selectedMonth === undefined && period.from && <input type="hidden" name="desde" value={period.from} />}
+          {selectedMonth === undefined && period.to && <input type="hidden" name="hasta" value={period.to} />}
+          {channel !== "todos" && <input type="hidden" name="canal" value={channel} />}
+          <label className="grid gap-1 text-sm font-semibold">Buscar cliente, venta o número
+            <input type="search" name="q" defaultValue={inboxFilters.q} className="min-h-11 w-64 rounded-md border border-ink/40 bg-white px-3 font-normal" />
+          </label>
+          <label className="grid gap-1 text-sm font-semibold">Comprobante
+            <select name="comprobante" defaultValue={inboxFilters.doc} className="min-h-11 rounded-md border border-ink/40 bg-white px-2 font-normal">
+              <option value="">Todos</option><option value="sin">Sin comprobante</option><option value="externo">Emitido por otro medio</option><option value="interno">Documento interno</option><option value="anulado">Anulado (sin vigente)</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-semibold">Cobro
+            <select name="cobro" defaultValue={inboxFilters.cobro} className="min-h-11 rounded-md border border-ink/40 bg-white px-2 font-normal">
+              <option value="">Todos</option><option value="cobrada">Cobrada</option><option value="parcial">Cobro parcial</option><option value="pendiente">Pendiente</option>
+            </select>
+          </label>
+          <button type="submit" className="min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper">Filtrar</button>
+        </form>
+        {inbox.length === 0 ? <p className="mt-3 text-sm text-ink/75">No hay ventas con esos filtros en el período.</p> : <div className="relative mt-3 overflow-x-auto"><table className="w-full min-w-[960px] text-sm">
+          <thead><tr className="text-left text-xs text-ink/70"><th className="py-1">Fecha</th><th>Cliente</th><th>Venta</th><th className="text-right">Importe</th><th className="pl-3">Moneda</th><th className="pl-3">Comprobante</th><th className="pl-3">Cobro</th><th className="pl-3"><span className="sr-only">Acción</span></th></tr></thead>
+          <tbody className="divide-y divide-ink/10">{inbox.map((r) => <tr key={r.id}>
+            <td className="py-2">{(r.soldOn ?? new Date(r.at).toISOString().slice(0, 10)).split("-").reverse().join("/")}</td>
+            <td className="max-w-[220px] truncate" title={r.customer}>{r.customer || "—"}</td>
+            <td><Link href={`/admin/ventas/${r.id}#comprobante`} className="font-semibold underline">{r.id}</Link></td>
+            <td className="text-right tabular-nums">{formatARS(r.totalMinor)}</td>
+            <td className="pl-3">{r.currency}</td>
+            <td className="pl-3">{r.document ? <>{r.document.origin === "interno" ? "Interno" : r.document.docType} {r.document.number}</> : r.docState === "anulado" ? <span className="text-vermilion">Anulado</span> : <span className="text-ink/60">Sin comprobante</span>}</td>
+            <td className="pl-3">{r.cobro === "cobrada" ? <span className="text-emerald">Cobrada</span> : r.cobro === "parcial" ? <>Parcial · falta {formatARS(r.pendingMinor)}</> : <span className="text-vermilion">Pendiente{r.pendingMinor ? ` · ${formatARS(r.pendingMinor)}` : ""}</span>}</td>
+            <td className="py-1 pl-3">{r.cobro !== "cobrada" && r.pendingMinor > 0 && (r.inquiryId
+              ? <Link href={`/admin/pedidos/${r.inquiryId}#admin-pago`} className="text-xs font-semibold text-emerald underline">Cobrar en el pedido</Link>
+              : <QuickCollect saleId={r.id} pendingMinor={r.pendingMinor} partial={r.cobro === "parcial"} />)}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      </section>
       <section className="mt-6" aria-labelledby="resumen-facturacion">
         <h2 id="resumen-facturacion" className="text-lg font-semibold">{filtered ? "Resumen del período" : "Resumen histórico"}</h2>
         <div className="mt-3 grid gap-3 md:grid-cols-3">

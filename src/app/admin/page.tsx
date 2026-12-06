@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AdminAccountingSummary } from "@/components/admin-accounting-summary";
 import { getDb } from "@/db/client";
 import { adminAttention } from "@/features/admin/attention";
+import { operationalAlerts } from "@/features/admin/pendientes";
 import { currentAccountingMonth } from "@/features/contabilidad/period";
 import { profitReport } from "@/features/costos/service";
 import { requireAdmin } from "@/server/admin";
@@ -21,7 +22,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   await requireAdmin("/admin");
   const db = getDb();
   const { month, period } = currentAccountingMonth();
-  const [attention, report] = await Promise.all([adminAttention(db), profitReport(db, period)]);
+  const [attention, report, alerts] = await Promise.all([adminAttention(db), profitReport(db, period), operationalAlerts(db)]);
   const { receipt, ready, purchase, failed } = attention;
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${month}-01T00:00:00Z`));
@@ -37,6 +38,13 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       <p className="eyebrow text-emerald">Centro de operaciones</p>
       <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-4xl">Qué necesita atención</h1>
       <p className="mt-2 text-sm text-ink/75">Accesos directos para resolver los pendientes de la tienda.</p>
+      {alerts.length > 0 && <section className="mt-5 grid gap-2" aria-labelledby="h-colgado" data-testid="avisos-pendientes">
+        <h2 id="h-colgado" className="text-sm font-bold uppercase tracking-wide text-ink/70">Se está quedando colgado</h2>
+        {alerts.map((a) => <article key={a.id} data-testid={`aviso-${a.id}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 sm:p-4 ${a.tone === "alerta" ? "border-vermilion/40 bg-vermilion/5" : "border-gold bg-gold/15"}`}>
+          <div className="min-w-0 flex-1"><p className="font-semibold"><span className="mr-2 inline-grid min-w-7 place-items-center rounded-full bg-ink px-2 text-sm text-paper tabular-nums">{a.n}</span>{a.title}</p><p className="mt-1 text-sm text-ink/75">{a.detail}</p></div>
+          <Link href={a.href} prefetch={false} className="inline-flex min-h-11 items-center rounded-lg bg-ink px-4 text-sm font-semibold text-paper hover:bg-emerald">{a.action} →</Link>
+        </article>)}
+      </section>}
       <section className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Secciones del administrador">
         {adminSections.filter((section) => section.label !== "Inicio").map((section) => <Link key={section.label} href={adminHref(section.links[0][0])} prefetch={false} className="rounded-xl border border-ink/15 bg-white p-4 hover:border-emerald/50"><span className="flex items-center gap-2 font-semibold text-emerald"><AdminIcon name={section.icon} />{section.label}</span><p className="mt-2 text-sm text-ink/75">{section.description}</p></Link>)}
       </section>

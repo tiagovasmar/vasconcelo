@@ -5,8 +5,9 @@ import { catalogPdf } from "@/features/mayorista/export-pdf";
 import { PDFDocument } from "pdf-lib";
 import { exportGroup, exportGroupLabel } from "@/features/mayorista/export-groups";
 
-const state = vi.hoisted(() => ({ user: null as null | { id: string }, allowed: false, price: 11000 }));
+const state = vi.hoisted(() => ({ user: null as null | { id: string; admin?: boolean }, allowed: false, price: 11000 }));
 vi.mock("@/server/session", () => ({ userFromRequest: async () => state.user }));
+vi.mock("@/server/admin", () => ({ isAdmin: (u: { admin?: boolean } | null) => Boolean(u?.admin) }));
 vi.mock("@/db/client", () => ({ getDb: () => ({}) }));
 vi.mock("@/features/mayorista/precios", () => ({
   wholesaleAccess: async () => ({ ok: state.allowed }),
@@ -15,13 +16,15 @@ vi.mock("@/features/mayorista/precios", () => ({
 import { GET } from "@/app/api/mayoristas/exportar/route";
 
 beforeEach(() => { state.user = null; state.allowed = false; state.price = 11000; });
-it("protege los precios ante visitantes y cuentas sin aprobación", async () => {
+it("protege los precios: la exportación es solo del dueño (ni visitantes ni cuentas mayoristas aprobadas)", async () => {
   expect((await GET(new Request("http://localhost/api/mayoristas/exportar"))).status).toBe(401);
   state.user = { id: "cliente" };
   expect((await GET(new Request("http://localhost/api/mayoristas/exportar"))).status).toBe(403);
+  state.allowed = true;
+  expect((await GET(new Request("http://localhost/api/mayoristas/exportar"))).status).toBe(403);
 });
 it("consulta el precio de nuevo en cada generación, sin caché ni costos privados", async () => {
-  state.user = { id: "cliente" }; state.allowed = true;
+  state.user = { id: "duenio", admin: true };
   const first = await GET(new Request("http://localhost/api/mayoristas/exportar"));
   expect(first.headers.get("cache-control")).toBe("no-store");
   expect((await first.json()).rows[0].tiers[0].unitUsdMinor).toBe(11000);

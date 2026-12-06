@@ -1,9 +1,21 @@
 import { languageLabel, languages, kindLabel, kindSlug, productKinds, type Expansion, type Product } from "@/content/schema";
+import { englishReference, isCodeTerm, normalizeSearch, productCodes } from "./codes";
 import { isInStock } from "./commercial";
 import { isListedProduct } from "./visibility";
 
 export type Sort = "nuevos" | "precio-asc" | "precio-desc";
-export type Availability = "todos" | "stock";
+export const availabilityFilters = [
+  { id: "todos", label: "Todos" },
+  { id: "stock", label: "Solo en stock" },
+  { id: "proximamente", label: "Próximamente" },
+  { id: "encargo", label: "Por encargo" },
+] as const;
+export type Availability = (typeof availabilityFilters)[number]["id"];
+export function catalogAvailability(product: Product, upcoming: boolean): Exclude<Availability, "todos"> | "pendiente" {
+  if (isInStock(product)) return "stock";
+  if (upcoming) return "proximamente";
+  return product.orderOnly || product.stockQuantity === 0 ? "encargo" : "pendiente";
+}
 
 export type CatalogQuery = {
   q: string;
@@ -42,7 +54,7 @@ export function parseQuery(raw: RawParams): CatalogQuery {
     kind: (kinds as readonly string[]).includes(kind) ? kind : "",
     language,
     expansion: first(raw.expansion).slice(0, 60),
-    availability: first(raw.disp) === "stock" ? "stock" : "todos",
+    availability: availabilityFilters.find(({ id }) => id === first(raw.disp))?.id ?? "todos",
     minPrice: money(first(raw.pmin)),
     maxPrice: money(first(raw.pmax)),
     sort,
@@ -57,7 +69,7 @@ export function toSearchParams(q: Partial<CatalogQuery>): URLSearchParams {
   if (q.kind) p.set("formato", kindSlug[q.kind]);
   if (q.language) p.set("idioma", q.language);
   if (q.expansion) p.set("expansion", q.expansion);
-  if (q.availability === "stock") p.set("disp", "stock");
+  if (q.availability && q.availability !== "todos") p.set("disp", q.availability);
   if (q.minPrice !== null && q.minPrice !== undefined) p.set("pmin", String(q.minPrice));
   if (q.maxPrice !== null && q.maxPrice !== undefined) p.set("pmax", String(q.maxPrice));
   if (q.sort && q.sort !== "nuevos") p.set("orden", q.sort);
@@ -65,26 +77,35 @@ export function toSearchParams(q: Partial<CatalogQuery>): URLSearchParams {
   return p;
 }
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
 export function isAvailable(p: Product): boolean {
   return isInStock(p);
 }
 
-/** Texto buscable: nombre, expansión (nombre y código), SKU, formato, idioma y términos alternativos del producto. */
+/**
+ * Texto buscable: nombre, SKU, códigos de colección (sin guiones ni espacios), expansión, referencia inglesa ya cargada (ediciones japonesas
+ * y chinas), formato, idioma y términos alternativos. Se normaliza igual que la búsqueda (`normalizeSearch`).
+ */
 export function searchText(p: Product, expansions: Expansion[]): string {
-  const ex = expansions.filter((e) => p.expansionIds.includes(e.id)).flatMap((e) => [e.name, e.originalName ?? "", e.code ?? "", ...(e.aliases ?? [])]);
-  return norm([p.title, p.sku, ...ex, kindLabel[p.kind], languageLabel[p.language], p.variant ?? "", p.originalTitle ?? "", ...(p.aliases ?? [])].join(" "));
+  const matches = expansions.filter((e) => p.expansionIds.includes(e.id));
+  const ex = matches.flatMap((e) => [e.name, e.originalName ?? "", e.code ?? "", ...(e.aliases ?? [])]);
+  const english = englishReference(p, matches);
+  return normalizeSearch([p.title, p.sku, english ?? "", ...productCodes(p, matches), ...ex, kindLabel[p.kind], languageLabel[p.language], p.variant ?? "", p.originalTitle ?? "", ...(p.aliases ?? [])].join(" · "));
 }
 
-export function filterProducts(all: Product[], expansions: Expansion[], q: CatalogQuery): Product[] {
-  const terms = norm(q.q).split(/\s+/).filter(Boolean);
+/** ¿El texto buscable contiene el término? Un código («sv9») tiene que aparecer completo: no trae SV9a ni CSV9. */
+export function matchesTerm(hay: string, term: string): boolean {
+  if (!isCodeTerm(term)) return hay.includes(term);
+  return new RegExp(`(^|[^a-z0-9])${term}($|[^a-z0-9])`).test(hay);
+}
+
+export function filterProducts(all: Product[], expansions: Expansion[], q: CatalogQuery, upcoming: { has(id: string): boolean } = new Set<string>()): Product[] {
+  const terms = normalizeSearch(q.q).split(/\s+/).filter(Boolean);
   const out = all.filter((p) => {
     if (!isListedProduct(p)) return false;
     if (q.kind && p.kind !== q.kind) return false;
     if (q.language && p.language !== q.language) return false;
     if (q.expansion && !p.expansionIds.includes(q.expansion)) return false;
-    if (q.availability === "stock" && !isAvailable(p)) return false;
+    if (q.availability !== "todos" && q.availability !== catalogAvailability(p, upcoming.has(p.id))) return false;
     // Un precio pendiente no se puede comparar: con un rango de precio activo, esos productos no entran.
     if ((q.minPrice !== null || q.maxPrice !== null) && p.priceMinor === null) return false;
     const pesos = (p.priceMinor ?? 0) / 100;
@@ -92,7 +113,7 @@ export function filterProducts(all: Product[], expansions: Expansion[], q: Catal
     if (q.maxPrice !== null && pesos > q.maxPrice) return false;
     if (terms.length) {
       const hay = searchText(p, expansions);
-      if (!terms.every((t) => hay.includes(t))) return false;
+      if (!terms.every((t) => matchesTerm(hay, t))) return false;
     }
     return true;
   });
@@ -104,8 +125,12 @@ export function filterProducts(all: Product[], expansions: Expansion[], q: Catal
   };
   if (q.sort === "precio-asc") sorted.sort(byPrice(1));
   else if (q.sort === "precio-desc") sorted.sort(byPrice(-1));
-  // Los accesorios van al final del orden por defecto: el catálogo se abre con los productos sellados y los accesorios se encuentran con el formato «Accesorios».
-  else sorted.sort((a, b) => Number(a.kind === "accessory") - Number(b.kind === "accessory") || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  // Orden por defecto: los accesorios van al final: el catálogo se abre con los productos sellados y los accesorios se encuentran con el formato «Accesorios».
+  // Después, primero lo que está en stock y luego los próximos ingresos: el resto (por encargo o a confirmar) sigue por fecha.
+  else {
+    const rank = (p: Product) => ({ stock: 0, proximamente: 1, encargo: 2, pendiente: 2 })[catalogAvailability(p, upcoming.has(p.id))];
+    sorted.sort((a, b) => Number(a.kind === "accessory") - Number(b.kind === "accessory") || rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+  }
   return sorted;
 }
 
@@ -117,5 +142,5 @@ export function paginate<T>(items: T[], page: number, size = PAGE_SIZE) {
 }
 
 export function hasActiveFilters(q: CatalogQuery): boolean {
-  return Boolean(q.q || q.kind || q.language || q.expansion || q.availability === "stock" || q.minPrice !== null || q.maxPrice !== null);
+  return Boolean(q.q || q.kind || q.language || q.expansion || q.availability !== "todos" || q.minPrice !== null || q.maxPrice !== null);
 }

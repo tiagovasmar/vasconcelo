@@ -101,3 +101,32 @@ La continuación está en `C:\Users\tiago\Documents\Codex\2026-10-13\rev\work\va
 - Suite completa con builds nuevos secuenciales: `npx tsx scripts/e2e-completo.ts`. Es la misma suite y los mismos proyectos de Playwright, incluido WebKit; construir secuencialmente evita ocho builds simultáneos. Informe JSON local en `.local/playwright-final.json`.
 - Catálogo móvil: tarjetas con los mismos controles y validación del servidor. La etiqueta accesible queda dentro de un contenedor posicionado; no se agregó ocultamiento global de desbordes. En escritorio se conserva la tabla.
 - Informe y resultados de esta continuación: [CONTINUIDAD-PEDIDOS.md](CONTINUIDAD-PEDIDOS.md).
+
+## Compra minorista de stock propio por transferencia (02/12/2026)
+
+- **Comprar ya** en la ficha de cada producto con stock (sin adicionales elegidos): lleva al carrito SOLO con ese producto y esa cantidad. El carrito que había queda guardado aparte (`stash` en el carrito del navegador): «Sumarlo a mi carrito» lo vuelve a unir, y al enviar el pedido de «Comprar ya» reaparece el carrito anterior sin lo ya pedido. Agregar otro producto durante «Comprar ya» también vuelve al carrito completo.
+- **Pago por transferencia**: si TODOS los productos son de stock propio y el pago elegido es «Transferencia», al guardar la consulta el servidor abre el seguimiento (`openStockTransfer`) con el total que calculó él (productos con descuentos; el envío se coordina aparte y no entra). La página de confirmación muestra arriba el total, el alias y el titular (con copiar) y la carga del comprobante; también se puede subir después desde «Mis consultas» o la misma página.
+- El comprobante queda **en revisión** hasta que el dueño confirma el pago en `/admin/pedidos/{ref}` (pago total, con ese comprobante). Subirlo no confirma el pago.
+- **Al subir el comprobante se descuenta el stock** (pedido del dueño, 02/12/2026): `takeStockOnReceipt` registra una venta con `registerSale` vinculada a la consulta (venta + stock + movimientos + vínculo en una transacción; clave `comprobante-<id>`). Un segundo comprobante no descuenta otra vez. Sin stock suficiente, el comprobante igual se guarda, queda un evento interno y el panel muestra «Stock sin descontar». Si el dueño rechaza el comprobante, el stock **no** vuelve solo: el panel lo avisa y, si el pedido no se concreta, se anula la venta (devuelve el stock una vez y cancela el seguimiento, como cualquier venta anulada).
+- Carrito: con transferencia y solo productos de stock, el botón es «Finalizar compra» y no abre WhatsApp; la página de la compra muestra gracias, los 3 pasos (transferir, subir comprobante, confirmación), total, alias y carga del comprobante, y WhatsApp solo para dudas.
+- La primera etapa se muestra como «Pedido recibido · pago por revisar» hasta que haya un pago confirmado.
+- La página de la consulta encabeza según el pago (`stockTransferPhase`): «Falta tu transferencia», «Estamos revisando tu pago» (comprobante pendiente) o «Tu pago está confirmado». En estos pedidos WhatsApp **no se abre solo** al guardar (para que se vean primero el importe, el alias y la carga del comprobante); el botón de WhatsApp sigue disponible.
+- El panel del pedido muestra arriba nombre, teléfono, entrega, medio de pago y cuántos comprobantes esperan revisión; el comprobante se abre desde «Comprobantes subidos».
+- No cambia: efectivo, encargos, mayoristas (siguen con su circuito) ni la entrega minorista (Andreani, moto o retiro).
+- **Sin definir (no se inventó):** qué pasa si alguien transfiere y el stock se agotó antes de la revisión (reintegro y plazo).
+
+## Pedidos mayoristas: saldo del cliente y logística por separado (02/12/2026)
+
+En `/admin/pedidos?tipo=mayorista` la lista se divide en dos pestañas **por saldo del cliente** y cada pedido lleva una **etiqueta de logística interna** (no la ve el cliente). Los dos ejes son independientes: un pedido puede estar Finalizado por saldo y seguir Sin despachar. Nada se guarda aparte: se recalcula al abrir el panel (`src/features/pedidos/estado-mayorista.ts` + `wholesaleLogisticsFacts` en `service.ts`), así cambia en cuanto se guarda un pago, el envío o el pago de impuestos (y vuelve atrás si se anula ese registro).
+
+**Pestañas (saldo):**
+- **Pendientes:** queda saldo por cobrar o falta definir algún importe del total (importe sin acordar o, en la landing directa con envío a domicilio, envío sin cotizar). Sin pago, con seña o con pagos parciales. Un comprobante en revisión no cuenta.
+- **Finalizados:** los pagos **confirmados** cubren el total (importe acordado + envío al cliente si corresponde) y el saldo es cero.
+
+**Etiqueta de logística (primera regla que se cumple):**
+1. **Próxima entrega:** pago de impuestos registrado → costo «Aduana» vigente del pedido (un 0 vale: «no hubo cargo») o **fecha de pago de aduana** en un despacho que lo incluye. El importe de aduana del despacho es una estimación y **no** activa este estado.
+2. **En camino:** precio del envío del proveedor cargado → costo «Envío» vigente del pedido o costo de envío cargado en un despacho que lo incluye.
+3. **Sin despachar:** pago del producto registrado → costo «Producto» vigente, artículo del pedido asignado a una compra a proveedor, o etapa «Comprado al proveedor» o posterior.
+4. **Sin pedir al proveedor:** nada de lo anterior.
+
+Los pedidos cancelados siguen la regla del saldo (con la marca «Cancelado» a la vista); no hay una tercera pestaña.

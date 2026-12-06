@@ -101,15 +101,21 @@ describe("seis cajas japonesas nuevas (14/10/2026)", () => {
       }
       if (p.id === "pokemon-card-151-caja") {
         // única caja sin foto oficial: la portada es la foto real de un proveedor (captura del dueño), claramente rotulada, y luego el sobre oficial
-        expect(p.images.map((i) => [i.view, i.source])).toEqual([["closed", "supplier"], ["front", "manufacturer"]]);
-        expect(p.images[0].alt).toMatch(/foto de un proveedor: referencia, no es el estado del artículo que se vende/);
+        // la portada mayorista (caja-portada.webp, agregada después) va delante; el resto conserva el orden original
+        const own = p.images.filter((i) => i.src !== `/images/products/${p.id}/caja-portada.webp`);
+        expect(own.map((i) => [i.view, i.source])).toEqual([["closed", "supplier"], ["front", "manufacturer"]]);
+        expect(own[0].alt).toMatch(/foto de un proveedor: referencia, no es el estado del artículo que se vende/);
         const prov = cajasProveedor[0];
         expect(prov.collectionId).toBe("pokemon-card-151");
-        expect(crypto.createHash("sha256").update(fs.readFileSync(path.join(process.cwd(), "public", p.images[0].src))).digest("hex")).toBe(prov.sha256);
+        expect(crypto.createHash("sha256").update(fs.readFileSync(path.join(process.cwd(), "public", own[0].src))).digest("hex")).toBe(prov.sha256);
         expect(crypto.createHash("sha256").update(fs.readFileSync(prov.original)).digest("hex")).toBe(prov.originalSha256); // el original se conserva
         expect(p.description).toMatch(/Todavía no hay una foto oficial de la caja/);
       } else {
-        expect(p.images.map((i) => i.view)).toEqual(["closed", "display-open", "front"]);
+        // Una portada de proveedor agregada después (portadas-mayorista.json) puede ir primero; siempre como referencia, nunca como foto oficial.
+        const extra = p.images.filter((i) => i.source === "supplier");
+        for (const i of extra) expect(i, p.id).toMatchObject({ status: "reference", view: "closed" });
+        expect(p.images.slice(0, extra.length).every((i) => i.source === "supplier"), p.id).toBe(true);
+        expect(p.images.filter((i) => i.source !== "supplier").map((i) => i.view), p.id).toEqual(["closed", "display-open", "front"]);
         const limpia = ["ninja-spinner-caja", "nihil-zero-caja", "mega-symphonia-caja", "glory-of-team-rocket-caja"].includes(p.id);
         if (limpia) {
           // fondo blanco exterior quitado y encuadre ajustado: transparente, apaisada, del tamaño de las otras cajas, y el original (1500×1500) se conserva
@@ -119,8 +125,8 @@ describe("seis cajas japonesas nuevas (14/10/2026)", () => {
           expect(p.images[0].width).toBeGreaterThanOrEqual(1050);
           expect(p.images[0].width).toBeLessThanOrEqual(1250);
           expect(crypto.createHash("sha256").update(fs.readFileSync(reg.derivadoDe!)).digest("hex")).toBe(reg.derivadoDeSha256);
-        } else expect(p.images[0].width).toBe(1500);
-        expect(p.images[1].alt).toContain("no es el estado del artículo que se vende");
+        } else expect(p.images[extra.length].width, p.id).toBe(1500); // la caja oficial cerrada (después de la portada de proveedor, si hay)
+        expect(p.images[extra.length + 1].alt).toContain("no es el estado del artículo que se vende");
         expect(p.description).not.toContain("foto de la caja cerrada todavía está pendiente");
       }
     }
@@ -189,7 +195,7 @@ describe("seis cajas japonesas nuevas (14/10/2026)", () => {
     expect(f({ q: "151" })).toContain("pokemon-card-151-caja");
     expect(f({ q: "sv2a" })).toEqual(["pokemon-card-151-caja"]);
     expect(f({ expansion: "ninja-spinner" })).toEqual(["ninja-spinner-caja"]);
-    expect(f({ formato: "caja", idioma: "ja" })).toHaveLength(14);
+    expect(f({ formato: "caja", idioma: "ja" })).toHaveLength(21); // 14 + siete cajas del 24 al 30/11/2026 (los borradores del 02/12/2026 no se listan)
     expect(datos.cajas).toHaveLength(6);
   });
 

@@ -1,4 +1,4 @@
-import { PAY_ON_DELIVERY_NOTICE, PICKUP_NOTICE } from "@/content/checkout-options";
+import { resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 import { PreorderForm } from "@/components/preorder-form";
 import { preorderOffers } from "@/features/importaciones/preorders";
 import { publicUpcoming, upcomingArrivalLabel } from "@/features/importaciones/public-upcoming";
@@ -32,6 +32,8 @@ import { getExpansion, getProductBySlug, getRetiredProductBySlug, listAllProduct
 import { isAdmin } from "@/server/admin";
 import { getUser } from "@/server/session";
 import { StockBadge } from "@/components/stock-badge";
+import { ProductFacts } from "@/components/product-facts";
+import { catalogAvailability } from "@/features/catalog/query";
 import { PricePerBooster } from "@/components/price-per-booster";
 import { commercialState, isInStock } from "@/features/catalog/commercial";
 import { Price } from "@/components/price";
@@ -96,6 +98,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     };
   });
 
+  const contact = resolvedContact(await storeContentOnce());
   const [related, incoming, offers] = await Promise.all([
     relatedProducts(product, 4),
     preview || product.addonOnly ? Promise.resolve(undefined) : publicUpcoming(product.id).then((items) => items.get(product.id)),
@@ -159,7 +162,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               <p className="mt-1 text-sm font-semibold text-ink/80" data-testid="pack-info">Precio por pack de {product.packSize} unidades. Cada compra incluye {product.packSize} unidades. Precio fijo en pesos.</p>
             ) : <FxNote className="mt-1" />}
             <PricePerBooster product={product} className="mt-1" />
-            <StockBadge product={product} size="page" className="mt-1.5 sm:mt-2" />
+            <StockBadge product={product} size="page" className="mt-1.5 sm:mt-2" catalogStatus={catalogAvailability(product, Boolean(incoming))} />
+            <ProductFacts product={product} expansions={expansions} className="mt-3" />
             {(state === "available" || !offers.length) && <AddToCartPanel productId={product.id} title={product.title} imageSrc={product.images[0] && hasAsset(product.images[0].src) ? product.images[0].src : null} priceMinor={product.priceMinor ?? 0} max={maxFor(product)} state={state} stockKnown={isInStock(product)} orderOnly={Boolean(product.orderOnly)} packSize={product.packSize ?? null} addons={addons} />}
             {(incoming || offers.length > 0) && <aside className="my-4 rounded-xl border border-emerald/30 bg-emerald/10 p-4 text-sm">
               <p><strong>{incoming ? (incoming.traveling || offers.length ? "En camino" : "Próximamente") : "Preventa"}</strong>. El próximo ingreso todavía no está disponible para entrega inmediata.</p>
@@ -170,9 +174,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             {product.stockQuantity === 0 && !product.retired && <RestockNotify productId={product.id} title={product.title} />}
             <FavoriteButton productId={product.id} title={product.title} withLabel className="mt-2 min-h-11 sm:mt-3 border border-ink/40 bg-white px-4 text-sm font-semibold hover:bg-gold" />
             <section className="mt-3 space-y-1 rounded-lg border border-ink/15 bg-white p-3 text-sm text-ink/80 sm:mt-4" data-testid="entrega" aria-label="Entrega y retiro">
-              <p><b>Retiro coordinado en Ramos Mejía.</b> {PICKUP_NOTICE}</p>
-              <p><b>Envíos.</b> Andreani o moto en CABA y AMBA. Consultá el costo por WhatsApp.</p>
-              <p>{PAY_ON_DELIVERY_NOTICE}</p>
+              <p><b>Retiro coordinado en Ramos Mejía.</b> Retiro en {contact.pickupAddress}.{contact.hours && ` Horario: ${contact.hours}.`} {contact.pickupNote}</p>
+              <p><b>Envíos.</b> {contact.shippingText} Consultá el costo por WhatsApp.</p>
+              <p>{contact.payOnDelivery}</p>
             </section>
 
             {!accessory && hasPrice && <GarantiasResumen product={product} guarantees={guarantees} rates={rates} sources={sources} />}

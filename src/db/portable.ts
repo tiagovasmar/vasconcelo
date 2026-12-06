@@ -15,6 +15,11 @@ export type TableSpec = {
   volatile?: boolean;
   /** Tabla agregada después del primer respaldo: un respaldo anterior que no la trae sigue siendo válido. */
   optional?: boolean;
+  /**
+   * Condición SQL de las filas que siembra una migración (p. ej. las cuentas por defecto de la 0030). No cuentan como datos al comprobar que el
+   * destino de una restauración esté vacío y, si el respaldo trae la tabla, se reemplazan por las del respaldo.
+   */
+  seeded?: string;
 };
 
 /** En orden de dependencias (las tablas «padre» primero). */
@@ -32,6 +37,7 @@ export const TABLES: TableSpec[] = [
   { name: "wholesale_additions", pk: ["id"], optional: true },
   { name: "meta_order_attributions", pk: ["inquiry_id"], optional: true },
   { name: "meta_conversion_events", pk: ["event_id"], optional: true },
+  { name: "inquiry_attributions", pk: ["inquiry_id"], optional: true },
   { name: "inquiry_lines", pk: ["id"], identity: "id" },
   { name: "order_losses", pk: ["id"], optional: true },
   { name: "order_loss_lines", pk: ["id"], identity: "id", optional: true },
@@ -44,6 +50,8 @@ export const TABLES: TableSpec[] = [
   { name: "sale_lines", pk: ["id"], identity: "id", optional: true },
   { name: "stock_movements", pk: ["id"], identity: "id", optional: true },
   { name: "inquiry_sales", pk: ["id"], identity: "id", optional: true },
+  { name: "sale_collection_plans", pk: ["sale_id"], optional: true },
+  { name: "sale_documents", pk: ["id"], optional: true },
   { name: "wholesale_requests", pk: ["id"] },
   { name: "fx_settings", pk: ["id"] },
   { name: "fx_log", pk: ["id"], identity: "id" },
@@ -62,6 +70,7 @@ export const TABLES: TableSpec[] = [
   { name: "order_refunds", pk: ["id"], optional: true },
   { name: "shipments", pk: ["id"], optional: true },
   { name: "shipment_items", pk: ["id"], identity: "id", optional: true },
+  { name: "import_dispatch_operations", pk: ["operation_key"], optional: true },
   { name: "line_deliveries", pk: ["id"], identity: "id", optional: true },
   { name: "notification_outbox", pk: ["id"], identity: "id", optional: true },
   { name: "cost_purchases", pk: ["id"], optional: true },
@@ -71,7 +80,17 @@ export const TABLES: TableSpec[] = [
   { name: "applied_costs", pk: ["id"], identity: "id", optional: true },
   { name: "sale_commissions", pk: ["id"], identity: "id", optional: true },
   { name: "wholesale_tiers", pk: ["product_id", "min_qty"], optional: true },
+  { name: "accounting_accounts", pk: ["id"], optional: true, seeded: `"created_at" = 0` },
+  { name: "card_accounts", pk: ["id"], optional: true },
   { name: "accounting_expenses", pk: ["id"], optional: true },
+  { name: "account_transfers", pk: ["id"], optional: true },
+  { name: "sale_payments", pk: ["id"], optional: true },
+  { name: "expense_details", pk: ["expense_id"], optional: true },
+  { name: "card_cycles", pk: ["id"], optional: true },
+  { name: "card_cycle_files", pk: ["id"], optional: true },
+  { name: "card_imports", pk: ["id"], optional: true },
+  { name: "card_charges", pk: ["id"], identity: "id", optional: true },
+  { name: "card_matches", pk: ["id"], identity: "id", optional: true },
   { name: "import_allocations", pk: ["id"], identity: "id", optional: true },
   { name: "import_parcels", pk: ["id"], identity: "id", optional: true },
   { name: "import_receipts", pk: ["operation_key"], optional: true },

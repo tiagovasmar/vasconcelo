@@ -58,7 +58,7 @@ test("recorrido completo: catálogo → ficha → carrito → consulta (modo dem
   await page.getByTestId("drawer-continuar").click();
   await expect(page).toHaveURL(/\/carrito$/);
   await expect(page.getByTestId("resumen-subtotal")).toContainText("370.000");
-  await expect(page.getByTestId("resumen-envio")).toHaveText("A coordinar");
+  await expect(page.getByTestId("resumen-envio")).toHaveText("Se cotiza aparte");
   await page.getByLabel(/^Moto/).check();
   await page.getByLabel("Localidad").fill("Ramos Mejía");
   await page.getByLabel("Código postal").fill("1704");

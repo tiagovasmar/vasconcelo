@@ -32,8 +32,8 @@ export function CollectionBanner({ banner: b, as: H = "h2", priority = false, lo
   const { lines, size } = titleLines(b.title);
   const titleId = `banner-title-${b.expansionId}`;
   const style = { "--b1": p.b1, "--b2": p.b2, "--b3": p.b3, "--glow": p.glow, "--glow2": p.glow2, "--slab": p.slab, "--ang": b.layout.flip ? "65deg" : "115deg", "--gx": b.layout.flip ? "28%" : "72%", "--gx2": b.layout.flip ? "12%" : "88%" } as CSSProperties;
-  const prod = productsHref ?? `/sellados?expansion=${b.expansionId}`;
-  const gal = galleryHref ?? `/expansiones/${b.slug}#exp-cartas`;
+  const prod = b.ctaHref || (productsHref ?? b.productHref ?? `/sellados?expansion=${b.expansionId}`);
+  const gal = b.officialGallery ?? galleryHref ?? `/expansiones/${b.slug}#exp-cartas`;
   const flip = b.layout.flip;
   // Si una imagen no se puede descargar: el arte principal conserva su recuadro (fondo del banner) con el mismo texto alternativo; la caja y el sobre, que son adornos con posición absoluta, dejan solo su texto alternativo.
   const img = (i: typeof b.art | undefined, props: { className: string; sizes: string; style?: CSSProperties }, principal = false) => i && loadImages
@@ -61,22 +61,22 @@ export function CollectionBanner({ banner: b, as: H = "h2", priority = false, lo
 
       <div className={`mx-auto grid max-w-[1440px] gap-2 px-4 pt-3 sm:gap-3 sm:px-8 sm:pt-4 lg:items-center lg:gap-6 lg:pt-8 ${bottomSpace ? "pb-[3.75rem] sm:pb-24 lg:pb-24" : "pb-10 sm:pb-14 lg:pb-16"} ${flip ? "lg:grid-cols-[minmax(0,1.18fr)_minmax(0,.82fr)]" : "lg:grid-cols-[minmax(0,.82fr)_minmax(0,1.18fr)]"}`}>
         <div className={`order-2 ${flip ? "lg:order-2" : "lg:order-1"}`}>
-          <p className="eyebrow kicker text-gold">Pokémon TCG · {b.code}<span className="max-sm:hidden"> · Edición japonesa</span></p>
+          <p className="eyebrow kicker text-gold">{b.gameLabel ?? "Pokémon TCG"} · {b.code}<span className="max-sm:hidden"> · Edición japonesa</span></p>
           <H id={titleId} className={`display mt-2 sm:mt-3 [text-shadow:0_3px_0_rgba(0,0,0,.4)] ${size}`}>{lines.map((l, i) => <span key={i} className="block">{l}</span>)}</H>
           <p className="mt-1.5 text-[.9375rem] font-semibold text-gold sm:mt-3 sm:text-xl">{b.hero}</p>
           <p className="mt-1.5 max-w-md text-[.8125rem] leading-snug text-paper/90 max-sm:line-clamp-2 sm:mt-3 sm:text-base sm:leading-relaxed">{b.tagline}</p>
           {meta}
           <div className="mt-3 flex gap-2 sm:mt-6 sm:flex-wrap sm:gap-3">
-            <Link href={prod} className="btn-cut btn-cut-gold max-sm:flex-1 max-sm:!px-3">Ver productos <ArrowIcon /></Link>
-            <Link href={gal} className="btn-cut btn-cut-line max-sm:flex-1 max-sm:!px-3"><span>Galería<span className="sr-only sm:not-sr-only"> de cartas</span></span> <ArrowIcon /></Link>
+            <Link href={prod} className="btn-cut btn-cut-gold max-sm:flex-1 max-sm:!px-3">{b.ctaText || "Ver productos"} <ArrowIcon /></Link>
+            <Link href={gal} className="btn-cut btn-cut-line max-sm:flex-1 max-sm:!px-3"><span>{b.officialGallery ? "Ver cartas" : <>Galería<span className="sr-only sm:not-sr-only"> de cartas</span></>}</span> <ArrowIcon /></Link>
           </div>
         </div>
 
         <div className={`order-1 ${flip ? "lg:order-1" : "lg:order-2"}`} data-testid="banner-arte">
           <div className="hero-glow relative mx-auto w-full max-w-[640px] pb-4 max-sm:max-w-[80%] sm:pb-8">
             <div className={`hero-panel relative w-[88%] p-[3px] ${flip ? "hero-panel-flip mr-[6%] ml-auto" : "ml-[6%]"}`}>
-              <div className={`hero-panel-in relative overflow-hidden bg-ink ${flip ? "hero-panel-flip" : ""}`} style={{ aspectRatio: `${b.art.width} / ${b.art.height}` }}>
-                {img(b.art, { className: "h-full w-full object-cover", sizes: "(min-width:1024px) 560px, 90vw" }, true)}
+              <div className={`hero-panel-in relative overflow-hidden bg-ink ${flip ? "hero-panel-flip" : ""}`} style={{ aspectRatio: b.art.frame?.ratio ?? `${b.art.width} / ${b.art.height}` }}>
+                {img(b.art, { className: "absolute inset-0 h-full w-full object-cover", sizes: "(min-width:1024px) 560px, 90vw", style: { objectPosition: b.art.frame?.position, scale: b.art.frame?.scale } }, true)}
                 <div className="absolute inset-0 bg-[linear-gradient(100deg,rgba(3,8,12,.45),transparent_35%)]" aria-hidden="true" />
               </div>
             </div>
