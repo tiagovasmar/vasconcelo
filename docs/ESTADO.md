@@ -1,6 +1,12 @@
 # Estado del proyecto
 
-> **06/12/2026 (3) — PUBLICANDO yenes, ruta Japón → Miami y menú (autorización expresa del dueño).** Respaldo verificado `backups/tienda-20261206-194027` (base completa y 34 fotos). Migraciones `0031` y `0032` aplicadas en Supabase: quedan 33 registradas. `import_purchase_suggestions` e `import_transit_parcels` tienen protección de filas y no se pueden leer desde la API pública. Se conservan 26 ventas y 24 consultas. `main` avanza sin reescribir historia.
+> **06/12/2026 (3) — PUBLICADO en https://vasconcelo.shop (commit `9c847a6`): yenes, ruta Japón → Miami y menú (autorización expresa del dueño).** Respaldo verificado `backups/tienda-20261206-194027` (base completa y 34 fotos). Migraciones `0031` y `0032` aplicadas en Supabase: quedan 33 registradas. `import_purchase_suggestions` e `import_transit_parcels` tienen protección de filas y no se pueden leer desde la API pública. Se conservan 26 ventas y 24 consultas. `main` avanzó de `60c7b36` a `9c847a6` sin reescribir historia.
+> - Despliegue confirmado: el CSS publicado contiene la clase nueva del panel (`13.5rem`) y ya no la anterior.
+> - Verificado sin sesión:
+>   - la tienda responde 200 (inicio, sellados, Cómo comprar, carrito, mayorista directo) y `/api/health` da `ok`;
+>   - las rutas nuevas de Compras (`?vista=miami`, `despachos`, `lista`) redirigen a ingresar;
+>   - la API de envíos sin sesión responde 401.
+> - **No probado en producción:** las pantallas del panel con la sesión del dueño (no se usaron credenciales reales) ni la carga de compras o envíos reales.
 
 > **06/12/2026 (2) — Yenes, ruta Japón → Miami → Argentina y menú reorganizado (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), sección «Yenes y ruta Japón → Miami → Argentina».
 > - Compras en JPY; envíos Japón → Miami con salida y llegada; despacho a Argentina que junta varios envíos a Miami, compras de Miami y compras directas; costos por tramo en USD/JPY/ARS con cotización y reparto por unidad; costo del pedido con los dos tramos.
