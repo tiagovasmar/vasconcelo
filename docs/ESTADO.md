@@ -16,6 +16,7 @@
 >   - celular sin desborde.
 >
 >   Capturas en `docs/capturas/compras-miami/`. En la vista, la barra lateral cortaba «Compras e importaciones»: se ensanchó a 13,5rem. Ese ajuste no tiene captura posterior.
+> - **Aprobado por el dueño (06/12/2026).** Sin publicar ni push hasta que lo pida.
 > - Pendiente: aplicar la `0031` y la `0032` antes de publicar.
 
 > **06/12/2026 — Compras: lista de compra, asignaciones a pedidos, reparto del despacho, eliminar compra y aviso de costos (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), sección «Lista de compra, asignaciones y reparto del despacho».
