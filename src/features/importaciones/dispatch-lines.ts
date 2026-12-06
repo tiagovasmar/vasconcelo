@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
+import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, importTransitParcels, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived } from "@/features/admin/record-archives";
@@ -46,23 +46,39 @@ async function itemStates(db: Db | Tx, itemIds?: number[], purchaseIds?: string[
   const allocations = ids.length ? await db.select().from(importAllocations).where(inArray(importAllocations.itemId, ids)).orderBy(importAllocations.id) : [];
   const parcels = allocations.length ? await db.select({ parcel: importParcels, shipment: shipments }).from(importParcels)
     .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId)).where(inArray(importParcels.allocationId, allocations.map((a) => a.id))).orderBy(importParcels.id) : [];
+  const transit = ids.length ? await db.select({ t: importTransitParcels, shipment: shipments }).from(importTransitParcels)
+    .innerJoin(shipments, eq(shipments.id, importTransitParcels.shipmentId)).where(inArray(importTransitParcels.itemId, ids)).orderBy(shipments.createdAt, shipments.id) : [];
   return rows.map(({ item, purchase }) => {
     const own = allocations.filter((a) => a.itemId === item.id);
     const shippedBy = (allocationId: number) => parcels.filter(({ parcel }) => parcel.allocationId === allocationId).reduce((n, { parcel }) => n + parcel.quantity, 0);
     const unassigned = purchase.status === "borrador" ? item.quantity - own.reduce((n, a) => n + a.quantity, 0) : 0;
     const allocatedUnshipped = own.reduce((n, a) => n + Math.max(0, a.quantity - shippedBy(a.id)), 0);
     const mine = parcels.filter(({ parcel }) => own.some((a) => a.id === parcel.allocationId));
-    return { item, purchase, allocations: own, parcels: mine, unassigned, pending: unassigned + allocatedUnshipped, shippedBy };
+    // Tramo Japón → Miami: unidades del renglón que viajan a Miami, las que ya llegaron y las que siguieron a Argentina.
+    const legs = transit.filter((r) => r.t.itemId === item.id);
+    const transitTotal = legs.reduce((n, r) => n + r.t.quantity, 0);
+    const transitArrived = legs.filter((r) => r.shipment.status === "recibido_origen").reduce((n, r) => n + r.t.quantity, 0);
+    const forwarded = legs.reduce((n, r) => n + r.t.forwarded, 0);
+    const notInArgentinaDispatch = unassigned + allocatedUnshipped;
+    const inTransitMiami = transitTotal - transitArrived;
+    const inMiami = transitArrived - forwarded;
+    return {
+      item, purchase, allocations: own, parcels: mine, unassigned, shippedBy, legs, inTransitMiami, inMiami,
+      /** Unidades que se pueden sumar a un despacho a Argentina: las que no viajan todavía y las que ya están en Miami (no las que van en camino a Miami). */
+      pending: Math.max(0, notInArgentinaDispatch - inTransitMiami),
+      /** Unidades que se pueden mandar a Miami: las que todavía no viajaron en ningún tramo. */
+      toMiami: Math.max(0, notInArgentinaDispatch - (transitTotal - forwarded)),
+    };
   });
 }
 
 /** Compras de importación con unidades que todavía no viajan en ningún despacho, con el detalle por renglón para el selector. */
-export async function dispatchablePurchases(db: Db) {
+export async function dispatchablePurchases(db: Db, leg: "argentina" | "miami" = "argentina") {
   const archived = new Set((await db.select({ id: adminRecordArchives.recordId }).from(adminRecordArchives)
     .where(and(eq(adminRecordArchives.kind, "purchase"), sql`${adminRecordArchives.archivedAt} is not null`))).map((r) => r.id));
   const states = (await itemStates(db)).filter((s) => !archived.has(s.purchase.id));
   const titles = new Map(catalog.products.map((p) => [p.id, p.title]));
-  const purchases = new Map<string, { id: string; supplier: string; reference: string | null; date: number; pending: number; items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number }> }> }>();
+  const purchases = new Map<string, { id: string; supplier: string; reference: string | null; date: number; pending: number; items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inMiami: number; inTransitMiami: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number; miami?: boolean }> }> }>();
   for (const s of states) {
     const entry = purchases.get(s.purchase.id) ?? { id: s.purchase.id, supplier: s.purchase.supplier, reference: s.purchase.reference, date: s.purchase.orderedAt ?? s.purchase.purchasedAt, pending: 0, items: [] };
     const byShipment = new Map<string, { shipmentId: string; label: string; status: string; quantity: number }>();
@@ -71,11 +87,17 @@ export async function dispatchablePurchases(db: Db) {
       row.quantity += parcel.quantity;
       byShipment.set(shipment.id, row);
     }
-    entry.items.push({ itemId: s.item.id, productId: s.item.productId, title: titles.get(s.item.productId) ?? s.item.productId, quantity: s.item.quantity, pending: s.pending, inDispatches: [...byShipment.values()] });
-    entry.pending += s.pending;
+    for (const { t, shipment } of s.legs) {
+      const row = byShipment.get(shipment.id) ?? { shipmentId: shipment.id, label: shipment.label, status: shipment.status, quantity: 0, miami: true };
+      row.quantity += t.quantity;
+      byShipment.set(shipment.id, row);
+    }
+    const pending = leg === "miami" ? s.toMiami : s.pending;
+    entry.items.push({ itemId: s.item.id, productId: s.item.productId, title: titles.get(s.item.productId) ?? s.item.productId, quantity: s.item.quantity, pending, inMiami: s.inMiami, inTransitMiami: s.inTransitMiami, inDispatches: [...byShipment.values()] });
+    entry.pending += pending;
     purchases.set(entry.id, entry);
   }
-  return [...purchases.values()].filter((p) => p.pending > 0).sort((a, b) => b.date - a.date || a.id.localeCompare(b.id));
+  return [...purchases.values()].filter((p) => p.pending > 0 || (leg === "argentina" && p.items.some((i) => i.inTransitMiami > 0))).sort((a, b) => b.date - a.date || a.id.localeCompare(b.id));
 }
 
 async function mayTravel(tx: Tx, orderLineId: number) {
@@ -105,6 +127,7 @@ export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Acto
     const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, v.shipmentId));
     if (!shipment) return missing("El despacho no existe.");
     if (shipment.status !== "preparando") return conflict("El despacho ya salió: no se le pueden sumar unidades.");
+    if (shipment.leg === "miami") return addLinesToMiami(tx, shipment, lines, v.operationKey, contentHash, actor, now);
     const first = await tx.select({ purchaseId: costPurchaseItems.purchaseId }).from(costPurchaseItems).where(inArray(costPurchaseItems.id, lines.map((l) => l.itemId)));
     const purchaseIds = [...new Set(first.map((r) => r.purchaseId))].sort();
     for (const id of purchaseIds) await lockKey(tx, `cost-purchase:${id}`);
@@ -155,6 +178,16 @@ export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Acto
         await take(allocationId, units);
       }
       if (remaining > 0) return conflict(`De «${title}» quedan ${remaining} unidades apartadas para un pedido que todavía no puede viajar (falta la seña o la compra al proveedor).`);
+      // Lo que ya estaba en Miami sale primero: esas unidades dejan de esperar en Miami (el resto viaja directo).
+      let fromMiami = Math.min(line.quantity, s.inMiami);
+      for (const { t, shipment: legShipment } of s.legs) {
+        if (!fromMiami) break;
+        if (legShipment.status !== "recibido_origen") continue;
+        const n = Math.min(fromMiami, t.quantity - t.forwarded);
+        if (n <= 0) continue;
+        await tx.update(importTransitParcels).set({ forwarded: t.forwarded + n }).where(eq(importTransitParcels.id, t.id));
+        fromMiami -= n;
+      }
       total += line.quantity;
     }
     await tx.insert(importDispatchOperations).values({ operationKey: v.operationKey, contentHash, shipmentId: shipment.id, quantity: total, createdAt: now, actorEmail: actor.email });
@@ -162,11 +195,60 @@ export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Acto
   });
 }
 
+/**
+ * Tramo Japón → Miami: suma unidades del renglón de compra al envío a Miami. No cambia destinos ni stock: solo registra qué viaja.
+ * Las unidades siguen después a Argentina en un despacho común, que puede juntar varios envíos a Miami y compras hechas en Miami.
+ */
+async function addLinesToMiami(tx: Tx, shipment: typeof shipments.$inferSelect, lines: Array<{ itemId: number; quantity: number; expectedPending: number }>, operationKey: string, contentHash: string, actor: Actor, now: number) {
+  const first = await tx.select({ purchaseId: costPurchaseItems.purchaseId }).from(costPurchaseItems).where(inArray(costPurchaseItems.id, lines.map((l) => l.itemId)));
+  const purchaseIds = [...new Set(first.map((r) => r.purchaseId))].sort();
+  for (const id of purchaseIds) await lockKey(tx, `cost-purchase:${id}`);
+  for (const id of purchaseIds) if (await isRecordArchived(tx, "purchase", id)) return conflict("Restaurá la compra eliminada antes de despacharla.");
+  const states = await itemStates(tx, lines.map((l) => l.itemId));
+  if (states.length !== lines.length) return missing("Algún renglón ya no pertenece a una compra de importación.");
+  let total = 0;
+  for (const line of lines) {
+    const s = states.find((x) => x.item.id === line.itemId)!;
+    const title = catalog.products.find((p) => p.id === s.item.productId)?.title ?? s.item.productId;
+    if (s.toMiami !== line.expectedPending) return conflict(`«${title}» de ${s.purchase.id} cambió: ahora quedan ${s.toMiami} para mandar a Miami. Revisá el resumen antes de guardar.`);
+    if (line.quantity > s.toMiami) return conflict(`«${title}» de ${s.purchase.id} tiene ${s.toMiami} unidades sin despachar.`);
+    if (!s.purchase.orderedAt) await tx.update(costPurchases).set({ orderedAt: s.purchase.purchasedAt }).where(eq(costPurchases.id, s.purchase.id));
+    await tx.insert(importTransitParcels).values({ shipmentId: shipment.id, itemId: s.item.id, quantity: line.quantity, createdAt: now })
+      .onConflictDoUpdate({ target: [importTransitParcels.shipmentId, importTransitParcels.itemId], set: { quantity: sql`${importTransitParcels.quantity} + excluded.quantity` } });
+    total += line.quantity;
+  }
+  await tx.insert(importDispatchOperations).values({ operationKey, contentHash, shipmentId: shipment.id, quantity: total, createdAt: now, actorEmail: actor.email });
+  return { shipmentId: shipment.id, quantity: total, replayed: false };
+}
+
+/** Corrige cuántas unidades de un renglón viajan en un envío a Miami mientras se arma (0 lo quita). */
+export async function setTransitParcel(db: Db, body: unknown) {
+  const v = parse(z.object({ shipmentId: ref, itemId: z.number().int().positive(), quantity: z.number().int().min(0).max(1_000_000) }), body);
+  return db.transaction(async (tx) => {
+    await lockKey(tx, `shipment:${v.shipmentId}`);
+    const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, v.shipmentId));
+    if (!shipment || shipment.leg !== "miami") return missing("El envío a Miami no existe.");
+    if (shipment.status !== "preparando") return conflict("El envío a Miami ya salió: la cantidad queda fija.");
+    const [item] = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.id, v.itemId));
+    if (!item) return missing("El renglón no existe.");
+    await lockKey(tx, `cost-purchase:${item.purchaseId}`);
+    const [state] = await itemStates(tx, [v.itemId]);
+    const [current] = await tx.select().from(importTransitParcels).where(and(eq(importTransitParcels.shipmentId, v.shipmentId), eq(importTransitParcels.itemId, v.itemId)));
+    const max = (current?.quantity ?? 0) + (state?.toMiami ?? 0);
+    if (v.quantity > max) return conflict(`Ese renglón tiene ${max} unidades para este envío.`);
+    if (v.quantity === (current?.quantity ?? 0)) return { changed: false };
+    if (v.quantity === 0) await tx.delete(importTransitParcels).where(eq(importTransitParcels.id, current!.id));
+    else if (current) await tx.update(importTransitParcels).set({ quantity: v.quantity }).where(eq(importTransitParcels.id, current.id));
+    else await tx.insert(importTransitParcels).values({ shipmentId: v.shipmentId, itemId: v.itemId, quantity: v.quantity, createdAt: Date.now() });
+    return { changed: true };
+  });
+}
+
 /** Crea el despacho y le suma los renglones elegidos en una sola transacción. La clave del despacho es también la clave de la operación. */
 export async function createDispatchFromLines(db: Db, body: unknown, actor: Actor, now = Date.now()) {
-  const v = parse(z.object({ label: z.string().trim().min(2, "Poné un nombre al despacho.").max(80), idempotencyKey: key, lines: LINES }), body);
+  const v = parse(z.object({ label: z.string().trim().min(2, "Poné un nombre al despacho.").max(80), idempotencyKey: key, lines: LINES, leg: z.enum(["argentina", "miami"]).default("argentina") }), body);
   return db.transaction(async (tx) => {
-    const dispatch = await createShipment(tx, { label: v.label, idempotencyKey: v.idempotencyKey }, actor, now);
+    const dispatch = await createShipment(tx, { label: v.label, idempotencyKey: v.idempotencyKey, leg: v.leg }, actor, now);
     const added = await addLinesToShipment(tx, { shipmentId: dispatch.id, operationKey: v.idempotencyKey, lines: v.lines }, actor, now);
     return { id: dispatch.id, quantity: added.quantity, replayed: added.replayed };
   });

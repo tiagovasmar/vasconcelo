@@ -25,7 +25,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link href="/" className="inline-flex min-h-10 items-center text-sm underline-offset-4 hover:underline">Ver la tienda ↗</Link>
           </div>
         </header>
-        <div className="grid min-h-[calc(100dvh-4rem)] min-w-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[11rem_minmax(0,1fr)]">
+        <div className="grid min-h-[calc(100dvh-4rem)] min-w-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[13.5rem_minmax(0,1fr)]">
           <Suspense fallback={<div className="min-w-0 lg:col-span-2">{children}</div>}>
             <AdminNavigation>{children}</AdminNavigation>
           </Suspense>

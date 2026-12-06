@@ -15,7 +15,7 @@ import { registerSale } from "../src/features/sales/service";
 /**
  * Escenario FICTICIO de Compras (06/12/2026) para la vista previa local descartable: tres pedidos mayoristas, una compra de 6 cajas de Aura Seeker
  * asignadas y aumentada a 7, un despacho de 14 unidades con envío e impuestos repartidos, un pedido que viaja en parte, dos compras más con 14 unidades
- * sin despachar (para armar un despacho desde la pantalla) y ventas con costo pendiente de hace 12 y 13 días. Se niega a correr fuera de una base local descartable.
+ * sin despachar (para armar un despacho desde la pantalla), compras en yenes con un envío a Miami ya llegado y otro en viaje, y ventas con costo pendiente de hace 12 y 13 días. Se niega a correr fuera de una base local descartable.
  */
 const DAY = 86_400_000;
 const CAJA = "aura-seeker-caja";
@@ -71,14 +71,29 @@ async function main() {
   // Bug B: dos compras con 14 unidades sin despachar, para armar el despacho desde «Despachos agrupados».
   await purchase("Proveedor Miami (prueba)", [{ productId: OTRA, quantity: 8, unitPriceOriginalMinor: 8_000 }]);
   await purchase("Proveedor Miami (prueba)", [{ productId: OTRA, quantity: 6, unitPriceOriginalMinor: 8_100 }]);
-  void c; // Carla queda sin compras: aparece en «Armar lista de compra».
+
+  // Japón en yenes → Miami → Argentina: un envío ya llegó a Miami (con envío en yenes e impuestos en dólares) y otro viaja; Carla recibe 2 cajas de la compra en yenes.
+  const yen = async (items: Array<{ productId: string; quantity: number; unitPriceOriginalMinor: number }>) => {
+    const { id } = await createPurchase(db, { supplier: "Proveedor Japón en yenes (prueba)", reference: `PRUEBA-JPY-${n}`, purchasedAt: T - 9 * DAY, currency: "JPY", rateToArs10k: 91_500, rmbPerUsd10k: 1_500_000, usdToArs10k: 13_725_000, rateNote: "cotización ficticia", items, expenses: [], idempotencyKey: k() }, actor, T - 9 * DAY, { managedImport: true });
+    const rows = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id)).orderBy(costPurchaseItems.id);
+    return { id, item: (i = 0) => rows[i].id };
+  };
+  const j1 = await yen([{ productId: CAJA, quantity: 4, unitPriceOriginalMinor: 1_500_000 }]);
+  const j2 = await yen([{ productId: OTRA, quantity: 3, unitPriceOriginalMinor: 1_400_000 }]);
+  await assign(c.id, c.line(CAJA), j1.item(), 2);
+  const m1 = await createDispatchFromLines(db, { label: "Japón → Miami · caja 1 (prueba)", idempotencyKey: k(), leg: "miami", lines: [{ itemId: j1.item(), quantity: 4, expectedPending: 4 }] }, actor, T - 8 * DAY);
+  await updateShipmentStatus(db, m1.id, { status: "enviado_proveedor", occurredAt: T - 8 * DAY, idempotencyKey: k() }, actor, T - 8 * DAY);
+  await updateShipmentCosts(db, m1.id, { freightCurrency: "JPY", freightAmountMinor: 800_000, freightRateText: "9,15", customsCurrency: "USD", customsAmountMinor: 1_500, customsRateText: "1.372,5" }, T - 8 * DAY);
+  await updateShipmentStatus(db, m1.id, { status: "recibido_origen", occurredAt: T - 4 * DAY, idempotencyKey: k() }, actor, T - 4 * DAY);
+  const m2 = await createDispatchFromLines(db, { label: "Japón → Miami · caja 2 (prueba)", idempotencyKey: k(), leg: "miami", lines: [{ itemId: j2.item(), quantity: 3, expectedPending: 3 }] }, actor, T - 3 * DAY);
+  await updateShipmentStatus(db, m2.id, { status: "enviado_proveedor", occurredAt: T - 2 * DAY, idempotencyKey: k() }, actor, T - 2 * DAY);
 
   // Ventas con costo pendiente: la de hace 12 días no avisa; la de hace 13 sí.
   await saveProductChange(db, realCatalog.products, SIN_COSTO, { stock: 5, expectedVersion: (await loadOverrides(db)).get(SIN_COSTO)?.updatedAt ?? 0 }, actor);
   for (const days of [12, 13]) {
     await registerSale(db, { items: [{ productId: SIN_COSTO, quantity: 1, unitPriceMinor: 9_000_000 }], paymentMethod: "efectivo", soldOn: arDay.format(T - days * DAY), customer: { name: `Cliente ${days} días (prueba)` }, idempotencyKey: k() }, actor);
   }
-  console.log(`Escenario de Compras FICTICIO cargado: pedidos ${a.id}, ${b.id}, ${c.id}; despacho ${sh.id}.`);
+  console.log(`Escenario de Compras FICTICIO cargado: pedidos ${a.id}, ${b.id}, ${c.id}; despacho ${sh.id}; envíos a Miami ${m1.id} y ${m2.id}.`);
   process.exit(0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

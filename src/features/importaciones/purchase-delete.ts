@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importParcels, importReservations, inquiryLines, saleLines, shipments } from "@/db/schema";
+import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importParcels, importReservations, importTransitParcels, inquiryLines, saleLines, shipments } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { SaleError } from "@/features/sales/errors";
 
@@ -26,6 +26,9 @@ export async function purchaseDependencies(q: Db | Tx, purchaseIds: string[]): P
   ]);
   const parcels = allocations.length ? await q.select({ parcel: importParcels, shipment: shipments }).from(importParcels).innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
     .where(inArray(importParcels.allocationId, allocations.map((r) => r.a.id))) : [];
+  const legs = await q.select({ purchaseId: costPurchaseItems.purchaseId, shipment: shipments }).from(importTransitParcels)
+    .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importTransitParcels.itemId)).innerJoin(shipments, eq(shipments.id, importTransitParcels.shipmentId))
+    .where(inArray(costPurchaseItems.purchaseId, purchaseIds));
   const reservations = parcels.length ? await q.select().from(importReservations).where(inArray(importReservations.sourceParcelId, parcels.map((r) => r.parcel.id))) : [];
   for (const id of purchaseIds) {
     const deps = out.get(id)!;
@@ -48,6 +51,9 @@ export async function purchaseDependencies(q: Db | Tx, purchaseIds: string[]): P
     if (received) deps.push({ kind: "stock", text: `${received} u. recibidas en stock` });
     for (const shipment of [...new Map(mine.map((r) => [r.shipment.id, r.shipment])).values()]) {
       deps.push({ kind: "despacho", text: `En el despacho «${shipment.label}»`, href: `/admin/compras?vista=despachos#${shipment.id}` });
+    }
+    for (const shipment of [...new Map(legs.filter((r) => r.purchaseId === id).map((r) => [r.shipment.id, r.shipment])).values()]) {
+      deps.push({ kind: "despacho", text: `En el envío a Miami «${shipment.label}»`, href: `/admin/compras?vista=miami#${shipment.id}` });
     }
   }
   return out;

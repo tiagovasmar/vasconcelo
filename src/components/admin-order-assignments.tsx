@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import type { orderAssignmentView } from "@/features/importaciones/order-assignments";
 import { SHIPMENT_LABEL, type ShipmentStatus } from "@/features/pedidos/etapas";
+import { MIAMI_LABEL } from "@/features/importaciones/tracking";
 import { formatARS } from "@/lib/format";
 
 type View = NonNullable<Awaited<ReturnType<typeof orderAssignmentView>>>;
@@ -88,7 +89,7 @@ export function AdminOrderAssignments({ id, view, progress, conflicts, replaced,
                 <td className="text-right tabular-nums">{money(a.merchMinor)}{a.merchMinor !== null && <span className="block text-xs text-ink/70">{formatARS(Math.round(a.merchMinor / a.quantity))} c/u</span>}</td>
                 <td className="text-right tabular-nums">{money(a.freightMinor)}{a.freightMinor === null && soFar(a, "freightMinor")}</td>
                 <td className="text-right tabular-nums">{money(a.customsMinor)}{a.customsMinor === null && soFar(a, "customsMinor")}</td>
-                <td className="pl-3 text-xs">{a.travel.map((t) => <span key={t.shipmentId} className="block"><Link href={`/admin/compras?vista=despachos#${t.shipmentId}`} className="underline">{t.label}</Link> · {t.quantity} u. · {SHIPMENT_LABEL[t.status as ShipmentStatus] ?? t.status}</span>)}{a.unshipped > 0 && <span className="block">{a.unshipped} u. sin despachar</span>}</td>
+                <td className="pl-3 text-xs">{a.travel.map((t) => <span key={t.shipmentId} className="block"><Link href={`/admin/compras?vista=${t.miami ? "miami" : "despachos"}#${t.shipmentId}`} className="underline">{t.label}</Link> · {t.quantity} u. · {(t.miami ? MIAMI_LABEL[t.status] : SHIPMENT_LABEL[t.status as ShipmentStatus]) ?? t.status}</span>)}{a.unshipped > 0 && <span className="block">{a.unshipped} u. sin despachar</span>}</td>
                 <td className="pl-2"><details><summary className="cursor-pointer text-xs underline">Quitar</summary>
                   <AdminForm endpoint={ep} compact fixed={{ action: "unassign_purchase", allocationId: a.allocationId }} fields={[{ name: "quantity", label: "Unidades a devolver a la compra", type: "int", required: true, defaultValue: String(a.quantity) }]}
                     submit="Quitar asignación" ok="Las unidades volvieron a la compra." confirmText="Las unidades vuelven a la compra como stock propio o sin destino. ¿Continuar?" />

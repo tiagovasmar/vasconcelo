@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
-import { ComprasNav } from "@/components/admin-shopping-list";
+import { AdminTabs } from "@/components/admin-tabs";
+import { legCostText, ShipmentCostForm } from "@/components/shipment-cost-form";
 import { DispatchReceiveForm } from "@/components/dispatch-receive-form";
 import { WholesaleDispatchForm } from "@/components/wholesale-dispatch-form";
 import { catalog } from "@/content/catalog";
@@ -18,15 +19,13 @@ import { SHIPMENT_LABEL, SHIPMENT_STATUSES, shipmentRank, type ShipmentStatus } 
 const card = "mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5";
 const dateOf = (s: Awaited<ReturnType<typeof listShipments>>[number], st: ShipmentStatus) => ({ preparando: s.createdAt, enviado_proveedor: s.sentAt, recibido_origen: s.originReceivedAt, en_transito: s.transitAt, recibido_argentina: s.arrivedAt })[st];
 const dateInput = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
-const detailBox = "mt-3 rounded-lg border border-ink/15 p-3 text-sm";
-const amount = (minor: number | null) => minor === null ? "" : String(minor / 100).replace(".", ",");
 const DESTINATION: Record<string, string> = { reventa: "Stock libre", encargo: "Encargo de cliente", vendido: "Apartada o vendida a cliente", personal: "Uso personal" };
 
 /** Envíos internacionales agrupados: llevan artículos de varios encargos o pedidos mayoristas. Avanzarlos refleja el viaje SOLO en los artículos (y cantidades) que viajaron en cada uno. */
 export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDispatches }: { selectedPurchase?: string; showCustomerDispatches: boolean }) {
   const db = getDb();
   const [shipments, lines, purchases, records, contents, splits] = await Promise.all([
-    listShipments(db), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db),
+    listShipments(db).then((all) => all.filter((x) => x.leg !== "miami")), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db),
   ]);
   const productById = new Map(catalog.products.map((product) => [product.id, product]));
   const costsByItem = new Map(records.flatMap((purchase) => {
@@ -104,8 +103,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
               submit="Guardar fecha" ok="Envío actualizado." testId="form-envio-estado" />
           </div>
         </details>}
-        <details className={detailBox} open={!hasItems ? true : undefined}>
-          <summary className="cursor-pointer font-semibold">Compras y productos</summary>
+        <AdminTabs label={`Secciones de ${s.label}`} tabs={[
+          { id: "contenido", label: "Compras y productos", badge: String(s.importedUnits + s.items.reduce((q, i) => q + i.quantity, 0)), content: <div>
           <ul className="mt-3 divide-y divide-ink/10 text-sm" aria-label="Artículos del envío">
             {s.items.map((it) => (
               <li key={it.lineId} className="flex flex-wrap items-center justify-between gap-2 py-1.5" data-testid="envio-item">
@@ -149,26 +148,21 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
               ]} submit="Sumar al envío" ok="Artículo sumado." />
             </div>
           )}
-        </details>
-        <details className={detailBox}>
-          <summary className="cursor-pointer font-semibold">Envío, impuestos y reparto del despacho</summary>
+          </div> },
+          { id: "costos", label: "Envío, impuestos y reparto", badge: s.freightMinor === null || s.customsMinor === null ? "Pendiente" : undefined, content: <div>
           <div className="mt-3 space-y-3">
             {splits.get(s.id) && splits.get(s.id)!.units > 0 && <SplitTable split={splits.get(s.id)!} />}
             {rows.length > 0 && <><dl className="grid gap-3 text-sm sm:grid-cols-3">
               {[
                 ["Compras y comisiones", formatARS(Math.round(totals.purchase))],
-                ["Envío", s.freightUsdMinor !== null ? `${formatUSD(s.freightUsdMinor)} · ${formatARS(freight)}` : s.freightMinor !== null || freight > 0 ? formatARS(freight) : "Pendiente"],
-                ["Aduana", s.customsMinor !== null || customs > 0 ? formatARS(customs) : "Pendiente"],
+                ["Envío", s.freightMinor !== null ? legCostText(s.freightCurrency ?? (s.freightUsdMinor !== null ? "USD" : null), s.freightOriginalMinor ?? s.freightUsdMinor, s.freightMinor) : freight > 0 ? formatARS(freight) : "Pendiente"],
+                ["Impuestos y aduana", s.customsMinor !== null ? legCostText(s.customsCurrency, s.customsOriginalMinor, s.customsMinor) : customs > 0 ? formatARS(customs) : "Pendiente"],
                 [costsPending ? "Costo conocido" : "Costo total", formatARS(totalCost)],
               ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="font-semibold">{value}</dd></div>)}
             </dl>
             </>}
             <div className="border-t border-ink/10 pt-3">
-              <AdminForm key={`${s.freightUsdMinor}/${s.freightRate10k}/${s.customsMinor}`} endpoint={EP} fixed={{ action: "costs", shipmentId: s.id, keepLegacyFreight: s.freightUsdMinor === null && s.freightMinor !== null }} fields={[
-                { name: "freightUsdMinor", label: "Costo de envío (USD)", type: "usd", defaultValue: amount(s.freightUsdMinor), help: s.freightUsdMinor === null && s.freightMinor !== null ? `Envío anterior guardado en pesos: ${formatARS(s.freightMinor)}.` : undefined },
-                { name: "freightRateText", label: "Cotización del envío (ARS por USD)", defaultValue: s.freightRate10k === null ? "" : String(s.freightRate10k / 10_000), help: "Si la dejás vacía se usa la cotización vigente de la tienda." },
-                { name: "customsMinor", label: "Total de impuestos y aduana (ARS)", type: "pesos", defaultValue: amount(s.customsMinor), help: "Dejalo vacío mientras no tengas el importe: figura Pendiente. Se reparte entre todas las unidades del despacho." },
-              ]} submit="Guardar costos del despacho" />
+              <ShipmentCostForm shipment={s} leg="argentina" />
             </div>
 
           <div className="border-t border-ink/10 pt-3">
@@ -177,9 +171,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
             ]} submit="Guardar fecha de pago" ok="Fecha de pago guardada." />
           </div>
           </div>
-        </details>
-        <details className={detailBox}>
-          <summary className="cursor-pointer font-semibold">Seguimiento y opciones avanzadas</summary>
+          </div> },
+          { id: "seguimiento", label: "Seguimiento y más", content: <div>
           <div className="mt-3 space-y-3">
             <p className="text-xs text-ink/75">{s.id}{s.supplier && <> · Proveedor {s.supplier}</>}</p>
             <ul className="space-y-1 text-sm">
@@ -205,13 +198,14 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
 
             {hasItems && intermediateOptions.length > 0 && <div className="border-t border-ink/10 pt-3">
               <AdminForm endpoint={EP} fixed={{ action: "status", shipmentId: s.id }} fields={[
-                { name: "status", label: "Etapa en China", type: "select", required: true, options: intermediateOptions },
+                { name: "status", label: "Etapa en origen", type: "select", required: true, options: intermediateOptions },
                 { name: "occurredAt", label: "Fecha real", type: "date", required: true },
                 { name: "publicNote", label: "Nota para el cliente (opcional)", optional: true },
               ]} submit="Guardar etapa" ok="Envío actualizado." />
             </div>}
           </div>
-        </details>
+          </div> },
+        ]} />
       </section>
     );
   }
@@ -220,10 +214,10 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Compras e importaciones</h1>
-      <ComprasNav current="despachos" />
+      <p className="mt-2 text-sm text-ink/75">El tramo final a Argentina. Podés juntar lo que llegó a Miami desde varios envíos, compras hechas en Miami y compras que viajan directo (por ejemplo, desde China).</p>
 
       <section className={card} aria-label="Crear un despacho" id="crear-despacho-compras">
-        <h2 className="text-lg font-semibold">Armar un despacho</h2>
+        <h2 className="text-lg font-semibold">Armar un despacho a Argentina</h2>
         {purchases.length > 0 ? <DispatchLinesBuilder key={selectedPurchase ?? ""} purchases={purchases} initialPurchaseId={selectedPurchase} /> : <p className="text-sm text-ink/75">No hay compras con unidades pendientes de despachar.</p>}
       </section>
       <details className="mt-3 text-sm" id="envios-clientes" open={showCustomerDispatches || undefined}>
@@ -252,7 +246,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
 }
 
 /** Reparto del envío y de los impuestos entre las unidades que viajan: por producto y por destino (pedidos, stock propio, ventas), con la verificación de la suma. */
-function SplitTable({ split }: { split: ShipmentSplit }) {
+export function SplitTable({ split }: { split: ShipmentSplit }) {
   const { byProduct, byOwner } = summarizeSplit(split);
   const cell = (minor: number | null) => minor === null ? "Pendiente" : formatARS(minor);
   const table = (title: string, rows: Array<{ label: string; units: number; freight: number | null; customs: number | null; href?: string | null }>, testId: string) => <div>

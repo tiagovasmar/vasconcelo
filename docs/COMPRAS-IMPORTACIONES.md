@@ -27,6 +27,32 @@ Migración `0031_compras_listas_asignaciones` (solo aditiva): tabla `import_purc
 
 Vista previa ficticia con este escenario: `PREVIEW_COMPRAS_ESCENARIO=1` en `scripts/preview-pedidos.ts` (configuración local «vista-compras-3164-dev»; datos en `scripts/dev-compras-escenario.ts`).
 
+## Yenes y ruta Japón → Miami → Argentina (06/12/2026, segunda tanda)
+
+- **Compras en yenes.** La moneda del precio original admite JPY además de RMB, USD y ARS. Como con el yuan, se cargan los yenes por dólar (referencia diaria del BCE o la del agente) y los pesos por dólar; los pesos por yen salen de ahí. La comisión pagada en USD funciona igual. Los yenes se muestran sin decimales.
+- **Envíos Japón → Miami** (`/admin/compras?vista=miami`). Se arma un envío eligiendo compras y cantidades, igual que un despacho. Solo tiene dos etapas, con fecha real: «Salió de Japón» y «Llegó a Miami». Los pedidos con unidades en el envío ven el hecho en su línea de tiempo y el artículo «En camino»; su etapa no pasa de «enviado por el proveedor» hasta el despacho a Argentina. Mientras se arma se puede corregir o quitar cada renglón. Un envío a Miami no se recibe en Argentina ni admite «En tránsito».
+- **Costos por tramo, en la moneda en que se pagaron.** Cada envío o despacho guarda la moneda (USD, JPY o ARS), el importe original y la cotización en pesos por unidad. Lo que se reparte por unidad son siempre los pesos. Japón → Miami: envío (yenes o dólares) e impuestos. Miami → Argentina: envío en dólares; los impuestos son opcionales (0 = sin impuestos; vacío = «Pendiente»).
+- **Despacho a Argentina que junta varias cosas** (`/admin/compras?vista=despachos`). Se pueden sumar en el mismo despacho:
+  - unidades que ya llegaron a Miami, de uno o varios envíos;
+  - compras hechas en Miami;
+  - compras que viajan directo (por ejemplo, desde China).
+
+  Lo que llegó a Miami sale primero. Lo que todavía viaja a Miami no se puede despachar: el selector lo muestra como «viajando a Miami» y el servidor lo rechaza.
+- **Costo de cada unidad.** Suma su parte de los dos tramos. Las unidades de un envío a Miami se cuentan por renglón de compra y se atribuyen a los destinos en este orden: ventas, pedidos, stock propio, uso personal. Así un pedido toma su parte del envío a Miami aunque sus unidades se hayan asignado mientras viajaban. Al cerrar los costos de la compra, cada tramo a Miami tiene que haber salido y tener el envío cargado.
+- **Lo que no se puede quitar.** Las unidades que viajan o esperan en Miami no se pueden quitar de la compra. Una compra con envíos a Miami muestra esa dependencia al eliminarla.
+- **Límite conocido.** Los daños o faltantes se registran al recibir en Argentina: no hay una revisión de mercadería en Miami.
+- **Pestañas en lugar de desplegables apilados.**
+  - Cada despacho y cada envío a Miami: contenido, costos y reparto, seguimiento.
+  - El detalle de la compra: despacho y stock, resumen y costos, destinos, recepción, pagos y adjuntos.
+  - Un enlace con ancla (por ejemplo `#recepcion`) abre la pestaña que la contiene.
+- **Menú del panel reorganizado.** Secciones: Inicio · Ventas · Pedidos y entregas · Mayorista · Compras e importaciones (Compras, Armar lista, Despachos Japón → Miami, Despachos a Argentina, Proveedores, Reposición) · Productos y stock · Clientes · Cobros y facturación · Contabilidad · Promociones · Configuración.
+
+Migración `0032_compras_yen_miami` (solo aditiva):
+- en `shipments`, las columnas `leg`, `freight_currency`, `freight_original_minor`, `customs_currency`, `customs_original_minor` y `customs_rate_10k`;
+- la tabla `import_transit_parcels`, con protección de filas.
+
+**No aplicada en Supabase.** Requiere también la `0031`.
+
 ## Publicación y preventa
 
 - **No mostrar** deja el destino privado. **Próximamente** anuncia la cantidad entrante de reventa. **Preventa** guarda el precio confirmado del destino y habilita la solicitud por tramo cuando el envío ya salió y la configuración comercial está activa. Las cantidades disponibles para entrega inmediata siguen el stock físico.

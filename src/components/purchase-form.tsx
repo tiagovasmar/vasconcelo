@@ -44,10 +44,12 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const [paidUsd, setPaidUsd] = useState(moneyText(draft?.paidUsdMinor ?? null));
   const [autoRate, setAutoRate] = useState(!draft);
   const [quote, setQuote] = useState<{ loading: boolean; date?: string; missing?: boolean } | null>(null);
+  const crossQuotes = useRef<{ RMB?: number; JPY?: number }>({});
   const [quoteAttempt, setQuoteAttempt] = useState(draft ? 0 : 1);
   const [supplier, setSupplier] = useState(draft?.supplier ?? "");
   const [date, setDate] = useState(draft ? dateString(draft.purchasedAt) : todayYmd());
   const [currency, setCurrency] = useState(draft?.currency ?? "RMB");
+  const currencyRef = useRef(currency);
   const [rate, setRate] = useState(draft?.rateToArs10k ? String(draft.rateToArs10k / 10_000).replace(".", ",") : "");
   const [rateNote, setRateNote] = useState(draft?.rateNote ?? "");
   const [reference, setReference] = useState(draft?.reference ?? "");
@@ -76,11 +78,13 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
     fetch("/api/admin/proveedores/cotizacion-rmb?compras=1", { method: "POST" })
       .then(async (res) => {
         if (!res.ok) throw new Error();
-        const data = await res.json() as { rmb: { rate: number; date: string } | null; usdToArs10k: number | null };
+        const data = await res.json() as { rmb: { rate: number; date: string } | null; jpy?: { rate: number; date: string } | null; usdToArs10k: number | null };
         if (!active) return;
-        if (data.rmb) setRmbRate((current) => quoteAttempt > 1 ? rateText(data.rmb?.rate) : current || rateText(data.rmb?.rate));
+        crossQuotes.current = { RMB: data.rmb?.rate, JPY: data.jpy?.rate ?? undefined };
+        const cross = currencyRef.current === "JPY" ? data.jpy : currencyRef.current === "RMB" ? data.rmb : null;
+        if (cross) setRmbRate((current) => quoteAttempt > 1 ? rateText(cross.rate) : current || rateText(cross.rate));
         if (data.usdToArs10k) setUsdRate((current) => quoteAttempt > 1 ? rateText(data.usdToArs10k) : current || rateText(data.usdToArs10k));
-        setQuote({ loading: false, date: data.rmb?.date, missing: !data.rmb || !data.usdToArs10k });
+        setQuote({ loading: false, date: (currencyRef.current === "JPY" ? data.jpy : data.rmb)?.date, missing: (currencyRef.current === "JPY" ? !data.jpy : !data.rmb) || !data.usdToArs10k });
       })
       .catch(() => { if (active) setQuote({ loading: false, missing: true }); });
     return () => { active = false; };
@@ -93,7 +97,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const appliedRate = managed && autoRate ? automaticRate : rate;
   const originalTotal = items.reduce((sum, item) => sum + (readMoney(item.price) ?? 0) * (/^\d+$/.test(item.quantity.trim()) ? Number(item.quantity) : 0), 0);
   const usdRateUsed = currency === "USD" ? parseRate(appliedRate) : usdToArs10k;
-  const productUsd = currency === "USD" ? originalTotal : currency === "RMB" ? rmbPerUsd10k && usdFromRmb(originalTotal, rmbPerUsd10k)
+  const productUsd = currency === "USD" ? originalTotal : currency === "RMB" || currency === "JPY" ? rmbPerUsd10k && usdFromRmb(originalTotal, rmbPerUsd10k)
     : usdRateUsed && Math.round(originalTotal * 10_000 / usdRateUsed);
   const paidUsdMinor = readMoney(paidUsd);
 
@@ -110,7 +114,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
     if (currency !== "ARS" && (rate10k === null || rate10k <= 0)) { setMsg({ ok: false, text: "Cargá la cotización usada (pesos por cada unidad de la moneda)." }); return; }
     const body = {
       supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
-      rateNote: rateNote.trim() || (managed && autoRate && quote?.date && currency === "RMB" ? `USD/RMB BCE del ${quote.date} · dólar del panel` : null), reference, note,
+      rateNote: rateNote.trim() || (managed && autoRate && quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} BCE del ${quote.date} · dólar del panel` : null), reference, note,
       ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor } : {}),
       items: items.map((i) => ({ productId: i.productId, quantity: /^\d+$/.test(i.quantity.trim()) ? Number(i.quantity) : NaN, unitPriceOriginalMinor: readMoney(i.price) ?? NaN })),
       expenses: exps.map((x) => ({ kind: x.kind, amountMinor: x.certainty === "pendiente" ? null : readMoney(x.amount) ?? NaN, description: x.description, certainty: x.certainty, allocation: x.allocation, manual: x.allocation === "manual" ? Object.fromEntries(x.manual.map((m, k) => [String(k), m.trim() ? readMoney(m) ?? NaN : 0])) : null })),
@@ -154,14 +158,22 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
           {supplierNames.length > 0 && <datalist id={supplierList}>{supplierNames.map((name) => <option key={name} value={name} />)}</datalist>}
         </div>
         <div><label htmlFor="c-fecha" className={lbl}>Fecha de compra</label><input id="c-fecha" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={field} /></div>
-        <div><label htmlFor="c-mon" className={lbl}>Moneda del precio original</label><select id="c-mon" value={currency} onChange={(e) => { setCurrency(e.target.value); if (managed) setAutoRate(true); }} className={field}><option value="RMB">RMB</option><option value="USD">USD</option><option value="ARS">ARS</option></select></div>
+        <div><label htmlFor="c-mon" className={lbl}>Moneda del precio original</label><select id="c-mon" value={currency} onChange={(e) => {
+          const next = e.target.value;
+          setCurrency(next);
+          currencyRef.current = next;
+          if (!managed) return;
+          setAutoRate(true);
+          const cross = crossQuotes.current[next as "RMB" | "JPY"];
+          if (cross) setRmbRate(rateText(cross)); else if (next === "RMB" || next === "JPY") setRmbRate("");
+        }} className={field}><option value="RMB">RMB (yuan)</option><option value="JPY">JPY (yen)</option><option value="USD">USD</option><option value="ARS">ARS</option></select></div>
         {currency !== "ARS" && <div><label htmlFor="c-cot" className={lbl}>Cotización usada ($ por {currency})</label><input id="c-cot" inputMode="decimal" value={appliedRate} onChange={(e) => { setRate(e.target.value); setAutoRate(false); }} placeholder="Ej.: 210" className={field} /></div>}
         {currency !== "ARS" && <div className="sm:col-span-3"><label htmlFor="c-cotnota" className={lbl}>De dónde sale la cotización (opcional)</label><input id="c-cotnota" value={rateNote} onChange={(e) => setRateNote(e.target.value)} className={field} /></div>}
       </div>
 
       {managed && <div className="rounded-lg bg-paper-2 p-3">
         <div className="grid gap-3 sm:grid-cols-2">
-          {currency === "RMB" && <label className={lbl}>Renminbi por USD<input inputMode="decimal" value={rmbRate} onChange={(e) => setRmbRate(e.target.value)} className={field} /></label>}
+          {(currency === "RMB" || currency === "JPY") && <label className={lbl}>{currency === "JPY" ? "Yenes por USD" : "Renminbi por USD"}<input inputMode="decimal" value={rmbRate} onChange={(e) => setRmbRate(e.target.value)} className={field} /></label>}
           {currency !== "USD" && <label className={lbl}>Pesos por USD<input inputMode="decimal" value={usdRate} onChange={(e) => setUsdRate(e.target.value)} className={field} /></label>}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink/75">
@@ -170,7 +182,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
             setQuote({ loading: true });
             setQuoteAttempt((attempt) => Math.max(attempt + 1, 2));
           }}>Usar cotizaciones actuales</button>
-          <span role="status">{quote?.loading || (!quote && !draft) ? "Buscando cotizaciones…" : quote?.missing ? "Falta una cotización automática. Podés completarla a mano." : quote?.date && currency === "RMB" ? `USD/RMB de referencia del BCE · ${quote.date}` : "Podés ajustar los valores según el cambio que usaste."}</span>
+          <span role="status">{quote?.loading || (!quote && !draft) ? "Buscando cotizaciones…" : quote?.missing ? "Falta una cotización automática. Podés completarla a mano." : quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} de referencia del BCE · ${quote.date}` : "Podés ajustar los valores según el cambio que usaste."}</span>
         </div>
       </div>}
 
@@ -200,7 +212,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       </fieldset>
 
       {managed && <div className="space-y-2 rounded-lg bg-paper-2 p-3">
-        <p className="text-sm">Mercadería <b>{currency === "ARS" ? new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(originalTotal / 100) : quoteAmount(originalTotal, currency === "RMB" ? "RMB" : "USD")}</b>{currency !== "USD" && productUsd !== null && ` · ${formatUSD(productUsd)}`}</p>
+        <p className="text-sm">Mercadería <b>{currency === "ARS" ? new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(originalTotal / 100) : quoteAmount(originalTotal, currency === "RMB" || currency === "JPY" ? currency : "USD")}</b>{currency !== "USD" && productUsd !== null && ` · ${formatUSD(productUsd)}`}</p>
         <label className={lbl}>Total pagado al agente o plataforma (USD, opcional)<input inputMode="decimal" value={paidUsd} onChange={(e) => setPaidUsd(e.target.value)} className={field} /></label>
         <p className="text-xs text-ink/75">Incluí la mercadería y el cargo del agente o la plataforma. Cargá el envío internacional y la aduana por separado.</p>
         {paidUsdMinor !== null && productUsd !== null && paidUsdMinor >= productUsd && <p className="text-sm" aria-live="polite">Diferencia por comisiones <b>{formatUSD(paidUsdMinor - productUsd)}</b> · se reparte según el valor de cada artículo.</p>}

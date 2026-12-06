@@ -12,7 +12,8 @@ import { PurchaseForm } from "@/components/purchase-form";
 import { AdminPurchaseDelete } from "@/components/admin-purchase-delete";
 import { purchaseArchiveModes, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { AdminPurchaseDispatches } from "@/components/admin-purchase-dispatches";
-import { AdminShoppingList, ComprasNav } from "@/components/admin-shopping-list";
+import { AdminMiamiLegs } from "@/components/admin-miami-legs";
+import { AdminShoppingList } from "@/components/admin-shopping-list";
 
 const field = "w-full min-w-0 rounded-lg border border-ink/40 bg-white p-2.5";
 const dateOf = (date: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(date);
@@ -26,6 +27,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
     const selected = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id));
     return <AdminShoppingList selected={[...new Set(selected)]} draft={get("borrador") === "1"} />;
   }
+  if (get("vista") === "miami") return <AdminMiamiLegs selectedPurchase={get("compra")} />;
   if (get("vista") === "despachos") return <AdminPurchaseDispatches selectedPurchase={get("compra")} showCustomerDispatches={get("clientes") === "1"} />;
   const q = get("q").trim().toLowerCase();
   const supplier = get("proveedor").trim().toLowerCase();
@@ -62,8 +64,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
-        <ComprasNav current="compras" />
-        <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Si viajaron varias compras juntas, usá Despachos agrupados.</p>
+        <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Lo que comprás en Japón viaja primero a Miami («Envíos Japón → Miami») y después a Argentina («Despachos a Argentina»), donde podés juntar varias compras.</p>
       </header>
       <details open={get("nueva") === "1" || undefined} className="rounded-xl border border-ink/20 bg-white p-4">
         <summary className="cursor-pointer font-semibold">+ Registrar compra</summary>
@@ -99,7 +100,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             <div className="min-w-0 break-words">
               <Link href={`/admin/compras/${p.id}`} className="font-semibold underline underline-offset-4">{p.supplier}{p.reference && ` · ${p.reference}`}</Link>
               <p className="mt-1 text-xs text-ink/70">{p.id} · {dateOf(p.purchasedAt)} · {p.total} unidades</p>
-              <p className="mt-1 text-sm">Subtotal de productos <b>{p.currency === "ARS" ? formatARS(subtotal) : quoteAmount(subtotal, p.currency === "USD" ? "USD" : "RMB")}</b></p>
+              <p className="mt-1 text-sm">Subtotal de productos <b>{p.currency === "ARS" ? formatARS(subtotal) : quoteAmount(subtotal, p.currency === "USD" || p.currency === "JPY" ? p.currency : "RMB")}</b></p>
               <details className="mt-1 text-sm">
                 <summary className="cursor-pointer underline">Ver productos ({p.items.length})</summary>
                 <ul className="mt-1 space-y-1">{p.items.map((item) => <li key={item.id}>{item.quantity} × {labels.get(item.productId) ?? item.productId}</li>)}</ul>

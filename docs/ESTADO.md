@@ -1,5 +1,23 @@
 # Estado del proyecto
 
+> **06/12/2026 (2) — Yenes, ruta Japón → Miami → Argentina y menú reorganizado (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), sección «Yenes y ruta Japón → Miami → Argentina».
+> - Compras en JPY; envíos Japón → Miami con salida y llegada; despacho a Argentina que junta varios envíos a Miami, compras de Miami y compras directas; costos por tramo en USD/JPY/ARS con cotización y reparto por unidad; costo del pedido con los dos tramos.
+> - Pestañas en despachos, envíos a Miami y detalle de compra; menú del panel con 11 secciones.
+> - Migración nueva `0032_compras_yen_miami` (aditiva), **no aplicada en Supabase** (se suma a la `0031`).
+> - Pruebas:
+>   - `tests/compras-miami-yen.test.ts` 3/3: compra en yenes con comisión, dos envíos a Miami más una compra de Miami en un mismo despacho, reparto por tramo, costo del pedido con los dos tramos, idempotencia y rechazos.
+>   - tsc y lint sin errores.
+>   - Suite completa: 47 archivos pasaron en la corrida general. Los otros 23 fallaron solo por plazos de conexión y de arranque de bases, con la máquina cargada por 9 vistas previas de otras sesiones y un render de video. Repetidos con `--maxWorkers=2`, pasaron 23/23 (381 pruebas).
+> - Recorrido en la vista ficticia `http://localhost:3164`:
+>   - envío a Miami con costos en yenes y dólares (verificación exacta);
+>   - despacho a Argentina creado desde la pantalla que junta lo que estaba en Miami con una compra de Miami;
+>   - costos USD con impuestos 0;
+>   - pedido con envío $62.600 = $36.600 del tramo a Miami + $26.000 del tramo a Argentina;
+>   - celular sin desborde.
+>
+>   Capturas en `docs/capturas/compras-miami/`. En la vista, la barra lateral cortaba «Compras e importaciones»: se ensanchó a 13,5rem. Ese ajuste no tiene captura posterior.
+> - Pendiente: aplicar la `0031` y la `0032` antes de publicar.
+
 > **06/12/2026 — Compras: lista de compra, asignaciones a pedidos, reparto del despacho, eliminar compra y aviso de costos (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), sección «Lista de compra, asignaciones y reparto del despacho».
 > - Bug A corregido: una compra abierta con unidades asignadas acepta subir de 6 a 7, y bajar mientras cubra lo comprometido; si no cubre, explica qué está vinculado.
 > - Bug B corregido: «Revisar despacho» ya no queda gris sin motivo; marca el dato faltante. Reproducido y verificado en la vista con 14 u. de 2 compras.

@@ -20,6 +20,10 @@ import { purchaseProducts } from "../products";
 import { AdminPurchaseDelete } from "@/components/admin-purchase-delete";
 import { purchaseArchiveModes, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { isRecordArchived } from "@/features/admin/record-archives";
+import { eq, inArray } from "drizzle-orm";
+import { importTransitParcels, shipments as shipmentsTable } from "@/db/schema";
+import { MIAMI_LABEL } from "@/features/importaciones/tracking";
+import { AdminTabs } from "@/components/admin-tabs";
 
 const EP = "/api/admin/compras";
 const dispatches = "/admin/compras?vista=despachos";
@@ -47,7 +51,9 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
   const { allocations, parcels, documents, payments, availablePayments, holds, history } =
     await purchaseRelations(db, p.id, p.items.map((i) => i.id));
   const lines = await linkableLines(db, p.items.map((i) => i.productId));
-  const shipments = await listShipments(db);
+  const shipments = (await listShipments(db)).filter((s) => s.leg !== "miami");
+  const miamiLegs = p.items.length ? await db.select({ t: importTransitParcels, shipment: shipmentsTable }).from(importTransitParcels)
+    .innerJoin(shipmentsTable, eq(shipmentsTable.id, importTransitParcels.shipmentId)).where(inArray(importTransitParcels.itemId, p.items.map((i) => i.id))).orderBy(shipmentsTable.createdAt) : [];
   const distribution = p.managedImport ? await purchaseDistribution(db, p.id) : [];
   const holdHours = preorderHours();
   const draft = p.status === "borrador";
@@ -76,6 +82,8 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">{archiveMode === "archivada" ? "Esta compra está archivada." : "Esta compra está eliminada."} Sus pagos, costos y stock siguen registrados.</p>}
         <div className="mt-3"><AdminPurchaseDelete purchaseId={id} archived={archived} mode={archiveMode} deps={deps} /></div>
       </header>
+      <AdminTabs label="Secciones de la compra" tabs={[
+        ...(p.managedImport ? [{ id: "operar", label: "Despacho y stock", content: <div className="space-y-5">
       {p.managedImport && !archived && <section className={section} aria-labelledby="operar-compra" id="operaciones">
         <h2 id="operar-compra" className="text-lg font-semibold">Despacho, stock y reservas</h2>
         {dispatchGroups.length === 0 && reconciled < totalUnits && <div className="rounded-lg bg-emerald/10 p-3">
@@ -106,7 +114,8 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         })}
         {assignable.length > 0 && <ImportCustomerSale purchaseId={p.id} items={assignable} defaultRate10k={saleRate10k} />}
         <div className="flex flex-wrap gap-x-4 text-sm font-semibold">
-          <Link href={`${dispatches}&compra=${encodeURIComponent(p.id)}#crear-despacho-compras`} className="inline-flex min-h-11 items-center underline">{dispatchGroups.length ? "Gestionar despachos agrupados" : "Agrupar esta compra en un despacho"}</Link>
+          <Link href={`${dispatches}&compra=${encodeURIComponent(p.id)}#crear-despacho-compras`} className="inline-flex min-h-11 items-center underline">{dispatchGroups.length ? "Gestionar despachos a Argentina" : "Agrupar esta compra en un despacho a Argentina"}</Link>
+          <Link href={`/admin/compras?vista=miami&compra=${encodeURIComponent(p.id)}`} className="inline-flex min-h-11 items-center underline">Mandar unidades de Japón a Miami</Link>
           {dispatchGroups.length > 0 && <a href="#recepcion" className="inline-flex min-h-11 items-center underline">Ver detalle de recepción, faltantes y daños</a>}
         </div>
       </section>}
@@ -139,6 +148,15 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         </article>)}
       </section>}
 
+      {miamiLegs.length > 0 && <section className={section} aria-labelledby="miami-compra">
+        <h2 id="miami-compra" className="text-lg font-semibold">Tramo Japón → Miami</h2>
+        <ul className="space-y-1 text-sm">{miamiLegs.map(({ t, shipment }) => <li key={t.id}>
+          <Link href={`/admin/compras?vista=miami#${shipment.id}`} className="font-semibold underline">{shipment.label}</Link> · {t.quantity} × {title(p.items.find((i) => i.id === t.itemId)?.productId ?? "")} · {MIAMI_LABEL[shipment.status] ?? shipment.status}
+          {shipment.status === "recibido_origen" && ` · ${t.quantity - t.forwarded} en Miami, ${t.forwarded} despachadas a Argentina`}
+        </li>)}</ul>
+      </section>}
+        </div> }] : []),
+        { id: "resumen", label: "Resumen y costos", content: <div className="space-y-5">
       <section className={section}>
         <h2 className="text-lg font-semibold">Resumen</h2>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -175,6 +193,8 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         {draft && <AdminButton endpoint={EP} body={{ action: "close", purchaseId: p.id }} label="Cerrar costos" confirmText="Los costos y repartos quedan congelados. ¿Cerrar esta compra?" />}
       </section>
 
+        </div> },
+        ...(p.managedImport ? [{ id: "destinos", label: "Destinos", content: <div className="space-y-5">
       {p.managedImport && <section className={section}>
         <h2 className="text-lg font-semibold">Destinos y publicación</h2>
         <p className="text-sm text-ink/75">Asigná cada unidad. Las personales participan en el reparto de gastos y quedan fuera del costo comercial. {holdHours ? `Preventa activa: ${holdHours} h para cargar el comprobante en lotes que ya salieron.` : "La preventa queda en preparación hasta definir la vigencia de la retención y el tratamiento de transferencias tardías."}</p>
@@ -228,10 +248,12 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         })}
       </section>}
 
+        </div> }] : []),
+        { id: "recepcion", label: "Recepción", content: <div className="space-y-5">
       <section className={section} id="recepcion">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Envíos y recepción</h2>
-          <Link href={dispatches} className="text-sm font-semibold underline">Ver despachos agrupados</Link>
+          <Link href={dispatches} className="text-sm font-semibold underline">Ver despachos a Argentina</Link>
         </div>
         {p.managedImport && <details open={!p.orderedAt || undefined}>
           <summary className="cursor-pointer text-sm font-semibold">{p.orderedAt ? "Corregir fecha de compra al proveedor" : "Marcar comprado al proveedor"}</summary>
@@ -269,6 +291,8 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         </details>}
       </section>
 
+        </div> },
+        { id: "pagos", label: "Pagos y adjuntos", content: <div className="space-y-5">
       <section className={section}>
         <h2 className="text-lg font-semibold">Reservas de preventa</h2>
         {!holds.length && <p className="text-sm">Todavía no hay solicitudes para esta compra.</p>}
@@ -304,6 +328,8 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         <ul className="space-y-2 text-sm">{documents.map((d) => <li key={d.id} className="break-all"><a href={`/api/admin/compras/adjuntos?id=${d.id}`} className="underline" download>{d.filename}</a></li>)}</ul>
         <ImportDocumentForm purchaseId={p.id} />
       </section>
+        </div> },
+      ]} />
     </div>
   );
 }

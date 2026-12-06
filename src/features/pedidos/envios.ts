@@ -1,10 +1,10 @@
-import { importShipmentItems } from "@/features/importaciones/tracking";
+import { importShipmentItems, MIAMI_LABEL, transitShares } from "@/features/importaciones/tracking";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { costPurchases, costPurchaseItems, importAllocations, importParcels, inquiries, inquiryLines, lineDeliveries, orderEvents, orderTracks, shipmentItems, shipments } from "@/db/schema";
+import { costPurchases, costPurchaseItems, importAllocations, importParcels, importTransitParcels, inquiries, inquiryLines, lineDeliveries, orderEvents, orderTracks, shipmentItems, shipments } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { noticeForOrder } from "@/features/avisos/outbox";
 import { SaleError, type SaleErrorCode } from "@/features/sales/errors";
@@ -38,7 +38,7 @@ const DATE_COLUMN: Record<Exclude<ShipmentStatus, "preparando">, "sentAt" | "ori
 
 const shipmentIdFor = (key: string) => `EN-${sha(key).slice(0, 10).toUpperCase()}`;
 
-export const NewShipmentSchema = z.object({ label: z.string().trim().min(2, "Poné un nombre al envío.").max(80), supplier: TEXT(80), internalNote: TEXT(500), carrier: TEXT(80), trackingNumber: TEXT(100), idempotencyKey: KEY });
+export const NewShipmentSchema = z.object({ label: z.string().trim().min(2, "Poné un nombre al envío.").max(80), supplier: TEXT(80), internalNote: TEXT(500), carrier: TEXT(80), trackingNumber: TEXT(100), idempotencyKey: KEY, leg: z.enum(["argentina", "miami"]).default("argentina") });
 
 export async function createShipment(db: Db | Tx, body: unknown, actor: Actor, now = Date.now()): Promise<{ id: string; replayed: boolean }> {
   const input = parseOr400(NewShipmentSchema, body);
@@ -47,7 +47,7 @@ export async function createShipment(db: Db | Tx, body: unknown, actor: Actor, n
     const [again] = await tx.select().from(shipments).where(eq(shipments.id, shipmentIdFor(input.idempotencyKey)));
     if (again) return { id: again.id, replayed: true };
     const id = shipmentIdFor(input.idempotencyKey);
-    await tx.insert(shipments).values({ id, label: input.label, supplier: input.supplier, internalNote: input.internalNote, carrier: input.carrier, trackingNumber: input.trackingNumber, status: "preparando", createdAt: now, createdByEmail: actor.email, updatedAt: now });
+    await tx.insert(shipments).values({ id, label: input.label, supplier: input.supplier, internalNote: input.internalNote, carrier: input.carrier, trackingNumber: input.trackingNumber, leg: input.leg, status: "preparando", createdAt: now, createdByEmail: actor.email, updatedAt: now });
     return { id, replayed: false };
   });
 }
@@ -89,8 +89,55 @@ export async function scheduleShipmentStock(db: Db, shipmentId: string, body: un
   });
 }
 
+/** Pesos por unidad de moneda escritos por el dueño («8,95» por yen, «1.425» por dólar) → × 10.000. */
+function pesosPerUnit10k(text: string | null | undefined) {
+  const t = (text ?? "").trim().replace(/\s/g, "").replace(/^\$/, "");
+  const normalized = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : /^\d+(,\d+)?$/.test(t) ? t.replace(",", ".") : /^\d+(\.\d+)?$/.test(t) ? t : "";
+  const n = Math.round(Number(normalized) * 10_000);
+  return normalized && Number.isSafeInteger(n) && n > 0 && n <= 10_000_000_000 ? n : null;
+}
+
+const LegCost = z.object({
+  currency: z.enum(["USD", "JPY", "ARS"], { error: "Elegí la moneda." }),
+  amountMinor: z.number().int().min(0).max(100_000_000_000),
+  rateText: z.string().trim().max(30).nullish(),
+}).nullable();
+
+/**
+ * Costos de un tramo en la moneda en que se pagaron (envío Japón → Miami en yenes o dólares, Miami → Argentina en dólares, impuestos donde correspondan).
+ * Se guarda el importe original, la moneda y la cotización usada; lo que se reparte por unidad son siempre los pesos.
+ */
+async function legCostInPesos(db: Db, cost: z.infer<typeof LegCost>, label: string, now: number) {
+  if (!cost) return { currency: null, original: null, rate10k: null, pesos: null };
+  if (cost.currency === "ARS") return { currency: "ARS", original: cost.amountMinor, rate10k: 10_000, pesos: cost.amountMinor };
+  const typed = cost.rateText ? pesosPerUnit10k(cost.rateText) : null;
+  if (cost.rateText && !typed) return fail(400, "invalid_input", `Revisá la cotización ${label}.`);
+  const rate10k = typed ?? (cost.currency === "USD" ? (await getEffectiveRate(db, now)).rate10k : null);
+  if (!rate10k) return fail(400, "invalid_input", cost.currency === "JPY" ? `Escribí cuántos pesos pagaste por yen ${label}.` : `Cargá la cotización en pesos por dólar ${label}.`);
+  const pesos = Number((BigInt(cost.amountMinor) * BigInt(rate10k) + 5_000n) / 10_000n);
+  if (!Number.isSafeInteger(pesos)) return fail(400, "invalid_input", `El importe ${label} convertido es demasiado alto.`);
+  return { currency: cost.currency, original: cost.amountMinor, rate10k, pesos };
+}
+
 export async function updateShipmentCosts(db: Db, shipmentId: string, body: unknown, now = Date.now()) {
   const amount = z.number().int().min(0).max(100_000_000_000).nullable();
+  // El formulario del panel manda los campos planos (moneda, importe y cotización de cada gasto); importe vacío = pendiente.
+  const flat = (body ?? {}) as Record<string, unknown>;
+  const nested = typeof flat === "object" && "freightCurrency" in flat ? {
+    freight: flat.freightAmountMinor == null ? null : { currency: flat.freightCurrency, amountMinor: flat.freightAmountMinor, rateText: flat.freightRateText ?? null },
+    customs: flat.customsAmountMinor == null ? null : { currency: flat.customsCurrency ?? "ARS", amountMinor: flat.customsAmountMinor, rateText: flat.customsRateText ?? null },
+  } : body;
+  const byCurrency = z.object({ freight: LegCost, customs: LegCost }).safeParse(nested);
+  if (!byCurrency.success && nested !== body) return fail(400, "invalid_input", byCurrency.error.issues[0]?.message ?? "Revisá los costos.");
+  if (byCurrency.success) {
+    const f = await legCostInPesos(db, byCurrency.data.freight, "del envío", now);
+    const c = await legCostInPesos(db, byCurrency.data.customs, "de los impuestos", now);
+    return saveShipmentCosts(db, shipmentId, {
+      freightMinor: f.pesos, freightCurrency: f.currency, freightOriginalMinor: f.original, freightRate10k: f.rate10k,
+      freightUsdMinor: f.currency === "USD" ? f.original : null,
+      customsMinor: c.pesos, customsCurrency: c.currency, customsOriginalMinor: c.original, customsRate10k: c.rate10k,
+    }, now);
+  }
   const input = parseOr400(z.union([
     z.object({ freightUsdMinor: amount, freightRateText: z.string().trim().max(30).nullish(), keepLegacyFreight: z.boolean().optional(), customsMinor: amount }),
     z.object({ freightMinor: amount, customsMinor: amount }),
@@ -107,13 +154,23 @@ export async function updateShipmentCosts(db: Db, shipmentId: string, body: unkn
     : freightUsdMinor === null ? null : Number((BigInt(freightUsdMinor) * BigInt(freightRate10k ?? 0) + 5_000n) / 10_000n);
   if (freightMinor !== null && !Number.isSafeInteger(freightMinor)) return fail(400, "invalid_input", "El importe de envío convertido es demasiado alto.");
   const useLegacy = "keepLegacyFreight" in input && input.keepLegacyFreight && freightUsdMinor === null;
-  const costs = { ...(useLegacy ? {} : { freightMinor, freightUsdMinor, freightRate10k }), customsMinor: input.customsMinor };
+  const costs = {
+    ...(useLegacy ? {} : { freightMinor, freightUsdMinor, freightRate10k, freightCurrency: freightUsdMinor !== null ? "USD" : freightMinor !== null ? "ARS" : null, freightOriginalMinor: freightUsdMinor ?? freightMinor }),
+    customsMinor: input.customsMinor, customsCurrency: input.customsMinor !== null ? "ARS" : null, customsOriginalMinor: input.customsMinor, customsRate10k: input.customsMinor !== null ? 10_000 : null,
+  };
+  return saveShipmentCosts(db, shipmentId, costs, now);
+}
+
+async function saveShipmentCosts(db: Db, shipmentId: string, costs: Partial<typeof shipments.$inferInsert>, now: number) {
   return db.transaction(async (tx) => {
     await lockKey(tx, `shipment:${shipmentId}`);
-    const purchases = await tx.selectDistinct({ id: costPurchaseItems.purchaseId }).from(importParcels)
+    const viaParcels = await tx.selectDistinct({ id: costPurchaseItems.purchaseId }).from(importParcels)
       .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
       .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
-      .where(eq(importParcels.shipmentId, shipmentId)).orderBy(costPurchaseItems.purchaseId);
+      .where(eq(importParcels.shipmentId, shipmentId));
+    const viaTransit = await tx.selectDistinct({ id: costPurchaseItems.purchaseId }).from(importTransitParcels)
+      .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importTransitParcels.itemId)).where(eq(importTransitParcels.shipmentId, shipmentId));
+    const purchases = [...new Set([...viaParcels, ...viaTransit].map((p) => p.id))].sort().map((id) => ({ id }));
     for (const { id } of purchases) await lockKey(tx, `cost-purchase:${id}`);
     if (purchases.length) {
       const [closed] = await tx.select({ id: costPurchases.id }).from(costPurchases)
@@ -135,6 +192,7 @@ export async function setShipmentItem(db: Db | Tx, shipmentId: string, body: unk
     await lockKey(tx, `shipment:${shipmentId}`);
     const [sh] = await tx.select().from(shipments).where(eq(shipments.id, shipmentId));
     if (!sh) return fail(404, "not_found", "El envío no existe.");
+    if (sh.leg === "miami") return fail(409, "order_rule", "Ese es un envío a Miami: sus unidades se cargan desde la compra.");
     if (sh.status !== "preparando") return fail(409, "order_rule", "El envío ya salió: no se pueden cambiar sus artículos.");
     const [line] = await tx.select().from(inquiryLines).where(eq(inquiryLines.id, lineId));
     if (!line) return fail(404, "not_found", "El artículo no existe.");
@@ -163,6 +221,7 @@ export async function removeShipmentItem(db: Db, shipmentId: string, lineId: num
     await lockKey(tx, `shipment:${shipmentId}`);
     const [sh] = await tx.select().from(shipments).where(eq(shipments.id, shipmentId));
     if (!sh) return fail(404, "not_found", "El envío no existe.");
+    if (sh.leg === "miami") return fail(409, "order_rule", "Ese es un envío a Miami: sus unidades se cargan desde la compra.");
     if (sh.status !== "preparando") return fail(409, "order_rule", "El envío ya salió: no se pueden cambiar sus artículos.");
     const gone = await tx.delete(shipmentItems).where(and(eq(shipmentItems.shipmentId, shipmentId), eq(shipmentItems.lineId, lineId))).returning({ id: shipmentItems.id });
     if (gone.length) await tx.update(shipments).set({ updatedAt: now }).where(eq(shipments.id, shipmentId));
@@ -191,6 +250,7 @@ export async function updateShipmentStatus(db: Db | Tx, shipmentId: string, body
     if (!sh) return fail(404, "not_found", "El envío no existe.");
     if (sh.status === input.status) return { status: sh.status, changed: false, orders: 0 };
     if (shipmentRank(input.status) < shipmentRank(sh.status)) return fail(409, "order_rule", "El envío ya pasó por esa etapa: los estados solo avanzan.");
+    if (sh.leg === "miami") return updateMiamiStatus(tx, sh, input, actor, now);
     const legacy = await tx.select({ si: shipmentItems, line: inquiryLines }).from(shipmentItems).innerJoin(inquiryLines, eq(inquiryLines.id, shipmentItems.lineId)).where(eq(shipmentItems.shipmentId, shipmentId));
     const linked = await importShipmentItems(tx, { shipmentId });
     const parcels = await tx.selectDistinct({ purchaseId: costPurchaseItems.purchaseId }).from(importParcels)
@@ -226,6 +286,37 @@ export async function updateShipmentStatus(db: Db | Tx, shipmentId: string, body
     }
     return { status: input.status, changed: true, orders: inquiryIds.length };
   });
+}
+
+/**
+ * Tramo Japón → Miami: solo «Salió de Japón» y «Llegó a Miami». Los pedidos con unidades en el tramo reciben el hecho en su línea de tiempo («En camino»)
+ * pero su etapa no pasa de «enviado por el proveedor»: el resto de la ruta la registra el despacho a Argentina.
+ */
+async function updateMiamiStatus(tx: Tx, sh: typeof shipments.$inferSelect, input: z.infer<typeof ShipmentStatusSchema>, actor: Actor, now: number) {
+  if (input.status !== "enviado_proveedor" && input.status !== "recibido_origen") return fail(409, "order_rule", "Un envío a Miami solo registra la salida de Japón y la llegada a Miami; lo demás va en el despacho a Argentina.");
+  const units = await tx.select({ t: importTransitParcels, purchaseId: costPurchaseItems.purchaseId }).from(importTransitParcels)
+    .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importTransitParcels.itemId)).where(eq(importTransitParcels.shipmentId, sh.id));
+  if (!units.length) return fail(409, "order_rule", "El envío a Miami no tiene unidades: sumá al menos una antes de marcarlo.");
+  const purchaseIds = [...new Set(units.map((u) => u.purchaseId))].sort();
+  for (const id of purchaseIds) await lockKey(tx, `cost-purchase:${id}`);
+  const dates = await tx.select({ orderedAt: costPurchases.orderedAt }).from(costPurchases).where(inArray(costPurchases.id, purchaseIds));
+  if ([sh.sentAt, ...dates.map((p) => p.orderedAt)].some((at) => at !== null && at > input.occurredAt)) return fail(409, "order_rule", "La fecha no puede ser anterior a la compra o a una etapa ya registrada.");
+  const shares = (await transitShares(tx, { shipmentIds: [sh.id] })).filter((r) => r.shipmentId === sh.id && r.orderLineId !== null && r.waiting > 0);
+  const lines = shares.length ? await tx.select().from(inquiryLines).where(inArray(inquiryLines.id, shares.map((r) => r.orderLineId!))) : [];
+  const inquiryIds = [...new Set(lines.map((l) => l.inquiryId))].sort();
+  for (const id of inquiryIds) await trackLock(tx, id);
+  await tx.update(shipments).set({ status: input.status, [DATE_COLUMN[input.status]]: input.occurredAt, ...(input.status === "recibido_origen" && !sh.sentAt ? { sentAt: input.occurredAt } : {}), updatedAt: now }).where(eq(shipments.id, sh.id));
+  const label = MIAMI_LABEL[input.status];
+  for (const inquiryId of inquiryIds) {
+    const detail = shares.map((r) => ({ r, line: lines.find((l) => l.id === r.orderLineId)! })).filter((x) => x.line?.inquiryId === inquiryId).map((x) => `${x.r.waiting} × ${x.line.title}`).join(", ");
+    await tx.insert(orderEvents).values({ inquiryId, kind: "shipment", publicText: `${label}: ${detail}.${input.publicNote ? ` ${input.publicNote}` : ""}`, internalText: `Envío a Miami ${sh.id} (${sh.label}) → ${input.status}`, occurredAt: input.occurredAt, createdAt: now, actorEmail: actor.email, opKey: `ship:${input.idempotencyKey}:${inquiryId}` });
+    if (input.status === "enviado_proveedor") {
+      let advanced = false;
+      try { advanced = await advanceFromFacts(tx, inquiryId, "enviado_proveedor", input.occurredAt, actor, now, sh.id); } catch (e) { if (!(e instanceof SaleError)) throw e; }
+      if (!advanced) await noticeForOrder(tx, inquiryId, "enviado_proveedor", sh.id, now, `Salió de Japón: ${detail}.`);
+    }
+  }
+  return { status: input.status, changed: true, orders: inquiryIds.length };
 }
 
 /* ---------- Entregas parciales ---------- */

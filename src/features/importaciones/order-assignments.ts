@@ -11,6 +11,7 @@ import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived, recordArchiveFilter } from "@/features/admin/record-archives";
 import { allocateProportional, divRound, expenseShares, itemBaseCostMinor } from "@/features/costos/service";
 import { trackLock } from "@/features/pedidos/service";
+import { transitShares } from "./tracking";
 import { SaleError } from "@/features/sales/errors";
 
 /**
@@ -40,13 +41,15 @@ const pendingOf = (p: Pick<Parcel, "quantity" | "accepted" | "missing" | "damage
 /* ---------- Reparto del envío y de los impuestos de un despacho ---------- */
 
 export type SplitUnit = {
-  key: string; kind: "parcel" | "legacy"; parcelId: number | null; shipmentItemId: number | null; productId: string; quantity: number;
+  key: string; kind: "parcel" | "legacy" | "transit"; parcelId: number | null; shipmentItemId: number | null; productId: string; quantity: number;
+  /** Destino del renglón de compra (en un tramo a Miami, el destino al que se atribuyen las unidades; null = stock propio sin destino). */
+  allocationId: number | null; itemId: number | null;
   /** stock propio · pedido · venta · personal */
   owner: "stock" | "pedido" | "venta" | "personal"; inquiryId: string | null; saleId: string | null; purchaseId: string | null;
   freightMinor: number | null; customsMinor: number | null;
 };
 export type ShipmentSplit = {
-  shipmentId: string; label: string; status: string; units: number;
+  shipmentId: string; label: string; status: string; units: number; leg: string;
   freightMinor: number | null; freightUsdMinor: number | null; customsMinor: number | null;
   rows: SplitUnit[];
   /** Verificación: la suma de lo repartido es exactamente el importe cargado. */
@@ -73,17 +76,35 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
     q.select({ item: shipmentItems, line: inquiryLines }).from(shipmentItems).innerJoin(inquiryLines, eq(inquiryLines.id, shipmentItems.lineId))
       .where(inArray(shipmentItems.shipmentId, ids)).orderBy(shipmentItems.id),
   ]);
+  // Tramos Japón → Miami: las unidades se cuentan por renglón de compra y se atribuyen a sus destinos (ventas y pedidos primero).
+  const miamiIds = list.filter((s) => s.leg === "miami").map((s) => s.id);
+  const transit = miamiIds.length ? await transitShares(q, { shipmentIds: miamiIds }) : [];
+  const transitItems = transit.length ? await q.select().from(costPurchaseItems).where(inArray(costPurchaseItems.id, [...new Set(transit.map((r) => r.itemId))])) : [];
+  const transitLines = transit.some((r) => r.orderLineId) ? await q.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId }).from(inquiryLines).where(inArray(inquiryLines.id, transit.flatMap((r) => r.orderLineId ? [r.orderLineId] : []))) : [];
+  const transitSales = transit.some((r) => r.saleLineId) ? await q.select({ id: saleLines.id, saleId: saleLines.saleId }).from(saleLines).where(inArray(saleLines.id, transit.flatMap((r) => r.saleLineId ? [r.saleLineId] : []))) : [];
   for (const s of list) {
     const rows: SplitUnit[] = [
       ...parcels.filter((r) => r.parcel.shipmentId === s.id).map((r): SplitUnit => ({
         key: `p${r.parcel.id}`, kind: "parcel", parcelId: r.parcel.id, shipmentItemId: null, productId: r.productId, quantity: r.parcel.quantity,
+        allocationId: r.allocation.id, itemId: r.allocation.itemId,
         owner: r.allocation.orderLineId ? "pedido" : r.allocation.saleLineId ? "venta" : r.allocation.destination === "personal" ? "personal" : "stock",
         inquiryId: r.inquiryId, saleId: r.saleId, purchaseId: r.purchaseId, freightMinor: null, customsMinor: null,
       })),
       ...legacy.filter((r) => r.item.shipmentId === s.id).map((r): SplitUnit => ({
         key: `l${r.item.id}`, kind: "legacy", parcelId: null, shipmentItemId: r.item.id, productId: r.line.productId, quantity: r.item.quantity,
-        owner: "pedido", inquiryId: r.line.inquiryId, saleId: null, purchaseId: null, freightMinor: null, customsMinor: null,
+        allocationId: null, itemId: null, owner: "pedido", inquiryId: r.line.inquiryId, saleId: null, purchaseId: null, freightMinor: null, customsMinor: null,
       })),
+      ...transit.filter((r) => r.shipmentId === s.id && r.units > 0).map((r): SplitUnit => {
+        const item = transitItems.find((i) => i.id === r.itemId)!;
+        return {
+          key: `t${r.itemId}-${r.allocationId ?? "x"}`, kind: "transit", parcelId: null, shipmentItemId: null, productId: item.productId, quantity: r.units,
+          allocationId: r.allocationId, itemId: r.itemId,
+          owner: r.orderLineId ? "pedido" : r.saleLineId ? "venta" : r.destination === "personal" ? "personal" : "stock",
+          inquiryId: r.orderLineId ? transitLines.find((l) => l.id === r.orderLineId)?.inquiryId ?? null : null,
+          saleId: r.saleLineId ? transitSales.find((l) => l.id === r.saleLineId)?.saleId ?? null : null,
+          purchaseId: item.purchaseId, freightMinor: null, customsMinor: null,
+        };
+      }),
     ];
     const units = rows.reduce((n, r) => n + r.quantity, 0);
     const weights = rows.map((r) => r.quantity);
@@ -91,7 +112,7 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
     if (units > 0 && s.customsMinor !== null) allocateProportional(s.customsMinor, weights).forEach((share, i) => { rows[i].customsMinor = share; });
     const sum = (f: (r: SplitUnit) => number | null) => rows.reduce((n, r) => n + (f(r) ?? 0), 0);
     out.set(s.id, {
-      shipmentId: s.id, label: s.label, status: s.status, units, freightMinor: s.freightMinor, freightUsdMinor: s.freightUsdMinor, customsMinor: s.customsMinor, rows,
+      shipmentId: s.id, label: s.label, status: s.status, units, leg: s.leg, freightMinor: s.freightMinor, freightUsdMinor: s.freightUsdMinor, customsMinor: s.customsMinor, rows,
       freightCheck: s.freightMinor === null || !units ? null : sum((r) => r.freightMinor), customsCheck: s.customsMinor === null || !units ? null : sum((r) => r.customsMinor),
     });
   }
@@ -126,7 +147,7 @@ export function summarizeSplit(split: ShipmentSplit) {
 export type LinkedCostRow = {
   allocationId: number; lineId: number; productId: string; purchaseId: string; purchaseLabel: string; quantity: number;
   merchMinor: number | null; freightMinor: number | null; customsMinor: number | null;
-  travel: Array<{ shipmentId: string; label: string; status: string; quantity: number; freightMinor: number | null; customsMinor: number | null }>;
+  travel: Array<{ shipmentId: string; label: string; status: string; quantity: number; freightMinor: number | null; customsMinor: number | null; miami?: boolean }>;
   unshipped: number;
 };
 export type LinkedCosts = {
@@ -155,7 +176,8 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
   const purchaseParcels = purchaseIds.length ? await q.selectDistinct({ purchaseId: costPurchaseItems.purchaseId, freight: shipments.freightMinor, customs: shipments.customsMinor })
     .from(importParcels).innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId)).innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
     .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId)).where(inArray(costPurchaseItems.purchaseId, purchaseIds)) : [];
-  const splits = await shipmentSplits(q, [...new Set(parcels.map((r) => r.shipment.id))]);
+  const legShares = allocs.length ? (await transitShares(q, { itemIds: [...new Set(allocs.map((r) => r.item.id))] })).filter((r) => r.units > 0) : [];
+  const splits = await shipmentSplits(q, [...new Set([...parcels.map((r) => r.shipment.id), ...legShares.map((r) => r.shipmentId)])]);
   for (const inquiryId of inquiryIds) {
     const own = lines.filter((l) => l.inquiryId === inquiryId);
     const rows: LinkedCostRow[] = [];
@@ -179,11 +201,16 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
         merch = merch === null || share === null ? null : merch + share;
       }
       const part = (minor: number | null) => minor === null ? null : divRound(BigInt(minor) * BigInt(a.quantity), BigInt(item.quantity));
-      const travel = parcels.filter((r) => r.parcel.allocationId === a.id && r.parcel.quantity > 0).map(({ parcel, shipment }) => {
+      const travel: LinkedCostRow["travel"] = parcels.filter((r) => r.parcel.allocationId === a.id && r.parcel.quantity > 0).map(({ parcel, shipment }) => {
         const unit = splits.get(shipment.id)?.rows.find((r) => r.parcelId === parcel.id);
         return { shipmentId: shipment.id, label: shipment.label, status: shipment.status, quantity: parcel.quantity, freightMinor: unit?.freightMinor ?? null, customsMinor: unit?.customsMinor ?? null };
       });
       const unshipped = a.quantity - travel.reduce((n, t) => n + t.quantity, 0);
+      // Tramo Japón → Miami de estas unidades: suma su parte del envío y de los impuestos de ese tramo.
+      for (const r of legShares.filter((x) => x.allocationId === a.id)) {
+        const unit = splits.get(r.shipmentId)?.rows.find((x) => x.kind === "transit" && x.allocationId === a.id && x.itemId === item.id);
+        travel.unshift({ shipmentId: r.shipmentId, label: `${r.label} (a Miami)`, status: r.status, quantity: r.units, miami: true, freightMinor: unit?.freightMinor ?? null, customsMinor: unit?.customsMinor ?? null });
+      }
       const sumTravel = (f: (t: (typeof travel)[number]) => number | null) => travel.some((t) => f(t) === null) ? null : travel.reduce((n, t) => n + f(t)!, 0);
       // Sin despacho con importes, el envío y la aduana pueden venir de la compra; si no hay ninguno, quedan pendientes.
       const freight = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.freightMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "envio") ? part(extraFreight) : null;

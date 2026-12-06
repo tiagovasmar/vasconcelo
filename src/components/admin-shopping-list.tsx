@@ -8,15 +8,6 @@ import { purchaseProducts } from "@/app/admin/compras/products";
 const card = "rounded-xl border border-ink/20 bg-white p-4 sm:p-5";
 const dateOf = (ms: number) => new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(ms);
 
-export function ComprasNav({ current }: { current: "compras" | "lista" | "despachos" }) {
-  const links = [["compras", "/admin/compras", "Compras"], ["lista", "/admin/compras?vista=lista", "Armar lista de compra"], ["despachos", "/admin/compras?vista=despachos", "Despachos agrupados"]] as const;
-  return <nav aria-label="Compras e importaciones" className="mt-2 flex flex-wrap gap-4 text-sm font-semibold">
-    {links.map(([key, href, label]) => key === current
-      ? <span key={key} aria-current="page" className="min-h-11 content-center">{label}</span>
-      : <Link key={key} href={href} className="min-h-11 content-center underline">{label}</Link>)}
-  </nav>;
-}
-
 /**
  * Armar lista de compra: se eligen pedidos con mercadería pendiente y se ve el faltante agrupado por producto y SKU, con el desglose por pedido.
  * Con la lista se abre un borrador de compra precargado. Nada de esto marca artículos como comprados ni asigna unidades.
@@ -34,7 +25,6 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
-        <ComprasNav current="lista" />
         <p className="mt-2 text-sm text-ink/75">Elegí los pedidos y te armamos lo que falta comprar, agrupado por producto. Armar la lista o abrir el borrador no marca nada como comprado.</p>
       </header>
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
-  customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions, importReservations, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
+  customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions, importReservations, importTransitParcels, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
 } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import type { Actor } from "@/features/catalog/overrides";
@@ -55,7 +55,9 @@ export function allocateProportional(total: number, weights: number[]): number[]
   return base;
 }
 
-export const CURRENCIES = ["RMB", "USD", "ARS"] as const;
+export const CURRENCIES = ["RMB", "JPY", "USD", "ARS"] as const;
+/** Monedas que se compran con referencia «unidades por USD» (yuan y yen). */
+export const usesUsdCross = (currency: string) => currency === "RMB" || currency === "JPY";
 const PRICE_ORIG = z.number({ error: "Escribí el precio unitario." }).int("El precio debe estar en centavos enteros.").min(1, "El precio debe ser mayor que cero.").max(1_000_000_000_00);
 
 export const PurchaseSchema = z.object({
@@ -66,7 +68,8 @@ export const PurchaseSchema = z.object({
   /** Pesos por unidad de la moneda × 10.000 (obligatorio si no es ARS). */
   rateToArs10k: z.number().int().min(1).max(1_000_000 * RATE_SCALE).nullish().transform((v) => v ?? null),
   rateNote: z.string().trim().max(200).nullish().transform((v) => (v ? v : null)),
-  rmbPerUsd10k: z.number().int().min(MIN_QUOTE_RATE).max(MAX_QUOTE_RATE).nullish(),
+  /** Unidades de la moneda original por USD × 10.000 (yuan o yen). */
+  rmbPerUsd10k: z.number().int().min(MIN_QUOTE_RATE).max(1_000 * RATE_SCALE).nullish(),
   usdToArs10k: z.number().int().min(1).max(1_000_000 * RATE_SCALE).nullish(),
   paidUsdMinor: z.number().int().positive().max(1_000_000_000_00).nullish(),
   note: z.string().trim().max(500).nullish().transform((v) => (v ? v : null)),
@@ -83,7 +86,8 @@ export const PurchaseSchema = z.object({
   /** Lista de compra: para qué líneas de pedido se pensó cada producto. Es una sugerencia que se revisa en el pedido; no asigna unidades. */
   suggestions: z.array(z.object({ productId: z.string().min(1).max(80), orderLineId: z.number().int().positive(), quantity: z.number().int().min(1).max(1_000_000) })).max(300).default([]),
   idempotencyKey: KEY,
-}).refine((v) => v.currency === "ARS" || v.rateToArs10k !== null, { message: "Cargá la cotización usada para convertir a pesos.", path: ["rateToArs10k"] });
+}).refine((v) => v.currency === "ARS" || v.rateToArs10k !== null, { message: "Cargá la cotización usada para convertir a pesos.", path: ["rateToArs10k"] })
+  .refine((v) => v.rmbPerUsd10k == null || (v.currency === "RMB" ? v.rmbPerUsd10k <= MAX_QUOTE_RATE : v.currency !== "JPY" || v.rmbPerUsd10k >= 50 * RATE_SCALE), { message: "Revisá la cotización contra el dólar.", path: ["rmbPerUsd10k"] });
 
 export type PurchaseInput = z.input<typeof PurchaseSchema>;
 const purchaseId = (key: string) => `CO-${sha(key).slice(0, 10).toUpperCase()}`;
@@ -93,17 +97,17 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
   const v = parseOr400(PurchaseSchema, body);
   if (v.items.some((i) => !catalog.products.some((p) => p.id === i.productId))) return fail(400, "invalid_input", "Hay productos que no existen en el catálogo.");
   const base = v.items.map((i) => itemBaseCostMinor(v, i.unitPriceOriginalMinor, i.quantity));
-  const exchange = { rmbPerUsd10k: v.currency === "RMB" ? v.rmbPerUsd10k ?? null : null,
+  const exchange = { rmbPerUsd10k: usesUsdCross(v.currency) ? v.rmbPerUsd10k ?? null : null,
     usdToArs10k: v.currency === "USD" ? v.rateToArs10k : v.usdToArs10k ?? null };
   const paidUsdMinor = options.managedImport ? v.paidUsdMinor ?? null : null;
   const expenses: Array<Omit<(typeof v.expenses)[number], "kind"> & { kind: string }> = [...v.expenses];
   if (paidUsdMinor !== null) {
     const { rmbPerUsd10k, usdToArs10k } = exchange;
-    if (!usdToArs10k || (v.currency === "RMB" && !rmbPerUsd10k)) {
+    if (!usdToArs10k || (usesUsdCross(v.currency) && !rmbPerUsd10k)) {
       return fail(400, "invalid_input", "Completá las cotizaciones para calcular la diferencia en USD.");
     }
     const original = v.items.reduce((sum, i) => sum + BigInt(i.unitPriceOriginalMinor) * BigInt(i.quantity), 0n);
-    const productRate = v.currency === "RMB" ? rmbPerUsd10k! : usdToArs10k;
+    const productRate = usesUsdCross(v.currency) ? rmbPerUsd10k! : usdToArs10k;
     const productUsd = v.currency === "USD" ? Number(original) : divRound(original * BigInt(RATE_SCALE), BigInt(productRate));
     if (paidUsdMinor < productUsd) return fail(400, "invalid_input", "El total pagado es menor que la mercadería en USD. Revisá los precios y la cotización aplicada.");
     const commission = divRound(BigInt(paidUsdMinor - productUsd) * BigInt(usdToArs10k), BigInt(RATE_SCALE));
@@ -159,6 +163,7 @@ export async function purchaseItemCommitments(q: Db | Tx, itemIds: number[]) {
   const allocations = await q.select().from(importAllocations).where(inArray(importAllocations.itemId, itemIds)).orderBy(importAllocations.id);
   const parcels = allocations.length ? await q.select({ parcel: importParcels, shipment: shipments }).from(importParcels)
     .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId)).where(inArray(importParcels.allocationId, allocations.map((a) => a.id))) : [];
+  const transit = await q.select().from(importTransitParcels).where(inArray(importTransitParcels.itemId, itemIds));
   const orderLines = allocations.some((a) => a.orderLineId) ? await q.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId }).from(inquiryLines)
     .where(inArray(inquiryLines.id, allocations.flatMap((a) => a.orderLineId ? [a.orderLineId] : []))) : [];
   const saleRows = allocations.some((a) => a.saleLineId) ? await q.select({ id: saleLines.id, saleId: saleLines.saleId }).from(saleLines)
@@ -181,6 +186,14 @@ export async function purchaseItemCommitments(q: Db | Tx, itemIds: number[]) {
       const order = orderLines.find((l) => l.id === a.orderLineId);
       const sale = saleRows.find((l) => l.id === a.saleLineId);
       detail.push(`${a.quantity} ${order ? `asignadas al pedido ${order.inquiryId}` : sale ? `apartadas para la venta ${sale.saleId}` : "para uso personal"}`);
+    }
+    // Unidades que viajan o esperan en Miami: ya salieron del proveedor, no se pueden quitar de la compra.
+    const legs = transit.filter((t) => t.itemId === itemId);
+    const inMiamiRoute = legs.reduce((n, t) => n + t.quantity - t.forwarded, 0);
+    const finalShipped = own.reduce((n, a) => n + shippedBy(a.id), 0);
+    if (inMiamiRoute > 0) {
+      detail.push(`${inMiamiRoute} en el tramo Japón → Miami`);
+      committed = Math.max(committed, finalShipped + inMiamiRoute);
     }
     out.set(itemId, { committed, detail, allocations: own, shippedBy });
   }
@@ -309,6 +322,23 @@ async function dispatchedCosts(tx: Tx, itemIds: number[]) {
       const current = byItem.get(itemId) ?? { quantity: 0, amount: 0 };
       byItem.set(itemId, { quantity: current.quantity + quantity, amount: current.amount + shares[index] });
     });
+  }
+  // Tramos Japón → Miami: su envío e impuestos se reparten por unidad entre los renglones que viajaron (las unidades no suman: ya cuentan en el despacho final).
+  const legs = await tx.selectDistinct({ shipment: importTransitParcels.shipmentId }).from(importTransitParcels).where(inArray(importTransitParcels.itemId, itemIds));
+  if (legs.length) {
+    const legRows = await tx.select({ shipment: shipments, itemId: importTransitParcels.itemId, quantity: importTransitParcels.quantity }).from(importTransitParcels)
+      .innerJoin(shipments, eq(shipments.id, importTransitParcels.shipmentId)).where(inArray(importTransitParcels.shipmentId, legs.map((l) => l.shipment))).orderBy(importTransitParcels.id);
+    for (const { shipment: legId } of legs) {
+      const units = legRows.filter((r) => r.shipment.id === legId);
+      const leg = units[0].shipment;
+      if (leg.status === "preparando" || leg.freightMinor === null) return fail(409, "order_rule", `Registrá la salida y el envío del tramo a Miami «${leg.label}» antes de cerrar la compra (los impuestos pueden ser cero).`);
+      const shares = allocateProportional(leg.freightMinor + (leg.customsMinor ?? 0), units.map((r) => r.quantity));
+      units.forEach(({ itemId }, index) => {
+        if (!itemIdsInPurchase.has(itemId)) return;
+        const current = byItem.get(itemId) ?? { quantity: 0, amount: 0 };
+        byItem.set(itemId, { quantity: current.quantity, amount: current.amount + shares[index] });
+      });
+    }
   }
   return byItem;
 }

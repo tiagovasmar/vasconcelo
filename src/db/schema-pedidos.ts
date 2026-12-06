@@ -249,10 +249,19 @@ export const shipments = pgTable("shipments", {
   freightUsdMinor: ms("freight_usd_minor"),
   freightRate10k: ms("freight_rate_10k"),
   customsMinor: ms("customs_minor"),
+  /** Tramo: argentina (llega a Argentina; el de siempre) | miami (Japón → depósito de Miami; sus unidades siguen después en un despacho a Argentina). */
+  leg: text("leg").notNull().default("argentina"),
+  /** Moneda en la que se pagó el envío (USD | JPY | ARS) y su importe original; `freight_minor` guarda siempre los pesos que se reparten. */
+  freightCurrency: text("freight_currency"),
+  freightOriginalMinor: ms("freight_original_minor"),
+  /** Igual para los impuestos: moneda, importe original y pesos por unidad × 10.000. `customs_minor` guarda los pesos. */
+  customsCurrency: text("customs_currency"),
+  customsOriginalMinor: ms("customs_original_minor"),
+  customsRate10k: ms("customs_rate_10k"),
   createdAt: ms("created_at").notNull(),
   createdByEmail: text("created_by_email").notNull(),
   updatedAt: ms("updated_at").notNull(),
-});
+}, (t) => [check("shipments_leg", sql`${t.leg} in ('argentina', 'miami')`)]);
 
 export const shipmentItems = pgTable(
   "shipment_items",
@@ -324,11 +333,12 @@ export const costPurchases = pgTable("cost_purchases", {
   orderedAt: ms("ordered_at"),
   supplier: text("supplier").notNull(),
   purchasedAt: ms("purchased_at").notNull(),
-  /** Moneda del precio original: RMB | USD | ARS. */
+  /** Moneda del precio original: RMB | JPY | USD | ARS. */
   currency: text("currency").notNull(),
   /** Cotización usada: pesos por unidad de la moneda × 10.000 (null si la moneda es ARS). */
   rateToArs10k: ms("rate_to_ars_10k"),
   rateNote: text("rate_note"),
+  /** Unidades de la moneda original por USD × 10.000 (RMB o JPY; el nombre de la columna es histórico). */
   rmbPerUsd10k: ms("rmb_per_usd_10k"),
   usdToArs10k: ms("usd_to_ars_10k"),
   paidUsdMinor: ms("paid_usd_minor"),
@@ -437,6 +447,23 @@ export const importReservations = pgTable("import_reservations", {
 }, (t) => [
   index("import_reservations_source_idx").on(t.sourceParcelId),
   uniqueIndex("import_reservations_held_idx").on(t.heldParcelId),
+]);
+
+/**
+ * Unidades de un renglón de compra que viajan en un tramo Japón → Miami (`shipments.leg = 'miami'`). Se cuentan por renglón (no por destino):
+ * los destinos pueden cambiar mientras viajan. `forwarded` = cuántas de esas unidades ya salieron de Miami en un despacho a Argentina.
+ */
+export const importTransitParcels = pgTable("import_transit_parcels", {
+  id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+  shipmentId: text("shipment_id").notNull().references(() => shipments.id, { onDelete: "cascade" }),
+  itemId: integer("item_id").notNull().references(() => costPurchaseItems.id, { onDelete: "cascade" }),
+  quantity: integer("quantity").notNull(),
+  forwarded: integer("forwarded").notNull().default(0),
+  createdAt: ms("created_at").notNull(),
+}, (t) => [
+  uniqueIndex("import_transit_parcels_unique").on(t.shipmentId, t.itemId),
+  index("import_transit_parcels_item_idx").on(t.itemId),
+  check("import_transit_parcels_qty", sql`${t.quantity} > 0 and ${t.forwarded} >= 0 and ${t.forwarded} <= ${t.quantity}`),
 ]);
 
 /**

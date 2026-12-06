@@ -2,7 +2,7 @@ import { awaitingWholesaleWhatsapp, WHATSAPP_ORDER_STATUS } from "@/features/may
 import { resolveWholesaleWhatsappCustomer } from "@/features/customers/service";
 import { holdState } from "@/features/importaciones/hold-state";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
-import { importShipmentItems } from "@/features/importaciones/tracking";
+import { importShipmentItems, transitRowsForLines } from "@/features/importaciones/tracking";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -150,13 +150,15 @@ export async function lineProgress(q: Db | Tx, inquiryId: string): Promise<LineP
   const lines = await q.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, inquiryId)).orderBy(inquiryLines.id);
   if (!lines.length) return [];
   const ids = lines.map((l) => l.id);
-  const [legacy, dl, imports, lostRows] = await Promise.all([
+  const [legacy, dl, imports, lostRows, miami] = await Promise.all([
     q.select({ lineId: shipmentItems.lineId, qty: shipmentItems.quantity, id: shipments.id, label: shipments.label, status: shipments.status }).from(shipmentItems).innerJoin(shipments, eq(shipments.id, shipmentItems.shipmentId)).where(inArray(shipmentItems.lineId, ids)),
     q.select({ lineId: lineDeliveries.lineId, qty: sql<number>`sum(${lineDeliveries.quantity})::int` }).from(lineDeliveries).where(inArray(lineDeliveries.lineId, ids)).groupBy(lineDeliveries.lineId),
     importShipmentItems(q, { lineIds: ids }),
     q.select({ lineId: orderLossLines.lineId, quantity: orderLossLines.quantity, arrived: orderLossLines.arrivedQuantity }).from(orderLossLines).innerJoin(orderLosses, eq(orderLosses.id, orderLossLines.lossId)).where(and(inArray(orderLossLines.lineId, ids), sql`${orderLosses.voidedAt} is null`)),
+    transitRowsForLines(q, ids),
   ]);
-  const sh = [...legacy, ...imports.flatMap((r) => {
+  // Unidades que viajan Japón → Miami (o esperan en Miami) cuentan como en camino hasta que salen en un despacho a Argentina.
+  const sh = [...legacy, ...miami, ...imports.flatMap((r) => {
     if (r.status !== "recibido_argentina") return [r];
     return [
       { ...r, qty: r.accepted },
