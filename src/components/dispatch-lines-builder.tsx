@@ -25,6 +25,8 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId 
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showIssues, setShowIssues] = useState(false);
+  const labelRef = useRef<HTMLInputElement>(null);
   const key = useRef(newKey());
   const prefix = shipmentId ? `add-${shipmentId}` : "nuevo";
 
@@ -39,8 +41,29 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId 
     return !Number.isInteger(n) || n < 0 || n > item.pending;
   });
   const total = chosen.reduce((n, c) => n + c.quantity, 0);
+  const labelMissing = !shipmentId && label.trim().length < 2;
+  // Lo que impide revisar, dicho en palabras: antes el botón quedaba gris sin explicar por qué (p. ej. sin nombre del despacho o con una cantidad inválida en una compra plegada).
+  const issues = [
+    ...(chosen.length === 0 ? ["Elegí al menos una cantidad en algún producto."] : []),
+    ...(labelMissing ? ["Escribí el nombre del despacho (al menos 2 letras)."] : []),
+    ...invalid.map((item) => {
+      const p = purchases.find((x) => x.items.includes(item))!;
+      return `«${item.title}» de ${p.reference ?? p.id}: escribiste ${qty[item.itemId]}, el máximo pendiente es ${item.pending}.`;
+    }),
+  ];
   const matching = purchases.filter((p) => `${p.supplier} ${p.reference ?? ""} ${p.id} ${p.items.map((i) => i.title).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
 
+  function startReview() {
+    if (issues.length) {
+      setShowIssues(true);
+      const bad = invalid[0] ? purchases.find((x) => x.items.includes(invalid[0])) : undefined;
+      if (bad) setOpen((old) => old.includes(bad.id) ? old : [...old, bad.id]);
+      if (labelMissing) labelRef.current?.focus();
+      return;
+    }
+    setShowIssues(false);
+    setReview(true);
+  }
   function set(itemId: number, value: string) {
     key.current = newKey();
     setReview(false);
@@ -88,7 +111,9 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId 
     <summary className="cursor-pointer text-sm font-semibold">{shipmentId ? "Sumar productos de compras" : "Nuevo despacho: elegí productos y cantidades"}</summary>
     <div className="mt-2 space-y-3">
       {!shipmentId && <label className="block text-sm font-semibold">Nombre del despacho
-        <input className="block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 font-normal" required minLength={2} maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ej.: Despacho 1 · depósito Shenzhen" />
+        <input ref={labelRef} aria-invalid={showIssues && labelMissing} aria-describedby={showIssues && labelMissing ? `${prefix}-label-error` : undefined}
+          className={`block min-h-11 w-full rounded-md border bg-white px-3 font-normal ${showIssues && labelMissing ? "border-vermilion ring-2 ring-vermilion/30" : "border-ink/40"}`} required minLength={2} maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ej.: Despacho 1 · depósito Shenzhen" />
+        {showIssues && labelMissing && <span id={`${prefix}-label-error`} className="block text-xs font-normal text-vermilion">Falta el nombre del despacho.</span>}
       </label>}
       <p className="text-xs text-ink/75">Desplegá cada compra y escribí cuántas unidades de cada producto viajan en este despacho. Lo que no elijas queda pendiente para otro despacho. Las unidades apartadas para clientes viajan primero y conservan su vínculo.</p>
       {purchases.length > 4 && <label className="block text-sm">Buscar compras o productos
@@ -145,9 +170,13 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId 
           </ul>
         </>}
       </div>
+      {showIssues && issues.length > 0 && <div role="alert" className="rounded-lg border border-vermilion/40 bg-vermilion/5 p-3 text-sm" data-testid="despacho-faltantes">
+        <p className="font-semibold text-vermilion">Antes de revisar, completá:</p>
+        <ul className="ml-4 list-disc">{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+      </div>}
       {error && <p role="alert" className="text-sm text-vermilion">{error}</p>}
       {!review
-        ? <button type="button" disabled={!chosen.length || invalid.length > 0 || (!shipmentId && label.trim().length < 2)} onClick={() => setReview(true)} className="min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-paper disabled:opacity-50">Revisar despacho ({total} u.)</button>
+        ? <button type="button" onClick={startReview} className="min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-paper">Revisar despacho ({total} u.)</button>
         : <div className="flex flex-wrap items-center gap-3">
           <button type="button" disabled={busy} onClick={save} className="min-h-11 rounded-lg bg-emerald px-4 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : shipmentId ? `Confirmar y sumar ${total} u.` : `Confirmar y crear despacho (${total} u.)`}</button>
           <button type="button" disabled={busy} onClick={() => setReview(false)} className="min-h-11 px-2 text-sm underline">Volver a editar</button>

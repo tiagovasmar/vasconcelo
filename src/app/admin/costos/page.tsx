@@ -4,6 +4,7 @@ import { AdminForm } from "@/components/admin-form";
 import { getDb } from "@/db/client";
 import { currentAccountingMonth, parseAccountingPeriod } from "@/features/contabilidad/period";
 import { profitReport } from "@/features/costos/service";
+import { staleCostRows } from "@/features/admin/pendientes";
 import { formatUSD } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
@@ -22,6 +23,9 @@ export default async function AdminCostos({ searchParams }: { searchParams: Prom
   const { period, error } = desde || hasta || sp.todo === "1" ? parseAccountingPeriod(desde, hasta) : { period: currentAccountingMonth().period, error: null };
   const report = await profitReport(db, period);
   const commissionSales = report.rows.filter((r) => r.kind === "venta");
+  // Lista filtrada del aviso del inicio: ventas con costo pendiente hace más de N días (se recalcula en cada visita: al completar el costo sale sola).
+  const staleDays = one(sp.costo) === "pendiente" && /^\d{1,3}$/.test(one(sp.dias)) ? Number(one(sp.dias)) : null;
+  const rows = staleDays === null ? report.rows : staleCostRows(report.rows, undefined, staleDays);
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño · privado</p>
@@ -37,11 +41,14 @@ export default async function AdminCostos({ searchParams }: { searchParams: Prom
           <button className="min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-paper">Filtrar</button>
         </form>
         <div className="mt-4"><AdminAccountingSummary report={report} /></div>
+        {staleDays !== null && <p className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-gold bg-gold/15 p-3 text-sm" data-testid="filtro-costo-pendiente">
+          <span><b>{rows.length}</b> {rows.length === 1 ? "venta" : "ventas"} con costo pendiente hace más de {staleDays} días (desde la fecha de la venta).</span>
+          <Link href="/admin/costos?todo=1" className="font-semibold underline">Quitar filtro</Link></p>}
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[880px] text-sm">
             <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 pr-2">Operación</th><th className="pr-2 text-right">Venta</th><th className="pr-2 text-right">Descuento</th><th className="pr-2 text-right">Costo</th><th className="pr-2 text-right">Comisión</th><th className="pr-2 text-right">Cobrado</th><th className="text-right">Ganancia</th></tr></thead>
             <tbody>
-              {report.rows.map((r) => (
+              {rows.map((r) => (
                 <tr key={`${r.kind}-${r.ref}`} className="border-t border-ink/10 align-top" data-testid="ganancia-fila">
                   <td className="py-1.5 pr-2"><Link href={r.wholesale ? `/admin/pedidos/${r.wholesale.reference}#admin-mayorista-costos` : r.kind === "venta" ? "/admin/ventas" : `/admin/pedidos/${r.ref}`} className="font-mono text-xs underline">{r.ref}</Link> <span className="text-xs text-ink/75">{r.day}</span><span className="block text-xs text-ink/75">{r.label}</span></td>
                   <td className="pr-2 text-right tabular-nums">{formatARS(r.revenueMinor)}</td>
@@ -52,7 +59,7 @@ export default async function AdminCostos({ searchParams }: { searchParams: Prom
                   <td className="text-right font-semibold tabular-nums">{r.wholesale?.profitUsd != null ? <>{formatUSD(r.wholesale.profitUsd)}{!r.wholesale.complete && <span className="block text-xs font-normal">Preliminar</span>}</> : r.profitMinor === null ? "—" : formatARS(r.profitMinor)}</td>
                 </tr>
               ))}
-              {report.rows.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-ink/75">No hay operaciones en el período.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-ink/75">{staleDays !== null ? "No quedan ventas con costo pendiente viejo." : "No hay operaciones en el período."}</td></tr>}
             </tbody>
           </table>
         </div>

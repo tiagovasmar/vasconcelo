@@ -9,8 +9,10 @@ import { quoteAmount } from "@/lib/taobao-quote";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 import { PurchaseForm } from "@/components/purchase-form";
-import { AdminRecordDelete } from "@/components/admin-record-delete";
+import { AdminPurchaseDelete } from "@/components/admin-purchase-delete";
+import { purchaseArchiveModes, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { AdminPurchaseDispatches } from "@/components/admin-purchase-dispatches";
+import { AdminShoppingList, ComprasNav } from "@/components/admin-shopping-list";
 
 const field = "w-full min-w-0 rounded-lg border border-ink/40 bg-white p-2.5";
 const dateOf = (date: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(date);
@@ -19,6 +21,11 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   await requireAdmin("/admin/compras");
   const params = await searchParams;
   const get = (key: string) => typeof params[key] === "string" ? params[key] : "";
+  if (get("vista") === "lista") {
+    const raw = params.pedido;
+    const selected = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id));
+    return <AdminShoppingList selected={[...new Set(selected)]} draft={get("borrador") === "1"} />;
+  }
   if (get("vista") === "despachos") return <AdminPurchaseDispatches selectedPurchase={get("compra")} showCustomerDispatches={get("clientes") === "1"} />;
   const q = get("q").trim().toLowerCase();
   const supplier = get("proveedor").trim().toLowerCase();
@@ -48,12 +55,14 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
     (!q || [p.id, p.reference, p.supplier, ...p.items.map((i) => labels.get(i.productId))].some((v) => v?.toLowerCase().includes(q))) &&
     (!supplier || p.supplier.toLowerCase().includes(supplier)) && (!from || dateOf(p.purchasedAt) >= from) && (!to || dateOf(p.purchasedAt) <= to) &&
     (!status || (status === p.stage || status === p.status)) && (!awaitingReceipt || p.awaitingReceipt));
+  const deps = await purchaseDependencies(db, purchases.map((p) => p.id));
+  const modes = archived ? await purchaseArchiveModes(db, purchases.map((p) => p.id)) : new Map<string, string>();
   return (
     <div className="mx-auto max-w-[1080px] space-y-6 px-4 py-8 sm:px-8">
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
-        <nav aria-label="Compras e importaciones" className="mt-2 flex flex-wrap gap-4 text-sm font-semibold"><span aria-current="page" className="min-h-11 content-center">Compras</span><Link href="/admin/compras?vista=despachos" className="min-h-11 content-center underline">Despachos agrupados</Link></nav>
+        <ComprasNav current="compras" />
         <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Si viajaron varias compras juntas, usá Despachos agrupados.</p>
       </header>
       <details open={get("nueva") === "1" || undefined} className="rounded-xl border border-ink/20 bg-white p-4">
@@ -68,7 +77,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
           <h2 className="text-lg font-semibold">{archived ? "Compras eliminadas" : "Compras registradas"}</h2>
           <Link href={archived ? "/admin/compras" : "/admin/compras?eliminadas=1"} className="min-h-11 content-center text-sm font-semibold underline">{archived ? "Volver a compras" : "Ver eliminadas"}</Link>
         </div>
-        {archived && <p className="mt-2 text-sm text-ink/75">Estos registros se quitaron de la lista principal. Sus costos, pagos y movimientos de stock se conservan. Podés restaurarlos.</p>}
+        {archived && <p className="mt-2 text-sm text-ink/75">Compras eliminadas (sin movimientos) y archivadas (con movimientos conservados). Ninguna anula costos, pagos, ventas ni stock. Podés restaurarlas.</p>}
         {awaitingReceipt && <p className="mt-2 text-sm"><b>Compras por recibir</b> · <Link href="/admin/compras" className="underline">Quitar filtro</Link></p>}
         <form className="my-4 grid gap-3 sm:grid-cols-3">
           {archived && <input type="hidden" name="eliminadas" value="1" />}
@@ -99,7 +108,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             <div className="flex flex-col items-end gap-2">
               <span className="rounded-full bg-paper-2 px-3 py-1 text-xs">{stages[p.stage]} · {p.status === "confirmada" ? "Costos cerrados" : "Costos abiertos"}</span>
               {p.managedImport && !archived && p.stage !== "finalizada" && <Link href={`/admin/compras/${p.id}#operaciones`} className="min-h-10 content-center text-sm font-semibold underline">Recibir o reservar</Link>}
-              <AdminRecordDelete kind="purchase" recordId={p.id} archived={archived} />
+              <AdminPurchaseDelete purchaseId={p.id} archived={archived} mode={modes.get(p.id)} deps={deps.get(p.id) ?? []} compact />
             </div>
           </li>;
           })}

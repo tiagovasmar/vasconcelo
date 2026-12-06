@@ -14,6 +14,8 @@ import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { AccessLinkButton } from "@/components/access-link-button";
 import { AdminWholesaleOrder, AdminWholesaleTracking } from "@/components/admin-wholesale-order";
+import { AdminOrderAssignments, travelState } from "@/components/admin-order-assignments";
+import { effectiveWholesaleCosts, orderAssignmentView, reconciledCategories } from "@/features/importaciones/order-assignments";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
@@ -79,6 +81,9 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const [wholesaleCosts, saleCommission, wholesaleLogistics] = track?.kind === "mayorista"
     ? await Promise.all([listWholesaleOrderCosts(db, id), linkedSaleCommission(db, id), wholesaleOrderLogistics(db, id, track.stage)])
     : [[], 0, null] as const;
+  const assignmentView = !review && track && kind !== "stock" && !track.cancelledAt ? await orderAssignmentView(db, id) : null;
+  const reconciled = kind === "mayorista" ? (await reconciledCategories(db, [id])).get(id) ?? [] : [];
+  const effective = effectiveWholesaleCosts(wholesaleCosts, assignmentView?.costs, reconciled, id);
   const [additions, additionBlock] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id)]) : [[], null] as const;
   const additionsById = new Map(additions.map((a) => [a.id, a]));
   const [productChecks, galleries, savedPrices] = kind === "mayorista" ? await Promise.all([
@@ -201,10 +206,12 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           ]} submit="Guardar contacto" ok="Contacto guardado." idempotent={false} resetAfterSave={false} /></div>
         </details>
       </section>}
-      {!review && track && kind === "mayorista" && <AdminWholesaleOrder id={id}
+      {assignmentView && <AdminOrderAssignments id={id} view={assignmentView} progress={items} conflicts={effective.conflicts} replaced={effective.replaced}
+        manualCategories={[...new Set(wholesaleCosts.filter((c) => c.voidedAt === null).map((c) => c.category))]} chargedShippingMinor={kind === "mayorista" ? track?.shippingCostMinor ?? null : null} />}
+      {!review && track && kind === "mayorista" && <AdminWholesaleOrder id={id} resultCosts={effective.costs}
         costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
         refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission}
-        logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} />}
+        logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} travel={travelState(items)} />}
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
         <h2 id="productos-mayoristas" className={h2}>{review ? "Productos solicitados" : "Productos del pedido"}</h2>
         {!review && <p className="mt-1 text-xs text-ink/75">Marcá cada producto cuando hayas pedido la cantidad indicada al proveedor. Las notas son internas.</p>}

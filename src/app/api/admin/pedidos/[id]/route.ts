@@ -15,6 +15,7 @@ import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks
 import { setDirectShippingCost } from "@/features/mayorista/directo";
 import { addNote, cancelOrder, confirmWholesaleWhatsapp, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { SaleError } from "@/features/sales/errors";
+import { assignPurchaseUnits, dismissSuggestion, reconcileWholesaleCosts, unassignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { adminAction } from "@/server/admin-api";
 
 export const runtime = "nodejs";
@@ -60,6 +61,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "wholesale_void_cost": return voidWholesaleCost(db, id, b, actor);
         case "wholesale_guide": return setWholesaleGuide(db, id, b, Date.now(), actor);
         case "wholesale_contact": return updateWholesaleContact(db, id, b, actor);
+        case "assign_purchase": return assignPurchaseUnits(db, { ...b, inquiryId: id, itemId: Number(b.itemId), orderLineId: Number(b.orderLineId) }, actor);
+        case "unassign_purchase": return unassignPurchaseUnits(db, { ...b, allocationId: Number(b.allocationId) }, actor);
+        case "dismiss_suggestion": return dismissSuggestion(db, { suggestionId: Number(b.suggestionId) });
+        case "reconcile_costs": return reconcileWholesaleCosts(db, id, b, actor);
         case "apply_cost": return applyLineCost(db, { refKind: "order_line", refId: b.lineId, unitCostMinor: b.unitCostMinor ?? undefined }, actor);
         default: throw new SaleError(400, "invalid_input", "Acción desconocida.");
       }

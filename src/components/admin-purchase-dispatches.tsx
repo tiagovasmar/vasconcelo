@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
+import { ComprasNav } from "@/components/admin-shopping-list";
 import { DispatchReceiveForm } from "@/components/dispatch-receive-form";
 import { WholesaleDispatchForm } from "@/components/wholesale-dispatch-form";
 import { catalog } from "@/content/catalog";
 import { dispatchablePurchases } from "@/features/importaciones/dispatch-lines";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
-import { allocateProportional, expenseShares, itemBaseCostMinor, listPurchases } from "@/features/costos/service";
+import { expenseShares, itemBaseCostMinor, listPurchases } from "@/features/costos/service";
 import { formatUSD } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 import { listShipments, shippableLines, shipmentPurchaseContents } from "@/features/pedidos/envios";
+import { shipmentSplits, summarizeSplit, type ShipmentSplit } from "@/features/importaciones/order-assignments";
 import { SHIPMENT_LABEL, SHIPMENT_STATUSES, shipmentRank, type ShipmentStatus } from "@/features/pedidos/etapas";
 
 const card = "mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5";
@@ -23,8 +25,8 @@ const DESTINATION: Record<string, string> = { reventa: "Stock libre", encargo: "
 /** Envíos internacionales agrupados: llevan artículos de varios encargos o pedidos mayoristas. Avanzarlos refleja el viaje SOLO en los artículos (y cantidades) que viajaron en cada uno. */
 export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDispatches }: { selectedPurchase?: string; showCustomerDispatches: boolean }) {
   const db = getDb();
-  const [shipments, lines, purchases, records, contents] = await Promise.all([
-    listShipments(db), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db),
+  const [shipments, lines, purchases, records, contents, splits] = await Promise.all([
+    listShipments(db), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db),
   ]);
   const productById = new Map(catalog.products.map((product) => [product.id, product]));
   const costsByItem = new Map(records.flatMap((purchase) => {
@@ -62,12 +64,6 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
     const customs = s.customsMinor ?? Math.round(totals.customs);
     const totalCost = Math.round(totals.purchase) + freight + customs;
     const costsPending = (s.freightMinor === null && freight === 0) || (s.customsMinor === null && customs === 0);
-    const orders = s.importedUnits === 0
-      ? [...Map.groupBy(s.items, (item) => item.inquiryId)].sort(([a], [b]) => a.localeCompare(b))
-      : [];
-    const units = orders.map(([, items]) => items.reduce((sum, item) => sum + item.quantity, 0));
-    const shippingShares = s.freightMinor === null || !orders.length ? [] : allocateProportional(s.freightMinor, units);
-    const customsShares = s.customsMinor === null || !orders.length ? [] : allocateProportional(s.customsMinor, units);
     const intermediateOptions = (["enviado_proveedor", "recibido_origen"] as const)
       .filter((x) => shipmentRank(x) > shipmentRank(s.status)).map((x) => ({ value: x, label: SHIPMENT_LABEL[x] }));
     const arrived = s.status === "recibido_argentina";
@@ -155,20 +151,9 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
           )}
         </details>
         <details className={detailBox}>
-          <summary className="cursor-pointer font-semibold">Envío y aduana</summary>
+          <summary className="cursor-pointer font-semibold">Envío, impuestos y reparto del despacho</summary>
           <div className="mt-3 space-y-3">
-            {orders.length > 0 && <div>
-              <h4 className="font-semibold">Envío y aduana por pedido</h4>
-              <p className="text-xs text-ink/75">Reparto según las unidades que viajan en este despacho.</p>
-              <ul className="mt-2 divide-y divide-ink/10">
-                {orders.map(([id], index) => <li className="flex flex-wrap gap-x-4 py-1.5" key={id}>
-                  <Link href={`/admin/pedidos/${id}`} className="font-semibold underline">{id}</Link>
-                  <span>{units[index]} u.</span>
-                  <span>Envío {shippingShares[index] === undefined ? "pendiente" : formatARS(shippingShares[index])}</span>
-                  <span>Aduana {customsShares[index] === undefined ? "pendiente" : formatARS(customsShares[index])}</span>
-                </li>)}
-              </ul>
-            </div>}
+            {splits.get(s.id) && splits.get(s.id)!.units > 0 && <SplitTable split={splits.get(s.id)!} />}
             {rows.length > 0 && <><dl className="grid gap-3 text-sm sm:grid-cols-3">
               {[
                 ["Compras y comisiones", formatARS(Math.round(totals.purchase))],
@@ -182,7 +167,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
               <AdminForm key={`${s.freightUsdMinor}/${s.freightRate10k}/${s.customsMinor}`} endpoint={EP} fixed={{ action: "costs", shipmentId: s.id, keepLegacyFreight: s.freightUsdMinor === null && s.freightMinor !== null }} fields={[
                 { name: "freightUsdMinor", label: "Costo de envío (USD)", type: "usd", defaultValue: amount(s.freightUsdMinor), help: s.freightUsdMinor === null && s.freightMinor !== null ? `Envío anterior guardado en pesos: ${formatARS(s.freightMinor)}.` : undefined },
                 { name: "freightRateText", label: "Cotización del envío (ARS por USD)", defaultValue: s.freightRate10k === null ? "" : String(s.freightRate10k / 10_000), help: "Si la dejás vacía se usa la cotización vigente de la tienda." },
-                { name: "customsMinor", label: "Costo de aduana (ARS)", type: "pesos", defaultValue: amount(s.customsMinor) },
+                { name: "customsMinor", label: "Total de impuestos y aduana (ARS)", type: "pesos", defaultValue: amount(s.customsMinor), help: "Dejalo vacío mientras no tengas el importe: figura Pendiente. Se reparte entre todas las unidades del despacho." },
               ]} submit="Guardar costos del despacho" />
             </div>
 
@@ -235,7 +220,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Compras e importaciones</h1>
-      <nav aria-label="Compras e importaciones" className="mt-2 flex flex-wrap gap-4 text-sm font-semibold"><Link href="/admin/compras" className="min-h-11 content-center underline">Compras</Link><span aria-current="page" className="min-h-11 content-center">Despachos agrupados</span></nav>
+      <ComprasNav current="despachos" />
 
       <section className={card} aria-label="Crear un despacho" id="crear-despacho-compras">
         <h2 className="text-lg font-semibold">Armar un despacho</h2>
@@ -264,4 +249,31 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
       </details>}
     </div>
   );
+}
+
+/** Reparto del envío y de los impuestos entre las unidades que viajan: por producto y por destino (pedidos, stock propio, ventas), con la verificación de la suma. */
+function SplitTable({ split }: { split: ShipmentSplit }) {
+  const { byProduct, byOwner } = summarizeSplit(split);
+  const cell = (minor: number | null) => minor === null ? "Pendiente" : formatARS(minor);
+  const table = (title: string, rows: Array<{ label: string; units: number; freight: number | null; customs: number | null; href?: string | null }>, testId: string) => <div>
+    <h4 className="font-semibold">{title}</h4>
+    <table className="mt-1 w-full text-sm" data-testid={testId}>
+      <thead><tr className="text-left text-xs text-ink/70"><th className="py-1">{title.startsWith("Por producto") ? "Producto" : "Destino"}</th><th className="text-right">Unidades</th><th className="text-right">Envío</th><th className="text-right">Impuestos</th></tr></thead>
+      <tbody className="divide-y divide-ink/10">{rows.map((r) => <tr key={r.label}>
+        <td className="py-1">{r.href ? <Link href={r.href} className="underline">{r.label}</Link> : r.label}</td>
+        <td className="text-right tabular-nums">{r.units} <span className="text-xs text-ink/60">({r.units}/{split.units})</span></td>
+        <td className="text-right tabular-nums">{cell(r.freight)}</td><td className="text-right tabular-nums">{cell(r.customs)}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
+  return <div className="space-y-3" data-testid="reparto-despacho">
+    <p className="text-xs text-ink/75">Cada gasto se reparte entre las {split.units} unidades que viajan en este despacho (stock propio y unidades de pedidos). Cada pedido toma la parte de sus unidades.</p>
+    {table("Por destino", byOwner, "reparto-por-destino")}
+    {table("Por producto", byProduct, "reparto-por-producto")}
+    <p className="text-xs" data-testid="reparto-verificacion">
+      Verificación: envío {split.freightMinor === null ? "pendiente" : `${formatARS(split.freightCheck ?? 0)} repartidos de ${formatARS(split.freightMinor)} cargados ${split.freightCheck === split.freightMinor ? "✓" : "✗"}`}
+      {" · "}impuestos {split.customsMinor === null ? "pendientes" : `${formatARS(split.customsCheck ?? 0)} repartidos de ${formatARS(split.customsMinor)} cargados ${split.customsCheck === split.customsMinor ? "✓" : "✗"}`}
+      {split.freightUsdMinor !== null && ` · envío original ${formatUSD(split.freightUsdMinor)}`}
+    </p>
+  </div>;
 }

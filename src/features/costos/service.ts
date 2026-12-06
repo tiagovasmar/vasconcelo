@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
-  customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importReservations, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
+  customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions, importReservations, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
 } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import type { Actor } from "@/features/catalog/overrides";
@@ -15,6 +15,7 @@ import { accountingDateFilter, accountingDay, saleAccountingDay, type Accounting
 import { wholesaleResult } from "@/features/pedidos/mayorista-costos";
 import { listProductCosts } from "./product-costs";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
+import { effectiveCostsFor } from "@/features/importaciones/order-assignments";
 
 /**
  * Costos PRIVADOS (solo panel). Nada de este módulo se importa desde páginas públicas ni rutas de clientes.
@@ -79,6 +80,8 @@ export const PurchaseSchema = z.object({
     /** Solo manual: centavos por posición de artículo (0-based). */
     manual: z.record(z.string(), z.number().int().min(0)).nullish().transform((v) => v ?? null),
   })).max(20).default([]),
+  /** Lista de compra: para qué líneas de pedido se pensó cada producto. Es una sugerencia que se revisa en el pedido; no asigna unidades. */
+  suggestions: z.array(z.object({ productId: z.string().min(1).max(80), orderLineId: z.number().int().positive(), quantity: z.number().int().min(1).max(1_000_000) })).max(300).default([]),
   idempotencyKey: KEY,
 }).refine((v) => v.currency === "ARS" || v.rateToArs10k !== null, { message: "Cargá la cotización usada para convertir a pesos.", path: ["rateToArs10k"] });
 
@@ -125,22 +128,15 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
     if (options.editId) {
       if (!again) return fail(404, "not_found", "La compra no existe.");
       if (again.status !== "borrador") return fail(409, "order_rule", "El costo de esta compra ya se cerró.");
-      const existing = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id)).orderBy(costPurchaseItems.id);
-      const sameShape = existing.length === v.items.length && existing.every((i, k) => i.productId === v.items[k].productId && i.quantity === v.items[k].quantity);
-      if (sameShape) {
-        for (const [k, i] of existing.entries()) await tx.update(costPurchaseItems).set({ unitPriceOriginalMinor: v.items[k].unitPriceOriginalMinor }).where(eq(costPurchaseItems.id, i.id));
-      } else {
-        const [allocation] = await tx.select({ id: importAllocations.id }).from(importAllocations).where(inArray(importAllocations.itemId, existing.map((i) => i.id))).limit(1);
-        if (allocation) return fail(409, "order_rule", "Quitá las asignaciones del borrador antes de cambiar productos o cantidades.");
-        await tx.delete(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id));
-      }
-      if (!sameShape) await tx.insert(costPurchaseItems).values(v.items.map((i) => ({ purchaseId: id, ...i })));
+      const positions = await reconcilePurchaseItems(tx, id, v.items);
+      for (const e of expenses) if (e.manual) e.manual = Object.fromEntries(Object.entries(e.manual).map(([k, minor]) => [String(positions[Number(k)]), minor]));
       await tx.update(costPurchases).set({ ...fields, managedImport: again.managedImport || Boolean(options.managedImport) }).where(eq(costPurchases.id, id));
       await tx.delete(costExpenses).where(eq(costExpenses.purchaseId, id));
     } else {
       if (again) return { id, replayed: true };
       await tx.insert(costPurchases).values({ id, ...fields, managedImport: options.managedImport ?? false, createdAt: now, createdByEmail: actor.email });
-      await tx.insert(costPurchaseItems).values(v.items.map((i) => ({ purchaseId: id, ...i })));
+      const created = await tx.insert(costPurchaseItems).values(v.items.map((i) => ({ purchaseId: id, ...i }))).returning({ id: costPurchaseItems.id, productId: costPurchaseItems.productId, quantity: costPurchaseItems.quantity });
+      if (v.suggestions.length) await saveSuggestions(tx, id, created, v.suggestions, now);
     }
     if (expenses.length) await tx.insert(costExpenses).values(expenses.map((e) => ({
       purchaseId: id, kind: e.kind, description: e.description, amountMinor: e.amountMinor, certainty: e.certainty,
@@ -148,6 +144,129 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
     })));
     return { id, replayed: false };
   });
+}
+
+type PurchaseItemInput = { productId: string; quantity: number; unitPriceOriginalMinor: number };
+const productTitle = (productId: string) => catalog.products.find((p) => p.id === productId)?.title ?? productId;
+
+/**
+ * Unidades de un renglón que ya no se pueden quitar de la compra: las apartadas para pedidos, ventas o uso personal, y las de reventa que ya están en un despacho
+ * (viajando, recibidas o revisadas). Las de reventa sin despachar sí se pueden quitar.
+ */
+export async function purchaseItemCommitments(q: Db | Tx, itemIds: number[]) {
+  const out = new Map<number, { committed: number; detail: string[]; allocations: (typeof importAllocations.$inferSelect)[]; shippedBy: (allocationId: number) => number }>();
+  if (!itemIds.length) return out;
+  const allocations = await q.select().from(importAllocations).where(inArray(importAllocations.itemId, itemIds)).orderBy(importAllocations.id);
+  const parcels = allocations.length ? await q.select({ parcel: importParcels, shipment: shipments }).from(importParcels)
+    .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId)).where(inArray(importParcels.allocationId, allocations.map((a) => a.id))) : [];
+  const orderLines = allocations.some((a) => a.orderLineId) ? await q.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId }).from(inquiryLines)
+    .where(inArray(inquiryLines.id, allocations.flatMap((a) => a.orderLineId ? [a.orderLineId] : []))) : [];
+  const saleRows = allocations.some((a) => a.saleLineId) ? await q.select({ id: saleLines.id, saleId: saleLines.saleId }).from(saleLines)
+    .where(inArray(saleLines.id, allocations.flatMap((a) => a.saleLineId ? [a.saleLineId] : []))) : [];
+  for (const itemId of itemIds) {
+    const own = allocations.filter((a) => a.itemId === itemId);
+    const shippedBy = (allocationId: number) => parcels.filter(({ parcel }) => parcel.allocationId === allocationId).reduce((n, { parcel }) => n + parcel.quantity, 0);
+    let committed = 0;
+    const detail: string[] = [];
+    for (const a of own) {
+      if (a.destination === "reventa") {
+        for (const { parcel, shipment } of parcels.filter(({ parcel }) => parcel.allocationId === a.id && parcel.quantity > 0)) {
+          committed += parcel.quantity;
+          const reviewed = parcel.accepted + parcel.missing + parcel.damaged;
+          detail.push(`${parcel.quantity} de stock propio en el despacho «${shipment.label}»${reviewed ? ` (${reviewed} ya recibidas o revisadas)` : ""}`);
+        }
+        continue;
+      }
+      committed += a.quantity;
+      const order = orderLines.find((l) => l.id === a.orderLineId);
+      const sale = saleRows.find((l) => l.id === a.saleLineId);
+      detail.push(`${a.quantity} ${order ? `asignadas al pedido ${order.inquiryId}` : sale ? `apartadas para la venta ${sale.saleId}` : "para uso personal"}`);
+    }
+    out.set(itemId, { committed, detail, allocations: own, shippedBy });
+  }
+  return out;
+}
+
+/**
+ * Aplica los renglones editados conservando la identidad de los que ya existían (y con ellos sus asignaciones, despachos, recepciones y sugerencias).
+ * Subir la cantidad deja las unidades nuevas libres para asignar o despachar. Bajarla se permite mientras cubra lo comprometido; se recorta primero la reventa sin despachar.
+ * Devuelve, para cada posición del formulario, su posición final en la compra (ordenada por renglón), para reubicar los repartos manuales.
+ */
+async function reconcilePurchaseItems(tx: Tx, purchaseId: string, input: PurchaseItemInput[]): Promise<number[]> {
+  const existing = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, purchaseId)).orderBy(costPurchaseItems.id);
+  const matched: (typeof existing[number] | null)[] = input.map(() => null);
+  const used = new Set<number>();
+  input.forEach((it, k) => { const e = existing[k]; if (e && e.productId === it.productId) { matched[k] = e; used.add(e.id); } });
+  input.forEach((it, k) => {
+    if (matched[k]) return;
+    const e = existing.find((x) => !used.has(x.id) && x.productId === it.productId);
+    if (e) { matched[k] = e; used.add(e.id); }
+  });
+  const removed = existing.filter((e) => !used.has(e.id));
+  const commitments = await purchaseItemCommitments(tx, existing.map((e) => e.id));
+  const problems: string[] = [];
+  for (const e of removed) {
+    const c = commitments.get(e.id)!;
+    if (c.allocations.length) problems.push(`«${productTitle(e.productId)}» no se puede quitar: ${c.committed ? `tiene ${c.committed} unidades comprometidas (${c.detail.join("; ")})` : "tiene unidades con destino asignado"}.`);
+  }
+  input.forEach((it, k) => {
+    const e = matched[k];
+    if (!e) return;
+    const c = commitments.get(e.id)!;
+    if (it.quantity < c.committed) problems.push(`«${productTitle(e.productId)}»: escribiste ${it.quantity}, pero hay ${c.committed} unidades comprometidas (${c.detail.join("; ")}). El mínimo es ${c.committed}.`);
+  });
+  if (problems.length) return fail(409, "order_rule", problems.join(" "), problems);
+  for (const e of removed) await tx.delete(costPurchaseItems).where(eq(costPurchaseItems.id, e.id));
+  const ids: number[] = [];
+  for (const [k, it] of input.entries()) {
+    const e = matched[k];
+    if (!e) {
+      const [row] = await tx.insert(costPurchaseItems).values({ purchaseId, ...it }).returning({ id: costPurchaseItems.id });
+      ids.push(row.id);
+      continue;
+    }
+    ids.push(e.id);
+    await tx.update(costPurchaseItems).set({ quantity: it.quantity, unitPriceOriginalMinor: it.unitPriceOriginalMinor }).where(eq(costPurchaseItems.id, e.id));
+    const c = commitments.get(e.id)!;
+    let excess = c.allocations.reduce((n, a) => n + a.quantity, 0) - it.quantity;
+    for (const a of [...c.allocations].filter((a) => a.destination === "reventa").sort((x, y) => y.id - x.id)) {
+      if (excess <= 0) break;
+      const cut = Math.min(excess, a.quantity - c.shippedBy(a.id));
+      if (cut <= 0) continue;
+      if (cut === a.quantity) await tx.delete(importAllocations).where(eq(importAllocations.id, a.id));
+      else await tx.update(importAllocations).set({ quantity: a.quantity - cut }).where(eq(importAllocations.id, a.id));
+      excess -= cut;
+    }
+    // Una sugerencia de la lista nunca supera lo comprado.
+    const suggestions = await tx.select().from(importPurchaseSuggestions).where(and(eq(importPurchaseSuggestions.itemId, e.id), eq(importPurchaseSuggestions.status, "pendiente"))).orderBy(desc(importPurchaseSuggestions.id));
+    let over = suggestions.reduce((n, x) => n + x.quantity, 0) - it.quantity;
+    for (const x of suggestions) {
+      if (over <= 0) break;
+      const cut = Math.min(over, x.quantity);
+      if (cut === x.quantity) await tx.delete(importPurchaseSuggestions).where(eq(importPurchaseSuggestions.id, x.id));
+      else await tx.update(importPurchaseSuggestions).set({ quantity: x.quantity - cut }).where(eq(importPurchaseSuggestions.id, x.id));
+      over -= cut;
+    }
+  }
+  const sorted = [...ids].sort((a, b) => a - b);
+  return ids.map((itemId) => sorted.indexOf(itemId));
+}
+
+/** Guarda las sugerencias de la lista de compra contra el primer renglón de cada producto, sin superar lo comprado. Solo líneas de pedidos vigentes del mismo producto. */
+async function saveSuggestions(tx: Tx, purchaseId: string, items: { id: number; productId: string; quantity: number }[], suggestions: { productId: string; orderLineId: number; quantity: number }[], now: number) {
+  const lines = await tx.select({ line: inquiryLines, cancelledAt: orderTracks.cancelledAt }).from(inquiryLines)
+    .innerJoin(orderTracks, eq(orderTracks.inquiryId, inquiryLines.inquiryId)).where(inArray(inquiryLines.id, suggestions.map((x) => x.orderLineId)));
+  const room = new Map(items.map((i) => [i.id, i.quantity]));
+  for (const x of suggestions) {
+    const line = lines.find((l) => l.line.id === x.orderLineId);
+    if (!line || line.cancelledAt !== null || line.line.productId !== x.productId) return fail(409, "order_rule", "La lista incluye un pedido cancelado o un producto que no coincide. Volvé a armar la lista.");
+    const item = items.find((i) => i.productId === x.productId);
+    if (!item) continue;
+    const quantity = Math.min(x.quantity, room.get(item.id) ?? 0);
+    if (quantity <= 0) continue;
+    room.set(item.id, (room.get(item.id) ?? 0) - quantity);
+    await tx.insert(importPurchaseSuggestions).values({ purchaseId, itemId: item.id, orderLineId: x.orderLineId, quantity, createdAt: now }).onConflictDoNothing();
+  }
 }
 
 /** Costo de un artículo en pesos SIN gastos: precio original × cantidad × cotización (exacto, BigInt). */
@@ -349,7 +468,7 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     db.select({ id: importReservations.inquiryId }).from(importReservations).where(inArray(importReservations.inquiryId, orderIds)),
   ]);
   const inquiryIds = [...orderIds, ...links.map(({ link }) => link.inquiryId)];
-  const [costs, orderCosts, wholesaleCosts, payments, refunds, releasedCredits, cashPayments] = await Promise.all([
+  const [costs, orderCosts, manualWholesaleCosts, payments, refunds, releasedCredits, cashPayments] = await Promise.all([
     db.select().from(appliedCosts).where(and(eq(appliedCosts.refKind, "sale_line"), inArray(appliedCosts.refId, lines.map((l) => l.id)))),
     db.select().from(appliedCosts).where(and(eq(appliedCosts.refKind, "order_line"), inArray(appliedCosts.refId, orderLines.map((l) => l.id)))),
     db.select().from(wholesaleOrderCosts).where(and(inArray(wholesaleOrderCosts.inquiryId, inquiryIds), sql`${wholesaleOrderCosts.voidedAt} is null`)),
@@ -360,6 +479,9 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     db.select({ id: customerCreditEntries.sourceInquiryId, n: sql<string>`sum(${customerCreditEntries.arsMinor})` }).from(customerCreditEntries).where(inArray(customerCreditEntries.sourceInquiryId, inquiryIds)).groupBy(customerCreditEntries.sourceInquiryId),
     db.select({ id: orderPayments.inquiryId, n: sql<string>`sum(${orderPayments.amountMinor})` }).from(orderPayments).where(and(inArray(orderPayments.inquiryId, inquiryIds), eq(orderPayments.status, "confirmado"), sql`${orderPayments.creditEntryId} is null`)).groupBy(orderPayments.inquiryId),
   ]);
+  // Costo del pedido mayorista: manual + costo real de las compras asignadas, sin sumar dos veces la misma categoría.
+  const wholesaleIds = [...new Set([...orders.filter(({ t }) => t.kind === "mayorista").map(({ t }) => t.inquiryId), ...links.filter(({ t }) => t?.kind === "mayorista").map(({ link }) => link.inquiryId)])];
+  const wholesaleCosts = await effectiveCostsFor(db, manualWholesaleCosts, wholesaleIds);
   // Ventas con cobro en partes (seña y saldo registrados en la venta): lo cobrado sale de esos cobros, no del total.
   const [plans, planSums] = await Promise.all([
     db.select({ id: saleCollectionPlans.saleId }).from(saleCollectionPlans).where(inArray(saleCollectionPlans.saleId, saleIds)),

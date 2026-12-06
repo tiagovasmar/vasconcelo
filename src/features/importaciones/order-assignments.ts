@@ -1,0 +1,503 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "@/db/client";
+import { lockKey, type Tx } from "@/db/lock";
+import {
+  adminSettings, appliedCosts, costExpenseShares, costExpenses, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions,
+  inquiryLines, inquirySales, orderEvents, orderTracks, saleLines, sales, shipmentItems, shipments, wholesaleOrderCosts,
+} from "@/db/schema";
+import { catalog } from "@/content/catalog";
+import type { Actor } from "@/features/catalog/overrides";
+import { isRecordArchived, recordArchiveFilter } from "@/features/admin/record-archives";
+import { allocateProportional, divRound, expenseShares, itemBaseCostMinor } from "@/features/costos/service";
+import { trackLock } from "@/features/pedidos/service";
+import { SaleError } from "@/features/sales/errors";
+
+/**
+ * Asignación de unidades de compras a líneas de pedido y costo real de lo asignado.
+ *
+ * - Una asignación es una fila de `import_allocations` con `order_line_id` (destino «encargo»). La misma unidad no se asigna dos veces: las unidades salen
+ *   del renglón de compra sin destino o de su stock propio (reventa) que todavía no se recibió, bajo los candados del despacho y de la compra.
+ * - Si las unidades libres ya viajan en un despacho, se mueven dentro del mismo despacho: el tramo de reventa baja y el del pedido sube.
+ * - El costo del pedido sale de lo asignado: precio de compra × cotización + su parte de los gastos de la compra + la parte del envío y de los impuestos
+ *   de cada despacho por las unidades que efectivamente viajaron en él. Sin importe cargado, esa parte figura «Pendiente» (nunca cero).
+ * - Un costo manual histórico del pedido sigue vigente y consultable. Mientras exista, el margen usa el manual para esa categoría y avisa; el dueño decide
+ *   reconciliar (usar el de las compras). El manual no se anula: sigue en Contabilidad como egreso pagado.
+ */
+const conflict = (message: string, details?: unknown): never => { throw new SaleError(409, "order_rule", message, details); };
+const missing = (message: string): never => { throw new SaleError(404, "not_found", message); };
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const input = schema.safeParse(body);
+  if (!input.success) throw new SaleError(400, "invalid_input", input.error.issues[0].message);
+  return input.data;
+}
+const key = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, "Falta la clave de la operación.");
+const title = (productId: string) => catalog.products.find((p) => p.id === productId)?.title ?? productId;
+type Q = Db | Tx;
+type Parcel = typeof importParcels.$inferSelect;
+const pendingOf = (p: Pick<Parcel, "quantity" | "accepted" | "missing" | "damaged">) => p.quantity - p.accepted - p.missing - p.damaged;
+
+/* ---------- Reparto del envío y de los impuestos de un despacho ---------- */
+
+export type SplitUnit = {
+  key: string; kind: "parcel" | "legacy"; parcelId: number | null; shipmentItemId: number | null; productId: string; quantity: number;
+  /** stock propio · pedido · venta · personal */
+  owner: "stock" | "pedido" | "venta" | "personal"; inquiryId: string | null; saleId: string | null; purchaseId: string | null;
+  freightMinor: number | null; customsMinor: number | null;
+};
+export type ShipmentSplit = {
+  shipmentId: string; label: string; status: string; units: number;
+  freightMinor: number | null; freightUsdMinor: number | null; customsMinor: number | null;
+  rows: SplitUnit[];
+  /** Verificación: la suma de lo repartido es exactamente el importe cargado. */
+  freightCheck: number | null; customsCheck: number | null;
+};
+
+/**
+ * Reparte el envío y los impuestos de cada despacho entre TODAS las unidades de mercadería que viajan (stock propio, pedidos, ventas y uso personal),
+ * en centavos exactos (mayor resto). Cada fila recibe la parte que corresponde a sus unidades.
+ */
+export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<string, ShipmentSplit>> {
+  const list = await q.select().from(shipments).where(shipmentIds ? inArray(shipments.id, shipmentIds.length ? shipmentIds : ["-"]) : undefined);
+  const out = new Map<string, ShipmentSplit>();
+  if (!list.length) return out;
+  const ids = list.map((s) => s.id);
+  const [parcels, legacy] = await Promise.all([
+    q.select({ parcel: importParcels, allocation: importAllocations, productId: costPurchaseItems.productId, purchaseId: costPurchaseItems.purchaseId,
+      inquiryId: inquiryLines.inquiryId, saleId: saleLines.saleId })
+      .from(importParcels).innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
+      .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
+      .leftJoin(inquiryLines, eq(inquiryLines.id, importAllocations.orderLineId))
+      .leftJoin(saleLines, eq(saleLines.id, importAllocations.saleLineId))
+      .where(and(inArray(importParcels.shipmentId, ids), sql`${importParcels.quantity} > 0`)).orderBy(importParcels.id),
+    q.select({ item: shipmentItems, line: inquiryLines }).from(shipmentItems).innerJoin(inquiryLines, eq(inquiryLines.id, shipmentItems.lineId))
+      .where(inArray(shipmentItems.shipmentId, ids)).orderBy(shipmentItems.id),
+  ]);
+  for (const s of list) {
+    const rows: SplitUnit[] = [
+      ...parcels.filter((r) => r.parcel.shipmentId === s.id).map((r): SplitUnit => ({
+        key: `p${r.parcel.id}`, kind: "parcel", parcelId: r.parcel.id, shipmentItemId: null, productId: r.productId, quantity: r.parcel.quantity,
+        owner: r.allocation.orderLineId ? "pedido" : r.allocation.saleLineId ? "venta" : r.allocation.destination === "personal" ? "personal" : "stock",
+        inquiryId: r.inquiryId, saleId: r.saleId, purchaseId: r.purchaseId, freightMinor: null, customsMinor: null,
+      })),
+      ...legacy.filter((r) => r.item.shipmentId === s.id).map((r): SplitUnit => ({
+        key: `l${r.item.id}`, kind: "legacy", parcelId: null, shipmentItemId: r.item.id, productId: r.line.productId, quantity: r.item.quantity,
+        owner: "pedido", inquiryId: r.line.inquiryId, saleId: null, purchaseId: null, freightMinor: null, customsMinor: null,
+      })),
+    ];
+    const units = rows.reduce((n, r) => n + r.quantity, 0);
+    const weights = rows.map((r) => r.quantity);
+    if (units > 0 && s.freightMinor !== null) allocateProportional(s.freightMinor, weights).forEach((share, i) => { rows[i].freightMinor = share; });
+    if (units > 0 && s.customsMinor !== null) allocateProportional(s.customsMinor, weights).forEach((share, i) => { rows[i].customsMinor = share; });
+    const sum = (f: (r: SplitUnit) => number | null) => rows.reduce((n, r) => n + (f(r) ?? 0), 0);
+    out.set(s.id, {
+      shipmentId: s.id, label: s.label, status: s.status, units, freightMinor: s.freightMinor, freightUsdMinor: s.freightUsdMinor, customsMinor: s.customsMinor, rows,
+      freightCheck: s.freightMinor === null || !units ? null : sum((r) => r.freightMinor), customsCheck: s.customsMinor === null || !units ? null : sum((r) => r.customsMinor),
+    });
+  }
+  return out;
+}
+
+/** Agrupa el reparto por producto, por pedido y por destino (stock propio, ventas, uso personal). */
+export function summarizeSplit(split: ShipmentSplit) {
+  type Bucket = { label: string; units: number; freight: number | null; customs: number | null };
+  const add = (map: Map<string, Bucket>, k: string, label: string, r: SplitUnit) => {
+    const b = map.get(k) ?? { label, units: 0, freight: split.freightMinor === null ? null : 0, customs: split.customsMinor === null ? null : 0 };
+    b.units += r.quantity;
+    if (b.freight !== null) b.freight += r.freightMinor ?? 0;
+    if (b.customs !== null) b.customs += r.customsMinor ?? 0;
+    map.set(k, b);
+  };
+  const byProduct = new Map<string, Bucket>();
+  const byOwner = new Map<string, Bucket & { href: string | null }>();
+  for (const r of split.rows) {
+    add(byProduct, r.productId, title(r.productId), r);
+    const k = r.owner === "pedido" ? `pedido:${r.inquiryId}` : r.owner === "venta" ? `venta:${r.saleId}` : r.owner;
+    const label = r.owner === "pedido" ? `Pedido ${r.inquiryId}` : r.owner === "venta" ? `Venta ${r.saleId}` : r.owner === "personal" ? "Uso personal" : "Stock propio";
+    add(byOwner as Map<string, Bucket>, k, label, r);
+    const entry = byOwner.get(k)!;
+    entry.href = r.owner === "pedido" ? `/admin/pedidos/${r.inquiryId}` : r.owner === "venta" ? `/admin/ventas/${r.saleId}` : null;
+  }
+  return { byProduct: [...byProduct.values()], byOwner: [...byOwner.values()].sort((a, b) => a.label.localeCompare(b.label)) };
+}
+
+/* ---------- Costo real de las unidades asignadas a un pedido ---------- */
+
+export type LinkedCostRow = {
+  allocationId: number; lineId: number; productId: string; purchaseId: string; purchaseLabel: string; quantity: number;
+  merchMinor: number | null; freightMinor: number | null; customsMinor: number | null;
+  travel: Array<{ shipmentId: string; label: string; status: string; quantity: number; freightMinor: number | null; customsMinor: number | null }>;
+  unshipped: number;
+};
+export type LinkedCosts = {
+  rows: LinkedCostRow[]; units: number; orderUnits: number;
+  merchMinor: number | null; freightMinor: number | null; customsMinor: number | null;
+  /** Todas las unidades del pedido (mayorista/encargo) están cubiertas por compras y cada categoría tiene importe. */
+  complete: { merch: boolean; freight: boolean; customs: boolean };
+};
+
+export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<string, LinkedCosts>> {
+  const out = new Map<string, LinkedCosts>();
+  if (!inquiryIds.length) return out;
+  const lines = await q.select().from(inquiryLines).where(and(inArray(inquiryLines.inquiryId, inquiryIds), inArray(inquiryLines.fulfillment, ["encargo", "mayorista"])));
+  const allocs = lines.length ? await q.select({ a: importAllocations, item: costPurchaseItems, p: costPurchases }).from(importAllocations)
+    .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId)).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
+    .where(and(inArray(importAllocations.orderLineId, lines.map((l) => l.id)), sql`${importAllocations.quantity} > 0`)).orderBy(importAllocations.id) : [];
+  const purchaseIds = [...new Set(allocs.map((r) => r.p.id))];
+  const [items, expenses, parcels] = await Promise.all([
+    purchaseIds.length ? q.select().from(costPurchaseItems).where(inArray(costPurchaseItems.purchaseId, purchaseIds)).orderBy(costPurchaseItems.id) : [],
+    purchaseIds.length ? q.select().from(costExpenses).where(inArray(costExpenses.purchaseId, purchaseIds)).orderBy(costExpenses.id) : [],
+    allocs.length ? q.select({ parcel: importParcels, shipment: shipments }).from(importParcels).innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
+      .where(inArray(importParcels.allocationId, allocs.map((r) => r.a.id))) : [],
+  ]);
+  const shares = expenses.length ? await q.select().from(costExpenseShares).where(inArray(costExpenseShares.expenseId, expenses.map((e) => e.id))) : [];
+  // Compras despachadas con importes en el despacho: el envío y la aduana salen del despacho, no de la compra (igual que al cerrar costos).
+  const purchaseParcels = purchaseIds.length ? await q.selectDistinct({ purchaseId: costPurchaseItems.purchaseId, freight: shipments.freightMinor, customs: shipments.customsMinor })
+    .from(importParcels).innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId)).innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
+    .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId)).where(inArray(costPurchaseItems.purchaseId, purchaseIds)) : [];
+  const splits = await shipmentSplits(q, [...new Set(parcels.map((r) => r.shipment.id))]);
+  for (const inquiryId of inquiryIds) {
+    const own = lines.filter((l) => l.inquiryId === inquiryId);
+    const rows: LinkedCostRow[] = [];
+    for (const { a, item, p } of allocs.filter((r) => own.some((l) => l.id === r.a.orderLineId))) {
+      const purchaseItems = items.filter((i) => i.purchaseId === p.id);
+      const base = purchaseItems.map((i) => itemBaseCostMinor(p, i.unitPriceOriginalMinor, i.quantity));
+      const k = purchaseItems.findIndex((i) => i.id === item.id);
+      const dispatchedCosts = purchaseParcels.some((x) => x.purchaseId === p.id && (x.freight !== null || x.customs !== null));
+      let merch: number | null = base[k];
+      let extraFreight: number | null = 0;
+      let extraCustoms: number | null = 0;
+      for (const e of expenses.filter((x) => x.purchaseId === p.id)) {
+        const saved = shares.filter((s) => s.expenseId === e.id);
+        const share = e.amountMinor === null ? null : saved.length ? saved.find((s) => s.itemId === item.id)?.shareMinor ?? 0 : expenseShares(purchaseItems, base, e)[k];
+        if (e.kind === "envio" || e.kind === "impuestos") {
+          if (dispatchedCosts) continue;
+          if (e.kind === "envio") extraFreight = extraFreight === null || share === null ? null : extraFreight + share;
+          else extraCustoms = extraCustoms === null || share === null ? null : extraCustoms + share;
+          continue;
+        }
+        merch = merch === null || share === null ? null : merch + share;
+      }
+      const part = (minor: number | null) => minor === null ? null : divRound(BigInt(minor) * BigInt(a.quantity), BigInt(item.quantity));
+      const travel = parcels.filter((r) => r.parcel.allocationId === a.id && r.parcel.quantity > 0).map(({ parcel, shipment }) => {
+        const unit = splits.get(shipment.id)?.rows.find((r) => r.parcelId === parcel.id);
+        return { shipmentId: shipment.id, label: shipment.label, status: shipment.status, quantity: parcel.quantity, freightMinor: unit?.freightMinor ?? null, customsMinor: unit?.customsMinor ?? null };
+      });
+      const unshipped = a.quantity - travel.reduce((n, t) => n + t.quantity, 0);
+      const sumTravel = (f: (t: (typeof travel)[number]) => number | null) => travel.some((t) => f(t) === null) ? null : travel.reduce((n, t) => n + f(t)!, 0);
+      // Sin despacho con importes, el envío y la aduana pueden venir de la compra; si no hay ninguno, quedan pendientes.
+      const freight = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.freightMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "envio") ? part(extraFreight) : null;
+      const customs = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.customsMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "impuestos") ? part(extraCustoms) : null;
+      rows.push({ allocationId: a.id, lineId: a.orderLineId!, productId: item.productId, purchaseId: p.id, purchaseLabel: `${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`,
+        quantity: a.quantity, merchMinor: part(merch), freightMinor: freight, customsMinor: customs, travel, unshipped });
+    }
+    const units = rows.reduce((n, r) => n + r.quantity, 0);
+    const orderUnits = own.reduce((n, l) => n + l.quantity, 0);
+    const total = (f: (r: LinkedCostRow) => number | null) => rows.length && rows.every((r) => f(r) !== null) ? rows.reduce((n, r) => n + f(r)!, 0) : null;
+    const merchMinor = total((r) => r.merchMinor);
+    const freightMinor = total((r) => r.freightMinor);
+    const customsMinor = total((r) => r.customsMinor);
+    const covered = orderUnits > 0 && units >= orderUnits;
+    out.set(inquiryId, { rows, units, orderUnits, merchMinor, freightMinor, customsMinor,
+      complete: { merch: covered && merchMinor !== null, freight: covered && freightMinor !== null, customs: covered && customsMinor !== null } });
+  }
+  return out;
+}
+
+/* ---------- Costos efectivos del pedido mayorista (manual + compras) ---------- */
+
+type WholesaleCost = typeof wholesaleOrderCosts.$inferSelect;
+const CATEGORY = { merch: "mercaderia", freight: "envio", customs: "aduana" } as const;
+const reconcileKey = (inquiryId: string) => `wholesale_cost_reconciled:${inquiryId}`;
+
+export async function reconciledCategories(q: Q, inquiryIds: string[]): Promise<Map<string, string[]>> {
+  if (!inquiryIds.length) return new Map();
+  const rows = await q.select().from(adminSettings).where(inArray(adminSettings.key, inquiryIds.map(reconcileKey)));
+  return new Map(rows.map((r) => [r.key.slice("wholesale_cost_reconciled:".length), (JSON.parse(r.value) as { categories: string[] }).categories]));
+}
+
+/**
+ * Combina los costos manuales del pedido con el costo real de las compras asignadas, sin sumar dos veces la misma categoría:
+ * - sin costo manual activo de la categoría → se usa el de las compras (si está completo);
+ * - con costo manual activo y sin reconciliar → se usa el manual y `conflicts` avisa;
+ * - reconciliada → se usa el de las compras y el manual queda solo como registro (sigue en Contabilidad).
+ */
+export function effectiveWholesaleCosts(manual: readonly WholesaleCost[], linked: LinkedCosts | undefined, reconciled: string[], inquiryId: string, now = Date.now()) {
+  const active = manual.filter((c) => c.voidedAt === null);
+  const virtual: WholesaleCost[] = [];
+  const conflicts: string[] = [];
+  const replaced = new Set<string>();
+  if (linked && linked.rows.length) {
+    for (const [k, category] of Object.entries(CATEGORY) as Array<[keyof typeof CATEGORY, string]>) {
+      const amount = k === "merch" ? linked.merchMinor : k === "freight" ? linked.freightMinor : linked.customsMinor;
+      if (!linked.complete[k] || amount === null) continue;
+      const hasManual = active.some((c) => c.category === category);
+      if (hasManual && !reconciled.includes(category)) { conflicts.push(category); continue; }
+      if (hasManual) replaced.add(category);
+      virtual.push({ id: `compras:${inquiryId}:${category}`, inquiryId, category, currency: "ARS", amountMinor: amount, arsMinor: amount, exchangeRateMinor: null, paidAt: now,
+        note: "Costo real de las compras asignadas", createdAt: now, createdByEmail: "compras-vinculadas", voidedAt: null, voidReason: null, voidedByEmail: null });
+    }
+  }
+  const costs = [...manual.filter((c) => !(c.voidedAt === null && replaced.has(c.category))), ...virtual];
+  return { costs, virtual, conflicts, replaced: [...replaced] };
+}
+
+/** Costos que usa el margen de varios pedidos mayoristas (para el informe de ganancia). */
+export async function effectiveCostsFor(q: Q, manual: readonly WholesaleCost[], inquiryIds: string[]) {
+  const [linked, reconciled] = await Promise.all([orderLinkedCosts(q, inquiryIds), reconciledCategories(q, inquiryIds)]);
+  const out: WholesaleCost[] = [];
+  for (const id of inquiryIds) out.push(...effectiveWholesaleCosts(manual.filter((c) => c.inquiryId === id), linked.get(id), reconciled.get(id) ?? [], id).costs);
+  return out;
+}
+
+export async function reconcileWholesaleCosts(db: Db, inquiryId: string, body: unknown, actor: Actor, now = Date.now()) {
+  const v = parse(z.object({ categories: z.array(z.enum(["mercaderia", "envio", "aduana"])).min(1).max(3) }), body);
+  return db.transaction(async (tx) => {
+    await trackLock(tx, inquiryId);
+    const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
+    if (track?.kind !== "mayorista") return missing("Pedido mayorista no encontrado.");
+    const current = (await reconciledCategories(tx, [inquiryId])).get(inquiryId) ?? [];
+    const next = [...new Set([...current, ...v.categories])].sort();
+    if (next.length === current.length) return { changed: false };
+    const value = JSON.stringify({ categories: next });
+    await tx.insert(adminSettings).values({ key: reconcileKey(inquiryId), value, updatedAt: now, updatedByEmail: actor.email })
+      .onConflictDoUpdate({ target: adminSettings.key, set: { value, updatedAt: now, updatedByEmail: actor.email } });
+    await tx.insert(orderEvents).values({ inquiryId, kind: "note", internalText: `Costos reconciliados con las compras asignadas: ${v.categories.join(", ")}. Los costos manuales siguen registrados y dejan de sumarse al margen.`, occurredAt: now, createdAt: now, actorEmail: actor.email });
+    return { changed: true };
+  });
+}
+
+/* ---------- Asignar y quitar unidades ---------- */
+
+async function lockPurchaseFor(tx: Tx, itemId: number) {
+  const [first] = await tx.select({ purchaseId: costPurchaseItems.purchaseId }).from(costPurchaseItems).where(eq(costPurchaseItems.id, itemId));
+  if (!first) return missing("El renglón de compra no existe.");
+  // Orden de candados del sistema: despachos → compra → compromisos → pedido.
+  const shipmentRows = await tx.selectDistinct({ id: importParcels.shipmentId }).from(importParcels).innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
+    .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId)).where(eq(costPurchaseItems.purchaseId, first.purchaseId)).orderBy(importParcels.shipmentId);
+  for (const s of shipmentRows) await lockKey(tx, `shipment:${s.id}`);
+  await lockKey(tx, `cost-purchase:${first.purchaseId}`);
+  const [p] = await tx.select().from(costPurchases).where(eq(costPurchases.id, first.purchaseId));
+  const [item] = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.id, itemId));
+  if (!p || !item) return missing("La compra cambió. Actualizá la página.");
+  if (!p.managedImport) return conflict("Elegí una compra de importación.");
+  if (await isRecordArchived(tx, "purchase", p.id)) return conflict("La compra está eliminada o archivada. Restaurala antes de asignar sus unidades.");
+  await lockKey(tx, "import-commitments");
+  return { p, item };
+}
+
+/** Unidades de la línea ya cubiertas: asignaciones de compras + envíos anteriores por pedido + ventas vigentes vinculadas del mismo producto. */
+async function lineCovered(tx: Q, line: typeof inquiryLines.$inferSelect, exceptAllocation?: number) {
+  const [allocated] = await tx.select({ n: sql<number>`coalesce(sum(${importAllocations.quantity}),0)::int` }).from(importAllocations)
+    .where(and(eq(importAllocations.orderLineId, line.id), exceptAllocation ? sql`${importAllocations.id} <> ${exceptAllocation}` : undefined));
+  const [legacy] = await tx.select({ n: sql<number>`coalesce(sum(${shipmentItems.quantity}),0)::int` }).from(shipmentItems).where(eq(shipmentItems.lineId, line.id));
+  const [sold] = await tx.select({ n: sql<number>`coalesce(sum(${saleLines.quantity}),0)::int` }).from(inquirySales).innerJoin(sales, eq(sales.id, inquirySales.saleId))
+    .innerJoin(saleLines, eq(saleLines.saleId, sales.id))
+    .where(and(eq(inquirySales.inquiryId, line.inquiryId), eq(inquirySales.active, true), sql`${sales.status} <> 'anulada'`, eq(saleLines.productId, line.productId)));
+  return allocated.n + legacy.n + sold.n;
+}
+
+const AssignSchema = z.object({
+  inquiryId: z.string().trim().min(1).max(80),
+  orderLineId: z.number().int().positive(),
+  itemId: z.number({ error: "Elegí la compra y el renglón." }).int().positive(),
+  quantity: z.number({ error: "Escribí cuántas unidades." }).int("La cantidad debe ser un número entero.").min(1, "La cantidad mínima es 1.").max(100_000),
+  idempotencyKey: key,
+});
+
+/**
+ * Asigna unidades de un renglón de compra a una línea de pedido. Toma primero las unidades sin destino, después el stock propio sin despachar y, por último,
+ * el stock propio que viaja sin recibir (moviéndolo dentro del mismo despacho). Repetir la misma operación no asigna dos veces.
+ */
+export async function assignPurchaseUnits(db: Db, body: unknown, actor: Actor, now = Date.now()) {
+  const v = parse(AssignSchema, body);
+  const opKey = `assign:${v.idempotencyKey}`;
+  return db.transaction(async (tx) => {
+    await lockKey(tx, opKey);
+    const [done] = await tx.select({ id: orderEvents.id }).from(orderEvents).where(eq(orderEvents.opKey, opKey));
+    if (done) return { replayed: true, quantity: v.quantity };
+    const { p, item } = await lockPurchaseFor(tx, v.itemId);
+    const [line] = await tx.select().from(inquiryLines).where(eq(inquiryLines.id, v.orderLineId));
+    if (!line || line.inquiryId !== v.inquiryId) return missing("La línea no pertenece a este pedido.");
+    if (line.productId !== item.productId) return conflict(`El renglón de compra es de «${title(item.productId)}» y la línea del pedido es de «${line.title}». Elegí el mismo producto.`);
+    if (!["encargo", "mayorista"].includes(line.fulfillment)) return conflict("Solo se asignan compras a artículos por encargo o mayoristas.");
+    await trackLock(tx, line.inquiryId);
+    const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, line.inquiryId));
+    if (!track || track.cancelledAt) return conflict("El pedido está cancelado o no tiene seguimiento.");
+    const room = line.quantity - await lineCovered(tx, line);
+    if (v.quantity > room) return conflict(room <= 0 ? `«${line.title}» ya tiene todas sus unidades asignadas.` : `A «${line.title}» le faltan ${room} unidades: no podés asignarle ${v.quantity}.`);
+
+    const allocations = await tx.select().from(importAllocations).where(eq(importAllocations.itemId, item.id)).orderBy(importAllocations.id);
+    const parcels = allocations.length ? await tx.select({ parcel: importParcels, shipment: shipments }).from(importParcels).innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
+      .where(inArray(importParcels.allocationId, allocations.map((a) => a.id))).orderBy(importParcels.id) : [];
+    const shippedBy = (id: number) => parcels.filter((r) => r.parcel.allocationId === id).reduce((n, r) => n + r.parcel.quantity, 0);
+    const unassigned = p.status === "borrador" ? item.quantity - allocations.reduce((n, a) => n + a.quantity, 0) : 0;
+    const free = allocations.filter((a) => a.destination === "reventa" && a.visibility !== "preventa");
+    const freeUnshipped = free.reduce((n, a) => n + Math.max(0, a.quantity - shippedBy(a.id)), 0);
+    const travelling = parcels.filter((r) => free.some((a) => a.id === r.parcel.allocationId) && pendingOf(r.parcel) > 0);
+    const freeTravelling = travelling.reduce((n, r) => n + pendingOf(r.parcel), 0);
+    const available = unassigned + freeUnshipped + freeTravelling;
+    if (v.quantity > available) {
+      return conflict(`De «${title(item.productId)}» en ${p.reference ?? p.id} hay ${available} unidades libres para asignar (las demás ya están asignadas, recibidas en stock o en preventa).`);
+    }
+    let target = allocations.find((a) => a.destination === "encargo" && a.orderLineId === line.id);
+    const grow = async (n: number) => {
+      if (target) {
+        await tx.update(importAllocations).set({ quantity: target.quantity + n }).where(eq(importAllocations.id, target.id));
+        target = { ...target, quantity: target.quantity + n };
+      } else {
+        const [created] = await tx.insert(importAllocations).values({ itemId: item.id, destination: "encargo", quantity: n, orderLineId: line.id }).returning();
+        target = created;
+      }
+    };
+    let remaining = v.quantity;
+    // 1) Unidades sin destino.
+    const fromUnassigned = Math.min(remaining, unassigned);
+    if (fromUnassigned) { await grow(fromUnassigned); remaining -= fromUnassigned; }
+    // 2) Stock propio sin despachar.
+    for (const a of free) {
+      if (!remaining) break;
+      const take = Math.min(remaining, a.quantity - shippedBy(a.id));
+      if (take <= 0) continue;
+      const left = a.quantity - take;
+      if (left === 0 && !parcels.some((r) => r.parcel.allocationId === a.id)) await tx.delete(importAllocations).where(eq(importAllocations.id, a.id));
+      else await tx.update(importAllocations).set({ quantity: left }).where(eq(importAllocations.id, a.id));
+      a.quantity = left;
+      await grow(take);
+      remaining -= take;
+    }
+    // 3) Stock propio que viaja y todavía no se revisó: se mueve dentro del mismo despacho.
+    for (const r of travelling) {
+      if (!remaining) break;
+      const take = Math.min(remaining, pendingOf(r.parcel));
+      if (take <= 0) continue;
+      const source = free.find((a) => a.id === r.parcel.allocationId)!;
+      await tx.update(importParcels).set({ quantity: r.parcel.quantity - take, revision: r.parcel.revision + 1 }).where(eq(importParcels.id, r.parcel.id));
+      await tx.update(importAllocations).set({ quantity: source.quantity - take }).where(eq(importAllocations.id, source.id));
+      source.quantity -= take;
+      await grow(take);
+      await tx.insert(importParcels).values({ allocationId: target!.id, shipmentId: r.shipment.id, quantity: take })
+        .onConflictDoUpdate({ target: [importParcels.shipmentId, importParcels.allocationId], set: { quantity: sql`${importParcels.quantity} + excluded.quantity` } });
+      remaining -= take;
+    }
+    // La sugerencia de la lista para este renglón y esta línea se descuenta: lo asignado ya no queda «en compra sin asignar».
+    const [suggestion] = await tx.select().from(importPurchaseSuggestions)
+      .where(and(eq(importPurchaseSuggestions.itemId, item.id), eq(importPurchaseSuggestions.orderLineId, line.id), eq(importPurchaseSuggestions.status, "pendiente")));
+    if (suggestion) {
+      const left = suggestion.quantity - v.quantity;
+      await tx.update(importPurchaseSuggestions).set(left > 0 ? { quantity: left } : { status: "aplicada", resolvedAt: now }).where(eq(importPurchaseSuggestions.id, suggestion.id));
+    }
+    await tx.insert(orderEvents).values({ inquiryId: line.inquiryId, kind: "note", internalText: `Asignadas ${v.quantity} × ${line.title} de la compra ${p.id}${p.reference ? ` (${p.reference})` : ""}.`, occurredAt: now, createdAt: now, actorEmail: actor.email, opKey });
+    return { replayed: false, quantity: v.quantity, allocationId: target!.id };
+  });
+}
+
+const UnassignSchema = z.object({ allocationId: z.number().int().positive(), quantity: z.number().int().min(1).max(100_000), idempotencyKey: key });
+
+/** Devuelve unidades asignadas a un pedido al stock propio de la compra (o sin destino si la compra está abierta). Lo ya recibido o revisado no se mueve. */
+export async function unassignPurchaseUnits(db: Db, body: unknown, actor: Actor, now = Date.now()) {
+  const v = parse(UnassignSchema, body);
+  const opKey = `unassign:${v.idempotencyKey}`;
+  return db.transaction(async (tx) => {
+    await lockKey(tx, opKey);
+    const [done] = await tx.select({ id: orderEvents.id }).from(orderEvents).where(eq(orderEvents.opKey, opKey));
+    if (done) return { replayed: true };
+    const [first] = await tx.select().from(importAllocations).where(eq(importAllocations.id, v.allocationId));
+    if (!first || !first.orderLineId) return missing("La asignación no existe.");
+    const { p } = await lockPurchaseFor(tx, first.itemId);
+    const [a] = await tx.select().from(importAllocations).where(eq(importAllocations.id, v.allocationId));
+    if (!a || !a.orderLineId) return missing("La asignación cambió. Actualizá la página.");
+    const [line] = await tx.select().from(inquiryLines).where(eq(inquiryLines.id, a.orderLineId));
+    await trackLock(tx, line.inquiryId);
+    const parcels = await tx.select({ parcel: importParcels, shipment: shipments }).from(importParcels).innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
+      .where(eq(importParcels.allocationId, a.id)).orderBy(importParcels.id);
+    const unshipped = a.quantity - parcels.reduce((n, r) => n + r.parcel.quantity, 0);
+    const movable = unshipped + parcels.reduce((n, r) => n + pendingOf(r.parcel), 0);
+    if (v.quantity > movable) return conflict(`Se pueden quitar hasta ${movable} unidades: las demás ya se recibieron o revisaron para este pedido.`);
+    const free = async () => {
+      const [existing] = await tx.select().from(importAllocations).where(and(eq(importAllocations.itemId, a.itemId), eq(importAllocations.destination, "reventa"))).orderBy(importAllocations.id).limit(1);
+      if (existing) return existing;
+      const [created] = await tx.insert(importAllocations).values({ itemId: a.itemId, destination: "reventa", quantity: 0, visibility: "proximamente" }).returning();
+      return created;
+    };
+    let remaining = v.quantity;
+    let current = a.quantity;
+    const fromUnshipped = Math.min(remaining, unshipped);
+    if (fromUnshipped) {
+      if (p.status !== "borrador") {
+        const r = await free();
+        await tx.update(importAllocations).set({ quantity: r.quantity + fromUnshipped }).where(eq(importAllocations.id, r.id));
+      }
+      current -= fromUnshipped;
+      remaining -= fromUnshipped;
+    }
+    for (const r of parcels) {
+      if (!remaining) break;
+      const take = Math.min(remaining, pendingOf(r.parcel));
+      if (take <= 0) continue;
+      const target = await free();
+      await tx.update(importAllocations).set({ quantity: target.quantity + take }).where(eq(importAllocations.id, target.id));
+      await tx.insert(importParcels).values({ allocationId: target.id, shipmentId: r.shipment.id, quantity: take })
+        .onConflictDoUpdate({ target: [importParcels.shipmentId, importParcels.allocationId], set: { quantity: sql`${importParcels.quantity} + excluded.quantity` } });
+      if (r.parcel.quantity - take === 0 && r.parcel.accepted + r.parcel.missing + r.parcel.damaged === 0) await tx.delete(importParcels).where(eq(importParcels.id, r.parcel.id));
+      else await tx.update(importParcels).set({ quantity: r.parcel.quantity - take, revision: r.parcel.revision + 1 }).where(eq(importParcels.id, r.parcel.id));
+      current -= take;
+      remaining -= take;
+    }
+    const stillShipped = await tx.select({ id: importParcels.id }).from(importParcels).where(eq(importParcels.allocationId, a.id)).limit(1);
+    if (current === 0 && !stillShipped.length) await tx.delete(importAllocations).where(eq(importAllocations.id, a.id));
+    else await tx.update(importAllocations).set({ quantity: current }).where(eq(importAllocations.id, a.id));
+    await tx.insert(orderEvents).values({ inquiryId: line.inquiryId, kind: "note", internalText: `Se quitaron ${v.quantity} × ${line.title} asignadas de la compra ${p.id}. Vuelven a la compra.`, occurredAt: now, createdAt: now, actorEmail: actor.email, opKey });
+    return { replayed: false };
+  });
+}
+
+export async function dismissSuggestion(db: Db, body: unknown, now = Date.now()) {
+  const v = parse(z.object({ suggestionId: z.number().int().positive() }), body);
+  const [row] = await db.update(importPurchaseSuggestions).set({ status: "descartada", resolvedAt: now })
+    .where(and(eq(importPurchaseSuggestions.id, v.suggestionId), eq(importPurchaseSuggestions.status, "pendiente"))).returning({ id: importPurchaseSuggestions.id });
+  return { changed: Boolean(row) };
+}
+
+/* ---------- Vista del pedido ---------- */
+
+/** Lo que necesita el pedido para asignar: por línea, asignaciones con su compra y costo, sugerencias de la lista y renglones de compra con unidades libres. */
+export async function orderAssignmentView(db: Db, inquiryId: string) {
+  const lines = await db.select().from(inquiryLines).where(and(eq(inquiryLines.inquiryId, inquiryId), inArray(inquiryLines.fulfillment, ["encargo", "mayorista"]))).orderBy(inquiryLines.id);
+  if (!lines.length) return null;
+  const productIds = [...new Set(lines.map((l) => l.productId))];
+  const [linked, suggestions, candidateItems, manualApplied] = await Promise.all([
+    orderLinkedCosts(db, [inquiryId]),
+    db.select({ s: importPurchaseSuggestions, p: costPurchases }).from(importPurchaseSuggestions).innerJoin(costPurchases, eq(costPurchases.id, importPurchaseSuggestions.purchaseId))
+      .where(and(inArray(importPurchaseSuggestions.orderLineId, lines.map((l) => l.id)), eq(importPurchaseSuggestions.status, "pendiente"), recordArchiveFilter("purchase", sql`${costPurchases.id}`))),
+    db.select({ item: costPurchaseItems, p: costPurchases }).from(costPurchaseItems).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
+      .where(and(inArray(costPurchaseItems.productId, productIds), eq(costPurchases.managedImport, true), recordArchiveFilter("purchase", sql`${costPurchases.id}`)))
+      .orderBy(costPurchases.purchasedAt, costPurchaseItems.id),
+    db.select().from(appliedCosts).where(and(eq(appliedCosts.refKind, "order_line"), inArray(appliedCosts.refId, lines.map((l) => l.id)), eq(appliedCosts.basis, "manual"))),
+  ]);
+  const itemIds = candidateItems.map((r) => r.item.id);
+  const allocs = itemIds.length ? await db.select().from(importAllocations).where(inArray(importAllocations.itemId, itemIds)) : [];
+  const parcels = allocs.length ? await db.select().from(importParcels).where(inArray(importParcels.allocationId, allocs.map((a) => a.id))) : [];
+  const candidates = candidateItems.map(({ item, p }) => {
+    const own = allocs.filter((a) => a.itemId === item.id);
+    const shipped = (id: number) => parcels.filter((x) => x.allocationId === id).reduce((n, x) => n + x.quantity, 0);
+    const unassigned = p.status === "borrador" ? item.quantity - own.reduce((n, a) => n + a.quantity, 0) : 0;
+    const free = own.filter((a) => a.destination === "reventa" && a.visibility !== "preventa");
+    const freeUnits = unassigned + free.reduce((n, a) => n + Math.max(0, a.quantity - shipped(a.id)), 0)
+      + parcels.filter((x) => free.some((a) => a.id === x.allocationId)).reduce((n, x) => n + pendingOf(x), 0);
+    return { itemId: item.id, productId: item.productId, purchaseId: p.id, label: `${p.supplier}${p.reference ? ` · ${p.reference}` : ""} · ${p.id}`, quantity: item.quantity, free: freeUnits };
+  }).filter((c) => c.free > 0);
+  const costs = linked.get(inquiryId)!;
+  const covered = new Map<number, number>();
+  for (const l of lines) covered.set(l.id, await lineCovered(db, l));
+  return {
+    costs,
+    lines: lines.map((l) => ({
+      lineId: l.id, productId: l.productId, title: l.title, sku: l.sku, quantity: l.quantity, covered: covered.get(l.id) ?? 0,
+      allocations: costs.rows.filter((r) => r.lineId === l.id),
+      suggestions: suggestions.filter((x) => x.s.orderLineId === l.id).map((x) => ({ id: x.s.id, itemId: x.s.itemId, purchaseId: x.p.id, purchaseLabel: `${x.p.supplier}${x.p.reference ? ` · ${x.p.reference}` : ""}`, quantity: x.s.quantity })),
+      candidates: candidates.filter((c) => c.productId === l.productId),
+      manualCost: manualApplied.find((c) => c.refId === l.id)?.unitCostMinor ?? null,
+    })),
+  };
+}

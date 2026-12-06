@@ -42,6 +42,8 @@ async function main() {
   try {
     await run(["node_modules/tsx/dist/cli.mjs", "scripts/dev-admin.ts"]);
     await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-pedidos.ts"]);
+    // PREVIEW_COMPRAS_ESCENARIO=1: suma el escenario ficticio de Compras (lista de compra, asignaciones, despacho de 14 u., avisos de costo).
+    if (process.env.PREVIEW_COMPRAS_ESCENARIO === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-compras-escenario.ts"]);
     // PREVIEW_PEDIDOS_DEV=1: misma base descartable, pero con `next dev` (recarga en caliente) para iterar sin compilar cada vez.
     if (process.env.PREVIEW_PEDIDOS_DEV === "1") {
       console.log(`Vista previa FICTICIA (desarrollo): http://localhost:${port}. Accesos solo en ${path.join(dir, "acceso.txt")}`);

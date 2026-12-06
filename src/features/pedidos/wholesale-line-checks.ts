@@ -1,9 +1,9 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import type { Tx } from "@/db/lock";
-import { adminSettings, inquiryLines, orderTracks } from "@/db/schema";
+import { adminSettings, importAllocations, inquiryLines, orderTracks } from "@/db/schema";
 import { isRecordArchived } from "@/features/admin/record-archives";
 import { SaleError } from "@/features/sales/errors";
 import { rank, senaFor, type TrackKind } from "./etapas";
@@ -49,7 +49,10 @@ export async function mayPackOrderLine(db: Db | Tx, track: OrderTrack, lineId: n
   if (recordedSupplierPurchase(track)) return true;
   if (track.kind !== "mayorista") return false;
   const checks = await listWholesaleLineChecks(db, [lineId]);
-  return checks.get(lineId)?.ordered === true && await hasWholesaleDeposit(db, track);
+  // Una línea con unidades asignadas desde una compra ya está comprada al proveedor: no hace falta marcarla a mano.
+  const ordered = checks.get(lineId)?.ordered === true
+    || (await db.select({ id: importAllocations.id }).from(importAllocations).where(and(eq(importAllocations.orderLineId, lineId), sql`${importAllocations.quantity} > 0`)).limit(1)).length > 0;
+  return ordered && await hasWholesaleDeposit(db, track);
 }
 
 export async function saveWholesaleLineCheck(db: Db, inquiryId: string, body: unknown, actorEmail: string, now = Date.now()) {

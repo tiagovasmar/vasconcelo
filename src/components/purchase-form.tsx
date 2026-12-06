@@ -29,7 +29,13 @@ const lbl = "block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70
  * Alta de una compra o lote (solo panel): proveedor, moneda y cotización usada, artículos con su precio original y gastos compartidos, cada uno con su REGLA de reparto
  * (por unidades, por valor o manual). Queda en borrador; el costo final por unidad se calcula y congela al confirmarla.
  */
-export function PurchaseForm({ products, draft, managed = false, supplierNames = [] }: { products: Opt[]; draft?: Draft; managed?: boolean; supplierNames?: string[] }) {
+export type PurchasePrefill = {
+  items: Array<{ productId: string; quantity: number }>;
+  suggestions: Array<{ productId: string; orderLineId: number; quantity: number }>;
+  orders: string[];
+};
+
+export function PurchaseForm({ products, draft, managed = false, supplierNames = [], prefill }: { products: Opt[]; draft?: Draft; managed?: boolean; supplierNames?: string[]; prefill?: PurchasePrefill }) {
   const router = useRouter();
   const supplierList = useId();
   const productList = useId();
@@ -45,8 +51,10 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const [rate, setRate] = useState(draft?.rateToArs10k ? String(draft.rateToArs10k / 10_000).replace(".", ",") : "");
   const [rateNote, setRateNote] = useState(draft?.rateNote ?? "");
   const [reference, setReference] = useState(draft?.reference ?? "");
-  const [note, setNote] = useState(draft?.note ?? "");
-  const [items, setItems] = useState<ItemRow[]>(draft?.items.map((i) => ({ productId: i.productId, quantity: String(i.quantity), price: moneyText(i.unitPriceOriginalMinor) })) ?? [{ productId: "", quantity: "", price: "" }]);
+  const [note, setNote] = useState(draft?.note ?? (prefill ? `Lista de compra para ${prefill.orders.join(", ")}`.slice(0, 500) : ""));
+  const [items, setItems] = useState<ItemRow[]>(draft?.items.map((i) => ({ productId: i.productId, quantity: String(i.quantity), price: moneyText(i.unitPriceOriginalMinor) }))
+    ?? prefill?.items.map((i) => ({ productId: i.productId, quantity: String(i.quantity), price: "" }))
+    ?? [{ productId: "", quantity: "", price: "" }]);
   const [exps, setExps] = useState<ExpRow[]>(() => {
     if (!managed) return [];
     const rows = draft?.expenses.filter((e) => e.kind !== "comisiones_compra").map((e) => {
@@ -106,6 +114,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor } : {}),
       items: items.map((i) => ({ productId: i.productId, quantity: /^\d+$/.test(i.quantity.trim()) ? Number(i.quantity) : NaN, unitPriceOriginalMinor: readMoney(i.price) ?? NaN })),
       expenses: exps.map((x) => ({ kind: x.kind, amountMinor: x.certainty === "pendiente" ? null : readMoney(x.amount) ?? NaN, description: x.description, certainty: x.certainty, allocation: x.allocation, manual: x.allocation === "manual" ? Object.fromEntries(x.manual.map((m, k) => [String(k), m.trim() ? readMoney(m) ?? NaN : 0])) : null })),
+      ...(prefill && !draft ? { suggestions: prefill.suggestions } : {}),
       idempotencyKey: key.current,
     };
     if (body.items.some((i) => !i.productId || !Number.isInteger(i.quantity) || i.quantity < 1 || !Number.isFinite(i.unitPriceOriginalMinor))) { setMsg({ ok: false, text: "Revisá los artículos: producto, cantidad entera y precio." }); return; }
@@ -134,6 +143,10 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
 
   return (
     <form onSubmit={submit} className="space-y-4" data-testid="form-compra">
+      {prefill && !draft && <p className="rounded-lg bg-emerald/10 p-3 text-sm" data-testid="borrador-desde-lista">
+        Borrador precargado desde la lista de compra ({prefill.orders.length} {prefill.orders.length === 1 ? "pedido" : "pedidos"}). Completá proveedor, moneda, cotización, precios y gastos.
+        Podés sumar artículos para stock propio u otros pedidos. Al guardar, cada pedido muestra la asignación sugerida para que la revises y confirmes: guardar no marca nada como asignado.
+      </p>}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">
           <label htmlFor="c-prov" className={lbl}>Proveedor</label>

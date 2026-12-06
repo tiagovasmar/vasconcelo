@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
+import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived } from "@/features/admin/record-archives";
@@ -58,7 +58,9 @@ async function itemStates(db: Db | Tx, itemIds?: number[], purchaseIds?: string[
 
 /** Compras de importación con unidades que todavía no viajan en ningún despacho, con el detalle por renglón para el selector. */
 export async function dispatchablePurchases(db: Db) {
-  const states = await itemStates(db);
+  const archived = new Set((await db.select({ id: adminRecordArchives.recordId }).from(adminRecordArchives)
+    .where(and(eq(adminRecordArchives.kind, "purchase"), sql`${adminRecordArchives.archivedAt} is not null`))).map((r) => r.id));
+  const states = (await itemStates(db)).filter((s) => !archived.has(s.purchase.id));
   const titles = new Map(catalog.products.map((p) => [p.id, p.title]));
   const purchases = new Map<string, { id: string; supplier: string; reference: string | null; date: number; pending: number; items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number }> }> }>();
   for (const s of states) {

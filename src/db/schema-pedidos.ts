@@ -26,6 +26,8 @@ export const adminRecordArchives = pgTable("admin_record_archives", {
   kind: text("kind").notNull(),
   recordId: text("record_id").notNull(),
   archivedAt: ms("archived_at"),
+  /** eliminada (sin dependencias) | archivada (con reservas, ventas, costos o stock: se conservan los movimientos). */
+  mode: text("mode").notNull().default("eliminada"),
   updatedAt: ms("updated_at").notNull(),
   updatedByEmail: text("updated_by_email").notNull(),
 }, (t) => [primaryKey({ columns: [t.kind, t.recordId] }), check("admin_record_archives_kind", sql`${t.kind} in ('purchase', 'wholesale', 'customer')`)]);
@@ -435,6 +437,26 @@ export const importReservations = pgTable("import_reservations", {
 }, (t) => [
   index("import_reservations_source_idx").on(t.sourceParcelId),
   uniqueIndex("import_reservations_held_idx").on(t.heldParcelId),
+]);
+
+/**
+ * Asignación SUGERIDA desde una lista de compra: qué unidades de un renglón de la compra se pensaron para qué línea de pedido.
+ * No compromete unidades ni marca nada como comprado: el dueño la revisa y la confirma desde el pedido (eso crea la asignación real en `import_allocations`).
+ */
+export const importPurchaseSuggestions = pgTable("import_purchase_suggestions", {
+  id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+  purchaseId: text("purchase_id").notNull().references(() => costPurchases.id, { onDelete: "cascade" }),
+  itemId: integer("item_id").notNull().references(() => costPurchaseItems.id, { onDelete: "cascade" }),
+  orderLineId: integer("order_line_id").notNull().references(() => inquiryLines.id),
+  quantity: integer("quantity").notNull(),
+  /** pendiente | aplicada | descartada */
+  status: text("status").notNull().default("pendiente"),
+  createdAt: ms("created_at").notNull(),
+  resolvedAt: ms("resolved_at"),
+}, (t) => [
+  index("import_purchase_suggestions_line_idx").on(t.orderLineId, t.status),
+  uniqueIndex("import_purchase_suggestions_item_line").on(t.itemId, t.orderLineId),
+  check("import_purchase_suggestions_qty", sql`${t.quantity} > 0`),
 ]);
 
 export const importDocuments = pgTable("import_documents", {

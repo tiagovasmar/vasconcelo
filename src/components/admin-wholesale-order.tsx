@@ -91,9 +91,11 @@ export function AdminWholesaleTracking({ id, carrier, trackingNumber }: {
   );
 }
 
-export function AdminWholesaleOrder({ id, costs, agreed, agreedUsd, received, refunded, rate, cancelled, saleCommission, logistics = null }: {
+export function AdminWholesaleOrder({ id, costs, resultCosts, agreed, agreedUsd, received, refunded, rate, cancelled, saleCommission, logistics = null, travel = null }: {
   id: string;
   costs: readonly Costs[number][];
+  /** Costos que usa el resultado: los manuales más el costo real de las compras asignadas, sin sumar dos veces una categoría. */
+  resultCosts?: readonly Costs[number][];
   agreed: number | null;
   agreedUsd: number | null;
   received: number;
@@ -103,9 +105,12 @@ export function AdminWholesaleOrder({ id, costs, agreed, agreedUsd, received, re
   saleCommission: number;
   /** Etiqueta logística interna (derivada de estos pagos, despachos y etapa). */
   logistics?: LogisticsLabel | null;
+  /** Estado por unidades: cuando viajó solo una parte, «En camino parcial» con lo que falta. */
+  travel?: { label: string; traveling: number; arrived: number; notShipped: number } | null;
 }) {
   const endpoint = `/api/admin/pedidos/${id}`;
-  const { activeCosts, commission, commissionUsd, total, complete, revenue, refundedUsd, profit } = wholesaleResult({ costs, agreed, agreedUsd, received, refunded, rate, cancelled, saleCommission });
+  const { activeCosts, commission, commissionUsd, total, complete, revenue, refundedUsd, profit } = wholesaleResult({ costs: resultCosts ?? costs, agreed, agreedUsd, received, refunded, rate, cancelled, saleCommission });
+  const fromPurchases = (resultCosts ?? []).filter((c) => c.createdByEmail === "compras-vinculadas");
   const margin = profit !== null && revenue !== null && refundedUsd !== null && revenue > refundedUsd ? profit / (revenue - refundedUsd) : null;
   const card = "mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5";
   const extras = (["comision", "otro"] as const).filter((category) => costs.some((cost) => cost.category === category));
@@ -114,7 +119,7 @@ export function AdminWholesaleOrder({ id, costs, agreed, agreedUsd, received, re
     <section className={card} aria-labelledby="admin-mayorista-costos">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="admin-mayorista-costos" className="text-base font-semibold">Costos y resultado del pedido</h2>
-        {logistics && <p className="text-sm">Logística: <b data-testid="logistica-pedido" data-logistica={logistics}>{LOGISTICS_LABEL[logistics]}</b> <span className="text-xs text-ink/70">(solo panel)</span></p>}
+        {logistics && <p className="text-sm">Logística: <b data-testid="logistica-pedido" data-logistica={logistics}>{travel?.label === "En camino parcial" ? "En camino parcial" : LOGISTICS_LABEL[logistics]}</b>{travel && travel.notShipped > 0 && <span className="text-xs"> · quedan {travel.notShipped} u. sin despachar</span>} <span className="text-xs text-ink/70">(solo panel)</span></p>}
       </div>
       <dl className="mt-4 grid gap-3 rounded-lg bg-paper-2 p-3 sm:grid-cols-3" data-testid="resultado-mayorista">
         <div><dt className="text-xs text-ink/75">{cancelled ? "Cobrado neto" : "Venta acordada"}</dt><dd className="font-bold">{revenue === null ? "Pendiente" : formatUSD(revenue)}</dd></div>
@@ -124,6 +129,7 @@ export function AdminWholesaleOrder({ id, costs, agreed, agreedUsd, received, re
           {margin !== null && <dd className="text-xs text-ink/75">Margen {new Intl.NumberFormat("es-AR", { style: "percent", maximumFractionDigits: 1 }).format(margin)}</dd>}
         </div>
       </dl>
+      {fromPurchases.length > 0 && <p className="mt-2 text-xs text-ink/75" data-testid="costo-desde-compras">Incluye el costo real de las compras asignadas: {fromPurchases.map((c) => `${COST_LABELS[c.category as keyof typeof COST_LABELS]} ${money(c.amountMinor)}`).join(" · ")}. <a href="#compras-asignadas" className="underline">Ver el cálculo</a></p>}
       {commission > 0 && <p className="mt-2 text-xs text-ink/75">Comisión de la venta vinculada: {commissionUsd === null ? money(commission) : formatUSD(commissionUsd)}.</p>}
       {!complete && <p className="mt-2 text-xs text-ink/75">El resultado se completa al registrar Producto, Envío y Aduana, incluso si alguno fue cero.</p>}
       <p className="mt-1 text-sm text-ink/75">Abrí un rubro para cargar un pago o ver su historial.</p>

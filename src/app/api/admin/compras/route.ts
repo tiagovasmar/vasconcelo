@@ -4,6 +4,7 @@ import { flushQuietly } from "@/features/avisos/outbox";
 import { confirmPurchase, createPurchase } from "@/features/costos/service";
 import { createImportCustomerSale, markOrdered, payPurchase, receiveParcel, receivePurchase, removeDestination, saveDestination, setParcel, setPublication } from "@/features/importaciones/service";
 import { SaleError } from "@/features/sales/errors";
+import { deletePurchase } from "@/features/importaciones/purchase-delete";
 import { adminAction } from "@/server/admin-api";
 
 export async function POST(req: Request) {
@@ -13,6 +14,7 @@ export async function POST(req: Request) {
     switch (b.action) {
       case "create": return createPurchase(db, b, user, Date.now(), { managedImport: true });
       case "edit": return createPurchase(db, b, user, Date.now(), { editId: String(b.purchaseId ?? ""), managedImport: true });
+      case "delete_purchase": return deletePurchase(db, b, user);
       case "close": return confirmPurchase(db, String(b.purchaseId ?? ""), user);
       case "customer_sale": return createImportCustomerSale(db, b, user);
       case "destination": return saveDestination(db, b);

@@ -1,5 +1,14 @@
 # Estado del proyecto
 
+> **06/12/2026 — Compras: lista de compra, asignaciones a pedidos, reparto del despacho, eliminar compra y aviso de costos (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), sección «Lista de compra, asignaciones y reparto del despacho».
+> - Bug A corregido: una compra abierta con unidades asignadas acepta subir de 6 a 7, y bajar mientras cubra lo comprometido; si no cubre, explica qué está vinculado.
+> - Bug B corregido: «Revisar despacho» ya no queda gris sin motivo; marca el dato faltante. Reproducido y verificado en la vista con 14 u. de 2 compras.
+> - Nuevo: «Armar lista de compra» con borrador único precargado y sugerencias; asignación de unidades desde el pedido con costo real; reparto del envío y de los impuestos por unidad con verificación; «En camino parcial»; eliminar o archivar compra; aviso de costo pendiente solo a más de 12 días, con lista filtrada.
+> - Migración nueva `0031_compras_listas_asignaciones` (aditiva), **no aplicada en Supabase**.
+> - Verificado: tsc y lint sin errores; `tests/compras-listas-asignaciones.test.ts` 6/6 (compra 6→7, lista, asignación, despacho de 14 u. con 6/14, viaje parcial, recepción, eliminar/archivar, ventas de 12 y 13 días, guardar dos veces sin duplicar); suite completa 765 pasan / 1 omitida (`fx.test.ts` falló solo por el tiempo de limpieza al correr todo junto y pasó 41/41 repetido solo).
+> - Recorrido en la vista ficticia `http://localhost:3164` (configuración local «vista-compras-3164-dev», escenario `scripts/dev-compras-escenario.ts`): despacho creado desde la pantalla, reparto 6/14, pedido en camino parcial (escritorio y celular), lista de compra y borrador, aviso del inicio y lista filtrada, dependencias al eliminar.
+> - Pendiente: aplicar la `0031` antes de publicar.
+
 > **06/12/2026 — PUBLICADO en https://vasconcelo.shop (commit `72a8148`, `main` avanzada desde `cece360` sin reescribir historia), con autorización expresa del dueño.**
 > - Respaldo verificado previo: `backups/tienda-20261206-004355`, base completa y 34 fotos. Hay además uno anterior, `-004306`, sin fotos.
 > - Migraciones `0029` y `0030` aplicadas en Supabase; quedan 31 registradas. Las 13 tablas nuevas tienen protección de filas y no se pueden leer desde la API pública (anon ni authenticated). Se conservan 23 ventas y 23 consultas.

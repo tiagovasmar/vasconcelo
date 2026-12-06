@@ -95,6 +95,7 @@ export const TABLES: TableSpec[] = [
   { name: "import_parcels", pk: ["id"], identity: "id", optional: true },
   { name: "import_receipts", pk: ["operation_key"], optional: true },
   { name: "import_documents", pk: ["id"], optional: true },
+  { name: "import_purchase_suggestions", pk: ["id"], identity: "id", optional: true },
   { name: "import_disbursements", pk: ["expense_id"], optional: true },
   { name: "import_reservations", pk: ["inquiry_id"], optional: true },
   { name: "storefront_visits", pk: ["day", "browser"], optional: true },
