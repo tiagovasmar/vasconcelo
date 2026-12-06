@@ -6,8 +6,11 @@ export const MAX_QUOTE_RATE = 500_000;
 
 const decimal = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function quoteAmount(amount: number, currency: "RMB" | "USD") {
-  return `${currency} ${decimal.format(amount / 100)}`;
+const whole = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
+
+/** Importe en la moneda original (centavos de esa moneda; el yen se guarda igual, ×100, y se muestra sin decimales). */
+export function quoteAmount(amount: number, currency: "RMB" | "USD" | "JPY") {
+  return currency === "JPY" ? `JPY ${whole.format(amount / 100)}` : `${currency} ${decimal.format(amount / 100)}`;
 }
 
 export function quoteDecimal(text: string, digits: 2 | 4): number | null {
