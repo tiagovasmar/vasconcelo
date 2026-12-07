@@ -16,6 +16,7 @@ import { SHIPMENT_LABEL, type ShipmentStatus } from "@/features/pedidos/etapas";
 import { formatUSD } from "@/features/fx/convert";
 import { currentRate } from "@/features/fx/service";
 import { formatARS } from "@/lib/format";
+import { expenseAmountText } from "@/lib/taobao-quote";
 import { requireAdmin } from "@/server/admin";
 import { purchaseProducts } from "../products";
 import { AdminPurchaseDelete } from "@/components/admin-purchase-delete";
@@ -187,7 +188,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         <h2 className="text-lg font-semibold">Costos y reparto</h2>
         {parcels.some(({ shipment }) => shipment.freightMinor !== null || shipment.customsMinor !== null) && <p className="text-sm text-ink/75">Los importes de envío y aduana del despacho se reparten por unidad al cerrar los costos. <Link href={dispatches} className="underline">Ver despachos</Link></p>}
         {p.expenses.map((e, k) => <details className={tile} key={e.id}>
-          <summary className="cursor-pointer text-sm font-semibold">{expenseName(e.kind)}{e.description && ` · ${e.description}`} · {money(e.amountMinor)} · {e.certainty} · {allocationName(e.allocation)}</summary>
+          <summary className="cursor-pointer text-sm font-semibold">{expenseName(e.kind)}{e.description && ` · ${e.description}`} · {expenseAmountText(e, formatARS)} · {e.certainty} · {allocationName(e.allocation)}</summary>
           {e.amountMinor !== null && <ul className="space-y-1 text-sm">{p.items.map((i, j) => <li key={i.id}>{title(i.productId)} · {money(shares[k][j])}</li>)}</ul>}
         </details>)}
         {p.items.map((i, k) => <p key={i.id} className="text-sm">{title(i.productId)} · <strong>{money(i.finalUnitCostMinor ?? Math.round((base[k] + shares.reduce((n, s) => n + s[k], 0)) / i.quantity))}</strong> por unidad {draft && "(provisional)"}</p>)}

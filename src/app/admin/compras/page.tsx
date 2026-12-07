@@ -5,7 +5,7 @@ import { purchaseProducts } from "./products";
 import { getDb } from "@/db/client";
 import { listTaobaoSuppliers } from "@/features/admin/taobao-suppliers";
 import { listPurchases } from "@/features/costos/service";
-import { quoteAmount } from "@/lib/taobao-quote";
+import { expenseAmountText, quoteAmount } from "@/lib/taobao-quote";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 import { PurchaseForm } from "@/components/purchase-form";
@@ -101,6 +101,15 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
               <Link href={`/admin/compras/${p.id}`} className="font-semibold underline underline-offset-4">{p.supplier}{p.reference && ` · ${p.reference}`}</Link>
               <p className="mt-1 text-xs text-ink/70">{p.id} · {dateOf(p.purchasedAt)} · {p.total} unidades</p>
               <p className="mt-1 text-sm">Subtotal de productos <b>{p.currency === "ARS" ? formatARS(subtotal) : quoteAmount(subtotal, p.currency === "USD" || p.currency === "JPY" ? p.currency : "RMB")}</b></p>
+              {(() => {
+                // Cargos de la compra (envío, impuestos, comisiones): en su moneda si todos comparten la de la compra, si no en pesos.
+                const known = p.expenses.filter((e) => e.amountMinor !== null);
+                if (!known.length) return null;
+                const sameCur = known.every((e) => e.currency === p.currency && e.amountOriginalMinor !== null);
+                const fmt = (n: number) => p.currency === "ARS" ? formatARS(n) : quoteAmount(n, p.currency === "USD" || p.currency === "JPY" ? p.currency : "RMB");
+                const charges = sameCur ? known.reduce((n, e) => n + e.amountOriginalMinor!, 0) : known.reduce((n, e) => n + e.amountMinor!, 0);
+                return <p className="mt-0.5 text-sm" data-testid="cargos-compra">Envío, impuestos y cargos <b>{sameCur ? fmt(charges) : formatARS(charges)}</b>{sameCur && <> · Total <b>{fmt(subtotal + charges)}</b></>}</p>;
+              })()}
               <details className="mt-1 text-sm">
                 <summary className="cursor-pointer underline">Ver productos ({p.items.length})</summary>
                 <ul className="mt-1 space-y-1">{p.items.map((item) => <li key={item.id}>{item.quantity} × {labels.get(item.productId) ?? item.productId}</li>)}</ul>

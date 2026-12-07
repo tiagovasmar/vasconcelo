@@ -22,3 +22,11 @@ export function quoteDecimal(text: string, digits: 2 | 4): number | null {
 export function usdFromRmb(rmbCents: number, rate: number) {
   return Math.round(rmbCents * 10_000 / rate);
 }
+
+/** Importe de un gasto en su moneda original y su equivalente en pesos: «JPY 7.292 ≈ $ 58.861». Si es en pesos, solo los pesos. */
+export function expenseAmountText(e: { currency?: string | null; amountOriginalMinor?: number | null; amountMinor: number | null }, pesos: (minor: number) => string) {
+  if (e.amountMinor === null) return "Pendiente";
+  const cur = e.currency;
+  if (!cur || cur === "ARS" || e.amountOriginalMinor === null || e.amountOriginalMinor === undefined || !["RMB", "USD", "JPY"].includes(cur)) return pesos(e.amountMinor);
+  return `${quoteAmount(e.amountOriginalMinor, cur as "RMB" | "USD" | "JPY")} ≈ ${pesos(e.amountMinor)}`;
+}

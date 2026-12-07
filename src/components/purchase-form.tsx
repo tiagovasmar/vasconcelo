@@ -64,6 +64,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const [items, setItems] = useState<ItemRow[]>(draft?.items.map((i) => ({ productId: i.productId, quantity: String(i.quantity), price: moneyText(i.unitPriceOriginalMinor) }))
     ?? prefill?.items.map((i) => ({ productId: i.productId, quantity: String(i.quantity), price: "" }))
     ?? [{ productId: "", quantity: "", price: "" }]);
+  const [expOpen, setExpOpen] = useState(() => (draft?.expenses?.length ?? 0) > 0);
   const [exps, setExps] = useState<ExpRow[]>(() => {
     if (!managed) return [];
     const rows = draft?.expenses.filter((e) => e.kind !== "comisiones_compra").map((e) => {
@@ -133,6 +134,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       const inv = data as Invoice;
       invoiceFile.current = file;
       setInvoice(inv);
+      setExpOpen(true);
       setSupplier(supplierNames.find((n) => /samurai/i.test(n)) ?? inv.supplier);
       if (inv.issuedOn) setDate(inv.issuedOn);
       if (inv.reference) setReference(`Pedido ${inv.reference}`);
@@ -297,8 +299,8 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
         {paidUsdMinor !== null && productUsd !== null && paidUsdMinor >= productUsd && <p className="text-sm" aria-live="polite">Diferencia por comisiones <b>{formatUSD(paidUsdMinor - productUsd)}</b> · se reparte según el valor de cada artículo.</p>}
       </div>}
 
-      <details className="space-y-2">
-        <summary className="cursor-pointer text-sm font-semibold">Otros gastos de esta compra</summary>
+      <details className="space-y-2" open={expOpen} onToggle={(e) => setExpOpen(e.currentTarget.open)} data-testid="gastos-compra">
+        <summary className="cursor-pointer text-sm font-semibold">Envío, impuestos y otros gastos de esta compra{exps.some((x) => x.amount.trim()) ? ` (${exps.filter((x) => x.amount.trim()).length})` : ""}</summary>
         {managed && <p className="text-xs text-ink/70">Cada gasto va en la moneda en que lo pagaste (pesos, dólares o {currency === "RMB" || currency === "JPY" ? currency : "la moneda de la compra"}) y se pasa a pesos con las cotizaciones de arriba. Si después armás un despacho con esta compra y le cargás envío e impuestos, se usan los del despacho y estos no se cuentan dos veces; los demás gastos (comisiones) se suman siempre.</p>}
         <fieldset className="space-y-2">
         <p className="text-xs text-ink/70">Cada gasto se reparte entre los artículos con la regla que elijas; el reparto queda guardado fila por fila y suma exactamente el gasto. Nada se reparte en silencio.</p>
@@ -347,6 +349,12 @@ function InvoiceSummary({ invoice, items }: { invoice: Invoice; items: ItemRow[]
     <p><b>Factura {invoice.reference ?? ""}</b> · {invoice.lines.length} {invoice.lines.length === 1 ? "producto" : "productos"} · productos {money(invoice.productsMinor)} · total pagado <b>{money(invoice.totalMinor)}</b></p>
     {invoice.warnings.length === 0 ? <p className="font-semibold text-emerald">Los renglones y cargos suman el total de la factura.</p>
       : <ul className="list-disc pl-5 font-semibold text-vermilion">{invoice.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+    {invoice.charges.some((c) => c.key !== "points" && c.amountMinor !== 0) && <div className="rounded-md bg-paper-2 p-2" data-testid="cargos-factura">
+      <p className="font-semibold">Cargos cargados abajo, en «Envío, impuestos y otros gastos»:</p>
+      <ul className="mt-1 space-y-0.5 tabular-nums">{invoice.charges.filter((c) => c.key !== "points" && c.amountMinor !== 0).map((c) => <li key={c.key + c.label} className="flex justify-between gap-3">
+        <span>{c.label} · <span className="text-ink/70">{c.key === "shipping" ? "Envío, por unidades" : c.key === "duties" || c.key === "mpf" ? "Aduana e impuestos, por valor" : "Otros, por valor"}</span></span><b>{money(c.amountMinor)}</b>
+      </li>)}</ul>
+    </div>}
     {invoice.duplicate && <p className="rounded-md bg-vermilion/10 p-2 font-semibold text-vermilion">Ya hay una compra con este número de pedido: <a href={`/admin/compras/${invoice.duplicate}`} className="underline">{invoice.duplicate}</a>. Revisá antes de guardar otra.</p>}
     {missing.length > 0 && <div className="rounded-md bg-gold/25 p-2"><p className="font-semibold">Elegí el producto del catálogo para:</p><ul className="list-disc pl-5">{missing.map((l) => <li key={l.key}>{l.name}</li>)}</ul><p className="text-xs">La próxima factura con ese nombre ya lo va a proponer.</p></div>}
     {points && <p className="font-semibold text-vermilion">La factura descuenta puntos ({money(points.amountMinor)}): restalo a mano de algún precio.</p>}
