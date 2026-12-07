@@ -4,8 +4,17 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { WholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 
-export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, editable }: {
-  endpoint: string; lineId: number; title: string; initial: WholesaleLineCheck; editable: boolean;
+/** Estado «Pedido al proveedor» de la línea: sale de las unidades asignadas desde compras (no se marca a mano). */
+function OrderStatus({ assigned, quantity, legacy }: { assigned: number; quantity: number; legacy: boolean }) {
+  const full = assigned >= quantity && quantity > 0;
+  return <p className="flex flex-wrap items-center gap-x-2 font-semibold" data-testid="estado-pedido-proveedor" data-asignadas={`${assigned}/${quantity}`}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs tabular-nums ${full ? "bg-emerald text-paper" : assigned > 0 ? "bg-amber-100 text-ink" : "bg-paper-2 text-ink/80"}`}>{assigned}/{quantity} u. asignadas</span>
+    <span>{full ? "Pedido al proveedor" : legacy ? "Marcado a mano antes" : assigned > 0 ? `Falta asignar ${quantity - assigned}` : "Sin pedir"}</span>
+  </p>;
+}
+
+export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, editable, assigned, quantity, legacy }: {
+  endpoint: string; lineId: number; title: string; initial: WholesaleLineCheck; editable: boolean; assigned: number; quantity: number; legacy: boolean;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState(initial);
@@ -46,7 +55,7 @@ export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, edit
   }
 
   if (!editable) return <div className="text-xs text-ink/75">
-    <p>{initial.ordered ? "Pedido al proveedor" : "Compra sin marcar"}</p>
+    <OrderStatus assigned={assigned} quantity={quantity} legacy={legacy} />
     {initial.note && <p className="mt-1 whitespace-pre-wrap break-words"><b>Nota interna</b> {initial.note}</p>}
   </div>;
 
@@ -56,11 +65,12 @@ export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, edit
   }
 
   return <div className="text-sm">
-    <label className="flex min-h-9 items-center gap-2 font-semibold">
-      <input type="checkbox" checked={pendingOrdered ?? saved.ordered} disabled={busy} aria-label={`Pedido al proveedor: ${title}`}
-        onChange={(event) => { void save({ ordered: event.currentTarget.checked }); }} className="h-5 w-5 shrink-0 accent-emerald" />
-      {(pendingOrdered ?? saved.ordered) ? "Pedido al proveedor" : "Sin marcar como pedido"}
-    </label>
+    <OrderStatus assigned={assigned} quantity={quantity} legacy={legacy && (pendingOrdered ?? saved.ordered)} />
+    {assigned < quantity && !(legacy && (pendingOrdered ?? saved.ordered)) && <p className="mt-0.5 text-xs text-ink/75">Se marca solo cuando asignás las unidades desde una compra (en «Asignar unidades de una compra», más arriba).</p>}
+    {legacy && (pendingOrdered ?? saved.ordered) && <p className="mt-0.5 text-xs text-ink/75">
+      Quedó marcado con la casilla anterior. Ahora la marca sale de las unidades asignadas.{" "}
+      <button type="button" disabled={busy} onClick={() => { void save({ ordered: false }); }} className="font-semibold underline disabled:opacity-50" aria-label={`Quitar la marca manual de ${title}`}>Quitar marca</button>
+    </p>}
     <details className="mt-1">
       <summary className="cursor-pointer text-xs font-semibold underline">{saved.note ? "Ver o editar nota interna" : "Agregar nota interna"}</summary>
       <form onSubmit={submit} className="mt-2">

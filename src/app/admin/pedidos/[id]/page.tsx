@@ -36,7 +36,7 @@ import { describeDelivery } from "@/features/inquiries/message";
 import { paymentLabelOf } from "@/features/sales/service";
 import { CopyButton } from "@/components/copy-button";
 import { stockStateFor } from "@/features/pedidos/stock-comprobante";
-import { emptyWholesaleLineCheck, listWholesaleLineChecks } from "@/features/pedidos/wholesale-line-checks";
+import { emptyWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
 
@@ -87,7 +87,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const [additions, additionBlock] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id)]) : [[], null] as const;
   const additionsById = new Map(additions.map((a) => [a.id, a]));
   const [productChecks, galleries, savedPrices] = kind === "mayorista" ? await Promise.all([
-    listWholesaleLineChecks(db, items.map(item => item.lineId)), loadGalleries(db),
+    wholesaleLineOrderStatus(db, items.map(item => ({ id: item.lineId, quantity: item.quantity }))), loadGalleries(db),
     db.select({ id: inquiryLines.id, quantity: inquiryLines.quantity, unitPriceMinor: inquiryLines.unitPriceMinor,
       unitPriceUsdMinor: inquiryLines.unitPriceUsdMinor, lineSubtotalMinor: inquiryLines.lineSubtotalMinor,
       discount: inquiryLines.promotionDiscountMinor }).from(inquiryLines).where(eq(inquiryLines.inquiryId, id)),
@@ -216,7 +216,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} travel={travelState(items)} />}
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
         <h2 id="productos-mayoristas" className={h2}>{review ? "Productos solicitados" : "Productos del pedido"}</h2>
-        {!review && <p className="mt-1 text-xs text-ink/75">Marcá cada producto cuando hayas pedido la cantidad indicada al proveedor. Las notas son internas.</p>}
+        {!review && <p className="mt-1 text-xs text-ink/75">Cada producto queda tachado como pedido al proveedor cuando le asignás todas sus unidades desde una compra. Las notas son internas.</p>}
         {items.length ? <>
           <dl className="mt-3 grid gap-3 rounded-lg bg-emerald/10 p-3 sm:grid-cols-2" data-testid="subtotal-productos">
             <div><dt className="text-sm font-semibold">{unpricedLines && productSubtotalLabel ? "Subtotal de productos con precio" : "Subtotal de productos"}</dt>
@@ -253,7 +253,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
                 </div>
                 {!review && <div className="mt-2">
                   <AdminWholesaleLineCheck endpoint={ep} lineId={item.lineId} title={item.title}
-                    editable={!archived && track?.cancelledAt === null} initial={productChecks.get(item.lineId) ?? emptyWholesaleLineCheck} />
+                    editable={!archived && track?.cancelledAt === null} initial={productChecks.get(item.lineId)?.check ?? emptyWholesaleLineCheck}
+                    assigned={productChecks.get(item.lineId)?.assigned ?? 0} quantity={item.quantity} legacy={productChecks.get(item.lineId)?.legacy ?? false} />
                 </div>}
               </li>;
             })}

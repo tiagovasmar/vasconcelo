@@ -13,7 +13,7 @@ import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 import { AdminRecordDelete } from "@/components/admin-record-delete";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
-import { listWholesaleLineChecks } from "@/features/pedidos/wholesale-line-checks";
+import { wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
 import { BALANCE_TAB_LABEL, balanceTab, LOGISTICS_LABEL, logisticsLabel, wholesaleOrderTotal, type BalanceTab, type LogisticsLabel } from "@/features/pedidos/estado-mayorista";
@@ -64,7 +64,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
       .from(inquiryLines).where(inArray(inquiryLines.inquiryId, wholesaleIds)).orderBy(inquiryLines.id),
     loadGalleries(db),
   ]) : [[], new Map()] as const;
-  const lineChecks = await listWholesaleLineChecks(db, previewLines.map(line => line.id));
+  const lineChecks = await wholesaleLineOrderStatus(db, previewLines.map(line => ({ id: line.id, quantity: line.quantity })));
   const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
   const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const kindHref = (value?: string) => {
@@ -159,7 +159,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                         })}
                       </ul>
                       <Link href={`/admin/pedidos/${r.reference}#productos`} className="mt-1 inline-block text-xs font-semibold text-ink/75 underline">
-                        {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{orderedCount}/{preview.length} marcados
+                        {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{orderedCount}/{preview.length} pedidos
                       </Link>
                     </div>}
                   </td>

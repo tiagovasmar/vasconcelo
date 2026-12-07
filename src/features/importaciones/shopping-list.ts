@@ -14,7 +14,7 @@ import { catalog } from "@/content/catalog";
  *    + unidades de ventas vigentes vinculadas al pedido (stock propio ya entregado o descontado);
  *  - en compra sin asignar = sugerencias pendientes de compras guardadas desde una lista anterior (ya compradas, falta confirmar la asignación);
  *  - faltante = cantidad − cubierto − en compra sin asignar (nunca negativo);
- *  - una línea marcada «Pedido al proveedor» en la ficha del pedido (tachada) ya se pidió: no suma faltante.
+ *  - las unidades asignadas desde una compra ya están pedidas (cuentan en `covered`); una marca manual anterior «Pedido al proveedor» también se respeta.
  * Se excluyen pedidos cancelados o rechazados, eliminados del panel y solicitudes mayoristas todavía sin aprobar.
  */
 export type ShoppingLine = {
@@ -52,7 +52,7 @@ export async function shoppingListOrders(db: Db | Tx, onlyIds?: string[]): Promi
     db.select({ lineId: importPurchaseSuggestions.orderLineId, purchaseId: importPurchaseSuggestions.purchaseId, n: importPurchaseSuggestions.quantity }).from(importPurchaseSuggestions)
       .innerJoin(costPurchases, eq(costPurchases.id, importPurchaseSuggestions.purchaseId))
       .where(and(inArray(importPurchaseSuggestions.orderLineId, lineIds), eq(importPurchaseSuggestions.status, "pendiente"), recordArchiveFilter("purchase", sql`${costPurchases.id}`))),
-    // Marca «Pedido al proveedor» de cada línea mayorista (misma clave que `wholesale-line-checks`).
+    // Marca manual anterior «Pedido al proveedor» (la casilla ya no existe; la marca nueva sale de las unidades asignadas, que ya cuentan en `covered`).
     db.select({ key: adminSettings.key, value: adminSettings.value }).from(adminSettings).where(inArray(adminSettings.key, lineIds.map((id) => `wholesale_line_check:${id}`))),
   ]);
   const orderedLines = new Set(checks.filter((c) => { try { return (JSON.parse(c.value) as { ordered?: unknown }).ordered === true; } catch { return false; } })

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { catalog } from "@/content/catalog";
 import { type Db } from "@/db/client";
 import { openTestDb } from "./helpers/pg";
-import { inquiries, orderTracks } from "@/db/schema";
+import { adminSettings, inquiries, orderTracks } from "@/db/schema";
 import { createInquiry, hashToken } from "@/features/inquiries/service";
 import { customerOrderView, lineProgress, listOrders, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { addWholesaleCost, voidWholesaleCost, listWholesaleOrderCosts } from "@/features/pedidos/mayorista-admin";
@@ -42,14 +42,20 @@ const row = async (ref: string) => (await listOrders(db, { kind: "mayorista", se
 const state = async (ref: string) => { const r = await row(ref); return { saldo: balanceTab(r), logistica: logisticsLabel(r.logistics) }; };
 const cost = (ref: string, category: string, amountMinor = 100_000) => addWholesaleCost(db, ref, { category, currency: "ARS", amountMinor, paidAt: day(2), idempotencyKey: key() }, actor, day(2));
 
+/** Marca manual anterior (de cuando existía la casilla), que se sigue respetando. */
+const legacyMark = (lineId: number) => db.insert(adminSettings).values({ key: `wholesale_line_check:${lineId}`, value: JSON.stringify({ ordered: true, note: "" }), updatedAt: day(1), updatedByEmail: actor.email });
+
 it("guarda el checklist y la nota interna por línea sin exponerlos al cliente", async () => {
   const ref = await wholesaleOrder();
   const other = await wholesaleOrder();
   const [item] = await lineProgress(db, ref);
   const lineId = item.lineId;
   expect((await listWholesaleLineChecks(db, [lineId])).size).toBe(0);
-  await expect(saveWholesaleLineCheck(db, other, { lineId, version: 0, ordered: true }, actor.email)).rejects.toMatchObject({ code: "not_found" });
-  const marked = await saveWholesaleLineCheck(db, ref, { lineId, version: 0, ordered: true }, actor.email, day(1));
+  await expect(saveWholesaleLineCheck(db, other, { lineId, version: 0, note: "x" }, actor.email)).rejects.toMatchObject({ code: "not_found" });
+  // La marca «Pedido al proveedor» ya no se pone a mano (sale de las unidades asignadas): se respeta la marca anterior.
+  await expect(saveWholesaleLineCheck(db, ref, { lineId, version: 0, ordered: true }, actor.email)).rejects.toMatchObject({ code: "order_rule" });
+  await legacyMark(lineId);
+  const marked = (await listWholesaleLineChecks(db, [lineId])).get(lineId)!;
   const note = "Comprar a proveedor local — referencia privada";
   const saved = await saveWholesaleLineCheck(db, ref, { lineId, version: marked.version, note }, actor.email, day(1));
   expect(saved).toEqual({ ordered: true, note, version: marked.version + 1 });
@@ -98,7 +104,7 @@ describe("etiqueta de logística", () => {
     const ref = await wholesaleOrder();
     const [item] = await lineProgress(db, ref);
     const sh = await createShipment(db, { label: "Despacho del checklist", idempotencyKey: key() }, actor, day(1));
-    await saveWholesaleLineCheck(db, ref, { lineId: item.lineId, version: 0, ordered: true }, actor.email, day(1));
+    await legacyMark(item.lineId);
     expect(await shippableLines(db, [ref])).toEqual([]);
     await expect(setShipmentItem(db, sh.id, { lineId: item.lineId, quantity: 4 })).rejects.toMatchObject({ code: "order_rule" });
     await pay(ref, 1_000_000);

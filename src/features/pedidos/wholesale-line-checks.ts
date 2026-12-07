@@ -32,6 +32,31 @@ export async function listWholesaleLineChecks(db: Db | Tx, lineIds: number[]) {
   return new Map(rows.map(row => [Number(row.key.slice(prefix.length)), lineCheck(row)]));
 }
 
+/**
+ * «Pedido al proveedor» de cada línea: se marca SOLO al asignarle unidades desde una compra (todas las unidades = pedida; algunas = parcial).
+ * Las marcas manuales anteriores (cuando existía la casilla) se respetan como «marcado a mano antes» hasta que el dueño las quite.
+ */
+export type WholesaleLineOrderStatus = { assigned: number; quantity: number; ordered: boolean; legacy: boolean; check: WholesaleLineCheck };
+
+export async function wholesaleLineOrderStatus(db: Db | Tx, lines: Array<{ id: number; quantity: number }>) {
+  const out = new Map<number, WholesaleLineOrderStatus>();
+  if (lines.length === 0) return out;
+  const ids = lines.map(line => line.id);
+  const [checks, allocated] = await Promise.all([
+    listWholesaleLineChecks(db, ids),
+    db.select({ lineId: importAllocations.orderLineId, n: sql<number>`coalesce(sum(${importAllocations.quantity}), 0)::int` }).from(importAllocations)
+      .where(inArray(importAllocations.orderLineId, ids)).groupBy(importAllocations.orderLineId),
+  ]);
+  const byLine = new Map(allocated.map(row => [row.lineId, row.n]));
+  for (const line of lines) {
+    const check = checks.get(line.id) ?? emptyWholesaleLineCheck;
+    const assigned = Math.min(line.quantity, byLine.get(line.id) ?? 0);
+    const full = line.quantity > 0 && assigned >= line.quantity;
+    out.set(line.id, { assigned, quantity: line.quantity, ordered: full || check.ordered, legacy: check.ordered && !full, check });
+  }
+  return out;
+}
+
 type OrderTrack = typeof orderTracks.$inferSelect;
 
 export function recordedSupplierPurchase(track: OrderTrack) {
@@ -59,6 +84,8 @@ export async function saveWholesaleLineCheck(db: Db, inquiryId: string, body: un
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá el artículo y la nota interna (hasta 500 caracteres).");
   const { lineId, version, ordered, note } = parsed.data;
+  // La marca ya no se pone a mano: sale de las unidades asignadas desde una compra. Solo se puede quitar una marca manual anterior.
+  if (ordered === true) throw new SaleError(409, "order_rule", "«Pedido al proveedor» se marca solo al asignar las unidades desde una compra.");
   return db.transaction(async tx => {
     await trackLock(tx, inquiryId);
     const [track] = await tx.select({ kind: orderTracks.kind, cancelledAt: orderTracks.cancelledAt })

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalog } from "@/content/catalog";
-import { costPurchaseItems, importAllocations, importParcels, importPurchaseSuggestions, inquiryLines, orderTracks, saleLines } from "@/db/schema";
+import { adminSettings, costPurchaseItems, importAllocations, importParcels, importPurchaseSuggestions, inquiryLines, orderTracks, saleLines } from "@/db/schema";
 import { travelState } from "@/components/admin-order-assignments";
 import { operationalAlerts, PENDING_RULES, staleCostRows } from "@/features/admin/pendientes";
 import { loadOverrides } from "@/features/catalog/overrides";
@@ -15,7 +15,7 @@ import { senaFor } from "@/features/pedidos/etapas";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
 import { confirmPayment } from "@/features/pedidos/pagos";
 import { lineProgress } from "@/features/pedidos/service";
-import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
+import { saveWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { registerSale } from "@/features/sales/service";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
@@ -98,20 +98,35 @@ describe("Bug A: cambiar la cantidad de una compra abierta con unidades asignada
 });
 
 describe("Armar lista de compra", () => {
-  it("no muestra los productos tachados como «Pedido al proveedor» en la ficha del pedido", async () => {
-    const a = await order("Mayorista tachado", [{ productId: CAJA, quantity: 4 }, { productId: SOBRE, quantity: 3 }]);
-    const b = await order("Mayorista todo tachado", [{ productId: CAJA, quantity: 2 }]);
-    await saveWholesaleLineCheck(db, a.id, { lineId: a.line(CAJA), version: 0, ordered: true }, actor.email);
-    await saveWholesaleLineCheck(db, b.id, { lineId: b.line(CAJA), version: 0, ordered: true }, actor.email);
-    const orders = await shoppingListOrders(db);
-    const oa = orders.find((o) => o.inquiryId === a.id)!;
-    expect(oa.lines.map((l) => [l.productId, l.ordered, l.missing])).toEqual([[CAJA, true, 0], [SOBRE, false, 3]]);
-    expect(orders.find((o) => o.inquiryId === b.id)!.missing).toBe(0);
-    const list = groupShoppingList(orders);
-    expect(list.find((x) => x.productId === CAJA)).toBeUndefined();
-    expect(list.find((x) => x.productId === SOBRE)).toMatchObject({ total: 3 });
+  it("asignar unidades desde una compra marca el producto como pedido (2/3 parcial, 3/3 pedido) y no se puede marcar a mano", async () => {
+    const a = await order("Mayorista asignado", [{ productId: CAJA, quantity: 3 }, { productId: SOBRE, quantity: 3 }]);
+    const p = await purchase([{ productId: CAJA, quantity: 3 }]);
+    const status = async () => wholesaleLineOrderStatus(db, [{ id: a.line(CAJA), quantity: 3 }, { id: a.line(SOBRE), quantity: 3 }]);
+    expect((await status()).get(a.line(CAJA))).toMatchObject({ assigned: 0, ordered: false });
+    await assign(a.id, a.line(CAJA), p.item(), 2);
+    expect((await status()).get(a.line(CAJA))).toMatchObject({ assigned: 2, quantity: 3, ordered: false, legacy: false });
+    await assign(a.id, a.line(CAJA), p.item(), 1);
+    expect((await status()).get(a.line(CAJA))).toMatchObject({ assigned: 3, ordered: true, legacy: false });
+    expect((await status()).get(a.line(SOBRE))).toMatchObject({ assigned: 0, ordered: false });
+    // Armar lista: la caja asignada ya no falta; el sobre sí.
+    const oa = (await shoppingListOrders(db)).find((o) => o.inquiryId === a.id)!;
+    expect(oa.lines.map((l) => [l.productId, l.missing])).toEqual([[CAJA, 0], [SOBRE, 3]]);
+    // La casilla manual ya no existe: el servidor rechaza marcar a mano.
+    expect(await code(saveWholesaleLineCheck(db, a.id, { lineId: a.line(SOBRE), version: 0, ordered: true }, actor.email))).toBe("order_rule");
   });
 
+  it("respeta las marcas manuales anteriores y permite quitarlas", async () => {
+    const a = await order("Mayorista marcado antes", [{ productId: CAJA, quantity: 4 }, { productId: SOBRE, quantity: 3 }]);
+    await db.insert(adminSettings).values({ key: `wholesale_line_check:${a.line(CAJA)}`, value: JSON.stringify({ ordered: true, note: "" }), updatedAt: T, updatedByEmail: actor.email });
+    const [st] = (await wholesaleLineOrderStatus(db, [{ id: a.line(CAJA), quantity: 4 }])).values();
+    expect(st).toMatchObject({ assigned: 0, ordered: true, legacy: true });
+    const orders = await shoppingListOrders(db);
+    expect(orders.find((o) => o.inquiryId === a.id)!.lines.map((l) => [l.productId, l.missing])).toEqual([[CAJA, 0], [SOBRE, 3]]);
+    await saveWholesaleLineCheck(db, a.id, { lineId: a.line(CAJA), version: T, ordered: false }, actor.email);
+    expect([...(await wholesaleLineOrderStatus(db, [{ id: a.line(CAJA), quantity: 4 }])).values()][0]).toMatchObject({ ordered: false, legacy: false });
+    const list = groupShoppingList(await shoppingListOrders(db));
+    expect(list.find((x) => x.productId === CAJA)).toMatchObject({ total: 4 });
+  });
 
   it("agrupa el faltante por producto con desglose por pedido, sin cancelados; crear la compra desde la lista no asigna ni marca nada", async () => {
     const a = await order("Mayorista A", [{ productId: CAJA, quantity: 6 }]);
