@@ -87,3 +87,12 @@ Desde la raíz del proyecto, ejecutá `./scripts/preview-compras.ps1`. Usa el Po
 - Contraseña de las tres cuentas: `Demo-Compras-2026!`
 
 Entrá a `/admin/compras` para comenzar. En `/proximamente` podés recorrer las publicaciones creadas desde el panel. Usá importes y archivos ficticios para la prueba.
+
+
+## Lista pegada del proveedor (06/12/2026)
+
+- En «Registrar compra» → «Pegar lista del proveedor» se pega el texto tal como lo manda el proveedor, un producto por renglón: «2x m6a 560», «op14 x3 95 c/u», «1 caja sv8a 72», «m6 4 81,50».
+- Cantidad: «2x», «x2», «2 cajas», «2 u»; sin marca y con dos números, el primero es la cantidad. Precio: el último número, en la moneda elegida en la compra. El dueño indica si es por unidad o total del renglón; «c/u» o «total» en el renglón mandan sobre esa opción.
+- Código: se compara con el código que lleva el SKU del producto (M6A-JP-BOX → m6a, ONE-PIECE-OP-14-JP → op14, DRAGON-BALL-FB02-JP → fb2 = fb02). Por defecto propone la caja; si el renglón dice sobre/pack, el sobre; si dice jp/cn, ese idioma. Productos retirados no se proponen.
+- Si no hay coincidencia o hay más de una, el renglón queda para elegir el producto (con botones de los candidatos). Lo elegido se recuerda por código al guardar la compra (misma tabla de asociaciones que la factura de Samurai).
+- Se ignoran saludos y renglones de «Total», «Envío» o «Shipping». Si el formulario ya tenía productos, la lista se agrega al final. Nada se guarda hasta «Guardar compra».

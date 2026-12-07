@@ -14,6 +14,8 @@ type Invoice = {
   reference: string | null; issuedOn: string | null; currency: string; supplier: string; duplicate: string | null; warnings: string[];
   lines: InvoiceLine[]; productsMinor: number | null; totalMinor: number | null; charges: Array<{ key: string; label: string; amountMinor: number }>;
 };
+type ListLineResult = { raw: string; quantity: number; code: string | null; priceMinor: number | null; priceHint: "unit" | "total" | null; key: string;
+  productId: string | null; confidence: string; candidates: Array<{ id: string; title: string }> };
 type Draft = {
   id: string; supplier: string; purchasedAt: number; currency: string; rateToArs10k: number | null;
   rateNote: string | null; reference: string | null; note: string | null;
@@ -79,6 +81,9 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const key = useRef(newKey());
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [reading, setReading] = useState<string | null>(null);
+  const [listText, setListText] = useState("");
+  const [listPrice, setListPrice] = useState<"unit" | "total">("unit");
+  const [listResult, setListResult] = useState<{ lines: ListLineResult[]; start: number; notes: string[] } | null>(null);
   const invoiceFile = useRef<File | null>(null);
 
   const setItem = (i: number, patch: Partial<ItemRow>) => setItems((a) => a.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -161,6 +166,37 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
     }
   }
 
+  /** Lee la lista pegada del proveedor («2x m6a 560») y agrega los productos al formulario. No guarda nada. */
+  async function readList() {
+    if (!listText.trim() || reading) return;
+    setReading("Leyendo la lista…");
+    setMsg(null);
+    try {
+      const res = await fetch("/api/admin/compras/lista", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: listText }) });
+      const data = await res.json().catch(() => ({}));
+      setReading(null);
+      if (!res.ok) { setMsg({ ok: false, text: data?.error?.message ?? "No pudimos leer la lista." }); return; }
+      const lines = (data as { lines: ListLineResult[] }).lines;
+      const notes: string[] = [];
+      const rows: ItemRow[] = lines.map((l) => {
+        let unit = l.priceMinor;
+        if (unit !== null && (l.priceHint ?? listPrice) === "total") {
+          if (unit % l.quantity) notes.push(`«${l.raw}»: el total no se divide justo entre ${l.quantity}; revisá el precio unitario.`);
+          unit = Math.round(unit / l.quantity);
+        }
+        return { productId: l.productId ?? "", search: l.productId ? undefined : (l.code ?? l.raw), quantity: String(l.quantity), price: moneyText(unit), invoiceKey: l.key };
+      });
+      // Si el formulario no tiene productos todavía, la lista los reemplaza; si ya hay, se agregan al final.
+      const blank = items.every((it) => !it.productId && !it.price.trim() && !(it.search ?? "").trim());
+      const start = blank ? 0 : items.length;
+      setItems(blank ? rows : [...items, ...rows]);
+      setListResult({ lines, start, notes });
+    } catch {
+      setReading(null);
+      setMsg({ ok: false, text: "No hay conexión. Volvé a intentar." });
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -201,7 +237,8 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
             form.append("purchaseId", data.id);
             await fetch("/api/admin/compras/adjuntos", { method: "POST", body: form }).catch(() => undefined);
           }
-          if (invoice) {
+          if (invoice || listResult) {
+            // Factura o lista pegada: se recuerda qué producto eligió el dueño para cada nombre o código.
             const pairs = items.filter((it) => it.invoiceKey && it.productId).map((it) => ({ key: it.invoiceKey!, productId: it.productId }));
             if (pairs.length) await fetch("/api/admin/compras/factura", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairs }) }).catch(() => undefined);
           }
@@ -232,6 +269,20 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
         {reading && <p role="status" className="mt-2 text-sm">{reading}</p>}
         {invoice && <InvoiceSummary invoice={invoice} items={items} />}
       </div>}
+      {managed && !draft && <details className="rounded-lg border-2 border-dashed border-emerald/50 bg-emerald/5 p-3" data-testid="pegar-lista" open={Boolean(listResult) || undefined}>
+        <summary className="cursor-pointer text-sm font-semibold">Pegar lista del proveedor (ej.: «2x m6a 560»)</summary>
+        <p className="mt-1 text-xs text-ink/75">Un producto por renglón, con cantidad, código y precio, como te lo mandan: «2x m6a 560», «op14 x3 95», «1 caja sv8a 72». El precio va en la moneda de la compra ({currency}). Se busca el código en el catálogo; lo que no se encuentra queda para que elijas el producto, y la próxima vez se recuerda.</p>
+        <label htmlFor="c-lista" className="sr-only">Lista del proveedor</label>
+        <textarea id="c-lista" value={listText} onChange={(e) => setListText(e.target.value)} rows={5} placeholder={"2x m6a 560\n3x op14 95\n1x fb02 80"} className={`${field} font-mono text-sm`} />
+        <fieldset className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <legend className="sr-only">El precio de cada renglón es</legend>
+          <span className="font-semibold">El precio de cada renglón es:</span>
+          <label className="inline-flex min-h-11 items-center gap-2"><input type="radio" name="lista-precio" checked={listPrice === "unit"} onChange={() => setListPrice("unit")} /> por unidad</label>
+          <label className="inline-flex min-h-11 items-center gap-2"><input type="radio" name="lista-precio" checked={listPrice === "total"} onChange={() => setListPrice("total")} /> total del renglón</label>
+        </fieldset>
+        <button type="button" onClick={() => void readList()} disabled={!listText.trim() || Boolean(reading)} className="mt-1 min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-paper disabled:opacity-50">Cargar productos de la lista</button>
+        {listResult && <ListSummary result={listResult} items={items} currency={currency} onPick={(row, id) => setItem(row, { productId: id, search: undefined })} />}
+      </details>}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">
           <label htmlFor="c-prov" className={lbl}>Proveedor</label>
@@ -339,6 +390,26 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
 }
 
 /** Resultado de leer la factura: controles de suma, productos sin asociar y el aviso de no cargar dos veces el envío. */
+function ListSummary({ result, items, currency, onPick }: { result: { lines: ListLineResult[]; start: number; notes: string[] }; items: ItemRow[]; currency: string; onPick: (row: number, productId: string) => void }) {
+  const money = (minor: number) => currency === "ARS" ? pesosText(minor) : quoteAmount(minor, currency === "RMB" || currency === "JPY" ? currency : "USD");
+  const rows = result.lines.map((l, k) => ({ l, row: result.start + k, item: items[result.start + k] }));
+  const pending = rows.filter((r) => r.item && !r.item.productId);
+  const total = rows.reduce((n, r) => n + (r.item ? (readMoney(r.item.price) ?? 0) * (Number(r.item.quantity) || 0) : 0), 0);
+  return <div className="mt-3 space-y-2 text-sm" data-testid="lista-leida">
+    <p><b>{rows.length} {rows.length === 1 ? "renglón" : "renglones"}</b> · {rows.length - pending.length} con producto · total de productos <b>{money(total)}</b></p>
+    {rows.some((r) => r.l.priceMinor === null) && <p className="font-semibold text-vermilion">Hay renglones sin precio: completalo abajo.</p>}
+    {result.notes.map((n) => <p key={n} className="font-semibold text-vermilion">{n}</p>)}
+    {pending.length > 0 && <div className="rounded-md bg-gold/25 p-2">
+      <p className="font-semibold">Elegí el producto para:</p>
+      <ul className="mt-1 space-y-2">{pending.map(({ l, row }) => <li key={row}>
+        <span className="font-mono">{l.raw}</span>{l.confidence === "varios" ? " · hay más de uno con ese código" : " · no encontramos ese código"}
+        {l.candidates.length > 0 && <span className="mt-1 flex flex-wrap gap-2">{l.candidates.map((c) => <button key={c.id} type="button" onClick={() => onPick(row, c.id)} className="min-h-11 rounded-md border border-ink/30 bg-white px-3 text-left text-xs font-semibold">{c.title}</button>)}</span>}
+      </li>)}</ul>
+      <p className="mt-1 text-xs">También podés escribir el nombre en el renglón de abajo. Al guardar, se recuerda para ese código.</p>
+    </div>}
+  </div>;
+}
+
 function InvoiceSummary({ invoice, items }: { invoice: Invoice; items: ItemRow[] }) {
   const money = (minor: number | null) => minor === null ? "—" : quoteAmount(minor, invoice.currency === "RMB" || invoice.currency === "JPY" ? invoice.currency : "USD");
   const missing = invoice.lines.filter((l) => items.some((it) => it.invoiceKey === l.key && !it.productId));

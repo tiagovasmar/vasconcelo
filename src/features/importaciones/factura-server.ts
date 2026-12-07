@@ -25,7 +25,7 @@ export async function pdfText(bytes: Uint8Array): Promise<PdfText[]> {
   return out;
 }
 
-async function rememberedMap(db: Db): Promise<Record<string, string>> {
+export async function rememberedMap(db: Db): Promise<Record<string, string>> {
   const [row] = await db.select({ value: adminSettings.value }).from(adminSettings).where(eq(adminSettings.key, MAP_KEY));
   try { return row ? z.record(z.string(), z.string()).parse(JSON.parse(row.value)) : {}; } catch { return {}; }
 }
@@ -55,3 +55,4 @@ export async function rememberInvoiceProducts(db: Db, body: unknown, email: stri
   await db.insert(adminSettings).values({ key: MAP_KEY, value, updatedAt: now, updatedByEmail: email }).onConflictDoUpdate({ target: adminSettings.key, set: { value, updatedAt: now, updatedByEmail: email } });
   return { saved: parsed.data.pairs.length };
 }
+
