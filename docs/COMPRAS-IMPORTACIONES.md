@@ -45,7 +45,7 @@ Vista previa ficticia con este escenario: `PREVIEW_COMPRAS_ESCENARIO=1` en `scri
   - Cada despacho y cada envío a Miami: contenido, costos y reparto, seguimiento.
   - El detalle de la compra: despacho y stock, resumen y costos, destinos, recepción, pagos y adjuntos.
   - Un enlace con ancla (por ejemplo `#recepcion`) abre la pestaña que la contiene.
-- **Menú del panel reorganizado.** Secciones: Inicio · Ventas · Pedidos y entregas · Mayorista · Compras e importaciones (Compras, Armar lista, Despachos Japón → Miami, Despachos a Argentina, Proveedores, Reposición) · Productos y stock · Clientes · Cobros y facturación · Contabilidad · Promociones · Configuración.
+- **Menú del panel reorganizado.** Secciones: Inicio · Ventas · Pedidos y entregas · Mayorista · Compras e importaciones (Compras, Armar lista, Despacho a Miami, Despacho a Argentina, Proveedores, Reposición) · Productos y stock · Clientes · Cobros y facturación · Contabilidad · Promociones · Configuración.
 
 Migración `0032_compras_yen_miami` (solo aditiva):
 - en `shipments`, las columnas `leg`, `freight_currency`, `freight_original_minor`, `customs_currency`, `customs_original_minor` y `customs_rate_10k`;
@@ -96,3 +96,8 @@ Entrá a `/admin/compras` para comenzar. En `/proximamente` podés recorrer las 
 - Código: se compara con el código que lleva el SKU del producto (M6A-JP-BOX → m6a, ONE-PIECE-OP-14-JP → op14, DRAGON-BALL-FB02-JP → fb2 = fb02). Por defecto propone la caja; si el renglón dice sobre/pack, el sobre; si dice jp/cn, ese idioma. Productos retirados no se proponen.
 - Si no hay coincidencia o hay más de una, el renglón queda para elegir el producto (con botones de los candidatos). Lo elegido se recuerda por código al guardar la compra (misma tabla de asociaciones que la factura de Samurai).
 - Se ignoran saludos y renglones de «Total», «Envío» o «Shipping». Si el formulario ya tenía productos, la lista se agrega al final. Nada se guarda hasta «Guardar compra».
+
+## Armar lista sin tachados y despachos por destino (06/12/2026)
+
+- En «Armar lista», un producto marcado «Pedido al proveedor» en la ficha del pedido mayorista (se ve tachado) no suma faltante; si todo el pedido está tachado, el pedido no aparece.
+- Los despachos se nombran por destino: «Despacho a Miami» (primer tramo, sale de Japón o de China hacia la casilla) y «Despacho a Argentina». La ficha de la compra pregunta «¿A dónde mandás esta compra?» con los dos botones. El aviso al cliente del primer tramo dice «Salió hacia Miami».
