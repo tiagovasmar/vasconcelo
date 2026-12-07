@@ -5,7 +5,7 @@ import { purchaseProducts } from "./products";
 import { getDb } from "@/db/client";
 import { listTaobaoSuppliers } from "@/features/admin/taobao-suppliers";
 import { listPurchases } from "@/features/costos/service";
-import { expenseAmountText, quoteAmount } from "@/lib/taobao-quote";
+import { quoteAmount } from "@/lib/taobao-quote";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 import { PurchaseForm } from "@/components/purchase-form";
