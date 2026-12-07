@@ -30,7 +30,7 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
 
       <section className={card} aria-labelledby="lista-pedidos">
         <h2 id="lista-pedidos" className="text-lg font-semibold">1. Pedidos con mercadería pendiente</h2>
-        <p className="mt-1 text-sm text-ink/75">Pedidos mayoristas aprobados y encargos. No aparecen los cancelados, rechazados, eliminados ni las solicitudes sin aprobar.</p>
+        <p className="mt-1 text-sm text-ink/75">Pedidos mayoristas aprobados y encargos. No aparecen los cancelados, rechazados, eliminados ni las solicitudes sin aprobar, ni los productos que ya tachaste como «Pedido al proveedor» en la ficha del pedido.</p>
         {pendingOrders.length === 0 ? <p className="mt-3 text-sm">No hay pedidos con artículos pendientes de compra.</p> : <form method="get" action="/admin/compras" className="mt-3 space-y-3">
           <input type="hidden" name="vista" value="lista" />
           <ul className="divide-y divide-ink/10 rounded-lg border border-ink/15">

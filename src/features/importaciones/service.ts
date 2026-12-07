@@ -340,7 +340,7 @@ export async function addPurchasesToShipment(db: Db | Tx, body: unknown) {
     await lockKey(tx, `shipment:${v.shipmentId}`);
     const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, v.shipmentId));
     if (!shipment) return missing("El envío no existe.");
-    if (shipment.leg === "miami") return conflict("Ese es un envío a Miami: sumale unidades desde «Envíos Japón → Miami».");
+    if (shipment.leg === "miami") return conflict("Ese es un envío a Miami: sumale unidades desde «Despacho a Miami».");
     if (shipment.status !== "preparando") return conflict("El envío ya salió.");
     const ids = [...new Set(v.purchaseIds)].sort();
     for (const purchaseId of ids) await lockKey(tx, `cost-purchase:${purchaseId}`);
@@ -393,7 +393,7 @@ export async function setParcel(db: Db, body: unknown) {
     await lockKey(tx, `shipment:${v.shipmentId}`);
     const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, v.shipmentId));
     if (!shipment) return missing("El envío no existe.");
-    if (shipment.leg === "miami") return conflict("Ese es un envío a Miami: sumale unidades desde «Envíos Japón → Miami».");
+    if (shipment.leg === "miami") return conflict("Ese es un envío a Miami: sumale unidades desde «Despacho a Miami».");
     if (shipment.status !== "preparando") return conflict("El envío ya salió.");
     const { a, item, p } = await allocation(tx, v.allocationId);
     if (!p.orderedAt) return conflict("Registrá primero la fecha real de compra al proveedor.");

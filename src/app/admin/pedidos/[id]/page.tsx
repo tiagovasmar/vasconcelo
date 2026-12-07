@@ -240,8 +240,10 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
                   <div className="flex min-w-0 items-center gap-3">
                     <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(item.productId)} title={item.title} size={56} />
                     <div className="min-w-0">
-                      <p className="break-words text-sm font-semibold">{item.title}</p>
-                      <p className="text-xs text-ink/75">{item.quantity} u. · {item.sku}{item.additionId ? " · Agregado posterior" : ""}</p>
+                      {(() => { const done = !review && productChecks.get(item.lineId)?.ordered === true; return <>
+                        <p className={`break-words text-sm font-semibold ${done ? "text-ink/55 line-through decoration-2" : ""}`} data-testid={done ? "producto-pedido-proveedor" : undefined}>{item.title}</p>
+                        <p className={`text-xs text-ink/75 ${done ? "line-through" : ""}`}>{item.quantity} u. · {item.sku}{item.additionId ? " · Agregado posterior" : ""}{done && <span className="sr-only"> · ya pedido al proveedor</span>}</p>
+                      </>; })()}
                     </div>
                   </div>
                   {price ? <dl className="grid grid-cols-2 gap-2 rounded-md bg-paper-2 px-3 py-2 tabular-nums" aria-label="Precios del producto">

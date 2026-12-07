@@ -64,7 +64,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
-        <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Lo que comprás en Japón viaja primero a Miami («Envíos Japón → Miami») y después a Argentina («Despachos a Argentina»), donde podés juntar varias compras.</p>
+        <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Cada compra puede ir primero a Miami («Despacho a Miami») o directo a Argentina («Despacho a Argentina»); en el despacho a Argentina podés juntar varias compras y lo que llegó a Miami.</p>
       </header>
       <details open={get("nueva") === "1" || undefined} className="rounded-xl border border-ink/20 bg-white p-4">
         <summary className="cursor-pointer font-semibold">+ Registrar compra</summary>

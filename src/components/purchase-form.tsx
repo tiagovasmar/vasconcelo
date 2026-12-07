@@ -429,6 +429,6 @@ function InvoiceSummary({ invoice, items }: { invoice: Invoice; items: ItemRow[]
     {invoice.duplicate && <p className="rounded-md bg-vermilion/10 p-2 font-semibold text-vermilion">Ya hay una compra con este número de pedido: <a href={`/admin/compras/${invoice.duplicate}`} className="underline">{invoice.duplicate}</a>. Revisá antes de guardar otra.</p>}
     {missing.length > 0 && <div className="rounded-md bg-gold/25 p-2"><p className="font-semibold">Elegí el producto del catálogo para:</p><ul className="list-disc pl-5">{missing.map((l) => <li key={l.key}>{l.name}</li>)}</ul><p className="text-xs">La próxima factura con ese nombre ya lo va a proponer.</p></div>}
     {points && <p className="font-semibold text-vermilion">La factura descuenta puntos ({money(points.amountMinor)}): restalo a mano de algún precio.</p>}
-    {(shipping > 0 || taxes > 0) && <p className="text-xs text-ink/75">Cuando armes el envío Japón → Miami con esta compra, cargale envío {money(shipping)} e impuestos {money(taxes)} (los mismos de la factura): se usan esos y no se cuentan dos veces.</p>}
+    {(shipping > 0 || taxes > 0) && <p className="text-xs text-ink/75">Cuando armes el despacho a Miami con esta compra, cargale envío {money(shipping)} e impuestos {money(taxes)} (los mismos de la factura): se usan esos y no se cuentan dos veces.</p>}
   </div>;
 }

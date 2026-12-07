@@ -93,10 +93,10 @@ describe("Japón → Miami → Argentina", () => {
 
     // Salida de Japón: el pedido ve sus 3 cajas «En camino» con el hecho en la línea de tiempo.
     await status(l1.id, "enviado_proveedor", T + 2 * DAY);
-    const events = await db.select().from(orderEvents).where(and(eq(orderEvents.inquiryId, a.id), like(orderEvents.publicText, "Salió de Japón%")));
+    const events = await db.select().from(orderEvents).where(and(eq(orderEvents.inquiryId, a.id), like(orderEvents.publicText, "Salió hacia Miami%")));
     expect(events.map((e) => e.publicText)).toEqual([expect.stringContaining("3 × ")]);
     const progress = await lineProgress(db, a.id);
-    expect(JSON.stringify(progress)).toContain("Salió de Japón");
+    expect(JSON.stringify(progress)).toContain("Salió hacia Miami");
     expect(await code(status(l1.id, "en_transito", T + 3 * DAY))).toBe("order_rule");
 
     // Costos del tramo: envío en yenes y impuestos en dólares, con su cotización.

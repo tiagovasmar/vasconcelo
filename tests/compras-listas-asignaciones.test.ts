@@ -15,6 +15,7 @@ import { senaFor } from "@/features/pedidos/etapas";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
 import { confirmPayment } from "@/features/pedidos/pagos";
 import { lineProgress } from "@/features/pedidos/service";
+import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 import { registerSale } from "@/features/sales/service";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
@@ -97,6 +98,21 @@ describe("Bug A: cambiar la cantidad de una compra abierta con unidades asignada
 });
 
 describe("Armar lista de compra", () => {
+  it("no muestra los productos tachados como «Pedido al proveedor» en la ficha del pedido", async () => {
+    const a = await order("Mayorista tachado", [{ productId: CAJA, quantity: 4 }, { productId: SOBRE, quantity: 3 }]);
+    const b = await order("Mayorista todo tachado", [{ productId: CAJA, quantity: 2 }]);
+    await saveWholesaleLineCheck(db, a.id, { lineId: a.line(CAJA), version: 0, ordered: true }, actor.email);
+    await saveWholesaleLineCheck(db, b.id, { lineId: b.line(CAJA), version: 0, ordered: true }, actor.email);
+    const orders = await shoppingListOrders(db);
+    const oa = orders.find((o) => o.inquiryId === a.id)!;
+    expect(oa.lines.map((l) => [l.productId, l.ordered, l.missing])).toEqual([[CAJA, true, 0], [SOBRE, false, 3]]);
+    expect(orders.find((o) => o.inquiryId === b.id)!.missing).toBe(0);
+    const list = groupShoppingList(orders);
+    expect(list.find((x) => x.productId === CAJA)).toBeUndefined();
+    expect(list.find((x) => x.productId === SOBRE)).toMatchObject({ total: 3 });
+  });
+
+
   it("agrupa el faltante por producto con desglose por pedido, sin cancelados; crear la compra desde la lista no asigna ni marca nada", async () => {
     const a = await order("Mayorista A", [{ productId: CAJA, quantity: 6 }]);
     const b = await order("Mayorista B", [{ productId: CAJA, quantity: 5 }, { productId: SOBRE, quantity: 2 }]);

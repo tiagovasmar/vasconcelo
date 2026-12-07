@@ -218,7 +218,7 @@ export async function purchaseItemCommitments(q: Db | Tx, itemIds: number[]) {
     const inMiamiRoute = legs.reduce((n, t) => n + t.quantity - t.forwarded, 0);
     const finalShipped = own.reduce((n, a) => n + shippedBy(a.id), 0);
     if (inMiamiRoute > 0) {
-      detail.push(`${inMiamiRoute} en el tramo Japón → Miami`);
+      detail.push(`${inMiamiRoute} en el tramo a Miami`);
       committed = Math.max(committed, finalShipped + inMiamiRoute);
     }
     out.set(itemId, { committed, detail, allocations: own, shippedBy });

@@ -10,7 +10,7 @@ export type DispatchablePurchase = {
 };
 const dateLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 const STATUS: Record<string, string> = { preparando: "en preparación", enviado_proveedor: "salió del proveedor", recibido_origen: "en depósito de origen", en_transito: "en tránsito", recibido_argentina: "llegó a Argentina" };
-const MIAMI_STATUS: Record<string, string> = { preparando: "armándose", enviado_proveedor: "salió de Japón", recibido_origen: "en Miami" };
+const MIAMI_STATUS: Record<string, string> = { preparando: "armándose", enviado_proveedor: "en viaje a Miami", recibido_origen: "en Miami" };
 const input = "min-h-11 w-20 rounded-md border border-ink/40 bg-white px-2 text-right tabular-nums";
 
 /**
@@ -119,7 +119,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
         {showIssues && labelMissing && <span id={`${prefix}-label-error`} className="block text-xs font-normal text-vermilion">Falta el nombre del {noun}.</span>}
       </label>}
       <p className="text-xs text-ink/75">{miami
-        ? "Desplegá cada compra y escribí cuántas unidades salen de Japón hacia Miami en este envío. En Miami podés juntar varios envíos y compras hechas allá en un mismo despacho a Argentina."
+        ? "Desplegá cada compra y escribí cuántas unidades salen hacia Miami en este despacho. En Miami podés juntar varios envíos y compras hechas allá en un mismo despacho a Argentina."
         : "Desplegá cada compra y escribí cuántas unidades viajan a Argentina en este despacho. Lo que ya llegó a Miami sale primero; lo que todavía viaja a Miami no se puede despachar hasta que llegue. Las unidades apartadas para clientes conservan su vínculo."}</p>
       {purchases.length > 4 && <label className="block text-sm">Buscar compras o productos
         <input className="block min-h-11 w-full rounded border border-ink/40 px-2" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />

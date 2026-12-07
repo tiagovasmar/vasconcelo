@@ -115,10 +115,14 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
           </article>;
         })}
         {assignable.length > 0 && <ImportCustomerSale purchaseId={p.id} items={assignable} defaultRate10k={saleRate10k} />}
-        <div className="flex flex-wrap gap-x-4 text-sm font-semibold">
-          <Link href={`${dispatches}&compra=${encodeURIComponent(p.id)}#crear-despacho-compras`} className="inline-flex min-h-11 items-center underline">{dispatchGroups.length ? "Gestionar despachos a Argentina" : "Agrupar esta compra en un despacho a Argentina"}</Link>
-          <Link href={`/admin/compras?vista=miami&compra=${encodeURIComponent(p.id)}`} className="inline-flex min-h-11 items-center underline">Mandar unidades de Japón a Miami</Link>
-          {dispatchGroups.length > 0 && <a href="#recepcion" className="inline-flex min-h-11 items-center underline">Ver detalle de recepción, faltantes y daños</a>}
+        <div className="space-y-2" data-testid="destino-despacho">
+          <p className="text-sm font-semibold">¿A dónde mandás esta compra?</p>
+          <div className="flex flex-wrap gap-2 text-sm font-semibold">
+            <Link href={`/admin/compras?vista=miami&compra=${encodeURIComponent(p.id)}`} className="inline-flex min-h-11 items-center rounded-lg border-2 border-ink bg-white px-4 hover:bg-paper-2">Despacho a Miami</Link>
+            <Link href={`${dispatches}&compra=${encodeURIComponent(p.id)}#crear-despacho-compras`} className="inline-flex min-h-11 items-center rounded-lg border-2 border-ink bg-white px-4 hover:bg-paper-2">{dispatchGroups.length ? "Despachos a Argentina" : "Despacho a Argentina"}</Link>
+          </div>
+          <p className="text-xs text-ink/70">A Miami: pasa por tu casilla y después sale en un despacho a Argentina junto con otras compras. A Argentina: viaja directo.</p>
+          {dispatchGroups.length > 0 && <a href="#recepcion" className="inline-flex min-h-11 items-center text-sm font-semibold underline">Ver detalle de recepción, faltantes y daños</a>}
         </div>
       </section>}
       {p.managedImport && distribution.length > 0 && <section className={section} id="reparto" aria-labelledby="reparto-titulo">
@@ -151,7 +155,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
       </section>}
 
       {miamiLegs.length > 0 && <section className={section} aria-labelledby="miami-compra">
-        <h2 id="miami-compra" className="text-lg font-semibold">Tramo Japón → Miami</h2>
+        <h2 id="miami-compra" className="text-lg font-semibold">Tramo a Miami</h2>
         <ul className="space-y-1 text-sm">{miamiLegs.map(({ t, shipment }) => <li key={t.id}>
           <Link href={`/admin/compras?vista=miami#${shipment.id}`} className="font-semibold underline">{shipment.label}</Link> · {t.quantity} × {title(p.items.find((i) => i.id === t.itemId)?.productId ?? "")} · {MIAMI_LABEL[shipment.status] ?? shipment.status}
           {shipment.status === "recibido_origen" && ` · ${t.quantity - t.forwarded} en Miami, ${t.forwarded} despachadas a Argentina`}

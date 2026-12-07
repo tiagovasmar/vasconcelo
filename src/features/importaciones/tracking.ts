@@ -20,7 +20,7 @@ export function importShipmentItems(q: Db | Tx, filters: { shipmentId?: string; 
 /* ---------- Tramo Japón → Miami ---------- */
 
 /** Etiquetas del tramo a Miami (usa los mismos estados que un despacho: preparando → enviado por el proveedor → recibido en origen = Miami). */
-export const MIAMI_LABEL: Record<string, string> = { preparando: "Armando el envío a Miami", enviado_proveedor: "Salió de Japón", recibido_origen: "Llegó a Miami" };
+export const MIAMI_LABEL: Record<string, string> = { preparando: "Armando el envío a Miami", enviado_proveedor: "Salió hacia Miami", recibido_origen: "Llegó a Miami" };
 export const MIAMI_STATUSES = ["enviado_proveedor", "recibido_origen"] as const;
 
 const PRIORITY: Record<string, number> = { vendido: 0, encargo: 1, reventa: 2, personal: 3 };

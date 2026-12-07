@@ -18,7 +18,7 @@ const EP = "/api/admin/envios";
 const title = (productId: string) => catalog.products.find((p) => p.id === productId)?.title ?? productId;
 
 /**
- * Envíos Japón → Miami: primer tramo de las compras en Japón. Cada envío lleva unidades de una o varias compras; su envío (yenes o dólares) y sus impuestos
+ * Despachos a Miami: primer tramo de las compras que pasan por Miami. Cada envío lleva unidades de una o varias compras; su envío (yenes o dólares) y sus impuestos
  * se reparten por unidad. Al llegar a Miami las unidades quedan esperando y se suman a un despacho a Argentina, que puede juntar varios envíos y compras hechas en Miami.
  */
 export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: string }) {
@@ -66,7 +66,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     const mine = units.filter((u) => u.t.shipmentId === s.id);
     const total = mine.reduce((n, u) => n + u.t.quantity, 0);
     const forwarded = mine.reduce((n, u) => n + u.t.forwarded, 0);
-    const next = prep ? { status: "enviado_proveedor", label: "Registrar salida de Japón", date: "Fecha de salida" } : s.status === "enviado_proveedor" ? { status: "recibido_origen", label: "Registrar llegada a Miami", date: "Fecha de llegada a Miami" } : null;
+    const next = prep ? { status: "enviado_proveedor", label: "Registrar salida hacia Miami", date: "Fecha de salida" } : s.status === "enviado_proveedor" ? { status: "recibido_origen", label: "Registrar llegada a Miami", date: "Fecha de llegada a Miami" } : null;
     const split = splits.get(s.id);
     const content = <div className="space-y-3">
       <ul className="divide-y divide-ink/10 text-sm" aria-label="Unidades del envío a Miami">
@@ -89,7 +89,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     </div>;
     const costs = <div className="space-y-3">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt>Envío Japón → Miami</dt><dd className="font-semibold">{legCostText(s.freightCurrency ?? (s.freightUsdMinor !== null ? "USD" : null), s.freightOriginalMinor ?? s.freightUsdMinor, s.freightMinor)}</dd></div>
+        <div><dt>Envío a Miami</dt><dd className="font-semibold">{legCostText(s.freightCurrency ?? (s.freightUsdMinor !== null ? "USD" : null), s.freightOriginalMinor ?? s.freightUsdMinor, s.freightMinor)}</dd></div>
         <div><dt>Impuestos del tramo</dt><dd className="font-semibold">{legCostText(s.customsCurrency, s.customsOriginalMinor, s.customsMinor)}</dd></div>
       </dl>
       {split && split.units > 0 && <SplitTable split={split} />}
@@ -134,9 +134,9 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
   return <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
     <p className="eyebrow text-emerald">Panel del dueño</p>
     <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Compras e importaciones</h1>
-    <p className="mt-2 text-sm text-ink/75">Primer tramo de lo que comprás en Japón: el envío a tu casilla en Miami. El envío (en yenes o dólares) y los impuestos de este tramo se reparten entre las unidades que viajan. Cuando llegan, las sumás a un despacho a Argentina.</p>
+    <p className="mt-2 text-sm text-ink/75">Primer tramo cuando la compra pasa por Miami: el envío del proveedor a tu casilla en Miami. El envío (en yenes o dólares) y los impuestos de este tramo se reparten entre las unidades que viajan. Cuando llegan, las sumás a un despacho a Argentina.</p>
     <section className={card} aria-label="Nuevo envío a Miami">
-      <h2 className="text-lg font-semibold">Armar un envío Japón → Miami</h2>
+      <h2 className="text-lg font-semibold">Armar un despacho a Miami</h2>
       {purchases.length > 0 ? <DispatchLinesBuilder key={selectedPurchase ?? ""} purchases={purchases} initialPurchaseId={selectedPurchase} leg="miami" /> : <p className="text-sm text-ink/75">No hay compras con unidades sin enviar.</p>}
     </section>
     <section className="mt-6" aria-labelledby="miami-activos">

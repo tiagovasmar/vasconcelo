@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import type { Tx } from "@/db/lock";
-import { costPurchases, importAllocations, importPurchaseSuggestions, inquiries, inquiryLines, inquirySales, orderTracks, saleLines, sales, shipmentItems } from "@/db/schema";
+import { adminSettings, costPurchases, importAllocations, importPurchaseSuggestions, inquiries, inquiryLines, inquirySales, orderTracks, saleLines, sales, shipmentItems } from "@/db/schema";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
 import { catalog } from "@/content/catalog";
 
@@ -13,12 +13,15 @@ import { catalog } from "@/content/catalog";
  *  - cubierto = unidades asignadas desde compras (`import_allocations`) + unidades de envíos anteriores por pedido (`shipment_items`)
  *    + unidades de ventas vigentes vinculadas al pedido (stock propio ya entregado o descontado);
  *  - en compra sin asignar = sugerencias pendientes de compras guardadas desde una lista anterior (ya compradas, falta confirmar la asignación);
- *  - faltante = cantidad − cubierto − en compra sin asignar (nunca negativo).
+ *  - faltante = cantidad − cubierto − en compra sin asignar (nunca negativo);
+ *  - una línea marcada «Pedido al proveedor» en la ficha del pedido (tachada) ya se pidió: no suma faltante.
  * Se excluyen pedidos cancelados o rechazados, eliminados del panel y solicitudes mayoristas todavía sin aprobar.
  */
 export type ShoppingLine = {
   lineId: number; inquiryId: string; productId: string; sku: string; title: string;
   quantity: number; covered: number; inPurchase: number; missing: number;
+  /** Marcada «Pedido al proveedor» en la ficha del pedido mayorista. */
+  ordered: boolean;
   inPurchaseRefs: Array<{ purchaseId: string; quantity: number }>;
 };
 export type ShoppingOrder = { inquiryId: string; kind: "mayorista" | "encargo"; name: string | null; createdAt: number; lines: ShoppingLine[]; missing: number };
@@ -37,7 +40,7 @@ export async function shoppingListOrders(db: Db | Tx, onlyIds?: string[]): Promi
   if (!rows.length) return [];
   const lineIds = rows.map((r) => r.line.id);
   const inquiryIds = [...new Set(rows.map((r) => r.line.inquiryId))];
-  const [allocated, legacy, sold, suggested] = await Promise.all([
+  const [allocated, legacy, sold, suggested, checks] = await Promise.all([
     db.select({ lineId: importAllocations.orderLineId, n: sql<number>`sum(${importAllocations.quantity})::int` }).from(importAllocations)
       .where(inArray(importAllocations.orderLineId, lineIds)).groupBy(importAllocations.orderLineId),
     db.select({ lineId: shipmentItems.lineId, n: sql<number>`sum(${shipmentItems.quantity})::int` }).from(shipmentItems)
@@ -49,7 +52,11 @@ export async function shoppingListOrders(db: Db | Tx, onlyIds?: string[]): Promi
     db.select({ lineId: importPurchaseSuggestions.orderLineId, purchaseId: importPurchaseSuggestions.purchaseId, n: importPurchaseSuggestions.quantity }).from(importPurchaseSuggestions)
       .innerJoin(costPurchases, eq(costPurchases.id, importPurchaseSuggestions.purchaseId))
       .where(and(inArray(importPurchaseSuggestions.orderLineId, lineIds), eq(importPurchaseSuggestions.status, "pendiente"), recordArchiveFilter("purchase", sql`${costPurchases.id}`))),
+    // Marca «Pedido al proveedor» de cada línea mayorista (misma clave que `wholesale-line-checks`).
+    db.select({ key: adminSettings.key, value: adminSettings.value }).from(adminSettings).where(inArray(adminSettings.key, lineIds.map((id) => `wholesale_line_check:${id}`))),
   ]);
+  const orderedLines = new Set(checks.filter((c) => { try { return (JSON.parse(c.value) as { ordered?: unknown }).ordered === true; } catch { return false; } })
+    .map((c) => Number(c.key.slice("wholesale_line_check:".length))));
   // Las ventas vinculadas cubren por producto: se reparten entre las líneas del mismo producto en orden.
   const saleLeft = new Map(sold.map((s) => [`${s.inquiryId}|${s.productId}`, s.n]));
   const orders = new Map<string, ShoppingOrder>();
@@ -63,9 +70,10 @@ export async function shoppingListOrders(db: Db | Tx, onlyIds?: string[]): Promi
     const covered = Math.min(line.quantity, (allocated.find((a) => a.lineId === line.id)?.n ?? 0) + (legacy.find((a) => a.lineId === line.id)?.n ?? 0) + bySale);
     const refs = suggested.filter((x) => x.lineId === line.id).map((x) => ({ purchaseId: x.purchaseId, quantity: x.n }));
     const inPurchase = Math.min(line.quantity - covered, refs.reduce((n, x) => n + x.quantity, 0));
-    const missing = Math.max(0, line.quantity - covered - inPurchase);
+    const ordered = orderedLines.has(line.id);
+    const missing = ordered ? 0 : Math.max(0, line.quantity - covered - inPurchase);
     const order = orders.get(line.inquiryId) ?? { inquiryId: line.inquiryId, kind: track.kind as "mayorista" | "encargo", name, createdAt: track.createdAt, lines: [], missing: 0 };
-    order.lines.push({ lineId: line.id, inquiryId: line.inquiryId, productId: line.productId, sku: line.sku, title: line.title, quantity: line.quantity, covered, inPurchase, missing, inPurchaseRefs: refs });
+    order.lines.push({ lineId: line.id, inquiryId: line.inquiryId, productId: line.productId, sku: line.sku, title: line.title, quantity: line.quantity, covered, inPurchase, missing, ordered, inPurchaseRefs: refs });
     order.missing += missing;
     orders.set(line.inquiryId, order);
   }

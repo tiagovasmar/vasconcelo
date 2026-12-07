@@ -288,7 +288,7 @@ export async function updateShipmentStatus(db: Db | Tx, shipmentId: string, body
  * pero su etapa no pasa de «enviado por el proveedor»: el resto de la ruta la registra el despacho a Argentina.
  */
 async function updateMiamiStatus(tx: Tx, sh: typeof shipments.$inferSelect, input: z.infer<typeof ShipmentStatusSchema>, actor: Actor, now: number) {
-  if (input.status !== "enviado_proveedor" && input.status !== "recibido_origen") return fail(409, "order_rule", "Un envío a Miami solo registra la salida de Japón y la llegada a Miami; lo demás va en el despacho a Argentina.");
+  if (input.status !== "enviado_proveedor" && input.status !== "recibido_origen") return fail(409, "order_rule", "Un envío a Miami solo registra la salida hacia Miami y la llegada a Miami; lo demás va en el despacho a Argentina.");
   const units = await tx.select({ t: importTransitParcels, purchaseId: costPurchaseItems.purchaseId }).from(importTransitParcels)
     .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importTransitParcels.itemId)).where(eq(importTransitParcels.shipmentId, sh.id));
   if (!units.length) return fail(409, "order_rule", "El envío a Miami no tiene unidades: sumá al menos una antes de marcarlo.");
@@ -308,7 +308,7 @@ async function updateMiamiStatus(tx: Tx, sh: typeof shipments.$inferSelect, inpu
     if (input.status === "enviado_proveedor") {
       let advanced = false;
       try { advanced = await advanceFromFacts(tx, inquiryId, "enviado_proveedor", input.occurredAt, actor, now, sh.id); } catch (e) { if (!(e instanceof SaleError)) throw e; }
-      if (!advanced) await noticeForOrder(tx, inquiryId, "enviado_proveedor", sh.id, now, `Salió de Japón: ${detail}.`);
+      if (!advanced) await noticeForOrder(tx, inquiryId, "enviado_proveedor", sh.id, now, `Salió hacia Miami: ${detail}.`);
     }
   }
   return { status: input.status, changed: true, orders: inquiryIds.length };
