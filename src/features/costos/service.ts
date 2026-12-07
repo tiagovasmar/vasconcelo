@@ -77,6 +77,9 @@ export const PurchaseSchema = z.object({
   expenses: z.array(z.object({
     kind: z.enum(["envio", "impuestos", "otros"], { error: "Elegí el tipo de gasto." }),
     description: z.string().trim().max(120).nullish().transform((v) => (v ? v : null)),
+    /** Moneda en que se escribió el importe: pesos, dólares o la moneda de la compra. El servidor lo pasa a pesos con las cotizaciones de la compra. */
+    currency: z.enum(CURRENCIES).default("ARS"),
+    /** Importe en la moneda del gasto (centavos de esa moneda). */
     amountMinor: z.number().int().min(0).max(1_000_000_000_00).nullable(),
     certainty: z.enum(["pendiente", "estimado", "definitivo"]).default("definitivo"),
     allocation: z.enum(["unidades", "valor", "manual"], { error: "Elegí la regla de reparto del gasto." }),
@@ -100,7 +103,26 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
   const exchange = { rmbPerUsd10k: usesUsdCross(v.currency) ? v.rmbPerUsd10k ?? null : null,
     usdToArs10k: v.currency === "USD" ? v.rateToArs10k : v.usdToArs10k ?? null };
   const paidUsdMinor = options.managedImport ? v.paidUsdMinor ?? null : null;
-  const expenses: Array<Omit<(typeof v.expenses)[number], "kind"> & { kind: string }> = [...v.expenses];
+  const expenses: Array<Omit<(typeof v.expenses)[number], "kind"> & { kind: string; originalMinor?: number | null; manualOriginal?: Record<string, number> | null }> = [];
+  // Cada gasto se escribe en su moneda y se reparte en pesos. Moneda de la compra → su cotización; dólares → la cotización del dólar de la compra.
+  const rateFor = (currency: string) => currency === "ARS" ? RATE_SCALE : currency === v.currency ? v.rateToArs10k : currency === "USD" ? exchange.usdToArs10k : null;
+  for (const e of v.expenses) {
+    if (e.manual && Object.values(e.manual).reduce((a, b) => a + b, 0) !== (e.amountMinor ?? 0) && e.amountMinor !== null && e.allocation === "manual") {
+      return fail(400, "invalid_input", "El reparto manual debe sumar el importe del gasto.");
+    }
+    if (e.currency === "ARS" || e.amountMinor === null) { expenses.push({ ...e, originalMinor: e.amountMinor, manualOriginal: null }); continue; }
+    const rate = rateFor(e.currency);
+    if (!rate) return fail(400, "invalid_input", e.currency === "USD" ? "Para un gasto en dólares cargá la cotización del dólar (pesos por USD) de la compra." : `Un gasto en ${e.currency} necesita que la compra esté en ${e.currency}. Pasalo a pesos o a dólares.`);
+    const pesos = divRound(BigInt(e.amountMinor) * BigInt(rate), BigInt(RATE_SCALE));
+    let manual = e.manual;
+    if (e.allocation === "manual" && e.manual) {
+      const keys = Object.keys(e.manual);
+      const values = keys.map((k) => e.manual![k]);
+      const split = values.some((x) => x > 0) ? allocateProportional(pesos, values) : values.map(() => 0);
+      manual = Object.fromEntries(keys.map((k, i) => [k, split[i]]));
+    }
+    expenses.push({ ...e, amountMinor: pesos, manual, originalMinor: e.amountMinor, manualOriginal: e.allocation === "manual" ? e.manual : null });
+  }
   if (paidUsdMinor !== null) {
     const { rmbPerUsd10k, usdToArs10k } = exchange;
     if (!usdToArs10k || (usesUsdCross(v.currency) && !rmbPerUsd10k)) {
@@ -111,7 +133,7 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
     const productUsd = v.currency === "USD" ? Number(original) : divRound(original * BigInt(RATE_SCALE), BigInt(productRate));
     if (paidUsdMinor < productUsd) return fail(400, "invalid_input", "El total pagado es menor que la mercadería en USD. Revisá los precios y la cotización aplicada.");
     const commission = divRound(BigInt(paidUsdMinor - productUsd) * BigInt(usdToArs10k), BigInt(RATE_SCALE));
-    if (commission > 0) expenses.push({ kind: "comisiones_compra", description: "Diferencia entre mercadería y total pagado", amountMinor: commission, allocation: "valor", certainty: "definitivo", manual: null });
+    if (commission > 0) expenses.push({ kind: "comisiones_compra", description: "Diferencia entre mercadería y total pagado", amountMinor: commission, currency: "ARS", allocation: "valor", certainty: "definitivo", manual: null });
   }
   const total = base.reduce((a, b) => a + b, 0) + expenses.reduce((a, e) => a + (e.amountMinor ?? 0), 0);
   if (!Number.isSafeInteger(total)) return fail(400, "invalid_input", "El costo convertido supera el importe admitido.");
@@ -133,7 +155,10 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
       if (!again) return fail(404, "not_found", "La compra no existe.");
       if (again.status !== "borrador") return fail(409, "order_rule", "El costo de esta compra ya se cerró.");
       const positions = await reconcilePurchaseItems(tx, id, v.items);
-      for (const e of expenses) if (e.manual) e.manual = Object.fromEntries(Object.entries(e.manual).map(([k, minor]) => [String(positions[Number(k)]), minor]));
+      for (const e of expenses) {
+        if (e.manual) e.manual = Object.fromEntries(Object.entries(e.manual).map(([k, minor]) => [String(positions[Number(k)]), minor]));
+        if (e.manualOriginal) e.manualOriginal = Object.fromEntries(Object.entries(e.manualOriginal).map(([k, minor]) => [String(positions[Number(k)]), minor]));
+      }
       await tx.update(costPurchases).set({ ...fields, managedImport: again.managedImport || Boolean(options.managedImport) }).where(eq(costPurchases.id, id));
       await tx.delete(costExpenses).where(eq(costExpenses.purchaseId, id));
     } else {
@@ -145,6 +170,7 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
     if (expenses.length) await tx.insert(costExpenses).values(expenses.map((e) => ({
       purchaseId: id, kind: e.kind, description: e.description, amountMinor: e.amountMinor, certainty: e.certainty,
       allocation: e.allocation, manualJson: e.allocation === "manual" ? JSON.stringify(e.manual ?? {}) : null,
+      currency: e.currency ?? "ARS", amountOriginalMinor: e.originalMinor ?? e.amountMinor, manualOriginalJson: e.manualOriginal ? JSON.stringify(e.manualOriginal) : null,
     })));
     return { id, replayed: false };
   });

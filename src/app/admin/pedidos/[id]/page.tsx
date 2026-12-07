@@ -99,6 +99,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     if (price) productSubtotal[price.currency] += price.subtotal;
     else unpricedLines++;
   }
+  /** Solicitud cotizada en dólares (lista mayorista en USD, sin líneas en pesos): se aprueba en USD y los pesos quedan como referencia. */
+  const usdQuoted = productSubtotal.USD > 0 && productSubtotal.ARS === 0;
   const productSubtotalLabel = [
     productSubtotal.USD && formatWholesaleLinePrice(productSubtotal.USD, "USD"),
     productSubtotal.ARS && formatWholesaleLinePrice(productSubtotal.ARS, "ARS"),
@@ -219,11 +221,13 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <dl className="mt-3 grid gap-3 rounded-lg bg-emerald/10 p-3 sm:grid-cols-2" data-testid="subtotal-productos">
             <div><dt className="text-sm font-semibold">{unpricedLines && productSubtotalLabel ? "Subtotal de productos con precio" : "Subtotal de productos"}</dt>
               <dd className="text-xl font-extrabold tabular-nums">{productSubtotalLabel || "A cotizar"}</dd>
+              {usdQuoted && quotedArs > 0 && <dd className="text-sm font-semibold text-ink/75" data-testid="subtotal-pesos">≈ {formatARS(quotedArs)}{wholesaleRate ? ` con la cotización del pedido (${formatRate(wholesaleRate)} por USD)` : ""}</dd>}
               {unpricedLines > 0 && <dd className="text-xs text-ink/75">{unpricedLines === 1 ? "1 línea sin precio unitario" : `${unpricedLines} líneas sin precio unitario`}</dd>}
               {productPromotions > 0 && <dd className="text-xs text-ink/75">Descuento registrado: {formatWholesaleLinePrice(productPromotions, "ARS")}</dd>}
             </div>
             <div><dt className="text-sm font-semibold">Total acordado{track?.shippingCostMinor ? " con envío" : ""}</dt>
               <dd className="text-xl font-extrabold tabular-nums">{agreedWithShipping === null || shippingPending ? "A confirmar" : amountForSummary(agreedWithShipping, track?.shippingCostMinor ? null : track?.agreedUsdMinor)}</dd>
+              {agreedWithShipping !== null && !shippingPending && !track?.shippingCostMinor && useUsd && track?.agreedUsdMinor ? <dd className="text-sm font-semibold text-ink/75" data-testid="acordado-pesos">≈ {formatARS(agreedWithShipping)}</dd> : null}
               {track?.shippingCostMinor ? <dd className="text-xs text-ink/75">Envío cotizado: {formatARS(track.shippingCostMinor)}</dd> : null}
             </div>
           </dl>
@@ -264,18 +268,26 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           {!awaitingWhatsapp && <>
           {i.customerId && <Link href={`/admin/clientes/${i.customerId}`} className="mt-2 inline-block text-sm font-semibold underline">Ver perfil del cliente</Link>}
           <p className="mt-2 text-sm text-ink/75">Confirmá el total de los productos. Al aprobar, la solicitud pasa a Pedidos mayoristas y se habilita la seña del 10%.</p>
-          <div className="mt-3"><AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
-            name: "agreedMinor", label: "Total acordado de productos en pesos", type: "pesos", required: true,
-            defaultValue: quotedArs > 0 ? String(Math.round(quotedArs / 100)) : "",
-          }]} submit="Aprobar solicitud" ok="Solicitud aprobada." idempotent={false} testId="aprobar-solicitud" /></div>
-          {wholesaleRate && <details className="mt-4">
-            <summary className="cursor-pointer text-sm font-semibold underline">Aprobar con total en USD</summary>
-            <div className="mt-2"><AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
-              name: "agreedUsdMinor", label: "Total acordado de productos en USD", type: "usd", required: true,
-              defaultValue: i.subtotalMinor > 0 && productSubtotal.USD > 0 ? String(Math.round(productSubtotal.USD * quotedArs / i.subtotalMinor) / 100) : "",
-              help: `Se usa la cotización del pedido de ${formatRate(wholesaleRate)} por USD.`,
-            }]} submit="Aprobar en USD" ok="Solicitud aprobada." idempotent={false} /></div>
-          </details>}
+          {(() => {
+            const usdDefault = i.subtotalMinor > 0 && productSubtotal.USD > 0 ? String(Math.round(productSubtotal.USD * quotedArs / i.subtotalMinor) / 100) : "";
+            const pesosForm = (testId?: string) => <AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
+              name: "agreedMinor", label: "Total acordado de productos en pesos", type: "pesos", required: true,
+              defaultValue: quotedArs > 0 ? String(Math.round(quotedArs / 100)) : "",
+            }]} submit={testId ? "Aprobar solicitud" : "Aprobar en pesos"} ok="Solicitud aprobada." idempotent={false} testId={testId} />;
+            const usdForm = (testId?: string) => <AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
+              name: "agreedUsdMinor", label: "Total acordado de productos en USD", type: "usd", required: true, defaultValue: usdDefault,
+              help: `Se usa la cotización del pedido de ${formatRate(wholesaleRate!)} por USD${quotedArs > 0 ? ` (pedido ≈ ${formatARS(quotedArs)})` : ""}.`,
+            }]} submit={testId ? "Aprobar solicitud" : "Aprobar en USD"} ok="Solicitud aprobada." idempotent={false} testId={testId} />;
+            if (usdQuoted && wholesaleRate) return <>
+              <p className="mt-3 rounded-md bg-paper-2 px-3 py-2 text-sm tabular-nums" data-testid="total-solicitud-usd">Total pedido: <b>{formatUSD(productSubtotal.USD)}</b>{quotedArs > 0 && <> · ≈ {formatARS(quotedArs)}</>}</p>
+              <div className="mt-3">{usdForm("aprobar-solicitud")}</div>
+              <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold underline">Aprobar con total en pesos</summary><div className="mt-2">{pesosForm()}</div></details>
+            </>;
+            return <>
+              <div className="mt-3">{pesosForm("aprobar-solicitud")}</div>
+              {wholesaleRate && <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold underline">Aprobar con total en USD</summary><div className="mt-2">{usdForm()}</div></details>}
+            </>;
+          })()}
           </>}
           <details className="mt-4">
             <summary className="cursor-pointer text-sm font-semibold text-vermilion underline">Rechazar solicitud</summary>

@@ -1,3 +1,4 @@
+import { registerExpenseInCurrency } from "@/features/contabilidad/moneda";
 import { noticeForOrder } from "@/features/avisos/outbox";
 import { CustomerInput, resolveCustomer } from "@/features/customers/service";
 import { holdState, paymentEvidence } from "./hold-state";
@@ -14,7 +15,6 @@ import {
 } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived } from "@/features/admin/record-archives";
-import { registerExpense } from "@/features/contabilidad/service";
 import { advanceFromFacts, lineProgress, sha, trackLock } from "@/features/pedidos/service";
 import { createShipment, updateShipmentStatus } from "@/features/pedidos/envios";
 import { rank, type TrackKind } from "@/features/pedidos/etapas";
@@ -574,7 +574,7 @@ export async function payPurchase(db: Db, body: unknown, actor: Actor) {
     await lockKey(tx, `import-disbursement:${expenseId}`);
     const [existing] = await tx.select().from(importDisbursements).where(eq(importDisbursements.expenseId, expenseId));
     if (existing && existing.purchaseId !== p.id) return conflict("Ese egreso ya se vinculó a otra compra.");
-    if (!v.expenseId) await registerExpense(tx, { ...raw, pending: false }, actor.email);
+    if (!v.expenseId) await registerExpenseInCurrency(tx, { ...raw, pending: false }, actor.email);
     else {
       const [expense] = await tx.select({ method: accountingExpenses.paymentMethod }).from(accountingExpenses).where(eq(accountingExpenses.id, expenseId));
       if (!expense) return missing("El egreso no existe.");

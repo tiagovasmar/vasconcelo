@@ -19,7 +19,9 @@ const Template = z.object({
   description: z.string().trim().min(1).max(200),
   category: z.enum(CATEGORIES),
   accountId: z.string().min(2).max(40),
-  /** Importe habitual en centavos; null = varía cada mes (se escribe al cargar). */
+  /** Moneda del gasto (pesos o dólares). Las plantillas anteriores no la tenían: son en pesos. */
+  currency: z.enum(["ARS", "USD"]).default("ARS"),
+  /** Importe habitual en centavos de esa moneda; null = varía cada mes (se escribe al cargar). */
   amountMinor: z.number().int().positive().max(100_000_000_000).nullable(),
   /** Día del mes en que suele pagarse (1–28), para proponer la fecha. */
   day: z.number().int().min(1).max(28).nullable(),
@@ -56,17 +58,17 @@ export async function listTemplates(db: Db, month = arMonth(Date.now())) {
 
 export async function saveTemplate(db: Db, body: unknown, email: string) {
   const parsed = z.object({
-    description: z.string().trim().min(1).max(200), category: z.enum(CATEGORIES), accountId: z.string().min(2).max(40),
+    description: z.string().trim().min(1).max(200), category: z.enum(CATEGORIES), accountId: z.string().min(2).max(40), currency: z.enum(["ARS", "USD"]).default("ARS"),
     amountMinor: z.number().int().positive().max(100_000_000_000).optional().nullable(), day: z.number().int().min(1).max(28).optional().nullable(), note: z.string().trim().max(300).optional().nullable(),
   }).safeParse(body);
   if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá el concepto, la categoría, la cuenta y el día (1 a 28).");
   const v = parsed.data;
   const [account] = await db.select().from(accountingAccounts).where(eq(accountingAccounts.id, v.accountId));
-  if (!account || !account.active || account.currency !== "ARS") throw new SaleError(400, "invalid_input", "Elegí una cuenta activa en pesos.");
+  if (!account || !account.active) throw new SaleError(400, "invalid_input", "Elegí una cuenta activa.");
   const list = await read(db);
   if (list.length >= 40) throw new SaleError(409, "order_rule", "Ya hay 40 plantillas: borrá alguna que no uses.");
   const id = `PL${createHash("sha256").update(`${v.description}|${v.category}|${v.accountId}|${Date.now()}|${Math.random()}`).digest("hex").slice(0, 8).toUpperCase()}`;
-  list.push({ id, description: v.description, category: v.category, accountId: v.accountId, amountMinor: v.amountMinor ?? null, day: v.day ?? null, note: v.note || null });
+  list.push({ id, description: v.description, category: v.category, accountId: v.accountId, currency: v.currency, amountMinor: v.amountMinor ?? null, day: v.day ?? null, note: v.note || null });
   await write(db, list, email);
   return { templateId: id };
 }
@@ -84,6 +86,7 @@ export async function loadTemplate(db: Db, body: unknown, email: string) {
   const parsed = z.object({
     templateId: z.string().regex(/^PL[A-F0-9]{8}$/), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     spentAt: z.number().int().min(0), amountMinor: z.number().int().positive().max(100_000_000_000).optional().nullable(), pending: z.boolean().default(false),
+    rateText: z.string().trim().max(30).optional().nullable(),
   }).safeParse(body);
   if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá la fecha y el importe.");
   const v = parsed.data;
@@ -95,6 +98,6 @@ export async function loadTemplate(db: Db, body: unknown, email: string) {
   const expenseId = templateExpenseId(t.id, v.month);
   const [existing] = await db.select({ id: accountingExpenses.id }).from(accountingExpenses).where(eq(accountingExpenses.id, expenseId));
   if (existing) return { replayed: true, expenseId };
-  await registerManualExpense(db, { idempotencyKey: expenseId, spentAt: v.spentAt, amountMinor, description: t.description, category: t.category, accountId: t.accountId, note: t.note, pending: v.pending }, email);
+  await registerManualExpense(db, { idempotencyKey: expenseId, spentAt: v.spentAt, amountMinor, currency: t.currency, rateText: v.rateText, description: t.description, category: t.category, accountId: t.accountId, note: t.note, pending: v.pending }, email);
   return { replayed: false, expenseId };
 }

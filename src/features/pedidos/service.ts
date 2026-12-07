@@ -570,16 +570,37 @@ export async function wholesaleLogisticsFacts(db: Db, inquiryIds: string[]): Pro
   return out;
 }
 
+/** Solicitudes de pedido mayorista que llegan del catálogo y todavía no tienen importe acordado (las mismas que «Solicitud de pedido»). */
+function wholesaleRequestFilters() {
+  const needsWhatsapp = inArray(inquiries.status, Object.values(WHATSAPP_ORDER_STATUS));
+  const isRequest = sql`(${inquiries.source} = 'web' and (${inquiries.status} = 'consulta_mayorista' or ${needsWhatsapp}) and not ${directQuestion} and ${orderTracks.kind} = 'mayorista' and ${orderTracks.stage} = 'solicitud_recibida' and ${orderTracks.agreedMinor} is null)`;
+  return {
+    isRequest,
+    review: {
+      pending: sql`${isRequest} and not (${needsWhatsapp}) and ${orderTracks.cancelledAt} is null`,
+      whatsapp: sql`${isRequest} and ${needsWhatsapp} and ${orderTracks.cancelledAt} is null`,
+      rejected: sql`${isRequest} and ${orderTracks.cancelledAt} is not null`,
+    },
+  };
+}
+
+/** Contador del menú «Mayorista»: solicitudes por aprobar y esperando WhatsApp (sin rechazadas ni archivadas). */
+export async function countWholesaleRequests(db: Db) {
+  const { review } = wholesaleRequestFilters();
+  const count = async (filter: ReturnType<typeof sql>) => {
+    const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
+      .where(and(filter, recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`, false)));
+    return Number(row?.n ?? 0);
+  };
+  const pending = await count(review.pending);
+  const whatsapp = await count(review.whatsapp);
+  return { pending, whatsapp, total: pending + whatsapp };
+}
+
 export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean; review?: "pending" | "rejected" | "whatsapp" } = {}): Promise<AdminOrderRow[]> {
   const query = opts.search?.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
   const pattern = query ? `%${query}%` : null;
-  const needsWhatsapp = inArray(inquiries.status, Object.values(WHATSAPP_ORDER_STATUS));
-  const isRequest = sql`(${inquiries.source} = 'web' and (${inquiries.status} = 'consulta_mayorista' or ${needsWhatsapp}) and not ${directQuestion} and ${orderTracks.kind} = 'mayorista' and ${orderTracks.stage} = 'solicitud_recibida' and ${orderTracks.agreedMinor} is null)`;
-  const reviewFilter = {
-    pending: sql`${isRequest} and not (${needsWhatsapp}) and ${orderTracks.cancelledAt} is null`,
-    whatsapp: sql`${isRequest} and ${needsWhatsapp} and ${orderTracks.cancelledAt} is null`,
-    rejected: sql`${isRequest} and ${orderTracks.cancelledAt} is not null`,
-  };
+  const { isRequest, review: reviewFilter } = wholesaleRequestFilters();
   const visibility = opts.review ? reviewFilter[opts.review] : sql`not ${isRequest}`;
   const rows = await db.select({ t: orderTracks, name: inquiries.contactName, phone: inquiries.contactPhone, rate10k: inquiries.fxRate10k, createdAt: inquiries.createdAt, deliveryJson: inquiries.deliveryJson }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
     .where(and(

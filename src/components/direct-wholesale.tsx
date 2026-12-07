@@ -78,11 +78,10 @@ function useUtm(): Utm {
   return utm;
 }
 
-type Done = { kind: "pedido"; reference: string; trackingPath: string; whatsappUrl: string | null; whatsappEventId: string | null }
-  | { kind: "consulta"; reference: string; whatsappUrl: string | null };
+type Done = { kind: "pedido"; reference: string; trackingPath: string; whatsappUrl: string | null; whatsappEventId: string | null };
 type Errors = Record<string, string>;
 
-export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false }: { brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean }) {
+export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false, whatsappUrl = null }: { brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean; whatsappUrl?: string | null }) {
   const [game, setGame] = useState<"todos" | DirectGroup>("todos");
   const [category, setCategory] = useState<"todas" | DirectCategory>("todas");
   const [collection, setCollection] = useState("");
@@ -90,7 +89,6 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
   const [qty, setQty] = useState<Record<string, number>>({});
   const [loaded, setLoaded] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const [mode, setMode] = useState<"resumen" | "consulta">("resumen");
   /* Compra: `qty` es el CARRITO (se recuerda en este navegador); cada ficha edita su cantidad directamente. */
   const [checkout, setCheckout] = useState(false);
   const sentRef = useRef(false);
@@ -243,7 +241,6 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
   const index = useMemo(() => new Map(cards.map((c, i) => [c.productId, i + 1])), [cards]);
   const clearFilters = () => { setGame("todos"); setCategory("todas"); setCollection(""); setSearch(""); };
 
-  const openForm = (m: "consulta") => { setMode(m); setSheet(true); requestAnimationFrame(() => summaryTitle.current?.focus()); };
   const minText = plural(minBoxes ?? 3, "caja", "cajas");
   const pct = policy.senaPercent;
 
@@ -369,6 +366,13 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                       store.set(LAST, JSON.stringify(recent));
                       try { sessionStorage.setItem(WHATSAPP_DRAFT, JSON.stringify(d)); } catch { /* guardado opcional en la pestaña */ }
                       window.scrollTo({ top: 0 });
+                      // El pedido se cierra por WhatsApp: se abre el chat con el resumen en esta misma pestaña (funciona también dentro de Instagram).
+                      // Al volver, la página muestra el pedido y el botón para reintentar.
+                      if (d.whatsappUrl && !preview) {
+                        trackWhatsapp(d);
+                        const url = d.whatsappUrl;
+                        window.setTimeout(() => window.location.assign(url), 250);
+                      }
                     }} />}
             </div>
             <section aria-labelledby="checkout-resumen" className="min-w-0 rounded-2xl bg-white p-5 ring-1 ring-ink/10 lg:sticky lg:top-4" data-testid="checkout-resumen">
@@ -415,8 +419,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
       ) : !open ? (
         <main className="mx-auto max-w-2xl px-4 py-10 sm:px-8" data-testid="landing-cerrada">
           <h2 className="display text-4xl normal-case">El catálogo mayorista se está actualizando.</h2>
-          <p className="mt-3 text-lg text-ink/80">Por ahora no hay precios publicados. Dejanos tu consulta y te escribimos por WhatsApp.</p>
-          <div className="mt-6 rounded-2xl bg-emerald p-5 text-paper"><QuestionForm lines={[]} utm={utm} onDone={(d) => setDone(d)} done={done} /></div>
+          <p className="mt-3 text-lg text-ink/80">Por ahora no hay precios publicados. {whatsappUrl ? "Escribinos por WhatsApp desde el botón verde y te pasamos la lista." : "Volvé a entrar en unos días."}</p>
         </main>
       ) : (
         <main id="catalogo" className="mx-auto grid max-w-[1280px] scroll-mt-2 gap-6 px-4 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:pt-12">
@@ -542,16 +545,13 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
             className={`${sheet ? "fixed inset-x-0 bottom-0 z-50 flex" : "hidden"} max-h-[92dvh] flex-col overflow-hidden rounded-t-3xl bg-emerald text-paper shadow-[0_-12px_40px_rgba(0,0,0,.35)] lg:sticky lg:top-4 lg:z-auto lg:flex lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:rounded-2xl lg:shadow-none`}
             role={sheet ? "dialog" : undefined} aria-modal={sheet ? true : undefined}>
             <div className="flex items-center justify-between gap-3 border-b border-paper/15 px-5 py-4">
-              <h2 id="resumen-titulo" ref={summaryTitle} tabIndex={-1} className="display text-3xl normal-case outline-none">{done && !checkout ? "Consulta enviada" : mode === "consulta" ? "Hacer una consulta" : "Tu carrito"}</h2>
+              <h2 id="resumen-titulo" ref={summaryTitle} tabIndex={-1} className="display text-3xl normal-case outline-none">Tu carrito</h2>
               <div className="flex items-center gap-2">
-                {mode !== "resumen" && !done && <button type="button" onClick={() => setMode("resumen")} className="min-h-11 rounded-full px-3 text-sm font-bold underline">Volver</button>}
                 <button type="button" onClick={() => setSheet(false)} className="grid h-11 w-11 place-items-center rounded-full bg-paper/10 text-xl lg:hidden" aria-label="Cerrar resumen">×</button>
               </div>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-              {done && !checkout ? <DoneView done={done} onWhatsapp={trackWhatsapp} onNew={() => { setDone(null); setMode("resumen"); }} />
-                : mode === "consulta" ? <QuestionForm lines={lines} utm={utm} onDone={(d) => { setDone(d); trackMeta("Contact", {}, `contact:${d.reference}`, true); }} done={done} />
-                : <>
+              {<>
                   {lines.length === 0 ? <p className="text-paper/85" data-testid="resumen-vacio">Tu carrito está vacío. Sumá cajas desde el catálogo y combiná juegos e idiomas.</p> : (
                     <ul className="divide-y divide-paper/15" aria-label="Productos elegidos">
                       {lines.map((l) => {
@@ -599,8 +599,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                   {lines.length > 0 && otherProblems.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-vermilion-bright">{otherProblems.map((p) => <li key={p}>{p}</li>)}</ul>}
                   <div className="mt-5 grid gap-2">
                         <button type="button" disabled={lines.length === 0 || preview || missing > 0} aria-describedby={missing > 0 ? "falta-minimo" : undefined} onClick={openCheckout} className="min-h-13 rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-45" data-testid="ir-pedido">{lines.length > 0 && missing > 0 ? `Hacer pedido · ${faltanText(missing).toLowerCase()}` : "Hacer pedido"}</button>
-                        {lines.length > 0 && missing > 0 && <p id="falta-minimo" className="text-center text-xs text-paper/80" data-testid="falta-minimo">El pedido se habilita con {minText}. Mientras tanto, podés hacer una consulta.</p>}
-                        <button type="button" onClick={() => openForm("consulta")} className="min-h-12 rounded-lg border-2 border-paper/60 px-5 font-bold hover:bg-paper/10" data-testid="ir-consulta">Hacer una consulta</button>
+                        {lines.length > 0 && missing > 0 && <p id="falta-minimo" className="text-center text-xs text-paper/80" data-testid="falta-minimo">El pedido se habilita con {minText}.{whatsappUrl ? " ¿Dudas? Escribinos por WhatsApp desde el botón verde." : ""}</p>}
                       </div>
                 </>}
             </div>
@@ -614,8 +613,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
           <div>
             <p className="eyebrow text-vermilion">Preguntas frecuentes</p>
             <h2 id="faq-titulo" className="display mt-2 text-[clamp(2.2rem,8vw,3.8rem)] normal-case">Antes de pedir.</h2>
-            <p className="mt-3 text-ink/75">¿No encontrás tu respuesta? Escribinos con tu consulta, aunque todavía no llegues al mínimo.</p>
-            {open && <button type="button" onClick={() => openForm("consulta")} className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-emerald px-5 font-bold text-paper hover:bg-emerald-2" data-testid="faq-consulta">Hacer una consulta</button>}
+            {whatsappUrl && <p className="mt-3 text-ink/75">¿No encontrás tu respuesta? Escribinos por WhatsApp desde el botón verde de la esquina, aunque todavía no llegues al mínimo.</p>}
           </div>
           <div className="divide-y divide-ink/10 border-y border-ink/10" data-testid="faq">
             {faq({ minText, pct, policy }).map(([q, a], i) => (
@@ -633,7 +631,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
 
       {open && !sheet && !checkout && (
         <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">
-          <button type="button" onClick={() => { setMode(done ? mode : "resumen"); setSheet(true); }} className="flex w-full items-center gap-3 rounded-2xl bg-emerald py-2.5 pl-2.5 pr-3.5 text-left text-paper shadow-[0_10px_30px_rgba(11,64,50,.45)] ring-1 ring-gold/25" data-testid="barra-resumen" aria-label={`Ver carrito: ${plural(boxes, "caja", "cajas")}${lines.length ? `, total ${usd(totalUsd)}` : ""}`}>
+          <button type="button" onClick={() => setSheet(true)} className="flex w-full items-center gap-3 rounded-2xl bg-emerald py-2.5 pl-2.5 pr-3.5 text-left text-paper shadow-[0_10px_30px_rgba(11,64,50,.45)] ring-1 ring-gold/25" data-testid="barra-resumen" aria-label={`Ver carrito: ${plural(boxes, "caja", "cajas")}${lines.length ? `, total ${usd(totalUsd)}` : ""}`}>
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-paper/10" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>
               {boxes > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[.68rem] font-extrabold tabular-nums text-ink">{boxes}</span>}
@@ -653,6 +651,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         </div>
       )}
       {open && !sheet && <BackToTop raised={!checkout} />}
+      {whatsappUrl && !sheet && !preview && <WhatsAppBubble href={whatsappUrl} raised={open && !checkout} />}
       {sheet && <button type="button" aria-label="Cerrar resumen" onClick={() => setSheet(false)} className="fixed inset-0 z-40 bg-ink/50 lg:hidden" tabIndex={-1} />}
 
       <footer className="bg-ink px-4 py-8 text-center text-xs text-paper/70 sm:px-8">
@@ -742,7 +741,7 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
         return;
       }
       const details = r.data.error?.details as { quote?: DirectQuote } | unknown;
-      if (r.data.error?.code === "stale" && details && typeof details === "object" && "quote" in details && details.quote) { onStale(details.quote as DirectQuote); setMsg("El total cambió. Revisalo en el resumen y volvé a tocar «Preparar pedido para WhatsApp»."); return; }
+      if (r.data.error?.code === "stale" && details && typeof details === "object" && "quote" in details && details.quote) { onStale(details.quote as DirectQuote); setMsg("El total cambió. Revisalo en el resumen y volvé a tocar «Enviar pedido por WhatsApp»."); return; }
       setErrors(errorsFrom(details));
       setMsg(r.data.error?.message ?? "No pudimos enviar el pedido. Volvé a intentar.");
     } catch {
@@ -790,7 +789,7 @@ function CheckoutForm({ preview, lines, expectedTotal, expectedTotalUsd, canOrde
         {(f.method === "envio" || f.method === "encuentro") && <div className="mt-3"><Field id="delivery.area" label={f.method === "envio" ? "Localidad (opcional)" : "Zona de CABA (opcional)"} error={errors["delivery.area"]}><input id="delivery.area" maxLength={120} value={f.area} onChange={set("area")} placeholder={f.method === "envio" ? "Ej.: Rosario, Santa Fe" : "Ej.: Caballito"} className={field} {...err("delivery.area")} /></Field></div>}
       </fieldset>
       <Field id="note" label="Nota (opcional)"><textarea id="note" rows={2} maxLength={500} value={f.note} onChange={set("note")} className={`${field} py-2`} /></Field>
-      <button type="submit" disabled={busy || !canOrder} className="min-h-13 w-full rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-50" data-testid="enviar-pedido-directo">{busy ? "Preparando…" : "Preparar pedido para WhatsApp"}</button>
+      <button type="submit" disabled={busy || !canOrder} className="min-h-13 w-full rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-50" data-testid="enviar-pedido-directo">{busy ? "Abriendo WhatsApp…" : "Enviar pedido por WhatsApp"}</button>
       <p className="text-xs text-paper/80">Enviar el pedido no te compromete a pagar: te confirmamos disponibilidad y monto antes de que transfieras la seña.</p>
       {msg && <p role="alert" className="rounded-lg bg-paper px-3 py-2 text-sm font-bold text-vermilion" data-testid="error-pedido">{msg}</p>}
     </form>
@@ -802,10 +801,11 @@ function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" 
   const url = typeof window === "undefined" ? done.trackingPath : `${location.origin}${done.trackingPath}`;
   return (
     <div role="status" data-testid="pedido-enviado">
-      <p className="text-xl font-extrabold">Tu pedido <span className="font-mono">{done.reference}</span> está listo para enviar.</p>
+      <p className="text-xl font-extrabold">Tu pedido <span className="font-mono">{done.reference}</span> quedó guardado.</p>
+      <p className="mt-1 text-sm text-paper/85">Abrimos WhatsApp con el resumen. Si no se abrió, tocá el botón.</p>
 
       {done.whatsappUrl && <div className="mt-4">
-        <a href={done.whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={onWhatsapp} data-meta-contact="custom" aria-describedby="mayorista-whatsapp-ayuda"
+        <a href={done.whatsappUrl} rel="noopener noreferrer" onClick={onWhatsapp} data-meta-contact="custom" aria-describedby="mayorista-whatsapp-ayuda"
           className="flex min-h-16 w-full items-center justify-center rounded-xl bg-gold px-4 py-4 text-center text-lg font-extrabold text-ink shadow-sm hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper sm:min-h-20 sm:text-2xl">
           Enviar pedido por WhatsApp
         </a>
@@ -822,60 +822,8 @@ function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" 
     </div>
   );
 }
-function QuestionForm({ lines, utm, onDone, done }: { lines: Array<{ productId: string; quantity: number }>; utm: Utm; onDone: (d: Extract<Done, { kind: "consulta" }>) => void; done: Done | null }) {
-  const [f, setF] = useState({ name: "", phone: "", question: "", attach: true });
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Errors>({});
-  const idem = useRef(key());
-  const sending = useRef(false);
-  if (done?.kind === "consulta") return <DoneView done={done} />;
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (sending.current) return;
-    const local: Errors = {};
-    if (f.name.trim().length < 2) local.contactName = "Escribí tu nombre.";
-    if (f.phone.replace(/\D/g, "").length < 8) local.contactPhone = "Escribí tu WhatsApp con característica.";
-    if (f.question.trim().length < 3) local.question = "Escribí tu consulta.";
-    setErrors(local);
-    if (Object.keys(local).length) { setMsg("Revisá los datos marcados."); return; }
-    sending.current = true; setBusy(true); setMsg(null);
-    try {
-      const r = await post("/api/mayorista-directo/consulta", { lines: f.attach ? lines : [], contactName: f.name, contactPhone: f.phone, question: f.question, utm, idempotencyKey: idem.current });
-      if (r.ok) { idem.current = key(); onDone({ kind: "consulta", reference: String(r.data.reference), whatsappUrl: typeof r.data.whatsappUrl === "string" ? r.data.whatsappUrl : null }); return; }
-      setErrors(errorsFrom(r.data.error?.details));
-      setMsg(r.data.error?.message ?? "No pudimos enviar la consulta. Volvé a intentar.");
-    } catch { setMsg("No hay conexión. No se envió nada. Volvé a intentar."); }
-    finally { sending.current = false; setBusy(false); }
-  }
-  const p = (k: string) => errors[k] ? { "aria-invalid": true as const, "aria-describedby": `q-${k}-err` } : {};
-  return (
-    <form onSubmit={submit} noValidate className="space-y-3" data-testid="form-consulta-directa">
-      <p className="text-sm text-paper/85">Preguntá lo que necesites, aunque todavía no llegues al mínimo. Te respondemos por WhatsApp.</p>
-      <Field id="q-contactName" label="Nombre" error={errors.contactName}><input id="q-contactName" autoComplete="name" value={f.name} onChange={(e) => setF((s) => ({ ...s, name: e.target.value }))} className={field} {...p("contactName")} /></Field>
-      <Field id="q-contactPhone" label="WhatsApp" error={errors.contactPhone}><input id="q-contactPhone" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => setF((s) => ({ ...s, phone: e.target.value }))} placeholder="11 2345 6789" className={field} {...p("contactPhone")} /></Field>
-      <Field id="q-question" label="Tu consulta" error={errors.question}><textarea id="q-question" rows={4} maxLength={1000} value={f.question} onChange={(e) => setF((s) => ({ ...s, question: e.target.value }))} className={`${field} py-2`} {...p("question")} /></Field>
-      {lines.length > 0 && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={f.attach} onChange={(e) => setF((s) => ({ ...s, attach: e.target.checked }))} className="h-5 w-5 accent-gold" data-testid="adjuntar-surtido" />Adjuntar mi surtido ({plural(lines.length, "producto", "productos")})</label>}
-      <button type="submit" disabled={busy} className="min-h-13 w-full rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:opacity-60" data-testid="enviar-consulta-directa">{busy ? "Enviando…" : "Enviar consulta"}</button>
-      {msg && <p role="alert" className="rounded-lg bg-paper px-3 py-2 text-sm font-bold text-vermilion">{msg}</p>}
-    </form>
-  );
-}
-
 function faltanText(missing: number) {
   return missing === 1 ? "Te falta 1 caja para el mínimo" : `Te faltan ${missing} cajas para el mínimo`;
-}
-
-function DoneView({ done, onNew, onWhatsapp }: { done: Done; onNew?: () => void; onWhatsapp?: (order: Extract<Done, { kind: "pedido" }>) => void }) {
-  if (done.kind === "consulta") return (
-    <div role="status" data-testid="consulta-enviada">
-      <p className="text-xl font-extrabold">Recibimos tu consulta.</p>
-      <p className="mt-2 text-sm text-paper/85">Referencia <b className="font-mono">{done.reference}</b>. Te respondemos por WhatsApp.</p>
-      {done.whatsappUrl && <a href={done.whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-paper px-5 font-bold text-emerald">Escribirnos por WhatsApp</a>}
-      {onNew && <button type="button" onClick={onNew} className="mt-3 block min-h-11 text-sm font-bold underline">Seguir armando el pedido</button>}
-    </div>
-  );
-  return <OrderDone done={done} onWhatsapp={() => onWhatsapp?.(done)} />;
 }
 
 /** Botón flotante para volver a la parte principal (arriba de todo) cuando ya se bajó por el catálogo. En celular queda arriba de la barra del carrito. */
@@ -890,9 +838,22 @@ function BackToTop({ raised }: { raised: boolean }) {
   if (!show) return null;
   return (
     <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
-      className={`fixed right-3 z-40 flex min-h-11 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-bold text-paper shadow-[0_6px_20px_rgba(0,0,0,.3)] hover:bg-emerald lg:bottom-6 lg:right-6 ${raised ? "bottom-[6.4rem]" : "bottom-4"}`}
+      className={`fixed left-3 z-40 flex min-h-11 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-bold text-paper shadow-[0_6px_20px_rgba(0,0,0,.3)] hover:bg-emerald lg:bottom-6 lg:left-6 ${raised ? "bottom-[6.4rem]" : "bottom-4"}`}
       data-testid="volver-inicio">
       <span aria-hidden="true">↑</span> Volver al inicio
     </button>
+  );
+}
+
+/** Globo de WhatsApp en la esquina derecha: abre el chat directo (misma pestaña, para que funcione dentro de Instagram). En celular queda arriba de la barra del carrito. */
+function WhatsAppBubble({ href, raised }: { href: string; raised: boolean }) {
+  return (
+    <a href={href} rel="noopener noreferrer" aria-label="Escribinos por WhatsApp" data-testid="whatsapp-flotante" data-meta-contact="custom"
+      className={`fixed right-3 z-40 grid h-12 w-12 place-items-center lg:h-14 lg:w-14 rounded-full bg-[#25D366] text-white shadow-[0_8px_24px_rgba(0,0,0,.3)] ring-2 ring-white transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink lg:bottom-6 lg:right-6 ${raised ? "bottom-[6.4rem]" : "bottom-4"}`}>
+      <svg viewBox="0 0 32 32" className="h-7 w-7 lg:h-8 lg:w-8" aria-hidden="true" fill="currentColor">
+        <path d="M16 3.2C8.9 3.2 3.2 8.9 3.2 15.9c0 2.4.7 4.7 1.9 6.7L3.2 28.8l6.4-1.8c1.9 1 4.1 1.6 6.4 1.6 7.1 0 12.8-5.7 12.8-12.7S23.1 3.2 16 3.2Zm0 23.1c-2.1 0-4-.6-5.7-1.6l-.4-.2-3.8 1.1 1.1-3.7-.3-.4a10.3 10.3 0 0 1-1.6-5.6c0-5.7 4.7-10.4 10.6-10.4s10.6 4.7 10.6 10.4S21.9 26.3 16 26.3Z" />
+        <path d="M21.9 18.6c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.4-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.3.3-.6.1-.2.1-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.8 5 2.8 1.1 3.4.9 4 .8.6-.1 1.9-.8 2.2-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4Z" />
+      </svg>
+    </a>
   );
 }

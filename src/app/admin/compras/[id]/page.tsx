@@ -1,3 +1,4 @@
+import { expenseMoneyFields } from "@/components/expense-money-fields";
 import { preorderHours } from "@/features/importaciones/hold-state";
 import { senaFor } from "@/features/pedidos/etapas";
 import Link from "next/link";
@@ -317,7 +318,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
           <AdminForm endpoint={EP} fixed={{ action: "pay", purchaseId: p.id }} fields={[
             { name: "description", label: "Concepto", required: true },
             { name: "spentAt", label: "Fecha de pago", type: "date", required: true },
-            { name: "amountMinor", label: "Importe pagado en ARS", type: "pesos", required: true },
+            ...expenseMoneyFields({ amountLabel: "Importe pagado (en la moneda elegida)" }),
             { name: "paymentMethod", label: "Medio", type: "select", required: true, options: options({ transferencia: "Transferencia", efectivo: "Efectivo", tarjeta: "Tarjeta", otro: "Otro" }) },
           ]} submit="Registrar egreso" />
         </details>

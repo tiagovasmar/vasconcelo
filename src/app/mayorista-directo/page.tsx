@@ -5,6 +5,7 @@ import { directCatalog } from "@/features/mayorista/directo";
 import { store } from "@/content/store";
 import { mayorista } from "@/content/politicas";
 import { PICKUP_ADDRESS } from "@/content/checkout-options";
+import { readWholesaleWhatsapp } from "@/features/mayorista/whatsapp";
 
 /**
  * Landing mayorista DIRECTA para quien llega desde reels y anuncios. Pública por enlace, pero fuera del menú, del pie y del sitemap, y `noindex`.
@@ -28,7 +29,11 @@ const HERO: Array<{ productId: string; src: string; alt: string }> = [
 ];
 
 export default async function MayoristaDirecto() {
-  const data = await directCatalog(getDb());
+  const db = getDb();
+  const data = await directCatalog(db);
+  // Contacto directo por WhatsApp (globo de la esquina): el mismo número que recibe los pedidos mayoristas.
+  const number = await readWholesaleWhatsapp(db).catch(() => null);
+  const whatsappUrl = number ? `https://wa.me/${number}?text=${encodeURIComponent("Hola, quiero hacer una consulta sobre compras por mayor.")}` : null;
   const cards: DirectCard[] = data.open ? data.rows.map((r) => ({
     productId: r.productId, title: r.title, code: r.code, group: r.group, slim: r.slim, language: r.language, languageName: r.languageName, kind: r.kind, kindName: r.kindName,
     boosters: r.boosters, variant: r.variant, image: r.image, tiers: r.tiers, countsForMinimum: r.countsForMinimum, game: r.game,
@@ -44,6 +49,7 @@ export default async function MayoristaDirecto() {
       hero={hero}
       rules={data.open ? data.rules : null}
       rate10k={data.open ? data.rate10k : null}
+      whatsappUrl={whatsappUrl}
       policy={{ cancellation: mayorista.cancellationPolicy, payment: mayorista.paymentNote, pickup: PICKUP_ADDRESS, senaPercent: mayorista.senaPercent }}
     />
   );

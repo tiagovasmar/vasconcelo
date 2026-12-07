@@ -157,3 +157,8 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 
 - Compras en **yenes (JPY)** y ruta **Japón → Miami → Argentina**: envíos Japón → Miami (`/admin/compras?vista=miami`, solo «Salió de Japón» y «Llegó a Miami») con envío e impuestos propios. El despacho a Argentina puede **juntar varios envíos a Miami, compras hechas en Miami y compras directas**. Miami → Argentina tiene envío; los impuestos son opcionales (0 = sin impuestos). Cada tramo guarda moneda (USD/JPY/ARS), importe original y cotización; se reparten los pesos por unidad, y el costo del pedido suma los dos tramos.
 - Menú del panel reorganizado en 11 secciones, con pestañas en despachos y en el detalle de la compra. Ver `docs/COMPRAS-IMPORTACIONES.md`. Migraciones `0031` y `0032` aplicadas en Supabase y publicado el 06/12/2026 con autorización del dueño.
+
+# Cambios de alcance del dueño (06/12/2026, factura, monedas y mayorista)
+
+- **Compra desde la factura PDF de Samurai:** completa el formulario (productos asociados al catálogo, precios y cargos en yenes); guardar sigue siendo explícito y el PDF queda adjunto. Sin OCR ni IA. Cualquier gasto del panel se puede cargar en otra moneda (compras: pesos, dólares o la moneda de la compra; Contabilidad: pesos o dólares). Migración `0033` sin aplicar en Supabase. Ver `docs/COMPRAS-IMPORTACIONES.md`.
+- **Mayorista directo:** sin opción de consulta ni sus botones; globo de WhatsApp en la esquina derecha; el pedido se envía con un botón y se cierra por WhatsApp. El menú «Mayorista» del panel muestra el número de solicitudes nuevas. Ver `docs/MAYORISTA-DIRECTO.md`.

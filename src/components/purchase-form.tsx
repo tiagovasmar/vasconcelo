@@ -7,20 +7,27 @@ import { quoteAmount, quoteDecimal, usdFromRmb } from "@/lib/taobao-quote";
 import { dateToMs, newKey, parseMoney, todayYmd } from "./admin-form";
 
 type Opt = { value: string; label: string };
-type ItemRow = { productId: string; search?: string; quantity: string; price: string };
-type ExpRow = { kind: string; amount: string; allocation: string; manual: string[]; certainty: string; description: string };
+type ItemRow = { productId: string; search?: string; quantity: string; price: string; invoiceKey?: string };
+type ExpRow = { kind: string; currency: string; amount: string; allocation: string; manual: string[]; certainty: string; description: string };
+type InvoiceLine = { name: string; key: string; quantity: number; unitMinor: number; totalMinor: number; productId: string | null; confidence: string };
+type Invoice = {
+  reference: string | null; issuedOn: string | null; currency: string; supplier: string; duplicate: string | null; warnings: string[];
+  lines: InvoiceLine[]; productsMinor: number | null; totalMinor: number | null; charges: Array<{ key: string; label: string; amountMinor: number }>;
+};
 type Draft = {
   id: string; supplier: string; purchasedAt: number; currency: string; rateToArs10k: number | null;
   rateNote: string | null; reference: string | null; note: string | null;
   rmbPerUsd10k: number | null; usdToArs10k: number | null; paidUsdMinor: number | null;
   items: Array<{ productId: string; quantity: number; unitPriceOriginalMinor: number }>;
-  expenses: Array<{ kind: string; amountMinor: number | null; allocation: string; manualJson: string | null; certainty: string; description: string | null }>;
+  expenses: Array<{ kind: string; amountMinor: number | null; allocation: string; manualJson: string | null; certainty: string; description: string | null; currency?: string; amountOriginalMinor?: number | null; manualOriginalJson?: string | null }>;
 };
 const dateString = (ms: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(ms);
 const readMoney = (value: string) => /[-−]/.test(value) ? null : parseMoney(value);
 const moneyText = (minor: number | null) => minor === null ? "" : String(minor / 100).replace(".", ",");
 const rateText = (rate: number | null | undefined) => rate ? String(rate / 10_000).replace(".", ",") : "";
-const emptyExpense = (kind = "envio", certainty = "definitivo"): ExpRow => ({ kind, amount: "", allocation: "unidades", manual: [], certainty, description: "" });
+const emptyExpense = (currency = "ARS", kind = "envio", certainty = "definitivo"): ExpRow => ({ kind, currency, amount: "", allocation: "unidades", manual: [], certainty, description: "" });
+const CURRENCY_LABEL: Record<string, string> = { ARS: "Pesos (ARS)", USD: "Dólares (USD)", JPY: "Yenes (JPY)", RMB: "Yuanes (RMB)" };
+const pesosText = (minor: number) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(minor / 100);
 
 const field = "block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/30";
 const lbl = "block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70";
@@ -60,14 +67,18 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const [exps, setExps] = useState<ExpRow[]>(() => {
     if (!managed) return [];
     const rows = draft?.expenses.filter((e) => e.kind !== "comisiones_compra").map((e) => {
-      const manual = JSON.parse(e.manualJson ?? "{}") as Record<string, number>;
-      return { kind: e.kind, amount: moneyText(e.amountMinor), allocation: e.allocation, certainty: e.certainty, description: e.description ?? "", manual: draft.items.map((_, i) => moneyText(manual[i] ?? null)) };
+      const original = (e.currency ?? "ARS") !== "ARS";
+      const manual = JSON.parse((original ? e.manualOriginalJson : null) ?? e.manualJson ?? "{}") as Record<string, number>;
+      return { kind: e.kind, currency: e.currency ?? "ARS", amount: moneyText(original ? e.amountOriginalMinor ?? null : e.amountMinor), allocation: e.allocation, certainty: e.certainty, description: e.description ?? "", manual: draft.items.map((_, i) => moneyText(manual[i] ?? null)) };
     }) ?? [];
     return rows;
   });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const key = useRef(newKey());
+  const [invoice, setInvoice] = useState<Invoice | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+  const invoiceFile = useRef<File | null>(null);
 
   const setItem = (i: number, patch: Partial<ItemRow>) => setItems((a) => a.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const setExp = (i: number, patch: Partial<ExpRow>) => setExps((a) => a.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -100,6 +111,53 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const productUsd = currency === "USD" ? originalTotal : currency === "RMB" || currency === "JPY" ? rmbPerUsd10k && usdFromRmb(originalTotal, rmbPerUsd10k)
     : usdRateUsed && Math.round(originalTotal * 10_000 / usdRateUsed);
   const paidUsdMinor = readMoney(paidUsd);
+  /** Monedas para los gastos: pesos, dólares y la moneda de la compra. Se convierten con las cotizaciones de arriba. */
+  const expenseCurrencies = ["ARS", "USD", ...(currency === "RMB" || currency === "JPY" ? [currency] : [])];
+  const expenseRate = (cur: string) => cur === "ARS" ? 10_000 : cur === currency ? parseRate(appliedRate) : cur === "USD" ? usdRateUsed : null;
+  const expensePesos = (x: ExpRow) => {
+    const amount = readMoney(x.amount);
+    const r = expenseRate(x.currency);
+    return amount === null || !r ? null : Math.round(amount * r / 10_000);
+  };
+
+  /** Lee la factura PDF de Samurai en el servidor y completa el formulario. No guarda nada: el dueño revisa y toca «Guardar compra». */
+  async function readInvoice(file: File) {
+    setReading("Leyendo la factura…");
+    setMsg(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/admin/compras/factura", { method: "POST", body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setReading(null); setMsg({ ok: false, text: data?.error?.message ?? "No pudimos leer la factura." }); return; }
+      const inv = data as Invoice;
+      invoiceFile.current = file;
+      setInvoice(inv);
+      setSupplier(supplierNames.find((n) => /samurai/i.test(n)) ?? inv.supplier);
+      if (inv.issuedOn) setDate(inv.issuedOn);
+      if (inv.reference) setReference(`Pedido ${inv.reference}`);
+      const cur = ["RMB", "JPY", "USD", "ARS"].includes(inv.currency) ? inv.currency : "JPY";
+      setCurrency(cur);
+      currencyRef.current = cur;
+      setAutoRate(true);
+      const cross = crossQuotes.current[cur as "RMB" | "JPY"];
+      if (cross) setRmbRate(rateText(cross));
+      setItems(inv.lines.map((l) => ({ productId: l.productId ?? "", search: l.productId ? undefined : l.name, quantity: String(l.quantity), price: moneyText(l.unitMinor), invoiceKey: l.key })));
+      const exp = (kind: string, allocation: string, label: string, amountMinor: number): ExpRow => ({ kind, currency: cur, amount: moneyText(amountMinor), allocation, manual: [], certainty: "definitivo", description: label.slice(0, 120) });
+      const rows: ExpRow[] = [];
+      for (const c of inv.charges) {
+        if (c.amountMinor <= 0) continue;
+        if (c.key === "shipping") rows.push(exp("envio", "unidades", `Samurai · ${c.label}`, c.amountMinor));
+        else if (c.key === "duties" || c.key === "mpf") rows.push(exp("impuestos", "valor", `Samurai · ${c.label}`, c.amountMinor));
+        else if (c.key !== "points") rows.push(exp("otros", "valor", `Samurai · ${c.label}`, c.amountMinor));
+      }
+      setExps(rows);
+      setReading(null);
+    } catch {
+      setReading(null);
+      setMsg({ ok: false, text: "No hay conexión. Volvé a elegir el PDF." });
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,7 +175,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       rateNote: rateNote.trim() || (managed && autoRate && quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} BCE del ${quote.date} · dólar del panel` : null), reference, note,
       ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor } : {}),
       items: items.map((i) => ({ productId: i.productId, quantity: /^\d+$/.test(i.quantity.trim()) ? Number(i.quantity) : NaN, unitPriceOriginalMinor: readMoney(i.price) ?? NaN })),
-      expenses: exps.map((x) => ({ kind: x.kind, amountMinor: x.certainty === "pendiente" ? null : readMoney(x.amount) ?? NaN, description: x.description, certainty: x.certainty, allocation: x.allocation, manual: x.allocation === "manual" ? Object.fromEntries(x.manual.map((m, k) => [String(k), m.trim() ? readMoney(m) ?? NaN : 0])) : null })),
+      expenses: exps.map((x) => ({ kind: x.kind, currency: x.currency, amountMinor: x.certainty === "pendiente" ? null : readMoney(x.amount) ?? NaN, description: x.description, certainty: x.certainty, allocation: x.allocation, manual: x.allocation === "manual" ? Object.fromEntries(x.manual.map((m, k) => [String(k), m.trim() ? readMoney(m) ?? NaN : 0])) : null })),
       ...(prefill && !draft ? { suggestions: prefill.suggestions } : {}),
       idempotencyKey: key.current,
     };
@@ -133,7 +191,20 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       key.current = newKey();
       if (managed) {
         if (draft) router.refresh();
-        else router.push(`/admin/compras/${data.id}`);
+        else {
+          // Factura importada: queda adjunta (privada) a la compra y se recuerda qué producto corresponde a cada nombre. Si falla, la compra ya está guardada.
+          if (invoice && invoiceFile.current && !data.replayed) {
+            const form = new FormData();
+            form.append("file", invoiceFile.current);
+            form.append("purchaseId", data.id);
+            await fetch("/api/admin/compras/adjuntos", { method: "POST", body: form }).catch(() => undefined);
+          }
+          if (invoice) {
+            const pairs = items.filter((it) => it.invoiceKey && it.productId).map((it) => ({ key: it.invoiceKey!, productId: it.productId }));
+            if (pairs.length) await fetch("/api/admin/compras/factura", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairs }) }).catch(() => undefined);
+          }
+          router.push(`/admin/compras/${data.id}`);
+        }
         return;
       }
       setSupplier(""); setItems([{ productId: "", quantity: "", price: "" }]); setExps([]); setRate(""); setRateNote("");
@@ -151,6 +222,14 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
         Borrador precargado desde la lista de compra ({prefill.orders.length} {prefill.orders.length === 1 ? "pedido" : "pedidos"}). Completá proveedor, moneda, cotización, precios y gastos.
         Podés sumar artículos para stock propio u otros pedidos. Al guardar, cada pedido muestra la asignación sugerida para que la revises y confirmes: guardar no marca nada como asignado.
       </p>}
+      {managed && !draft && <div className="rounded-lg border-2 border-dashed border-emerald/50 bg-emerald/5 p-3" data-testid="importar-factura">
+        <label htmlFor="c-factura" className="text-sm font-semibold">Cargar desde la factura de Samurai (PDF)</label>
+        <p className="text-xs text-ink/75">Completa proveedor, fecha, número de pedido, productos, precios en yenes y los cargos de la factura. Revisá y tocá «Guardar compra». El PDF queda adjunto a la compra.</p>
+        <input id="c-factura" type="file" accept="application/pdf,.pdf" disabled={Boolean(reading)} onChange={(e) => { const f = e.target.files?.[0]; if (f) void readInvoice(f); e.target.value = ""; }}
+          className="mt-2 block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-ink file:px-4 file:font-semibold file:text-paper" />
+        {reading && <p role="status" className="mt-2 text-sm">{reading}</p>}
+        {invoice && <InvoiceSummary invoice={invoice} items={items} />}
+      </div>}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">
           <label htmlFor="c-prov" className={lbl}>Proveedor</label>
@@ -220,27 +299,32 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
 
       <details className="space-y-2">
         <summary className="cursor-pointer text-sm font-semibold">Otros gastos de esta compra</summary>
-        {managed && <p className="text-xs text-ink/70">El envío internacional y la aduana del lote se cargan en Despachos.</p>}
+        {managed && <p className="text-xs text-ink/70">Cada gasto va en la moneda en que lo pagaste (pesos, dólares o {currency === "RMB" || currency === "JPY" ? currency : "la moneda de la compra"}) y se pasa a pesos con las cotizaciones de arriba. Si después armás un despacho con esta compra y le cargás envío e impuestos, se usan los del despacho y estos no se cuentan dos veces; los demás gastos (comisiones) se suman siempre.</p>}
         <fieldset className="space-y-2">
         <p className="text-xs text-ink/70">Cada gasto se reparte entre los artículos con la regla que elijas; el reparto queda guardado fila por fila y suma exactamente el gasto. Nada se reparte en silencio.</p>
         {exps.map((x, i) => (
           <div key={i} className="rounded-lg bg-paper-2 p-3">
-            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-              <div><label htmlFor={`g-k-${i}`} className="sr-only">Tipo de gasto {i + 1}</label><select id={`g-k-${i}`} value={x.kind} onChange={(e) => setExp(i, { kind: e.target.value })} className={field}><option value="envio">Envío</option><option value="impuestos">Aduana e impuestos</option><option value="otros">Otros</option></select></div>
-              <div><label htmlFor={`g-a-${i}`} className="sr-only">Importe del gasto {i + 1}</label><input id={`g-a-${i}`} inputMode="decimal" disabled={x.certainty === "pendiente"} placeholder="Importe ($)" value={x.amount} onChange={(e) => setExp(i, { amount: e.target.value })} className={field} /></div>
-              <div><label htmlFor={`g-r-${i}`} className="sr-only">Regla de reparto {i + 1}</label><select id={`g-r-${i}`} value={x.allocation} onChange={(e) => setExp(i, { allocation: e.target.value, manual: items.map(() => "") })} className={field}><option value="unidades">Por unidades</option><option value="valor">Por valor</option><option value="manual">Manual</option></select></div>
+            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end">
+              <div><label htmlFor={`g-k-${i}`} className={lbl}>Tipo</label><select id={`g-k-${i}`} value={x.kind} onChange={(e) => setExp(i, { kind: e.target.value })} className={field}><option value="envio">Envío</option><option value="impuestos">Aduana e impuestos</option><option value="otros">Otros (comisiones, cargos)</option></select></div>
+              <div><label htmlFor={`g-c-${i}`} className={lbl}>Moneda</label><select id={`g-c-${i}`} value={x.currency} onChange={(e) => setExp(i, { currency: e.target.value })} className={field}>
+                {[...new Set([...expenseCurrencies, x.currency])].map((c) => <option key={c} value={c}>{CURRENCY_LABEL[c] ?? c}</option>)}
+              </select></div>
+              <div><label htmlFor={`g-a-${i}`} className={lbl}>Importe ({x.currency})</label><input id={`g-a-${i}`} inputMode="decimal" disabled={x.certainty === "pendiente"} placeholder="0" value={x.amount} onChange={(e) => setExp(i, { amount: e.target.value })} className={field} /></div>
+              <div><label htmlFor={`g-r-${i}`} className={lbl}>Cómo se reparte</label><select id={`g-r-${i}`} value={x.allocation} onChange={(e) => setExp(i, { allocation: e.target.value, manual: items.map(() => "") })} className={field}><option value="unidades">Por unidades</option><option value="valor">Por valor</option><option value="manual">Manual</option></select></div>
               <button type="button" onClick={() => setExps((a) => a.filter((_, k) => k !== i))} className="min-h-11 rounded-lg border border-ink/30 px-3 text-sm" aria-label={`Quitar gasto ${i + 1}`}>Quitar</button>
             </div>
+            {x.currency !== "ARS" && x.certainty !== "pendiente" && readMoney(x.amount) !== null && <p className="mt-1 text-xs text-ink/75" aria-live="polite">{expensePesos(x) === null ? `Falta la cotización para pasar ${x.currency} a pesos.` : `≈ ${pesosText(expensePesos(x)!)} con la cotización de arriba`}</p>}
+            {x.currency !== currency && x.currency !== "ARS" && x.currency !== "USD" && <p className="mt-1 text-xs font-semibold text-vermilion">Este gasto está en {x.currency} y la compra no: pasalo a pesos o a dólares.</p>}
             {managed && <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <label className={lbl}>Estado del gasto<select className={field} value={x.certainty} onChange={(e) => setExp(i, { certainty: e.target.value })}>
                 <option value="pendiente">Pendiente</option><option value="estimado">Estimado</option><option value="definitivo">Definitivo</option>
               </select></label>
               <label className={lbl}>Concepto<input value={x.description} onChange={(e) => setExp(i, { description: e.target.value })} maxLength={120} className={field} /></label>
             </div>}
-            {x.certainty !== "pendiente" && x.allocation === "manual" && <div className="mt-2 grid gap-2 sm:grid-cols-3">{items.map((it, k) => <div key={k}><label htmlFor={`g-m-${i}-${k}`} className="block text-xs">Para el artículo {k + 1}{it.productId ? ` (${products.find((p) => p.value === it.productId)?.label ?? ""})` : ""}</label><input id={`g-m-${i}-${k}`} inputMode="decimal" value={x.manual[k] ?? ""} onChange={(e) => setExp(i, { manual: items.map((_, q) => (q === k ? e.target.value : x.manual[q] ?? "")) })} className={field} /></div>)}</div>}
+            {x.certainty !== "pendiente" && x.allocation === "manual" && <div className="mt-2 grid gap-2 sm:grid-cols-3">{items.map((it, k) => <div key={k}><label htmlFor={`g-m-${i}-${k}`} className="block text-xs">En {x.currency}, para el artículo {k + 1}{it.productId ? ` (${products.find((p) => p.value === it.productId)?.label ?? ""})` : ""}</label><input id={`g-m-${i}-${k}`} inputMode="decimal" value={x.manual[k] ?? ""} onChange={(e) => setExp(i, { manual: items.map((_, q) => (q === k ? e.target.value : x.manual[q] ?? "")) })} className={field} /></div>)}</div>}
           </div>
         ))}
-        <button type="button" onClick={() => setExps((a) => [...a, emptyExpense()])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar gasto</button>
+        <button type="button" onClick={() => setExps((a) => [...a, emptyExpense(currency)])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar gasto</button>
         </fieldset>
       </details>
 
@@ -250,4 +334,22 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       </div>
     </form>
   );
+}
+
+/** Resultado de leer la factura: controles de suma, productos sin asociar y el aviso de no cargar dos veces el envío. */
+function InvoiceSummary({ invoice, items }: { invoice: Invoice; items: ItemRow[] }) {
+  const money = (minor: number | null) => minor === null ? "—" : quoteAmount(minor, invoice.currency === "RMB" || invoice.currency === "JPY" ? invoice.currency : "USD");
+  const missing = invoice.lines.filter((l) => items.some((it) => it.invoiceKey === l.key && !it.productId));
+  const shipping = invoice.charges.find((c) => c.key === "shipping")?.amountMinor ?? 0;
+  const taxes = invoice.charges.filter((c) => c.key === "duties" || c.key === "mpf").reduce((n, c) => n + c.amountMinor, 0);
+  const points = invoice.charges.find((c) => c.key === "points" && c.amountMinor !== 0);
+  return <div className="mt-3 space-y-2 text-sm" data-testid="factura-leida">
+    <p><b>Factura {invoice.reference ?? ""}</b> · {invoice.lines.length} {invoice.lines.length === 1 ? "producto" : "productos"} · productos {money(invoice.productsMinor)} · total pagado <b>{money(invoice.totalMinor)}</b></p>
+    {invoice.warnings.length === 0 ? <p className="font-semibold text-emerald">Los renglones y cargos suman el total de la factura.</p>
+      : <ul className="list-disc pl-5 font-semibold text-vermilion">{invoice.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+    {invoice.duplicate && <p className="rounded-md bg-vermilion/10 p-2 font-semibold text-vermilion">Ya hay una compra con este número de pedido: <a href={`/admin/compras/${invoice.duplicate}`} className="underline">{invoice.duplicate}</a>. Revisá antes de guardar otra.</p>}
+    {missing.length > 0 && <div className="rounded-md bg-gold/25 p-2"><p className="font-semibold">Elegí el producto del catálogo para:</p><ul className="list-disc pl-5">{missing.map((l) => <li key={l.key}>{l.name}</li>)}</ul><p className="text-xs">La próxima factura con ese nombre ya lo va a proponer.</p></div>}
+    {points && <p className="font-semibold text-vermilion">La factura descuenta puntos ({money(points.amountMinor)}): restalo a mano de algún precio.</p>}
+    {(shipping > 0 || taxes > 0) && <p className="text-xs text-ink/75">Cuando armes el envío Japón → Miami con esta compra, cargale envío {money(shipping)} e impuestos {money(taxes)} (los mismos de la factura): se usan esos y no se cuentan dos veces.</p>}
+  </div>;
 }

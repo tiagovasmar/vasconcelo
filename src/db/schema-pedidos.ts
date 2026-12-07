@@ -378,7 +378,13 @@ export const costExpenses = pgTable(
     /** envio | impuestos | otros | comisiones_compra */
     kind: text("kind").notNull(),
     description: text("description"),
+    /** Importe en PESOS (centavos de ARS): es lo que se reparte. */
     amountMinor: ms("amount_minor"),
+    /** Moneda en que se cargó el gasto (ARS | USD | moneda de la compra) e importe original en esa moneda; se convierte con las cotizaciones de la compra. */
+    currency: text("currency").notNull().default("ARS"),
+    amountOriginalMinor: ms("amount_original_minor"),
+    /** Solo en `manual` con moneda distinta de ARS: el reparto tal como se escribió, en la moneda del gasto. */
+    manualOriginalJson: text("manual_original_json"),
     certainty: text("certainty").notNull().default("definitivo"),
     /** unidades | valor | manual */
     allocation: text("allocation").notNull(),

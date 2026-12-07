@@ -1,3 +1,4 @@
+import { registerExpenseInCurrency } from "./moneda";
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
@@ -10,7 +11,6 @@ import {
 } from "@/db/schema";
 import { defaultAccountFor } from "@/features/facturacion/service";
 import { SaleError } from "@/features/sales/errors";
-import { registerExpense } from "./service";
 import type { AccountingPeriod } from "./period";
 
 /**
@@ -173,16 +173,16 @@ export async function registerManualExpense(db: Db, body: unknown, email: string
     idempotencyKey: Key, spentAt: When, amountMinor: Money, description: z.string().trim().min(1).max(300),
     category: z.enum(["general", "publicidad", "mercaderia", "envio", "impuestos"]), accountId: z.string().min(2).max(40),
     note: z.string().trim().max(300).optional().nullable(), pending: z.boolean().default(false),
+    currency: z.enum(["ARS", "USD"]).default("ARS"), rateText: z.string().trim().max(30).optional().nullable(),
   }).safeParse(body);
   if (!parsed.success) throw new SaleError(400, "invalid_input", "Revisá la fecha, el importe, el concepto, la categoría y la cuenta del gasto.");
   const v = parsed.data;
   return db.transaction(async (tx) => {
     const [account] = await tx.select().from(accountingAccounts).where(eq(accountingAccounts.id, v.accountId));
     if (!account || !account.active) throw new SaleError(400, "invalid_input", "La cuenta elegida no existe o está inactiva.");
-    if (account.currency !== "ARS") throw new SaleError(400, "invalid_input", "Los gastos manuales se registran en pesos: elegí una cuenta en ARS.");
     const method = account.kind === "efectivo" ? "efectivo" : account.kind === "tarjeta" ? "tarjeta" : account.kind === "banco" ? "transferencia" : "otro";
-    const result = await registerExpense(tx, { idempotencyKey: v.idempotencyKey, spentAt: v.spentAt, amountMinor: v.amountMinor, description: v.description, category: v.category, pending: v.pending, ...(v.pending ? {} : { paymentMethod: method }) }, email);
-    await tx.insert(expenseDetails).values({ expenseId: v.idempotencyKey, accountId: v.accountId, note: v.note || null, currency: "ARS" }).onConflictDoNothing();
+    // Pesos o dólares: el gasto se guarda en su moneda (con la cotización usada) y suma en pesos en los resultados.
+    const result = await registerExpenseInCurrency(tx, { idempotencyKey: v.idempotencyKey, spentAt: v.spentAt, amountMinor: v.amountMinor, currency: v.currency, rateText: v.rateText, description: v.description, category: v.category, pending: v.pending, ...(v.pending ? {} : { paymentMethod: method }) }, email, { accountId: v.accountId, note: v.note || null });
     return { ...result, expenseId: v.idempotencyKey };
   });
 }

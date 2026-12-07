@@ -1,12 +1,13 @@
 import { AdminForm, type FormField } from "@/components/admin-form";
 import type { accountingOverview } from "@/features/contabilidad/service";
 import { formatARS } from "@/lib/format";
+import { expenseMoneyFields } from "@/components/expense-money-fields";
 
 const endpoint = "/api/admin/contabilidad/gastos";
 const date = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires" });
 const expenseFields: FormField[] = [
   { name: "spentAt", label: "Fecha del gasto", type: "date", required: true },
-  { name: "amountMinor", label: "Importe del gasto (ARS)", type: "pesos", required: true },
+  ...expenseMoneyFields(),
   { name: "description", label: "Concepto", maxLength: 300, required: true },
 ];
 const payment: FormField = {

@@ -1,3 +1,4 @@
+import { pesosPerUnit10k } from "@/lib/rate-text";
 import { importShipmentItems, MIAMI_LABEL, transitShares } from "@/features/importaciones/tracking";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -90,12 +91,6 @@ export async function scheduleShipmentStock(db: Db, shipmentId: string, body: un
 }
 
 /** Pesos por unidad de moneda escritos por el dueño («8,95» por yen, «1.425» por dólar) → × 10.000. */
-function pesosPerUnit10k(text: string | null | undefined) {
-  const t = (text ?? "").trim().replace(/\s/g, "").replace(/^\$/, "");
-  const normalized = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : /^\d+(,\d+)?$/.test(t) ? t.replace(",", ".") : /^\d+(\.\d+)?$/.test(t) ? t : "";
-  const n = Math.round(Number(normalized) * 10_000);
-  return normalized && Number.isSafeInteger(n) && n > 0 && n <= 10_000_000_000 ? n : null;
-}
 
 const LegCost = z.object({
   currency: z.enum(["USD", "JPY", "ARS"], { error: "Elegí la moneda." }),

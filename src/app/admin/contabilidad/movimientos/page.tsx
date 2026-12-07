@@ -1,3 +1,4 @@
+import { expenseMoneyFields } from "@/components/expense-money-fields";
 import Link from "next/link";
 import { AdminForm } from "@/components/admin-form";
 import { ExpenseTemplates } from "@/components/expense-templates";
@@ -108,10 +109,10 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
           <p className="mt-1 text-xs text-ink/75">Sale de la cuenta elegida en su fecha. Si todavía no lo pagaste, marcalo como pendiente: queda en «por pagar».</p>
           <div className="mt-3"><AdminForm endpoint="/api/admin/contabilidad/movimientos" fixed={{ action: "expense" }} submit="Registrar gasto" ok="Gasto registrado." testId="form-gasto-manual" fields={[
             { name: "spentAt", label: "Fecha", type: "date", required: true },
-            { name: "amountMinor", label: "Importe (pesos)", type: "pesos", required: true },
+            ...expenseMoneyFields(),
             { name: "description", label: "Concepto", required: true, maxLength: 300 },
             { name: "category", label: "Categoría", type: "select", required: true, options: [["general", "Gastos generales"], ["publicidad", "Publicidad"], ["mercaderia", "Mercadería"], ["envio", "Envíos"], ["impuestos", "Impuestos"]].map(([value, label]) => ({ value, label })) },
-            { name: "accountId", label: "Cuenta", type: "select", required: true, options: accounts.filter((a) => a.active && a.currency === "ARS").map((a) => ({ value: a.id, label: a.name })) },
+            { name: "accountId", label: "Cuenta", type: "select", required: true, options: accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name.includes(a.currency) ? a.name : `${a.name} (${a.currency})` })) },
             { name: "pending", label: "Todavía no está pagado (pendiente)", type: "checkbox" },
             { name: "note", label: "Observación (opcional)", type: "textarea", optional: true, maxLength: 300 },
           ]} /></div>

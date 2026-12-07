@@ -2,6 +2,15 @@
 
 Pedido del dueño del 02/12/2026. Landing para quien llega desde reels y anuncios de Instagram: ve precios, arma un surtido, manda una consulta o un pedido y, cuando el dueño confirma la cotización, reserva con una transferencia. Funciona desde el celular y **sin crear cuenta**. Estado: **solo local, sin publicar**.
 
+## Corrección del dueño (06/12/2026): contacto solo por WhatsApp
+
+- Se quitó «Hacer una consulta» (botón del carrito, de preguntas frecuentes y formulario de la landing cerrada). La ruta `/api/mayorista-directo/consulta` sigue existiendo pero la página ya no la usa.
+- Globo de WhatsApp fijo en la esquina derecha (número de pedidos mayoristas del panel; arriba de la barra del carrito en celular). «Volver al inicio» pasó a la izquierda.
+- El pedido se cierra por WhatsApp con **un solo botón** («Enviar pedido por WhatsApp»): guarda el pedido y abre el chat con el resumen en la misma pestaña (anda dentro del navegador de Instagram). Al volver se ve el pedido guardado con el botón para reintentar y el seguimiento.
+- Sin cambios en precios, mínimo, seña ni circuito de pago.
+- Panel: el menú «Mayorista» y la pestaña «Solicitudes» muestran cuántas solicitudes hay por aprobar o esperando WhatsApp.
+- Panel: «Solicitud de pedido» muestra el total de cada solicitud en USD (con ≈ pesos de la cotización guardada en el pedido). En la ficha, subtotal y total acordado van en USD y pesos; una solicitud cotizada en USD se aprueba en USD por defecto (la aprobación en pesos queda en un desplegable).
+
 ## Corrección del dueño (02/12/2026, cuarta vuelta)
 
 - **Precio negociable:** los precios publicados valen para pedidos de **menos de 10 cajas**; desde 10 cajas el precio se negocia según la cantidad (aviso en el catálogo, en el banner, en las preguntas frecuentes y en el resumen cuando el surtido llega a 10 cajas). El pedido se puede enviar igual: el sistema guarda los precios publicados como estimado y el dueño acuerda el importe en el panel, como siempre. No se fijó ningún descuento por volumen.

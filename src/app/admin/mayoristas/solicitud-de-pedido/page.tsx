@@ -1,5 +1,10 @@
+import { inArray } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/db/client";
+import { inquiryLines } from "@/db/schema";
+import { formatUSD } from "@/features/fx/convert";
+import { wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
+import { formatARS } from "@/lib/format";
 import { when } from "@/features/consultas/ui";
 import { listOrders } from "@/features/pedidos/service";
 import { requireAdmin } from "@/server/admin";
@@ -14,7 +19,19 @@ export default async function AdminSolicitudDePedido({ searchParams }: { searchP
   const rejected = params.estado === "rechazadas";
   const whatsapp = params.estado === "whatsapp";
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const rows = await listOrders(getDb(), { kind: "mayorista", review: rejected ? "rejected" : whatsapp ? "whatsapp" : "pending", search });
+  const db = getDb();
+  const rows = await listOrders(db, { kind: "mayorista", review: rejected ? "rejected" : whatsapp ? "whatsapp" : "pending", search });
+  // Total pedido por solicitud: en USD (precio de la lista mayorista) y en pesos con la cotización guardada en el pedido, sin mezclar monedas.
+  const lines = rows.length ? await db.select({ id: inquiryLines.inquiryId, quantity: inquiryLines.quantity, unitPriceMinor: inquiryLines.unitPriceMinor,
+    unitPriceUsdMinor: inquiryLines.unitPriceUsdMinor, lineSubtotalMinor: inquiryLines.lineSubtotalMinor })
+    .from(inquiryLines).where(inArray(inquiryLines.inquiryId, rows.map(r => r.reference))) : [];
+  const totals = new Map<string, { usd: number; ars: number }>();
+  for (const line of lines) {
+    const t = totals.get(line.id) ?? { usd: 0, ars: 0 };
+    if (wholesaleLinePrice(line)?.currency === "USD") t.usd += line.unitPriceUsdMinor! * line.quantity;
+    t.ars += line.lineSubtotalMinor;
+    totals.set(line.id, t);
+  }
 
   const tabs = [
     { label: "Por aprobar", href: path, active: !rejected && !whatsapp },
@@ -40,7 +57,13 @@ export default async function AdminSolicitudDePedido({ searchParams }: { searchP
               <b className="block">{row.name ?? "Sin nombre"}</b>
               <span className="text-sm text-ink/75">{row.reference} · {row.phone ?? "Sin teléfono"} · {when(row.createdAt)}</span>
             </span>
-            <span className="text-sm font-semibold underline">{rejected ? "Ver solicitud" : "Revisar solicitud"}</span>
+            <span className="flex items-center gap-4">
+              {(() => { const t = totals.get(row.reference); return t && (t.usd > 0 || t.ars > 0) ? <span className="text-right tabular-nums" data-testid="total-solicitud">
+                {t.usd > 0 && <b className="block">{formatUSD(t.usd)}</b>}
+                {t.ars > 0 && <span className={t.usd > 0 ? "block text-xs text-ink/75" : "block font-bold"}>{t.usd > 0 ? "≈ " : ""}{formatARS(t.ars)}</span>}
+              </span> : null; })()}
+              <span className="text-sm font-semibold underline">{rejected ? "Ver solicitud" : "Revisar solicitud"}</span>
+            </span>
           </Link>
         </li>)}
       </ul> : <p role="status" className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">

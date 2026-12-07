@@ -7,7 +7,7 @@ import { publishTiers, saveRules, saveTier } from "@/features/mayorista/precios"
 import { collectionFromTitle, createDirectOrder, createDirectQuestion, directCatalog, directEstimate, directEstimateWithUsd, isSlim, directLinkToken, directMetrics, directOrderWhatsappText, describeDirectDelivery, groupFor, quoteDirect, sectionFor, setDirectShippingCost } from "@/features/mayorista/directo";
 import { setManualRate, setMode } from "@/features/fx/service";
 import { SaleError } from "@/features/sales/errors";
-import { canView, cancelOrder, confirmWholesaleWhatsapp, customerOrderView, listOrders, setAgreedAmount, setStage } from "@/features/pedidos/service";
+import { canView, cancelOrder, confirmWholesaleWhatsapp, countWholesaleRequests, customerOrderView, listOrders, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { listCustomers, saveCustomer } from "@/features/customers/service";
 import { confirmPayment } from "@/features/pedidos/pagos";
 import { hashToken } from "@/features/inquiries/service";
@@ -412,5 +412,19 @@ describe("consulta invitada", () => {
 
   it("exige WhatsApp válido", async () => {
     expect((await err(createDirectQuestion(db, { contactName: "Lucía", contactPhone: "123", question: "Hola", idempotencyKey: key() }, { sessionTokenHash: SES }))).code).toBe("invalid_input");
+  });
+});
+
+describe("Contador del menú «Mayorista»", () => {
+  it("cuenta las mismas solicitudes que «Solicitud de pedido» (por aprobar y esperando WhatsApp)", async () => {
+    await abrir();
+    expect((await countWholesaleRequests(db)).total).toBe(0);
+    const q = await quoteDirect(db, { lines: surtido(6, 0) });
+    await createDirectOrder(db, { lines: surtido(6, 0), expectedTotalMinor: q.totalArsMinor, expectedTotalUsdMinor: q.totalUsdMinor, ...contacto, idempotencyKey: key() }, { sessionTokenHash: SES });
+    const count = await countWholesaleRequests(db);
+    const pending = await listOrders(db, { kind: "mayorista", review: "pending" });
+    const whatsapp = await listOrders(db, { kind: "mayorista", review: "whatsapp" });
+    expect(count.total).toBe(1);
+    expect([count.pending, count.whatsapp]).toEqual([pending.length, whatsapp.length]);
   });
 });

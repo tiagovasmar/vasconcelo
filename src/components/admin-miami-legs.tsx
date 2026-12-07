@@ -7,7 +7,7 @@ import { legCostText, ShipmentCostForm } from "@/components/shipment-cost-form";
 import { SplitTable } from "@/components/admin-purchase-dispatches";
 import { catalog } from "@/content/catalog";
 import { getDb } from "@/db/client";
-import { costPurchaseItems, costPurchases, importTransitParcels, shipments as shipmentsTable } from "@/db/schema";
+import { costExpenses, costPurchaseItems, costPurchases, importTransitParcels, shipments as shipmentsTable } from "@/db/schema";
 import { when } from "@/features/consultas/ui";
 import { dispatchablePurchases } from "@/features/importaciones/dispatch-lines";
 import { shipmentSplits } from "@/features/importaciones/order-assignments";
@@ -29,6 +29,31 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     .where(inArray(importTransitParcels.shipmentId, legs.map((l) => l.id))).orderBy(importTransitParcels.id) : [];
   const purchases = await dispatchablePurchases(db, "miami");
   const splits = await shipmentSplits(db, legs.map((l) => l.id));
+  const purchaseIds = [...new Set(units.map((u) => u.purchase.id))];
+  const expenses = purchaseIds.length ? await db.select().from(costExpenses).where(inArray(costExpenses.purchaseId, purchaseIds)) : [];
+  const allItems = purchaseIds.length ? await db.select({ id: costPurchaseItems.id, purchaseId: costPurchaseItems.purchaseId, quantity: costPurchaseItems.quantity }).from(costPurchaseItems).where(inArray(costPurchaseItems.purchaseId, purchaseIds)) : [];
+  /**
+   * Sugerencia desde la factura: si el envío lleva UNA compra entera (todas sus unidades) y esa compra tiene envío o impuestos cargados en su moneda (p. ej. la
+   * factura de Samurai), se proponen esos importes con la cotización de la compra. Solo completa el formulario: el dueño lo revisa y guarda.
+   */
+  const suggestionFor = (legId: string) => {
+    const mine = units.filter((u) => u.t.shipmentId === legId);
+    const ids = [...new Set(mine.map((u) => u.purchase.id))];
+    if (ids.length !== 1) return undefined;
+    const purchase = mine[0].purchase;
+    const total = allItems.filter((i) => i.purchaseId === purchase.id).reduce((n, i) => n + i.quantity, 0);
+    if (mine.reduce((n, u) => n + u.t.quantity, 0) !== total) return undefined;
+    const pick = (kind: string) => {
+      const rows = expenses.filter((e) => e.purchaseId === purchase.id && e.kind === kind && e.amountMinor !== null);
+      if (!rows.length || new Set(rows.map((e) => e.currency)).size !== 1) return undefined;
+      const currency = rows[0].currency;
+      if (currency !== "ARS" && currency !== purchase.currency && !(currency === "USD" && purchase.usdToArs10k)) return undefined;
+      const rate10k = currency === "ARS" ? null : currency === purchase.currency ? purchase.rateToArs10k : purchase.usdToArs10k;
+      return { currency, amountMinor: rows.reduce((n, e) => n + (e.amountOriginalMinor ?? e.amountMinor ?? 0), 0), rate10k };
+    };
+    const freight = pick("envio"), customs = pick("impuestos");
+    return freight || customs ? { freight, customs, source: `${purchase.supplier}${purchase.reference ? ` · ${purchase.reference}` : ""}` } : undefined;
+  };
   const done = (id: string) => {
     const mine = units.filter((u) => u.t.shipmentId === id);
     return legs.find((l) => l.id === id)?.status === "recibido_origen" && mine.length > 0 && mine.every((u) => u.t.forwarded >= u.t.quantity);
@@ -68,7 +93,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
         <div><dt>Impuestos del tramo</dt><dd className="font-semibold">{legCostText(s.customsCurrency, s.customsOriginalMinor, s.customsMinor)}</dd></div>
       </dl>
       {split && split.units > 0 && <SplitTable split={split} />}
-      <div className="border-t border-ink/10 pt-3"><ShipmentCostForm shipment={s} leg="miami" /></div>
+      <div className="border-t border-ink/10 pt-3"><ShipmentCostForm shipment={s} leg="miami" suggest={s.freightMinor === null && s.customsMinor === null ? suggestionFor(s.id) : undefined} /></div>
     </div>;
     const tracking = <div className="space-y-3 text-sm">
       <p className="text-xs text-ink/75">{s.id}</p>

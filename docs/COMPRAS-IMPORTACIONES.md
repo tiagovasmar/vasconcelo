@@ -53,6 +53,20 @@ Migración `0032_compras_yen_miami` (solo aditiva):
 
 Aplicada en Supabase el 06/12/2026, junto con la `0031`.
 
+## Factura de Samurai y moneda de los gastos (06/12/2026, tercera tanda)
+
+- **Cargar desde la factura PDF** (solo facturas de Samurai Sword Tokyo con texto, como las que manda su tienda). En «Registrar compra», «Cargar desde la factura de Samurai (PDF)»:
+  - lee número de pedido, fecha, renglones (nombre en una o dos líneas y JAN si lo trae), cantidades, precio unitario y total, y el resumen (Products, Shipping, US import duties and taxes (DDP), Merchandise Processing Fee (MPF), Payment processing fee, Points, Amount Due);
+  - completa proveedor «Samurai Sword Tokyo» (o el nombre guardado que contenga «Samurai»), fecha, referencia «Pedido #…», moneda JPY con la cotización automática, productos y precios;
+  - los cargos quedan como gastos **en yenes**: envío (por unidades), DDP y MPF como impuestos (por valor), comisión de pago como «Otros» (por valor);
+  - propone el producto del catálogo por código (FB-02, M6, OP-18…) y palabras del nombre, solo entre productos japoneses del formato que dice la factura y solo con un ganador claro; si no, pide elegirlo. Lo elegido al guardar se recuerda por nombre (`admin_settings`, `invoice_product_map_samurai`);
+  - controla sumas y avisa si ya existe una compra de Samurai con ese número; los puntos descontados se avisan para restarlos a mano;
+  - **nada se guarda hasta «Guardar compra»**; entonces el PDF queda como adjunto privado de la compra;
+  - sin OCR ni IA: un PDF escaneado (imagen) no se puede leer y se carga a mano.
+- **Envío Japón → Miami sugerido:** si un envío a Miami lleva **todas** las unidades de una sola compra y esa compra tiene envío o impuestos cargados, el formulario de costos del tramo los propone con la cotización de la compra (solo completa; el dueño guarda). Recordatorio: con despacho, el envío y los impuestos de la compra no se cuentan (se usan los del tramo); los «Otros» (comisiones) se suman siempre.
+- **Moneda de los gastos de la compra:** pesos, dólares o la moneda de la compra. Se guarda moneda, importe original y (en reparto manual) el reparto tal como se escribió; se reparte en pesos convertidos con la cotización de la compra (dólares: la de pesos por USD). Un gasto en una moneda que la compra no tiene se rechaza.
+- **Gastos de Contabilidad** (manual, plantillas, resumen, publicidad y egresos pagados de una compra): pesos o dólares; en dólares se guarda importe USD y cotización (escrita o la vigente) en `expense_details` y el gasto suma en pesos. Un reintento con la misma clave no duplica aunque cambie la cotización.
+
 ## Publicación y preventa
 
 - **No mostrar** deja el destino privado. **Próximamente** anuncia la cantidad entrante de reventa. **Preventa** guarda el precio confirmado del destino y habilita la solicitud por tramo cuando el envío ya salió y la configuración comercial está activa. Las cantidades disponibles para entrega inmediata siguen el stock físico.
