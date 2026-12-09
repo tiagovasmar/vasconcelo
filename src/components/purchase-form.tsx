@@ -86,7 +86,13 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const [listResult, setListResult] = useState<{ lines: ListLineResult[]; start: number; notes: string[] } | null>(null);
   const invoiceFile = useRef<File | null>(null);
 
-  const setItem = (i: number, patch: Partial<ItemRow>) => setItems((a) => a.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const [productOptions, setProductOptions] = useState<Opt[]>(products);
+  /** Renglones con un problema (índice → qué falta): se marcan en rojo y se explican debajo. */
+  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+  const setItem = (i: number, patch: Partial<ItemRow>) => {
+    setItems((a) => a.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+    setRowErrors((errors) => { if (!(i in errors)) return errors; const next = { ...errors }; delete next[i]; return next; });
+  };
   const setExp = (i: number, patch: Partial<ExpRow>) => setExps((a) => a.map((x, k) => (k === i ? { ...x, ...patch } : x)));
 
   useEffect(() => {
@@ -150,6 +156,8 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       const cross = crossQuotes.current[cur as "RMB" | "JPY"];
       if (cross) setRmbRate(rateText(cross));
       setItems(inv.lines.map((l) => ({ productId: l.productId ?? "", search: l.productId ? undefined : l.name, quantity: String(l.quantity), price: moneyText(l.unitMinor), invoiceKey: l.key })));
+      // Renglones de la factura sin producto: se marcan desde ya, con el dato que falta, para no descubrirlo recién al guardar.
+      setRowErrors(Object.fromEntries(inv.lines.flatMap((l, k) => l.productId ? [] : [[k, "este producto de la factura no está en el catálogo: elegí uno existente o creá un artículo interno"]])));
       const exp = (kind: string, allocation: string, label: string, amountMinor: number): ExpRow => ({ kind, currency: cur, amount: moneyText(amountMinor), allocation, manual: [], certainty: "definitivo", description: label.slice(0, 120) });
       const rows: ExpRow[] = [];
       for (const c of inv.charges) {
@@ -217,14 +225,35 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       ...(prefill && !draft ? { suggestions: prefill.suggestions } : {}),
       idempotencyKey: key.current,
     };
-    if (body.items.some((i) => !i.productId || !Number.isInteger(i.quantity) || i.quantity < 1 || !Number.isFinite(i.unitPriceOriginalMinor))) { setMsg({ ok: false, text: "Revisá los artículos: producto, cantidad entera y precio." }); return; }
+    const problems: Record<number, string> = {};
+    body.items.forEach((it, k) => {
+      const missing = [
+        !it.productId && (items[k].search?.trim() ? "el producto no está en el catálogo: elegí uno existente o creá un artículo interno" : "falta elegir el producto"),
+        (!Number.isInteger(it.quantity) || it.quantity < 1) && "falta la cantidad (número entero, mínimo 1)",
+        !Number.isFinite(it.unitPriceOriginalMinor) && "falta el precio unitario",
+      ].filter(Boolean);
+      if (missing.length) problems[k] = missing.join(" · ");
+    });
+    if (Object.keys(problems).length) {
+      setRowErrors(problems);
+      const first = Number(Object.keys(problems)[0]);
+      setMsg({ ok: false, text: `Revisá ${Object.keys(problems).length === 1 ? "el renglón marcado" : `los ${Object.keys(problems).length} renglones marcados`} en rojo. Renglón ${first + 1}${items[first].search ? ` («${items[first].search}»)` : ""}: ${problems[first]}. El resto de los datos se conserva.` });
+      document.getElementById(`c-p-${first}`)?.focus();
+      return;
+    }
+    setRowErrors({});
     if (body.expenses.some((x) => x.certainty !== "pendiente" && (!Number.isFinite(x.amountMinor) || Object.values(x.manual ?? {}).some((m) => !Number.isFinite(m))))) { setMsg({ ok: false, text: "Revisá el importe de los gastos." }); return; }
     setBusy(true);
     setMsg(null);
     try {
       const res = await fetch(managed ? "/api/admin/compras" : "/api/admin/costos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: managed ? draft ? "edit" : "create" : "create_purchase", purchaseId: draft?.id, ...body }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setMsg({ ok: false, text: data?.error?.message ?? "No se pudo guardar la compra." }); return; }
+      if (!res.ok) {
+        const rows = (data?.error?.details as { rows?: number[] } | undefined)?.rows;
+        if (Array.isArray(rows)) setRowErrors(Object.fromEntries(rows.map((r) => [r, "este producto no está en el catálogo: elegí uno existente o creá un artículo interno"])));
+        setMsg({ ok: false, text: data?.error?.message ?? "No se pudo guardar la compra." });
+        return;
+      }
       setMsg({ ok: true, text: data.replayed ? "Esa compra ya estaba cargada." : "Compra guardada en borrador. Revisala y confirmala para calcular los costos." });
       key.current = newKey();
       if (managed) {
@@ -324,20 +353,28 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       </div>}
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Artículos ({currency}, precio unitario original)</legend>
-        <datalist id={productList}>{products.map((p) => <option key={p.value} value={p.label}>{p.value}</option>)}</datalist>
+        <datalist id={productList}>{productOptions.map((p) => <option key={p.value} value={p.label}>{p.value}</option>)}</datalist>
         {items.map((it, i) => (
-          <div key={i} className="grid gap-2 sm:grid-cols-[3fr_1fr_1fr_auto]">
-            <div><label htmlFor={`c-p-${i}`} className="sr-only">Producto {i + 1}</label><input id={`c-p-${i}`} type="search" list={productList} autoComplete="off" placeholder="Escribí un nombre o SKU" value={it.search ?? products.find((p) => p.value === it.productId)?.label ?? ""} onChange={(e) => {
+          <div key={i} className={rowErrors[i] ? "rounded-lg border-2 border-vermilion bg-vermilion/5 p-2" : undefined} data-testid={rowErrors[i] ? "renglon-con-error" : undefined}>
+          <div className="grid gap-2 sm:grid-cols-[3fr_1fr_1fr_auto]">
+            <div><label htmlFor={`c-p-${i}`} className="sr-only">Producto {i + 1}</label><input id={`c-p-${i}`} type="search" list={productList} autoComplete="off" placeholder="Escribí un nombre o SKU" aria-invalid={rowErrors[i] ? true : undefined} aria-describedby={rowErrors[i] ? `c-err-${i}` : undefined} value={it.search ?? productOptions.find((p) => p.value === it.productId)?.label ?? ""} onChange={(e) => {
               const search = e.target.value;
-              const match = products.find((p) => p.label === search || p.value === search);
+              const match = productOptions.find((p) => p.label === search || p.value === search);
               setItem(i, { search: match?.label ?? search, productId: match?.value ?? "" });
             }} className={field} /></div>
             <div><label htmlFor={`c-q-${i}`} className="sr-only">Cantidad {i + 1}</label><input id={`c-q-${i}`} inputMode="numeric" placeholder="Cantidad" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })} className={field} /></div>
             <div><label htmlFor={`c-pr-${i}`} className="sr-only">Precio unitario {i + 1}</label><input id={`c-pr-${i}`} inputMode="decimal" placeholder={`Precio (${currency})`} value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} className={field} /></div>
             <button type="button" disabled={items.length <= 1} onClick={() => {
               setItems((a) => a.filter((_, k) => k !== i));
+              setRowErrors((errors) => Object.fromEntries(Object.entries(errors).flatMap(([k, v]) => Number(k) === i ? [] : [[Number(k) > i ? Number(k) - 1 : Number(k), v]])));
               setExps((a) => a.map((x) => ({ ...x, manual: items.map((_, k) => x.manual[k] ?? "").filter((_, k) => k !== i) })));
             }} className="min-h-11 rounded-lg border border-ink/30 px-3 text-sm disabled:opacity-50" aria-label={`Quitar artículo ${i + 1}`}>Quitar</button>
+          </div>
+          {rowErrors[i] && <p id={`c-err-${i}`} className="mt-1 text-sm font-semibold text-vermilion">Renglón {i + 1}: {rowErrors[i]}.</p>}
+          {managed && !it.productId && (it.search ?? "").trim().length >= 2 && <InternalArticleCreator name={(it.search ?? "").trim()} onCreated={(option) => {
+            setProductOptions((list) => list.some((o) => o.value === option.value) ? list : [...list, option]);
+            setItem(i, { productId: option.value, search: undefined });
+          }} />}
           </div>
         ))}
         <button type="button" onClick={() => setItems((a) => [...a, { productId: "", quantity: "", price: "" }])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar artículo</button>
@@ -374,7 +411,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
               </select></label>
               <label className={lbl}>Concepto<input value={x.description} onChange={(e) => setExp(i, { description: e.target.value })} maxLength={120} className={field} /></label>
             </div>}
-            {x.certainty !== "pendiente" && x.allocation === "manual" && <div className="mt-2 grid gap-2 sm:grid-cols-3">{items.map((it, k) => <div key={k}><label htmlFor={`g-m-${i}-${k}`} className="block text-xs">En {x.currency}, para el artículo {k + 1}{it.productId ? ` (${products.find((p) => p.value === it.productId)?.label ?? ""})` : ""}</label><input id={`g-m-${i}-${k}`} inputMode="decimal" value={x.manual[k] ?? ""} onChange={(e) => setExp(i, { manual: items.map((_, q) => (q === k ? e.target.value : x.manual[q] ?? "")) })} className={field} /></div>)}</div>}
+            {x.certainty !== "pendiente" && x.allocation === "manual" && <div className="mt-2 grid gap-2 sm:grid-cols-3">{items.map((it, k) => <div key={k}><label htmlFor={`g-m-${i}-${k}`} className="block text-xs">En {x.currency}, para el artículo {k + 1}{it.productId ? ` (${productOptions.find((p) => p.value === it.productId)?.label ?? ""})` : ""}</label><input id={`g-m-${i}-${k}`} inputMode="decimal" value={x.manual[k] ?? ""} onChange={(e) => setExp(i, { manual: items.map((_, q) => (q === k ? e.target.value : x.manual[q] ?? "")) })} className={field} /></div>)}</div>}
           </div>
         ))}
         <button type="button" onClick={() => setExps((a) => [...a, emptyExpense(currency)])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar gasto</button>
@@ -427,8 +464,51 @@ function InvoiceSummary({ invoice, items }: { invoice: Invoice; items: ItemRow[]
       </li>)}</ul>
     </div>}
     {invoice.duplicate && <p className="rounded-md bg-vermilion/10 p-2 font-semibold text-vermilion">Ya hay una compra con este número de pedido: <a href={`/admin/compras/${invoice.duplicate}`} className="underline">{invoice.duplicate}</a>. Revisá antes de guardar otra.</p>}
-    {missing.length > 0 && <div className="rounded-md bg-gold/25 p-2"><p className="font-semibold">Elegí el producto del catálogo para:</p><ul className="list-disc pl-5">{missing.map((l) => <li key={l.key}>{l.name}</li>)}</ul><p className="text-xs">La próxima factura con ese nombre ya lo va a proponer.</p></div>}
+    {missing.length > 0 && <div className="rounded-md bg-gold/25 p-2"><p className="font-semibold">Falta el producto en {missing.length === 1 ? "este renglón" : `estos ${missing.length} renglones`} (marcados abajo):</p><ul className="list-disc pl-5">{missing.map((l) => <li key={l.key}>{l.name}</li>)}</ul><p className="text-xs">Elegí un producto del catálogo o, si no lo vendés en la tienda (una carta suelta, un accesorio), creá un artículo interno desde el renglón. La próxima factura con ese nombre ya lo va a proponer.</p></div>}
     {points && <p className="font-semibold text-vermilion">La factura descuenta puntos ({money(points.amountMinor)}): restalo a mano de algún precio.</p>}
     {(shipping > 0 || taxes > 0) && <p className="text-xs text-ink/75">Cuando armes el despacho a Miami con esta compra, cargale envío {money(shipping)} e impuestos {money(taxes)} (los mismos de la factura): se usan esos y no se cuentan dos veces.</p>}
+  </div>;
+}
+
+/**
+ * Alta de un artículo interno desde el renglón (carta suelta, accesorio u otro producto que no se vende en la tienda): sirve para registrar la compra y su costo
+ * sin publicarlo. Si ya existe uno con el mismo nombre y tipo, se reutiliza. Al guardar la compra se recuerda la asociación con el nombre de la factura.
+ */
+function InternalArticleCreator({ name, onCreated }: { name: string; onCreated: (option: Opt) => void }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(name);
+  const [category, setCategory] = useState(/\b(card|carta|sar|ar|sr|ur|psa)\b/i.test(name) ? "carta" : /sleeve|top ?loader|binder|deck box|playmat|folio|funda/i.test(name) ? "accesorio" : "otro");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = useId();
+  if (!open) return <button type="button" onClick={() => { setTitle(name); setOpen(true); }} className="mt-1 min-h-10 text-sm font-semibold text-emerald underline" data-testid="crear-articulo-interno">
+    + Crear «{name.length > 50 ? `${name.slice(0, 50)}…` : name}» como artículo interno (no se publica en la tienda)
+  </button>;
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/compras", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "internal_article", title, category }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data?.error?.message ?? "No se pudo crear el artículo."); return; }
+      const a = data.article as { id: string; title: string; category: string; code: string | null };
+      onCreated({ value: a.id, label: `${a.title} · interno (${a.category === "carta" ? "Carta individual" : a.category === "accesorio" ? "Accesorio" : "Otro artículo"})` });
+    } catch {
+      setError("No hay conexión. Volvé a intentar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="mt-2 grid gap-2 rounded-md bg-paper-2 p-2 sm:grid-cols-[2fr_1fr_auto]" data-testid="form-articulo-interno">
+    <div><label htmlFor={`${id}-t`} className={lbl}>Nombre del artículo interno</label><input id={`${id}-t`} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} className={field} /></div>
+    <div><label htmlFor={`${id}-c`} className={lbl}>Tipo</label><select id={`${id}-c`} value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
+      <option value="carta">Carta individual</option><option value="accesorio">Accesorio</option><option value="otro">Otro artículo</option>
+    </select></div>
+    <div className="flex items-end gap-2">
+      <button type="button" disabled={busy || title.trim().length < 2} onClick={() => void create()} className="min-h-11 rounded-lg bg-emerald px-3 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Creando…" : "Crear y usar"}</button>
+      <button type="button" onClick={() => setOpen(false)} className="min-h-11 px-2 text-sm underline">Cancelar</button>
+    </div>
+    <p className="text-xs text-ink/75 sm:col-span-3">Sirve para registrar la compra y su costo. No aparece en la tienda ni tiene precio de venta.</p>
+    {error && <p role="alert" className="text-sm font-semibold text-vermilion sm:col-span-3">{error}</p>}
   </div>;
 }

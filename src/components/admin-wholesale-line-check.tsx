@@ -4,12 +4,16 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { WholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 
-/** Estado «Pedido al proveedor» de la línea: sale de las unidades asignadas desde compras (no se marca a mano). */
+/** Estado de compra de la línea: sale de las unidades asignadas desde compras (pueden venir de varias). No se marca a mano. */
 function OrderStatus({ assigned, quantity, legacy }: { assigned: number; quantity: number; legacy: boolean }) {
   const full = assigned >= quantity && quantity > 0;
-  return <p className="flex flex-wrap items-center gap-x-2 font-semibold" data-testid="estado-pedido-proveedor" data-asignadas={`${assigned}/${quantity}`}>
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs tabular-nums ${full ? "bg-emerald text-paper" : assigned > 0 ? "bg-amber-100 text-ink" : "bg-paper-2 text-ink/80"}`}>{assigned}/{quantity} u. asignadas</span>
-    <span>{full ? "Pedido al proveedor" : legacy ? "Marcado a mano antes" : assigned > 0 ? `Falta asignar ${quantity - assigned}` : "Sin pedir"}</span>
+  const shown = legacy && !full ? quantity : assigned;
+  const state = full || legacy ? "comprado" : assigned > 0 ? "parcial" : "sin_comprar";
+  return <p className="flex flex-wrap items-center gap-x-2 font-semibold" data-testid="estado-pedido-proveedor" data-asignadas={`${assigned}/${quantity}`} data-estado={state}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs tabular-nums ${state === "comprado" ? "bg-emerald text-paper" : state === "parcial" ? "bg-amber-100 text-ink" : "bg-paper-2 text-ink/80"}`}>
+      {state === "comprado" ? "✅" : state === "parcial" ? "🟡" : "⬜"} {shown}/{quantity}
+    </span>
+    <span>{full ? "Comprado" : legacy ? "Comprado (marcado a mano antes)" : assigned > 0 ? `Parcialmente comprado · falta asignar ${quantity - assigned}` : "Sin comprar"}</span>
   </p>;
 }
 

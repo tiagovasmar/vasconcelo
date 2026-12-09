@@ -267,7 +267,8 @@ export async function setStage(db: Db, inquiryId: string, body: unknown, actor: 
     if (backwards && !input.correction) return fail(409, "order_rule", "La etapa es anterior a la actual. Si cargaste una etapa por error, marcá «Corregir».");
     if (!backwards && !opts.skipChecks) await assertStageAllowed(tx, track, stage);
     if (track.stage === "entregado" && !input.correction) return fail(409, "order_rule", "El pedido ya figura entregado.");
-    await tx.update(orderTracks).set({ stage, updatedAt: now }).where(eq(orderTracks.inquiryId, inquiryId));
+    // Llegar a «entregado» también marca la entrega al cliente (si no estaba marcada); retroceder la etapa no la desmarca: eso lo decide el dueño.
+    await tx.update(orderTracks).set({ stage, updatedAt: now, ...deliveredMark(track, stage, input.occurredAt, actor) }).where(eq(orderTracks.inquiryId, inquiryId));
     await tx.insert(orderEvents).values({ inquiryId, kind: "stage", stage, publicText: backwards ? `Corrección: ${STAGE_LABEL[stage]}` : (input.publicNote ? `${STAGE_LABEL[stage]}. ${input.publicNote}` : STAGE_LABEL[stage]), internalText: input.internalNote, occurredAt: input.occurredAt, createdAt: now, actorEmail: actor.email, opKey: `stage:${input.idempotencyKey}` });
     const ev = NOTICE_FOR_STAGE[stage];
     if (ev && !backwards) await noticeForOrder(tx, inquiryId, ev, stage, now);
@@ -275,13 +276,16 @@ export async function setStage(db: Db, inquiryId: string, body: unknown, actor: 
   });
 }
 
+const deliveredMark = (track: TrackRow, stage: Stage, at: number, actor: Actor) =>
+  stage === "entregado" && track.customerDeliveredAt === null ? { customerDeliveredAt: at, customerDeliveredByEmail: actor.email } : {};
+
 /** Cambia la etapa como consecuencia de un hecho ya registrado por el dueño (llegada de un envío, entrega final): reutiliza las mismas reglas, sin clave propia. */
 export async function advanceFromFacts(tx: Tx, inquiryId: string, stage: Stage, occurredAt: number, actor: Actor, now: number, once: string, publicNote?: string): Promise<boolean> {
   const track = await ensureTrack(tx, inquiryId, now);
   const kind = track.kind as TrackKind;
   if (track.cancelledAt || !stagesFor(kind).includes(stage) || rank(kind, stage) <= rank(kind, track.stage)) return false;
   await assertStageAllowed(tx, track, stage);
-  await tx.update(orderTracks).set({ stage, updatedAt: now }).where(eq(orderTracks.inquiryId, inquiryId));
+  await tx.update(orderTracks).set({ stage, updatedAt: now, ...deliveredMark(track, stage, occurredAt, actor) }).where(eq(orderTracks.inquiryId, inquiryId));
   await tx.insert(orderEvents).values({ inquiryId, kind: "stage", stage, publicText: publicNote ? `${STAGE_LABEL[stage]}. ${publicNote}` : STAGE_LABEL[stage], occurredAt, createdAt: now, actorEmail: actor.email, opKey: `stage-auto:${inquiryId}:${stage}:${once}` });
   const ev = NOTICE_FOR_STAGE[stage];
   if (ev) await noticeForOrder(tx, inquiryId, ev, stage, now);
@@ -510,6 +514,8 @@ export type AdminOrderRow = {
   phone: string | null; carrier: string | null; tracking: string | null; agreedUsdMinor: number | null; rate10k: number | null;
   /** Costo de envío al cliente cotizado por la tienda y si el pedido lo necesita (landing directa con envío a domicilio). */
   shippingCostMinor: number | null; shippingRequired: boolean;
+  /** Entrega al cliente marcada por el dueño (null = pendiente de entrega). */
+  deliveredAt: number | null;
   /** Hechos logísticos internos (solo pedidos mayoristas; el resto queda en falso). */
   logistics: LogisticsFacts;
 };
@@ -630,7 +636,7 @@ export async function listOrders(db: Db, opts: { kind?: string; stage?: string; 
     reference: t.inquiryId, kind: t.kind as TrackKind, stage: t.stage, cancelled: t.cancelledAt !== null, createdAt, name,
     phone, rate10k, carrier: t.customerCarrier, tracking: t.customerTrackingNumber, agreedMinor: t.agreedMinor, agreedUsdMinor: t.agreedUsdMinor,
     confirmedMinor: by(pays, t.inquiryId), pendingReceipts: by(recs, t.inquiryId), openIncidents: by(incs, t.inquiryId), failedNotices: by(notices, t.inquiryId),
-    shippingCostMinor: t.shippingCostMinor, shippingRequired: directIds.has(t.inquiryId) && homeDelivery(deliveryJson),
+    shippingCostMinor: t.shippingCostMinor, shippingRequired: directIds.has(t.inquiryId) && homeDelivery(deliveryJson), deliveredAt: t.customerDeliveredAt,
     logistics: withStage(logistics.get(t.inquiryId) ?? { ...NO_LOGISTICS }, t.kind, t.stage),
   }));
 }

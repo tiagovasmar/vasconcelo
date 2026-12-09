@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { newKey } from "./admin-form";
 
 export type DispatchablePurchase = {
-  id: string; supplier: string; reference: string | null; date: number; pending: number;
+  id: string; number?: number; supplier: string; reference: string | null; date: number; pending: number;
   items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inMiami?: number; inTransitMiami?: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number; miami?: boolean }> }>;
 };
 const dateLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
@@ -54,7 +54,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
       return `«${item.title}» de ${p.reference ?? p.id}: escribiste ${qty[item.itemId]}, el máximo pendiente es ${item.pending}.`;
     }),
   ];
-  const matching = purchases.filter((p) => `${p.supplier} ${p.reference ?? ""} ${p.id} ${p.items.map((i) => i.title).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const matching = purchases.filter((p) => `#${p.number ?? ""} ${p.supplier} ${p.reference ?? ""} ${p.id} ${p.items.map((i) => i.title).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   function startReview() {
     if (issues.length) {
@@ -132,7 +132,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button type="button" aria-expanded={expanded} aria-controls={`${prefix}-${p.id}`} onClick={() => setOpen((old) => expanded ? old.filter((x) => x !== p.id) : [...old, p.id])}
                 className="min-h-11 text-left text-sm" aria-label={`${expanded ? "Ocultar" : "Ver productos de"} ${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`}>
-                <span aria-hidden>{expanded ? "▾" : "▸"} </span><b>{p.supplier}{p.reference && ` · ${p.reference}`}</b>
+                <span aria-hidden>{expanded ? "▾" : "▸"} </span><b>{p.number ? `#${p.number} · ` : ""}{p.supplier}{p.reference && ` · ${p.reference}`}</b>
                 <span className="block text-xs text-ink/75">{dateLabel.format(p.date)} · {p.id} · {p.pending} u. {miami ? "sin enviar" : "para despachar"}{selected > 0 && ` · ${selected} elegidas`}</span>
               </button>
               <div className="flex flex-wrap gap-2">
@@ -171,7 +171,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
         {chosen.length === 0 ? <p className="text-ink/75">Todavía no elegiste unidades.</p> : <>
           <p className="font-semibold">Resumen antes de guardar · {total} unidades de {grouped.length} {grouped.length === 1 ? "compra" : "compras"}</p>
           <ul className="mt-1 space-y-1" data-testid="resumen-despacho">
-            {grouped.map((rows) => <li key={rows[0].purchase.id}><b>{rows[0].purchase.reference ?? rows[0].purchase.id}</b> <span className="text-xs text-ink/70">{rows[0].purchase.id}</span>
+            {grouped.map((rows) => <li key={rows[0].purchase.id}><b>{rows[0].purchase.number ? `#${rows[0].purchase.number} · ` : ""}{rows[0].purchase.reference ?? rows[0].purchase.supplier}</b> <span className="text-xs text-ink/70">{rows[0].purchase.id}</span>
               <ul className="ml-4 list-disc">{rows.map((r) => <li key={r.item.itemId}>{r.quantity} × {r.item.title}{r.quantity < r.item.pending ? ` (quedan ${r.item.pending - r.quantity} pendientes)` : ""}</li>)}</ul>
             </li>)}
           </ul>

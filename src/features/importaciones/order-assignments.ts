@@ -12,6 +12,7 @@ import { isRecordArchived, recordArchiveFilter } from "@/features/admin/record-a
 import { allocateProportional, divRound, expenseShares, itemBaseCostMinor } from "@/features/costos/service";
 import { trackLock } from "@/features/pedidos/service";
 import { transitShares } from "./tracking";
+import { purchaseTitle } from "./purchase-number";
 import { SaleError } from "@/features/sales/errors";
 
 /**
@@ -145,7 +146,7 @@ export function summarizeSplit(split: ShipmentSplit) {
 /* ---------- Costo real de las unidades asignadas a un pedido ---------- */
 
 export type LinkedCostRow = {
-  allocationId: number; lineId: number; productId: string; purchaseId: string; purchaseLabel: string; quantity: number;
+  allocationId: number; lineId: number; productId: string; purchaseId: string; purchaseLabel: string; purchaseNumber: number; quantity: number;
   merchMinor: number | null; freightMinor: number | null; customsMinor: number | null;
   travel: Array<{ shipmentId: string; label: string; status: string; quantity: number; freightMinor: number | null; customsMinor: number | null; miami?: boolean }>;
   unshipped: number;
@@ -215,7 +216,7 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
       // Sin despacho con importes, el envío y la aduana pueden venir de la compra; si no hay ninguno, quedan pendientes.
       const freight = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.freightMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "envio") ? part(extraFreight) : null;
       const customs = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.customsMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "impuestos") ? part(extraCustoms) : null;
-      rows.push({ allocationId: a.id, lineId: a.orderLineId!, productId: item.productId, purchaseId: p.id, purchaseLabel: `${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`,
+      rows.push({ allocationId: a.id, lineId: a.orderLineId!, productId: item.productId, purchaseId: p.id, purchaseLabel: purchaseTitle(p), purchaseNumber: p.number,
         quantity: a.quantity, merchMinor: part(merch), freightMinor: freight, customsMinor: customs, travel, unshipped });
     }
     const units = rows.reduce((n, r) => n + r.quantity, 0);
@@ -512,7 +513,7 @@ export async function orderAssignmentView(db: Db, inquiryId: string) {
     const free = own.filter((a) => a.destination === "reventa" && a.visibility !== "preventa");
     const freeUnits = unassigned + free.reduce((n, a) => n + Math.max(0, a.quantity - shipped(a.id)), 0)
       + parcels.filter((x) => free.some((a) => a.id === x.allocationId)).reduce((n, x) => n + pendingOf(x), 0);
-    return { itemId: item.id, productId: item.productId, purchaseId: p.id, label: `${p.supplier}${p.reference ? ` · ${p.reference}` : ""} · ${p.id}`, quantity: item.quantity, free: freeUnits };
+    return { itemId: item.id, productId: item.productId, purchaseId: p.id, label: `${purchaseTitle(p)} · ${p.id}`, number: p.number, quantity: item.quantity, free: freeUnits };
   }).filter((c) => c.free > 0);
   const costs = linked.get(inquiryId)!;
   const covered = new Map<number, number>();
@@ -522,7 +523,7 @@ export async function orderAssignmentView(db: Db, inquiryId: string) {
     lines: lines.map((l) => ({
       lineId: l.id, productId: l.productId, title: l.title, sku: l.sku, quantity: l.quantity, covered: covered.get(l.id) ?? 0,
       allocations: costs.rows.filter((r) => r.lineId === l.id),
-      suggestions: suggestions.filter((x) => x.s.orderLineId === l.id).map((x) => ({ id: x.s.id, itemId: x.s.itemId, purchaseId: x.p.id, purchaseLabel: `${x.p.supplier}${x.p.reference ? ` · ${x.p.reference}` : ""}`, quantity: x.s.quantity })),
+      suggestions: suggestions.filter((x) => x.s.orderLineId === l.id).map((x) => ({ id: x.s.id, itemId: x.s.itemId, purchaseId: x.p.id, purchaseLabel: purchaseTitle(x.p), quantity: x.s.quantity })),
       candidates: candidates.filter((c) => c.productId === l.productId),
       manualCost: manualApplied.find((c) => c.refId === l.id)?.unitCostMinor ?? null,
     })),

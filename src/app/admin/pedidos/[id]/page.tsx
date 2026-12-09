@@ -36,7 +36,11 @@ import { describeDelivery } from "@/features/inquiries/message";
 import { paymentLabelOf } from "@/features/sales/service";
 import { CopyButton } from "@/components/copy-button";
 import { stockStateFor } from "@/features/pedidos/stock-comprobante";
-import { emptyWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
+import { boughtProgress, emptyWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
+import { AdminWholesaleDelivery } from "@/components/admin-wholesale-delivery";
+import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
+import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
+import { isFullyPaid } from "@/features/pedidos/estado-mayorista";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
 
@@ -93,6 +97,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       discount: inquiryLines.promotionDiscountMinor }).from(inquiryLines).where(eq(inquiryLines.inquiryId, id)),
   ]) : [new Map(), new Map(), []] as const;
   const linePrices = new Map(savedPrices.map(line => [line.id, wholesaleLinePrice(line)]));
+  const progressBought = boughtProgress(productChecks.values());
+  const dispatchLinks = kind === "mayorista" && !review ? (await orderDispatchLinks(db, [id])).get(id) ?? [] : [];
   const productSubtotal = { USD: 0, ARS: 0 };
   let unpricedLines = 0;
   for (const price of linePrices.values()) {
@@ -187,6 +193,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <div className="rounded-lg bg-emerald/10 px-3 py-2 sm:-my-2"><dt className="font-semibold text-emerald">Queda por pagar</dt><dd className="text-lg font-bold" data-testid="mayorista-saldo">{track.cancelledAt ? lostWhole ? "Cerrado por pérdida · ver saldo del cliente" : "Pedido cancelado" : balance === null ? "A confirmar" : summaryMoney(balance, summaryBalanceUsd)}</dd></div>
         </dl>
         {shippingPending && !track.cancelledAt && <p className="mt-2 text-sm text-ink/75">Envío a domicilio pendiente de cotizar.</p>}
+        {!track.cancelledAt && <AdminWholesaleDelivery endpoint={ep} deliveredAt={track.customerDeliveredAt} version={track.updatedAt} editable={!archived}
+          paid={isFullyPaid({ agreedMinor: track.agreedMinor, shippingRequired: directOrder && directDelivery.method === "envio", shippingCostMinor: track.shippingCostMinor, confirmedMinor: totals.confirmedMinor })} />}
         {excess > 0 && <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm" data-testid="mayorista-excedente"><b>Excedente recibido: {formatARS(excess)}.</b> Está incluido en lo cobrado. Revisá si corresponde corregir el total acordado o devolver la diferencia; no se suma automáticamente a la venta ni a la ganancia.</p>}
         {wholesaleRate && <p className="mt-1 text-xs text-ink/75">Cotización acordada: {formatRate(wholesaleRate)} por USD.</p>}
         {needsWholesaleDeposit && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald/30 bg-emerald/10 p-4" data-testid="deposito-mayorista">
@@ -197,6 +205,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <a className="underline" href="#productos">Productos</a>
           <a className="underline" href="#admin-pago">Pagos</a>
           <a className="underline" href="#entrega">Entregas</a>
+          <a className="underline" href="#despachos">Despachos ({dispatchLinks.length})</a>
           <a className="underline" href="#admin-mayorista-guia">Seguimiento</a>
           <a className="underline" href="#admin-mayorista-costos">Costos y ganancia</a>
         </nav>
@@ -208,6 +217,11 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           ]} submit="Guardar contacto" ok="Contacto guardado." idempotent={false} resetAfterSave={false} /></div>
         </details>
       </section>}
+      {!review && track && kind === "mayorista" && <section id="despachos" className={`${card} scroll-mt-8`} aria-labelledby="despachos-titulo" data-testid="seccion-despachos">
+        <h2 id="despachos-titulo" className={h2}>Despachos vinculados</h2>
+        <p className="mt-1 text-xs text-ink/75">Seguimiento interno de la importación: sale de las compras asignadas a este pedido y de los despachos donde viajan esas unidades. Si cambiás el tracking en Despachos, se actualiza acá.</p>
+        <AdminDispatchLinks links={dispatchLinks} />
+      </section>}
       {assignmentView && <AdminOrderAssignments id={id} view={assignmentView} progress={items} conflicts={effective.conflicts} replaced={effective.replaced}
         manualCategories={[...new Set(wholesaleCosts.filter((c) => c.voidedAt === null).map((c) => c.category))]} chargedShippingMinor={kind === "mayorista" ? track?.shippingCostMinor ?? null : null} />}
       {!review && track && kind === "mayorista" && <AdminWholesaleOrder id={id} resultCosts={effective.costs}
@@ -216,7 +230,13 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} travel={travelState(items)} />}
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
         <h2 id="productos-mayoristas" className={h2}>{review ? "Productos solicitados" : "Productos del pedido"}</h2>
-        {!review && <p className="mt-1 text-xs text-ink/75">Cada producto queda tachado como pedido al proveedor cuando le asignás todas sus unidades desde una compra. Las notas son internas.</p>}
+        {!review && <p className="mt-1 text-xs text-ink/75">Cada producto se marca solo con las unidades que le asignás desde compras (pueden venir de varias): ✅ comprado y tachado, 🟡 parcial, ⬜ sin comprar. Las notas son internas.</p>}
+        {!review && items.length > 0 && <div className="mt-3" data-testid="progreso-compra">
+          <p className="text-sm font-semibold">{progressBought.bought} de {progressBought.total} {progressBought.total === 1 ? "unidad comprada" : "unidades compradas"} — {progressBought.percent}%</p>
+          <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-valuemin={0} aria-valuemax={progressBought.total} aria-valuenow={progressBought.bought} aria-label="Unidades compradas">
+            <div className="h-full rounded-full bg-emerald" style={{ width: `${progressBought.percent}%` }} />
+          </div>
+        </div>}
         {items.length ? <>
           <dl className="mt-3 grid gap-3 rounded-lg bg-emerald/10 p-3 sm:grid-cols-2" data-testid="subtotal-productos">
             <div><dt className="text-sm font-semibold">{unpricedLines && productSubtotalLabel ? "Subtotal de productos con precio" : "Subtotal de productos"}</dt>
@@ -241,7 +261,9 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
                     <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(item.productId)} title={item.title} size={56} />
                     <div className="min-w-0">
                       {(() => { const done = !review && productChecks.get(item.lineId)?.ordered === true; return <>
-                        <p className={`break-words text-sm font-semibold ${done ? "text-ink/55 line-through decoration-2" : ""}`} data-testid={done ? "producto-pedido-proveedor" : undefined}>{item.title}</p>
+                        <p className={`break-words text-sm font-semibold ${done ? "text-ink/55 line-through decoration-2" : ""}`} data-testid={done ? "producto-pedido-proveedor" : undefined}>
+                          {!review && <span aria-hidden className="mr-1 no-underline">{done ? "✅" : productChecks.get(item.lineId)?.state === "parcial" ? "🟡" : "⬜"}</span>}{item.title}
+                          {!review && <span className="ml-1 text-xs font-bold tabular-nums no-underline">· {productChecks.get(item.lineId)?.bought ?? 0}/{item.quantity}</span>}</p>
                         <p className={`text-xs text-ink/75 ${done ? "line-through" : ""}`}>{item.quantity} u. · {item.sku}{item.additionId ? " · Agregado posterior" : ""}{done && <span className="sr-only"> · ya pedido al proveedor</span>}</p>
                       </>; })()}
                     </div>

@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
-import { costPurchaseItems, inquiryLines, orderTracks } from "../src/db/schema";
+import { costPurchaseItems, inquiryLines, orderPayments, orderTracks } from "../src/db/schema";
 import { describeTarget, isLocalTarget, scriptDb, scriptUrl } from "./lib/env";
 import { createPurchase } from "../src/features/costos/service";
 import { realCatalog } from "../src/content/catalog";
 import { loadOverrides, saveProductChange } from "../src/features/catalog/overrides";
 import { createDispatchFromLines } from "../src/features/importaciones/dispatch-lines";
 import { assignPurchaseUnits } from "../src/features/importaciones/order-assignments";
-import { updateShipmentCosts, updateShipmentStatus } from "../src/features/pedidos/envios";
+import { updateShipmentCosts, updateShipmentMetadata, updateShipmentStatus } from "../src/features/pedidos/envios";
+import { setCustomerDelivery } from "../src/features/pedidos/entrega-mayorista";
+import { createInternalArticle } from "../src/features/importaciones/internal-articles";
 import { senaFor } from "../src/features/pedidos/etapas";
 import { createManualWholesaleOrder } from "../src/features/pedidos/mayorista-manual";
 import { confirmPayment } from "../src/features/pedidos/pagos";
@@ -69,8 +71,8 @@ async function main() {
   await updateShipmentStatus(db, sh.id, { status: "en_transito", occurredAt: T - 10 * DAY, idempotencyKey: k() }, actor, T - 10 * DAY);
 
   // Bug B: dos compras con 14 unidades sin despachar, para armar el despacho desde «Despachos agrupados».
-  await purchase("Proveedor Miami (prueba)", [{ productId: OTRA, quantity: 8, unitPriceOriginalMinor: 8_000 }]);
-  await purchase("Proveedor Miami (prueba)", [{ productId: OTRA, quantity: 6, unitPriceOriginalMinor: 8_100 }]);
+  const p3 = await purchase("Proveedor Miami (prueba)", [{ productId: OTRA, quantity: 8, unitPriceOriginalMinor: 8_000 }]);
+  const p4 = await purchase("Proveedor Miami (prueba)", [{ productId: OTRA, quantity: 6, unitPriceOriginalMinor: 8_100 }]);
 
   // Japón en yenes → Miami → Argentina: un envío ya llegó a Miami (con envío en yenes e impuestos en dólares) y otro viaja; Carla recibe 2 cajas de la compra en yenes.
   const yen = async (items: Array<{ productId: string; quantity: number; unitPriceOriginalMinor: number }>) => {
@@ -93,7 +95,36 @@ async function main() {
   for (const days of [12, 13]) {
     await registerSale(db, { items: [{ productId: SIN_COSTO, quantity: 1, unitPriceMinor: 9_000_000 }], paymentMethod: "efectivo", soldOn: arDay.format(T - days * DAY), customer: { name: `Cliente ${days} días (prueba)` }, idempotencyKey: k() }, actor);
   }
-  console.log(`Escenario de Compras FICTICIO cargado: pedidos ${a.id}, ${b.id}, ${c.id}; despacho ${sh.id}; envíos a Miami ${m1.id} y ${m2.id}.`);
+  // Entrega, seguimiento y numeración (09/12/2026): números de seguimiento, tramo Miami → Argentina, pedidos cobrados con y sin entrega, y una compra con un artículo interno.
+  await updateShipmentMetadata(db, sh.id, { carrier: "FedEx", trackingNumber: "771234567890" }, T - 11 * DAY);
+  await updateShipmentMetadata(db, m1.id, { carrier: "DHL Express", trackingNumber: "1234567890" }, T - 8 * DAY);
+  await updateShipmentMetadata(db, m2.id, { carrier: "Japan Post EMS", trackingNumber: "EE123456789JP" }, T - 2 * DAY);
+  const toArg = await createDispatchFromLines(db, { label: "Miami → Argentina (prueba)", idempotencyKey: k(), lines: [{ itemId: j1.item(), quantity: 4, expectedPending: 4 }] }, actor, T - 3 * DAY);
+  await updateShipmentMetadata(db, toArg.id, { carrier: "UPS", trackingNumber: "1Z999AA10123456784" }, T - 3 * DAY);
+  await updateShipmentStatus(db, toArg.id, { status: "enviado_proveedor", occurredAt: T - 2 * DAY, idempotencyKey: k() }, actor, T - 2 * DAY);
+  const payAll = async (id: string) => {
+    const [track] = await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, id));
+    const paid = (await db.select().from(orderPayments).where(eq(orderPayments.inquiryId, id))).filter((x) => x.status === "confirmado").reduce((s, x) => s + x.amountMinor, 0);
+    const rest = (track.agreedMinor ?? 0) - paid;
+    if (rest > 0) await confirmPayment(db, id, { kind: "otro", method: "transferencia", amountMinor: rest, paidAt: T - 2 * DAY, idempotencyKey: k() }, actor, T - 2 * DAY);
+  };
+  const deliver = async (id: string, at: number) => {
+    const [track] = await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, id));
+    await setCustomerDelivery(db, id, { delivered: true, deliveredAt: at, version: track.updatedAt }, actor, T - DAY);
+  };
+  // Andrea: cobrada y entregada → «Finalizados». Diego: cobrado y pendiente de entrega. Eva: entregada con saldo pendiente.
+  await payAll(a.id);
+  await deliver(a.id, T - DAY);
+  const d = await order("Mayorista Diego", [{ productId: OTRA, quantity: 2 }], 20_000);
+  await assign(d.id, d.line(OTRA), p3.item(), 2);
+  await payAll(d.id);
+  const e = await order("Mayorista Eva", [{ productId: OTRA, quantity: 1 }], 10_000);
+  await assign(e.id, e.line(OTRA), p4.item(), 1);
+  await deliver(e.id, T - 2 * DAY);
+  // Compra con una carta suelta que no está en el catálogo: se carga como artículo interno (no se publica).
+  const { article } = await createInternalArticle(db, { title: "Magikarp AR 080/073 (carta suelta, prueba)", category: "carta" }, actor, T - 5 * DAY);
+  await createPurchase(db, { supplier: "Samurai (prueba)", reference: "PRUEBA-131149", purchasedAt: T - 5 * DAY, currency: "JPY", rateToArs10k: 91_500, rmbPerUsd10k: 1_500_000, usdToArs10k: 13_725_000, rateNote: "cotización ficticia", items: [{ productId: CAJA, quantity: 2, unitPriceOriginalMinor: 1_480_000 }, { productId: article.id, quantity: 1, unitPriceOriginalMinor: 120_000 }], expenses: [], idempotencyKey: k() }, actor, T - 5 * DAY, { managedImport: true });
+  console.log(`Escenario de Compras FICTICIO cargado: pedidos ${a.id}, ${b.id}, ${c.id}, ${d.id}, ${e.id}; despacho ${sh.id}; envíos a Miami ${m1.id} y ${m2.id}.`);
   process.exit(0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

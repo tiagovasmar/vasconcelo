@@ -78,6 +78,9 @@ export const orderTracks = pgTable("order_tracks", {
   customerTrackingNumber: text("customer_tracking_number"),
   /** Costo de envío cotizado por la tienda (centavos de ARS). null = pendiente de confirmación. Solo para pedidos con envío a domicilio. */
   shippingCostMinor: ms("shipping_cost_minor"),
+  /** Entrega del pedido al cliente marcada por el dueño (independiente del pago y de la etapa). null = pendiente de entrega. */
+  customerDeliveredAt: ms("customer_delivered_at"),
+  customerDeliveredByEmail: text("customer_delivered_by_email"),
   createdAt: ms("created_at").notNull(),
   updatedAt: ms("updated_at").notNull(),
 });
@@ -328,6 +331,8 @@ export const notificationOutbox = pgTable(
 /** Compra o lote a un proveedor. Confirmada = costos congelados (no se edita). */
 export const costPurchases = pgTable("cost_purchases", {
   id: text("id").primaryKey(),
+  /** Número corto y correlativo (#1, #2…): lo asigna la secuencia de la base, es permanente y nunca se reutiliza. */
+  number: integer("number").notNull().default(sql`nextval('cost_purchase_number_seq')`),
   managedImport: boolean("managed_import").notNull().default(false),
   reference: text("reference"),
   orderedAt: ms("ordered_at"),
@@ -348,7 +353,22 @@ export const costPurchases = pgTable("cost_purchases", {
   confirmedAt: ms("confirmed_at"),
   createdAt: ms("created_at").notNull(),
   createdByEmail: text("created_by_email").notNull(),
-});
+}, (t) => [uniqueIndex("cost_purchases_number_unique").on(t.number)]);
+
+/**
+ * Artículos internos: cartas sueltas, accesorios u otros productos que se compran pero no se publican en la tienda.
+ * Sirven para registrar compras y costos; su id (`interno-…`) se usa como `product_id` en los renglones de compra. Nunca aparecen en el catálogo público.
+ */
+export const internalArticles = pgTable("internal_articles", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  /** carta | accesorio | otro */
+  category: text("category").notNull(),
+  code: text("code"),
+  note: text("note"),
+  createdAt: ms("created_at").notNull(),
+  createdByEmail: text("created_by_email").notNull(),
+}, (t) => [check("internal_articles_category", sql`${t.category} in ('carta', 'accesorio', 'otro')`), check("internal_articles_id", sql`${t.id} like 'interno-%'`)]);
 
 export const costPurchaseItems = pgTable(
   "cost_purchase_items",

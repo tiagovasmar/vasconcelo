@@ -11,6 +11,8 @@ export type TableSpec = {
   pk: string[];
   /** Columna con identidad (autoincremental): al importar se conservan los ids y se reajusta la secuencia. */
   identity?: string;
+  /** Otras columnas con secuencia propia (p. ej. el número correlativo de compras): también se reajustan al importar. */
+  sequenceColumns?: string[];
   /** Datos volátiles (sesiones, tokens de un solo uso, contadores de límite): no se incluyen en respaldos ni migraciones salvo pedido expreso. */
   volatile?: boolean;
   /** Tabla agregada después del primer respaldo: un respaldo anterior que no la trae sigue siendo válido. */
@@ -73,7 +75,8 @@ export const TABLES: TableSpec[] = [
   { name: "import_dispatch_operations", pk: ["operation_key"], optional: true },
   { name: "line_deliveries", pk: ["id"], identity: "id", optional: true },
   { name: "notification_outbox", pk: ["id"], identity: "id", optional: true },
-  { name: "cost_purchases", pk: ["id"], optional: true },
+  { name: "cost_purchases", pk: ["id"], optional: true, sequenceColumns: ["number"] },
+  { name: "internal_articles", pk: ["id"], optional: true },
   { name: "cost_purchase_items", pk: ["id"], identity: "id", optional: true },
   { name: "cost_expenses", pk: ["id"], identity: "id", optional: true },
   { name: "cost_expense_shares", pk: ["expense_id", "item_id"], optional: true },
@@ -173,8 +176,9 @@ export async function insertRows(sql: postgres.Sql, spec: TableSpec, cols: Colum
 
 /** Tras importar ids explícitos, la secuencia debe seguir desde el máximo (si no, la próxima fila nueva chocaría con un id existente). */
 export async function resetIdentity(sql: postgres.Sql, spec: TableSpec): Promise<void> {
-  if (!spec.identity) return;
-  await sql.unsafe(
-    `select setval(pg_get_serial_sequence('"${spec.name}"', '${spec.identity}'), coalesce((select max("${spec.identity}") from "${spec.name}"), 1), (select max("${spec.identity}") is not null from "${spec.name}"))`,
-  );
+  for (const column of [...(spec.identity ? [spec.identity] : []), ...(spec.sequenceColumns ?? [])]) {
+    await sql.unsafe(
+      `select setval(pg_get_serial_sequence('"${spec.name}"', '${column}'), coalesce((select max("${column}") from "${spec.name}"), 1), (select max("${column}") is not null from "${spec.name}"))`,
+    );
+  }
 }

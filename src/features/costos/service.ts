@@ -7,6 +7,7 @@ import {
   customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions, importReservations, importTransitParcels, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
 } from "@/db/schema";
 import { catalog } from "@/content/catalog";
+import { existingInternalIds } from "@/features/importaciones/internal-articles";
 import type { Actor } from "@/features/catalog/overrides";
 import { SaleError, type SaleErrorCode } from "@/features/sales/errors";
 import { RATE_SCALE } from "@/features/fx/convert";
@@ -98,7 +99,10 @@ const purchaseId = (key: string) => `CO-${sha(key).slice(0, 10).toUpperCase()}`;
 /** Crea o edita el mismo borrador que usa Costos. Las líneas conservan su identidad una vez asignadas. */
 export async function createPurchase(db: Db, body: unknown, actor: Actor, now = Date.now(), options: { managedImport?: boolean; editId?: string } = {}): Promise<{ id: string; replayed: boolean }> {
   const v = parseOr400(PurchaseSchema, body);
-  if (v.items.some((i) => !catalog.products.some((p) => p.id === i.productId))) return fail(400, "invalid_input", "Hay productos que no existen en el catálogo.");
+  // Cada renglón tiene que ser un producto del catálogo o un artículo interno existente. Se indica el renglón exacto para marcarlo en el formulario.
+  const internalIds = await existingInternalIds(db, v.items.map((i) => i.productId));
+  const unknownRows = v.items.flatMap((i, row) => catalog.products.some((p) => p.id === i.productId) || internalIds.has(i.productId) ? [] : [row]);
+  if (unknownRows.length) return fail(400, "invalid_input", `${unknownRows.length === 1 ? `El renglón ${unknownRows[0] + 1} tiene` : `Los renglones ${unknownRows.map((r) => r + 1).join(", ")} tienen`} un producto que no está en el catálogo. Elegí uno existente o creá un artículo interno.`, { rows: unknownRows });
   const base = v.items.map((i) => itemBaseCostMinor(v, i.unitPriceOriginalMinor, i.quantity));
   const exchange = { rmbPerUsd10k: usesUsdCross(v.currency) ? v.rmbPerUsd10k ?? null : null,
     usdToArs10k: v.currency === "USD" ? v.rateToArs10k : v.usdToArs10k ?? null };

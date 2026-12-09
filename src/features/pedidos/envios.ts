@@ -387,7 +387,7 @@ export async function shipmentPurchaseContents(db: Db) {
 }
 
 async function txShipmentSummary(db: Db, ids: string[]) {
-  return db.select({ shipmentId: importParcels.shipmentId, purchaseId: costPurchases.id, supplier: costPurchases.supplier, reference: costPurchases.reference,
+  return db.select({ shipmentId: importParcels.shipmentId, purchaseId: costPurchases.id, number: costPurchases.number, supplier: costPurchases.supplier, reference: costPurchases.reference,
     date: sql<number>`coalesce(${costPurchases.orderedAt}, ${costPurchases.purchasedAt})`.mapWith(Number), quantity: sql<number>`sum(${importParcels.quantity})::int` })
     .from(importParcels).innerJoin(importAllocations, eq(importParcels.allocationId, importAllocations.id))
     .innerJoin(costPurchaseItems, eq(importAllocations.itemId, costPurchaseItems.id)).innerJoin(costPurchases, eq(costPurchaseItems.purchaseId, costPurchases.id))

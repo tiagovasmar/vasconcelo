@@ -11,6 +11,7 @@ import { recordDelivery } from "@/features/pedidos/envios";
 import { addWholesaleCost, setWholesaleGuide, voidWholesaleCost } from "@/features/pedidos/mayorista-admin";
 import { updateWholesaleContact } from "@/features/pedidos/mayorista-manual";
 import { addWholesaleProducts } from "@/features/pedidos/wholesale-additions";
+import { setCustomerDelivery } from "@/features/pedidos/entrega-mayorista";
 import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 import { setDirectShippingCost } from "@/features/mayorista/directo";
 import { addNote, cancelOrder, confirmWholesaleWhatsapp, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
@@ -60,6 +61,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "wholesale_add_products": return addWholesaleProducts(db, id, b, actor);
         case "wholesale_void_cost": return voidWholesaleCost(db, id, b, actor);
         case "wholesale_guide": return setWholesaleGuide(db, id, b, Date.now(), actor);
+        case "customer_delivery": return setCustomerDelivery(db, id, b, actor);
         case "wholesale_contact": return updateWholesaleContact(db, id, b, actor);
         case "assign_purchase": return assignPurchaseUnits(db, { ...b, inquiryId: id, itemId: Number(b.itemId), orderLineId: Number(b.orderLineId) }, actor);
         case "unassign_purchase": return unassignPurchaseUnits(db, { ...b, allocationId: Number(b.allocationId) }, actor);

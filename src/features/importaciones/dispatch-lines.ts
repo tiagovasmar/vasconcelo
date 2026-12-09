@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, importTransitParcels, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
 import { catalog } from "@/content/catalog";
+import { productTitles } from "./internal-articles";
 import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived } from "@/features/admin/record-archives";
 import { createShipment, updateShipmentStatus } from "@/features/pedidos/envios";
@@ -72,15 +73,36 @@ async function itemStates(db: Db | Tx, itemIds?: number[], purchaseIds?: string[
   });
 }
 
+/**
+ * Resumen por compra para la vista previa de la lista (08/12/2026): unidades asignadas a clientes (pedidos y ventas), stock propio, uso personal,
+ * sin destino y unidades ya incluidas en algún despacho (a Miami o a Argentina; una unidad que pasó por Miami y siguió a Argentina cuenta una sola vez).
+ */
+export async function purchaseUnitSummary(db: Db | Tx, purchaseIds: string[]) {
+  const out = new Map<string, { units: number; customers: number; stock: number; personal: number; unassigned: number; dispatched: number }>();
+  if (!purchaseIds.length) return out;
+  for (const s of await itemStates(db, undefined, purchaseIds)) {
+    const row = out.get(s.purchase.id) ?? { units: 0, customers: 0, stock: 0, personal: 0, unassigned: 0, dispatched: 0 };
+    const sum = (f: (destination: string) => boolean) => s.allocations.filter((a) => f(a.destination)).reduce((n, a) => n + a.quantity, 0);
+    row.units += s.item.quantity;
+    row.customers += sum((d) => d === "encargo" || d === "vendido");
+    row.stock += sum((d) => d === "reventa");
+    row.personal += sum((d) => d === "personal");
+    row.unassigned += Math.max(0, s.unassigned);
+    row.dispatched += Math.max(0, Math.min(s.item.quantity, s.item.quantity - s.toMiami));
+    out.set(s.purchase.id, row);
+  }
+  return out;
+}
+
 /** Compras de importación con unidades que todavía no viajan en ningún despacho, con el detalle por renglón para el selector. */
 export async function dispatchablePurchases(db: Db, leg: "argentina" | "miami" = "argentina") {
   const archived = new Set((await db.select({ id: adminRecordArchives.recordId }).from(adminRecordArchives)
     .where(and(eq(adminRecordArchives.kind, "purchase"), sql`${adminRecordArchives.archivedAt} is not null`))).map((r) => r.id));
   const states = (await itemStates(db)).filter((s) => !archived.has(s.purchase.id));
-  const titles = new Map(catalog.products.map((p) => [p.id, p.title]));
-  const purchases = new Map<string, { id: string; supplier: string; reference: string | null; date: number; pending: number; items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inMiami: number; inTransitMiami: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number; miami?: boolean }> }> }>();
+  const titles = await productTitles(db);
+  const purchases = new Map<string, { id: string; number: number; supplier: string; reference: string | null; date: number; pending: number; items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inMiami: number; inTransitMiami: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number; miami?: boolean }> }> }>();
   for (const s of states) {
-    const entry = purchases.get(s.purchase.id) ?? { id: s.purchase.id, supplier: s.purchase.supplier, reference: s.purchase.reference, date: s.purchase.orderedAt ?? s.purchase.purchasedAt, pending: 0, items: [] };
+    const entry = purchases.get(s.purchase.id) ?? { id: s.purchase.id, number: s.purchase.number, supplier: s.purchase.supplier, reference: s.purchase.reference, date: s.purchase.orderedAt ?? s.purchase.purchasedAt, pending: 0, items: [] };
     const byShipment = new Map<string, { shipmentId: string; label: string; status: string; quantity: number }>();
     for (const { parcel, shipment } of s.parcels) {
       const row = byShipment.get(shipment.id) ?? { shipmentId: shipment.id, label: shipment.label, status: shipment.status, quantity: 0 };

@@ -113,7 +113,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
               </li>
             ))}
             {s.purchases.map((p) => <li key={p.purchaseId} className="py-1.5">
-              <Link href={`/admin/compras/${p.purchaseId}`} className="font-semibold underline">{p.supplier}{p.reference && ` · ${p.reference}`}</Link> · {dateInput.format(p.date)} · {p.quantity} u. · {p.purchaseId}
+              <Link href={`/admin/compras/${p.purchaseId}`} className="font-semibold underline">#{p.number} · {p.supplier}{p.reference && ` · ${p.reference}`}</Link> · {dateInput.format(p.date)} · {p.quantity} u. · {p.purchaseId}
               <ul className="mt-1 space-y-1">
                 {(rowsByPurchase.get(p.purchaseId) ?? []).map((row) => {
                   const title = productById.get(row.productId)?.title ?? row.productId;

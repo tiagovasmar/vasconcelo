@@ -20,7 +20,7 @@ const NUEVAS = ["sales", "sale_lines", "stock_movements", "inquiry_events", "inq
   "import_allocations", "import_parcels", "import_receipts", "import_documents", "import_disbursements", "import_reservations", "wholesale_order_costs",
   // tandas de noviembre y diciembre de 2026 (clientes, promociones, cobros, contabilidad, tarjeta, despachos, atribución)
   "account_transfers", "accounting_accounts", "admin_record_archives", "card_accounts", "card_charges", "card_cycle_files", "card_cycles", "card_imports", "card_matches",
-  "customer_credit_entries", "customers", "expense_details", "import_dispatch_operations", "import_purchase_suggestions", "import_transit_parcels", "inquiry_attributions", "meta_conversion_events", "meta_order_attributions",
+  "customer_credit_entries", "customers", "expense_details", "import_dispatch_operations", "import_purchase_suggestions", "import_transit_parcels", "internal_articles", "inquiry_attributions", "meta_conversion_events", "meta_order_attributions",
   "order_loss_lines", "order_losses", "promotion_campaigns", "promotion_uses", "sale_collection_plans", "sale_documents", "sale_payments", "wholesale_additions"];
 // Columnas e índices que la consulta del dueño (migración 0002) agregó a `inquiries`: no existen en el SQLite original.
 const COLUMNAS_NUEVAS: Record<string, string[]> = { inquiries: ["contact_phone", "source", "crm_status", "contact_confirmed_at", "lost_reason", "combo_discount_minor", "order_kind", "customer_id", "promotion_discount_minor", "promotions_json"], inquiry_lines: ["base_currency", "combo_units", "combo_discount_minor", "transfer_discount_minor", "pack_size", "addition_id", "promotion_discount_minor"], product_overrides: ["price_ars_minor"] };

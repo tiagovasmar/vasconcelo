@@ -16,7 +16,10 @@ import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
-import { BALANCE_TAB_LABEL, balanceTab, LOGISTICS_LABEL, logisticsLabel, wholesaleOrderTotal, type BalanceTab, type LogisticsLabel } from "@/features/pedidos/estado-mayorista";
+import { isFullyPaid, LOGISTICS_LABEL, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
+import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
+import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
+import { boughtProgress } from "@/features/pedidos/wholesale-line-checks";
 
 export const dynamic = "force-dynamic";
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
@@ -27,7 +30,7 @@ const logisticsTone: Record<LogisticsLabel, string> = {
   sin_pedir: "border border-ink/30 bg-paper-2 text-ink",
 };
 const kindName = { stock: "Compra de stock", encargo: "Encargo", mayorista: "Mayorista" } as const;
-const balanceOrder = ["pendientes", "finalizados"] as const;
+const deliveredOn = (ms: number) => new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short" }).format(ms);
 
 /** Pedidos con seguimiento (compras confirmadas, encargos y mayoristas). La etapa logística y el estado del pago son cosas separadas. */
 export default async function AdminPedidos({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -49,12 +52,13 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const db = getDb();
   const allRows = await listOrders(db, { kind, search, stage, pending, archived });
   const wholesaleList = kind === "mayorista";
-  const requestedBalance = one(sp.saldo);
-  const selectedBalance: BalanceTab | null = wholesaleList && (requestedBalance === "pendientes" || requestedBalance === "finalizados") ? requestedBalance : null;
-  const byBalance: Record<BalanceTab, typeof allRows> = { pendientes: [], finalizados: [] };
-  if (wholesaleList) for (const row of allRows) byBalance[balanceTab(row)].push(row);
+  // Secciones: Activos (falta pago o entrega) · Finalizados (pagado y entregado) · Cancelados. «saldo=pendientes/finalizados» de enlaces viejos sigue funcionando.
+  const requestedBalance = one(sp.saldo) === "pendientes" ? "activos" : one(sp.saldo);
+  const selectedBalance: WholesaleSection | null = wholesaleList && (SECTION_ORDER as readonly string[]).includes(requestedBalance) ? requestedBalance as WholesaleSection : null;
+  const byBalance: Record<WholesaleSection, typeof allRows> = { activos: [], finalizados: [], cancelados: [] };
+  if (wholesaleList) for (const row of allRows) byBalance[wholesaleSection(row)].push(row);
   const groups = wholesaleList
-    ? (selectedBalance ? [selectedBalance] : balanceOrder).map((balance) => ({ balance, rows: byBalance[balance] }))
+    ? (selectedBalance ? [selectedBalance] : SECTION_ORDER.filter((section) => section !== "cancelados" || byBalance.cancelados.length > 0)).map((balance) => ({ balance, rows: byBalance[balance] }))
     : [{ balance: null, rows: allRows }];
   const rowCount = selectedBalance ? byBalance[selectedBalance].length : allRows.length;
   const wholesaleIds = groups.flatMap(group => group.rows.filter(row => row.kind === "mayorista").map(row => row.reference));
@@ -65,6 +69,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
     loadGalleries(db),
   ]) : [[], new Map()] as const;
   const lineChecks = await wholesaleLineOrderStatus(db, previewLines.map(line => ({ id: line.id, quantity: line.quantity })));
+  const dispatches = await orderDispatchLinks(db, wholesaleIds);
   const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
   const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const kindHref = (value?: string) => {
@@ -107,9 +112,9 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
       )}
       {wholesaleList && (selectedBalance || rowCount > 0) && (
         <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Saldo del cliente">
-          {selectedBalance ? <Link href={allBalancesHref()} className="font-semibold underline">Ver pendientes y finalizados</Link>
-            : balanceOrder.map((value) => (
-              <a key={value} href={`#saldo-${value}`} data-testid={`saldo-${value}`} className="font-semibold underline">{BALANCE_TAB_LABEL[value]} ({byBalance[value].length})</a>
+          {selectedBalance ? <Link href={allBalancesHref()} className="font-semibold underline">Ver activos y finalizados</Link>
+            : groups.map(({ balance: value }) => value && (
+              <a key={value} href={`#saldo-${value}`} data-testid={`saldo-${value}`} className="font-semibold underline">{SECTION_LABEL[value]} ({byBalance[value].length})</a>
             ))}
         </nav>
       )}
@@ -121,15 +126,16 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
           <table className="w-full min-w-[820px] text-sm">
             <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
             {groups.map(({ balance, rows }) => <tbody key={balance ?? "todos"} aria-labelledby={balance ? `saldo-${balance}` : undefined}>
-              {balance && <tr><th scope="rowgroup" colSpan={6} id={`saldo-${balance}`} data-testid={`grupo-${balance}`} className={`scroll-mt-4 border-t-2 px-3 py-3 text-left font-semibold ${balance === "finalizados" ? "border-emerald/40 bg-emerald/10" : "border-ink/25 bg-paper-2"}`}>
-                {BALANCE_TAB_LABEL[balance]} ({rows.length})
-                <span className="ml-2 text-xs font-normal text-ink/75">{balance === "finalizados" ? "Saldo cubierto" : "Con saldo o importe pendiente"}</span>
+              {balance && balance !== "activos" && <tr aria-hidden><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr>}
+              {balance && <tr><th scope="rowgroup" colSpan={6} id={`saldo-${balance}`} data-testid={`grupo-${balance}`} className={`scroll-mt-4 border-t-2 px-3 py-3 text-left font-semibold ${balance === "finalizados" ? "border-emerald bg-emerald/15 uppercase tracking-wide text-emerald" : balance === "cancelados" ? "border-vermilion/40 bg-vermilion/5" : "border-ink/25 bg-paper-2"}`}>
+                {SECTION_LABEL[balance]} ({rows.length})
+                <span className="ml-2 text-xs font-normal normal-case tracking-normal text-ink/75">{SECTION_HINT[balance]}</span>
               </th></tr>}
               {balance && rows.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-ink/70">No hay pedidos en este grupo.</td></tr>}
               {rows.map((r) => {
                 const wholesale = r.kind === "mayorista";
                 const preview = linesByOrder.get(r.reference) ?? [];
-                const orderedCount = preview.filter(line => lineChecks.get(line.id)?.ordered).length;
+                const bought = boughtProgress(preview.flatMap(line => lineChecks.get(line.id) ?? []));
                 const amount = (minor: number) => {
                   const usd = wholesale && r.agreedUsdMinor && r.agreedMinor ? Math.round(minor * r.agreedUsdMinor / r.agreedMinor)
                     : wholesale && r.rate10k ? orderUsdEquivalent(minor, r.rate10k) : null;
@@ -159,15 +165,27 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                         })}
                       </ul>
                       <Link href={`/admin/pedidos/${r.reference}#productos`} className="mt-1 inline-block text-xs font-semibold text-ink/75 underline">
-                        {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{orderedCount}/{preview.length} pedidos
+                        {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{bought.bought}/{bought.total} u. compradas ({bought.percent}%)
                       </Link>
                     </div>}
                   </td>
-                  <td className="p-2">{kind === "mayorista" ? r.tracking ? <><span className="block text-xs">{r.carrier}</span><span className="break-all font-mono">{r.tracking}</span></> : "Sin guía" : kindName[r.kind]}</td>
-                  <td className="p-2">{wholesaleList ? (() => { const label = logisticsLabel(r.logistics); return <>
-                    <span data-testid="logistica" data-logistica={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[label]}`}>{LOGISTICS_LABEL[label]}</span>
-                    {r.cancelled && <b className="mt-1 block text-xs text-vermilion">Cancelado</b>}
-                  </>; })() : r.cancelled ? <b className="text-vermilion">Cancelado</b> : STAGE_LABEL[r.stage as Stage] ?? r.stage}</td>
+                  <td className="max-w-80 p-2 align-top">{kind === "mayorista" ? <>
+                    {wholesale && <AdminDispatchLinks links={dispatches.get(r.reference) ?? []} compact />}
+                    {r.tracking && <p className="mt-1 border-t border-ink/10 pt-1 text-xs"><span className="text-ink/70">Guía al cliente:</span> {r.carrier} <span className="break-all font-mono">{r.tracking}</span></p>}
+                  </> : kindName[r.kind]}</td>
+                  <td className="p-2 align-top">{wholesaleList ? (() => {
+                    const label = logisticsLabel(r.logistics);
+                    // Pago completo: etiqueta verde FINALIZADO y debajo la entrega. Los cancelados conservan su etiqueta.
+                    if (!r.cancelled && isFullyPaid(r)) return <>
+                      <span data-testid="finalizado" className="inline-block whitespace-nowrap rounded-full bg-emerald px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-paper">FINALIZADO</span>
+                      <span data-testid="entrega" data-entrega={r.deliveredAt ? "entregado" : "pendiente"} className={`mt-1 block text-xs font-semibold ${r.deliveredAt ? "text-emerald" : "text-ink/80"}`}>{r.deliveredAt ? `Entregado ${deliveredOn(r.deliveredAt)}` : "Pendiente de entrega"}</span>
+                    </>;
+                    return <>
+                      <span data-testid="logistica" data-logistica={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[label]}`}>{LOGISTICS_LABEL[label]}</span>
+                      {r.cancelled && <b className="mt-1 block text-xs text-vermilion">Cancelado</b>}
+                      {!r.cancelled && r.deliveredAt && <span data-testid="entrega" data-entrega="entregado" className="mt-1 block text-xs font-semibold text-emerald">Entregado {deliveredOn(r.deliveredAt)} · saldo pendiente</span>}
+                    </>;
+                  })() : r.cancelled ? <b className="text-vermilion">Cancelado</b> : STAGE_LABEL[r.stage as Stage] ?? r.stage}</td>
                   <td className="p-2 text-right">{r.agreedMinor === null ? <span className="text-ink/75">A confirmar</span> : r.agreedUsdMinor === null ? formatARS(r.agreedMinor) : formatUSD(r.agreedUsdMinor)}{wholesale && r.rate10k && <span className="block text-xs text-ink/75">{formatRate(r.rate10k)} por USD</span>}</td>
                   <td className="p-2 text-right">{amount(r.confirmedMinor)}
                     {depositText !== null && <span className="block text-xs text-ink/75">Seña cubierta: {depositText}</span>}

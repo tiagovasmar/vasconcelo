@@ -26,6 +26,30 @@ export function balanceTab(o: { agreedMinor: number | null; shippingRequired: bo
   return total !== null && o.confirmedMinor >= total ? "finalizados" : "pendientes";
 }
 
+/**
+ * Sección de la lista de pedidos mayoristas (08/12/2026). Pago y entrega son dos condiciones independientes:
+ * - «Finalizados» únicamente con pago completo (saldo cero por pagos confirmados) Y entrega al cliente marcada;
+ * - cualquier otra combinación queda en «Activos» (si se anula un pago, aparece saldo o se desmarca la entrega, vuelve sola);
+ * - los cancelados (incluido el cierre por pérdida total) conservan su tratamiento: van aparte, nunca como «Finalizados».
+ * Los eliminados ya se listan aparte (vista «Eliminados»).
+ */
+export type WholesaleSection = "activos" | "finalizados" | "cancelados";
+export const SECTION_ORDER: readonly WholesaleSection[] = ["activos", "finalizados", "cancelados"];
+export const SECTION_LABEL: Record<WholesaleSection, string> = { activos: "Activos", finalizados: "Finalizados", cancelados: "Cancelados y cerrados por pérdida" };
+export const SECTION_HINT: Record<WholesaleSection, string> = {
+  activos: "Con saldo pendiente, entrega pendiente o las dos cosas",
+  finalizados: "Pagados por completo y entregados al cliente",
+  cancelados: "Conservan sus pagos, reintegros y pérdidas registradas",
+};
+
+export function wholesaleSection(o: Parameters<typeof balanceTab>[0] & { cancelled: boolean; deliveredAt: number | null }): WholesaleSection {
+  if (o.cancelled) return "cancelados";
+  return balanceTab(o) === "finalizados" && o.deliveredAt !== null ? "finalizados" : "activos";
+}
+
+/** Pago completo (saldo cero por pagos confirmados sobre un total definido), sin mirar la entrega. */
+export const isFullyPaid = (o: Parameters<typeof balanceTab>[0]) => balanceTab(o) === "finalizados";
+
 export type LogisticsFacts = {
   /** Hay un pago de producto al proveedor registrado (costo «Producto» vigente o artículo asignado a una compra). */
   productPaid: boolean;

@@ -18,7 +18,7 @@ import { currentRate } from "@/features/fx/service";
 import { formatARS } from "@/lib/format";
 import { expenseAmountText } from "@/lib/taobao-quote";
 import { requireAdmin } from "@/server/admin";
-import { purchaseProducts } from "../products";
+import { purchaseProductOptions } from "@/features/importaciones/internal-articles";
 import { AdminPurchaseDelete } from "@/components/admin-purchase-delete";
 import { purchaseArchiveModes, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { isRecordArchived } from "@/features/admin/record-archives";
@@ -48,7 +48,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
   const archived = await isRecordArchived(db, "purchase", id);
   const deps = (await purchaseDependencies(db, [id])).get(id) ?? [];
   const archiveMode = archived ? (await purchaseArchiveModes(db, [id])).get(id) : undefined;
-  const products = purchaseProducts();
+  const products = await purchaseProductOptions(db);
   const title = (id: string) => products.find((p) => p.value === id)?.label ?? id;
   const { allocations, parcels, documents, payments, availablePayments, holds, history } =
     await purchaseRelations(db, p.id, p.items.map((i) => i.id));
@@ -77,7 +77,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
     <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-8 sm:px-8">
       <header>
         <Link href="/admin/compras" className="text-sm font-semibold underline">Volver a compras</Link>
-        <h1 className="mt-2 break-words text-3xl font-semibold">{p.supplier}</h1>
+        <h1 className="mt-2 break-words text-3xl font-semibold"><span className="tabular-nums text-emerald" data-testid="numero-compra">#{p.number}</span> · {p.supplier}</h1>
         <p className="mt-1 break-words text-sm">{p.id} · {date(p.purchasedAt)}{p.reference && ` · Ref. ${p.reference}`} · {p.currency}{p.rateToArs10k && ` · ${p.rateToArs10k / 10_000} ARS por ${p.currency}`}</p>
         <p className="mt-1 text-sm text-ink/75">{reconciled === totalUnits ? `Recepción revisada y finalizada · ${date(history.reduce((n, h) => Math.max(n, h.occurredAt), 0))}` : p.orderedAt ? `Comprado al proveedor · ${date(p.orderedAt)}` : "Compra registrada"}</p>
         {p.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{p.note}</p>}

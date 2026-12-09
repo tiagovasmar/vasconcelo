@@ -102,3 +102,53 @@ Entrá a `/admin/compras` para comenzar. En `/proximamente` podés recorrer las 
 - En «Armar lista», un producto marcado «Pedido al proveedor» en la ficha del pedido mayorista (se ve tachado) no suma faltante; si todo el pedido está tachado, el pedido no aparece.
 - Los despachos se nombran por destino: «Despacho a Miami» (primer tramo, sale de Japón o de China hacia la casilla) y «Despacho a Argentina». La ficha de la compra pregunta «¿A dónde mandás esta compra?» con los dos botones. El aviso al cliente del primer tramo dice «Salió hacia Miami».
 - **«Pedido al proveedor» automático (pedido del dueño):** se quitó la casilla manual. Un producto del pedido mayorista queda tachado como pedido cuando se le asignan todas sus unidades desde una compra; con parte asignada muestra «2/3 u. asignadas · Falta asignar 1». La lista de pedidos sigue mostrando el avance por producto («2/3 pedidos»). El servidor rechaza marcar a mano. Las marcas manuales anteriores se respetan como «Marcado a mano antes» (siguen fuera de «Armar lista») y se pueden quitar con «Quitar marca». La nota interna sigue igual.
+
+## Entrega al cliente, checklist automático, seguimiento por despacho, vista compacta y número de compra (09/12/2026)
+
+Rama `codex/compras-importaciones`, local, sin publicar. Requiere la migración `0034_pedidos_entrega_compras_numero` (sin aplicar en Supabase).
+
+- **Pago y entrega por separado (mayoristas).** En la ficha, debajo del resumen, la casilla «Pedido entregado al cliente» guarda fecha y hora (`order_tracks.customer_delivered_at` y quién lo marcó). La fecha se puede corregir y la casilla se puede desmarcar. Cada cambio queda en el historial interno (`order_events`, tipo `delivery`, sin texto para el cliente). No cambia la etapa, no avisa al cliente y no mueve stock. La migración marca como entregados los pedidos que ya estaban en etapa «Entregado», con la fecha de esa etapa. Llegar a la etapa «Entregado» también completa la casilla si estaba vacía.
+- **Lista mayorista en tres secciones.**
+  - **Activos:** saldo pendiente, entrega pendiente o las dos cosas.
+  - **Finalizados:** pago completo y entrega marcada. Va al final, separado y en verde.
+  - **Cancelados y cerrados por pérdida:** conservan su trato propio y aparecen solo si hay alguno.
+  - Un pedido vuelve solo a Activos si se anula un pago, aparece saldo o se desmarca la entrega.
+  - En «Logística», un pedido pagado del todo muestra la etiqueta verde **FINALIZADO** y debajo «Pendiente de entrega» o «Entregado dd/mm». Si se entregó con saldo, dice «Entregado … · saldo pendiente».
+- **Checklist de compra automático.** Cada producto del pedido muestra ✅ comprado (tachado), 🟡 parcial o ⬜ sin comprar, con «3/5». Las unidades salen de las asignadas desde compras (pueden venir de varias) y bajan si se quita una asignación. Arriba aparece «7 de 11 unidades compradas — 64%». Una marca manual vieja cuenta como el producto completo, sin sumar además lo asignado. Las notas por producto siguen igual.
+- **Seguimiento por despacho** (interno del panel). La cadena es compra → asignación → despacho.
+  - Por cada despacho donde viajan unidades del pedido se ve:
+    - origen → destino, estado, empresa y unidades de este pedido;
+    - fecha de salida y número de guía con «Copiar»;
+    - «Seguir envío», solo para FedEx, DHL, UPS, USPS y Japan Post/EMS, o si la guía ya es un enlace.
+  - En la lista se ven dos despachos y «+N despachos más». En la ficha, la sección «Despachos vinculados» detalla qué productos y cuántas unidades van en cada uno.
+  - El tramo Japón → Miami queda como historial junto al Miami → Argentina.
+  - Los datos se leen en vivo de `shipments`: cambiar la guía en Despachos cambia todos los pedidos vinculados.
+  - El tramo a Argentina se atribuye por unidades concretas (`import_parcels` por asignación). Dos clientes con el mismo producto no ven despachos ajenos.
+  - Origen: China (compra en RMB), Japón (JPY), Miami (si pasó por Miami) o «Exterior» (compras en dólares, que pueden venir de cualquier país).
+  - **Límite conocido:** el tramo a Miami se registra por renglón de compra, no por unidad. Su reparto entre pedidos usa el orden fijo ya existente (`transitShares`: ventas, encargos, reventa, personal). Si dos pedidos comparten un renglón que viajó en parte, la división entre ellos sigue ese orden.
+- **Vista compacta de cada compra** (lista de Compras). Cada compra muestra:
+  - hasta 6 miniaturas con su cantidad y nombre corto, más «+X más»;
+  - unidades y productos distintos;
+  - proveedor, fecha, total en la moneda original y ≈ USD (si la compra está en otra moneda y hay cotización);
+  - estado, asignadas/stock/sin asignar y despachadas/faltan despachar.
+- **Número de compra #N.**
+  - Las compras existentes se numeran por fecha de creación (desempate por id) y las nuevas toman el siguiente número.
+  - La secuencia de PostgreSQL es segura con altas simultáneas. Los números no se reutilizan aunque se elimine la compra.
+  - Se conservan el id interno (`CO-…`) y la referencia del proveedor.
+  - El número se ve en la lista, la ficha, el selector de despachos, las asignaciones, el historial de movimientos y los costos vinculados.
+  - Escribir «#24» en el buscador de Compras o del panel encuentra la compra 24.
+- **Factura con un producto desconocido** (por ejemplo, Magikarp de la factura #131149).
+  - El renglón queda en rojo con lo que falta: producto, cantidad o precio. El resto de lo leído se conserva.
+  - Se puede buscar y elegir un producto existente o «Crear como artículo interno». El artículo interno (`internal_articles`, id `interno-…`) existe solo para compras y costos. No se publica, no tiene precio de venta y al recibirlo no suma stock de la tienda.
+  - La asociación se recuerda para las próximas facturas, como las demás.
+  - El servidor también rechaza un renglón con producto inexistente e indica el número de renglón.
+- **Correcciones de integridad en el informe de gastos** (`spending.ts`):
+  - una compra **eliminada** ya no suma gastos (una archivada con movimientos sí, porque se pagó);
+  - el envío y los impuestos del tramo a Miami ahora se cuentan;
+  - cuando el despacho a Argentina tenía envío, el envío propio de la compra ya no desaparece.
+- Pruebas: `tests/pedidos-entrega-despachos.test.ts` cubre los 13 escenarios pedidos en una base descartable.
+- Vista ficticia: `PREVIEW_COMPRAS_ESCENARIO=1` suma, además del escenario anterior:
+  - guías de seguimiento y el tramo Miami → Argentina;
+  - Andrea, cobrada y entregada; Diego, cobrado sin entregar; Eva, entregada con saldo;
+  - una compra de Samurai con un artículo interno.
+- Capturas: `node scripts/capturas-entrega-despachos.mjs` → `docs/capturas/entrega-despachos/`.

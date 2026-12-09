@@ -1,5 +1,15 @@
 # Estado del proyecto
 
+> **09/12/2026 — Entrega al cliente, checklist automático, seguimiento por despacho, vista compacta de compras, número #N y artículos internos (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), última sección.
+> - Migración nueva `0034_pedidos_entrega_compras_numero` (tabla `internal_articles`, número de compra con secuencia, entrega al cliente en `order_tracks`). **No aplicada en Supabase.**
+> - Errores corregidos en el informe de gastos: una compra eliminada seguía sumando; el envío e impuestos del tramo a Miami no se contaban; y con envío en el despacho a Argentina se perdía el envío propio de la compra.
+> - Posible duplicado histórico en el respaldo `backups/tienda-20261206-215945` (solo informado, nada modificado): las compras `CO-35A28B8D30` (RMB) y `CO-9B32F4A693` (USD), «30th 3u TIENDA OFICIAL», tienen el mismo renglón (3 cajas 30th a 5.600). Las dos están como reventa y despachadas, y tienen fechas de compra a un día de distancia. Lo confirma el dueño.
+> - Pruebas:
+>   - `tests/pedidos-entrega-despachos.test.ts` 9/9 (13 escenarios);
+>   - suite completa 794 pruebas bien; los archivos que fallaron por el plazo de cierre de la base pasaron al repetirlos;
+>   - tsc y lint sin errores.
+> - Capturas de escritorio y celular en `docs/capturas/entrega-despachos/`, tomadas de la vista ficticia `http://localhost:3164` (`vista-compras-3164-dev`). Sin capturas del «antes».
+
 > **06/12/2026 (6) — «Pedido al proveedor» automático al asignar unidades (rama `codex/compras-importaciones`, local, sin publicar).** Sin casilla manual: el producto queda tachado al asignarle todas sus unidades desde una compra; parcial muestra «2/3 u. asignadas». La lista de pedidos muestra «2/3 pedidos». Las marcas manuales anteriores (en producción hay 68 líneas marcadas a mano sin unidades asignadas) se respetan como «Marcado a mano antes» y se pueden quitar. Sin migración. Pruebas: compras-listas-asignaciones, estado-mayorista y compras-miami-yen 20/20; tsc y lint sin errores; recorrido en la vista 3164 (asignar 1 de Storm Emeralda → «1/1 u. asignadas · Pedido al proveedor», tachado; lista «2/3 pedidos»).
 
 > **06/12/2026 (5) — PUBLICADO en https://vasconcelo.shop (commit `75f40d5`, pedido del dueño «subilo»): la tanda (4) completa.** Respaldo verificado `backups/tienda-20261206-215945` (base completa y 34 fotos). Migración `0033` aplicada en Supabase: quedan 34 registradas y `cost_expenses` tiene `currency`, `amount_original_minor` y `manual_original_json`. Se conservan 27 ventas, 25 consultas y 5 gastos de compras. `main` avanzó de `adc9cb1` a `75f40d5` sin reescribir historia.

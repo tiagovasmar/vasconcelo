@@ -36,7 +36,20 @@ export async function listWholesaleLineChecks(db: Db | Tx, lineIds: number[]) {
  * «Pedido al proveedor» de cada línea: se marca SOLO al asignarle unidades desde una compra (todas las unidades = pedida; algunas = parcial).
  * Las marcas manuales anteriores (cuando existía la casilla) se respetan como «marcado a mano antes» hasta que el dueño las quite.
  */
-export type WholesaleLineOrderStatus = { assigned: number; quantity: number; ordered: boolean; legacy: boolean; check: WholesaleLineCheck };
+export type WholesaleLineOrderStatus = {
+  assigned: number; quantity: number; ordered: boolean; legacy: boolean; check: WholesaleLineCheck;
+  /** Unidades compradas para el progreso: las asignadas desde compras (aunque vengan de varias), o la línea completa si quedó marcada a mano antes. Nunca se suman las dos. */
+  bought: number;
+  state: "comprado" | "parcial" | "sin_comprar";
+};
+
+/** Progreso de compra del pedido: «7 de 11 unidades compradas — 64%». */
+export function boughtProgress(statuses: Iterable<WholesaleLineOrderStatus>) {
+  let bought = 0;
+  let total = 0;
+  for (const s of statuses) { bought += s.bought; total += s.quantity; }
+  return { bought, total, percent: total ? Math.floor((bought * 100) / total) : 0 };
+}
 
 export async function wholesaleLineOrderStatus(db: Db | Tx, lines: Array<{ id: number; quantity: number }>) {
   const out = new Map<number, WholesaleLineOrderStatus>();
@@ -52,7 +65,9 @@ export async function wholesaleLineOrderStatus(db: Db | Tx, lines: Array<{ id: n
     const check = checks.get(line.id) ?? emptyWholesaleLineCheck;
     const assigned = Math.min(line.quantity, byLine.get(line.id) ?? 0);
     const full = line.quantity > 0 && assigned >= line.quantity;
-    out.set(line.id, { assigned, quantity: line.quantity, ordered: full || check.ordered, legacy: check.ordered && !full, check });
+    const bought = full || check.ordered ? line.quantity : assigned;
+    out.set(line.id, { assigned, quantity: line.quantity, ordered: full || check.ordered, legacy: check.ordered && !full, check, bought,
+      state: line.quantity > 0 && bought >= line.quantity ? "comprado" : bought > 0 ? "parcial" : "sin_comprar" });
   }
   return out;
 }

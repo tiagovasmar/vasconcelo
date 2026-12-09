@@ -5,6 +5,7 @@ import type { Db } from "@/db/client";
 import { adminSettings, costPurchases } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import { SaleError } from "@/features/sales/errors";
+import { existingInternalIds, listInternalArticles } from "./internal-articles";
 import { invoiceKey, matchInvoiceLine, parseSamuraiInvoice, type MatchableProduct, type PdfText } from "./factura-samurai";
 
 const MAP_KEY = "invoice_product_map_samurai";
@@ -36,6 +37,8 @@ export async function readSamuraiInvoice(db: Db, bytes: Uint8Array) {
   if (!invoice.lines.length) throw new SaleError(422, "invalid_input", invoice.warnings[0] ?? "No pudimos leer productos en ese PDF. ¿Es una factura de Samurai Sword Tokyo?");
   const products: MatchableProduct[] = catalog.products.map((p) => ({ id: p.id, title: p.title, sku: p.sku, kind: p.kind, language: p.language,
     aliases: "aliases" in p ? (p.aliases as readonly string[] | undefined) : undefined, originalTitle: "originalTitle" in p ? (p.originalTitle as string | undefined) : undefined }));
+  // Artículos internos (cartas sueltas, accesorios): se recuerdan y se proponen por nombre como cualquier producto, sin publicarse.
+  for (const a of await listInternalArticles(db)) products.push({ id: a.id, title: a.title, sku: a.code ?? a.id, kind: "interno" });
   const remembered = await rememberedMap(db);
   const lines = invoice.lines.map((l) => ({ ...l, key: invoiceKey(l.name), ...matchInvoiceLine(l, products, remembered) }));
   const duplicate = invoice.reference ? (await db.select({ id: costPurchases.id }).from(costPurchases)
@@ -48,7 +51,8 @@ export async function rememberInvoiceProducts(db: Db, body: unknown, email: stri
   const parsed = z.object({ pairs: z.array(z.object({ key: z.string().min(2).max(160), productId: z.string().min(1).max(80) })).min(1).max(100) }).safeParse(body);
   if (!parsed.success) throw new SaleError(400, "invalid_input", "No hay asociaciones para guardar.");
   const map = await rememberedMap(db);
-  for (const { key, productId } of parsed.data.pairs) if (catalog.products.some((p) => p.id === productId)) map[key] = productId;
+  const internal = await existingInternalIds(db, parsed.data.pairs.map((p) => p.productId));
+  for (const { key, productId } of parsed.data.pairs) if (catalog.products.some((p) => p.id === productId) || internal.has(productId)) map[key] = productId;
   const entries = Object.entries(map).slice(-1000);
   const value = JSON.stringify(Object.fromEntries(entries));
   const now = Date.now();

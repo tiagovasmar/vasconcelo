@@ -1,4 +1,5 @@
-import { desc, ilike, or, sql } from "drizzle-orm";
+import { desc, eq, ilike, or, sql } from "drizzle-orm";
+import { purchaseNumberQuery, purchaseTitle } from "@/features/importaciones/purchase-number";
 import { catalog } from "@/content/catalog";
 import type { Db } from "@/db/client";
 import { costPurchases, customers, inquiries, sales, shipments } from "@/db/schema";
@@ -11,6 +12,11 @@ const fecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "
 
 /** Referencia exacta (VT-…, CO-…, TT-…, EN-…): a dónde ir directo. */
 export async function exactRef(db: Db, raw: string): Promise<string | null> {
+  // «#24»: número correlativo de compra.
+  if (/^#\s*\d{1,7}$/.test(raw.trim())) {
+    const [p] = await db.select({ id: costPurchases.id }).from(costPurchases).where(eq(costPurchases.number, purchaseNumberQuery(raw)!)).limit(1);
+    return p ? `/admin/compras/${p.id}` : null;
+  }
   const q = raw.trim().toUpperCase();
   if (!/^[A-Z]{2}-[A-Z0-9]{6,14}$/.test(q)) return null;
   const [[s], [i], [c], [e]] = await Promise.all([
@@ -37,8 +43,9 @@ export async function adminSearch(db: Db, raw: string): Promise<SearchHit[]> {
       .orderBy(desc(sales.createdAt)).limit(10),
     db.select({ id: inquiries.id, name: inquiries.contactName, phone: inquiries.contactPhone, kind: inquiries.orderKind, at: inquiries.createdAt }).from(inquiries)
       .where(or(ilike(inquiries.id, like), ilike(inquiries.contactName, like), ilike(inquiries.contactPhone, like))).orderBy(desc(inquiries.createdAt)).limit(10),
-    db.select({ id: costPurchases.id, supplier: costPurchases.supplier, reference: costPurchases.reference }).from(costPurchases)
-      .where(or(ilike(costPurchases.id, like), ilike(costPurchases.supplier, like), ilike(costPurchases.reference, like))).limit(8),
+    db.select({ id: costPurchases.id, number: costPurchases.number, supplier: costPurchases.supplier, reference: costPurchases.reference }).from(costPurchases)
+      .where(or(ilike(costPurchases.id, like), ilike(costPurchases.supplier, like), ilike(costPurchases.reference, like),
+        purchaseNumberQuery(q) !== null ? eq(costPurchases.number, purchaseNumberQuery(q)!) : undefined)).limit(8),
     db.select({ id: shipments.id, label: shipments.label, status: shipments.status }).from(shipments).where(or(ilike(shipments.id, like), ilike(shipments.label, like))).limit(5),
     db.select({ id: customers.id, name: customers.name, phone: customers.phone, email: customers.email }).from(customers)
       .where(or(ilike(customers.name, like), ilike(customers.phone, like), ilike(customers.email, like))).limit(8),
@@ -49,7 +56,7 @@ export async function adminSearch(db: Db, raw: string): Promise<SearchHit[]> {
   return [
     ...saleRows.map((s): SearchHit => ({ kind: "Venta", title: `${s.id}${s.contact ? ` · ${s.contact}` : ""}`, detail: `${fecha.format(s.at)} · ${pesos(s.total)}${s.status === "anulada" ? " · anulada" : s.status === "agendada" ? " · agendada" : ""}`, href: `/admin/ventas/${s.id}` })),
     ...orderRows.map((o): SearchHit => ({ kind: "Pedido", title: `${o.id}${o.name ? ` · ${o.name}` : ""}`, detail: `${fecha.format(o.at)} · ${o.kind === "mayorista" ? "por mayor" : "por menor"}`, href: `/admin/pedidos/${o.id}` })),
-    ...purchaseRows.map((p): SearchHit => ({ kind: "Compra", title: `${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`, detail: p.id, href: `/admin/compras/${p.id}` })),
+    ...purchaseRows.map((p): SearchHit => ({ kind: "Compra", title: purchaseTitle(p), detail: p.id, href: `/admin/compras/${p.id}` })),
     ...shipmentRows.map((e): SearchHit => ({ kind: "Despacho", title: e.label, detail: `${e.id} · ${e.status.replace(/_/g, " ")}`, href: "/admin/compras?vista=despachos" })),
     ...customerRows.map((c): SearchHit => ({ kind: "Cliente", title: c.name, detail: [c.phone, c.email].filter(Boolean).join(" · ") || "Sin contacto", href: `/admin/clientes/${c.id}` })),
     ...products.map((p): SearchHit => ({ kind: "Producto", title: p.title, detail: p.sku, href: `/admin/productos/${p.id}` })),

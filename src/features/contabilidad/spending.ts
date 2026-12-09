@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { accountingExpenses, costExpenses, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importParcels, inquiries, shipmentItems, shipments, wholesaleOrderCosts } from "@/db/schema";
+import { accountingExpenses, adminRecordArchives, costExpenses, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importParcels, importTransitParcels, inquiries, shipmentItems, shipments, wholesaleOrderCosts } from "@/db/schema";
 import { divRound, itemBaseCostMinor } from "@/features/costos/service";
 import { RATE_SCALE } from "@/features/fx/convert";
 import { accountingDateFilter, accountingDay, type AccountingPeriod } from "./period";
@@ -59,11 +59,16 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
   const customsDay = accountingDay(sql`coalesce(${shipments.customsPaidAt}, ${shipments.transitAt}, ${shipments.sentAt}, ${shipments.createdAt})`);
   const dispatchInPeriod = accountingDateFilter(dispatchDay, period) ?? sql`true`;
   const customsInPeriod = accountingDateFilter(customsDay, period) ?? sql`true`;
+  // Una compra ELIMINADA (sin movimientos) no suma; una ARCHIVADA conserva sus movimientos y sus costos siguen contando.
+  const deletedPurchase = sql`exists (select 1 from ${adminRecordArchives} where ${adminRecordArchives.kind} = 'purchase' and ${adminRecordArchives.recordId} = ${costPurchases.id}
+    and ${adminRecordArchives.archivedAt} is not null and ${adminRecordArchives.mode} = 'eliminada')`;
   const purchasesInPeriod = and(
     or(eq(costPurchases.status, "confirmada"), isNotNull(costPurchases.orderedAt), isNotNull(costPurchases.paidUsdMinor)),
     accountingDateFilter(purchaseDay, period),
+    sql`not ${deletedPurchase}`,
   );
-  const coveredByDispatch = sql`exists (
+  // El envío y los impuestos de una compra que viaja en un despacho (a Argentina o a Miami) con esos importes cargados se cuentan en el despacho, no en la compra.
+  const coveredByDispatch = sql`(exists (
     select 1 from ${importParcels}
     join ${importAllocations} on ${importAllocations.id} = ${importParcels.allocationId}
     join ${costPurchaseItems} on ${costPurchaseItems.id} = ${importAllocations.itemId}
@@ -71,7 +76,14 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
     where ${costPurchaseItems.purchaseId} = ${costPurchases.id}
       and ((${costExpenses.kind} = 'envio' and ${shipments.freightMinor} is not null)
         or (${costExpenses.kind} = 'impuestos' and ${shipments.customsMinor} is not null))
-  )`;
+  ) or exists (
+    select 1 from ${importTransitParcels}
+    join ${costPurchaseItems} on ${costPurchaseItems.id} = ${importTransitParcels.itemId}
+    join ${shipments} on ${shipments.id} = ${importTransitParcels.shipmentId}
+    where ${costPurchaseItems.purchaseId} = ${costPurchases.id}
+      and ((${costExpenses.kind} = 'envio' and ${shipments.freightMinor} is not null)
+        or (${costExpenses.kind} = 'impuestos' and ${shipments.customsMinor} is not null))
+  ))`;
 
   const [orderDispatches, expenses, wholesaleCosts, purchaseItems, purchaseExtras] = await Promise.all([
     db.select({
@@ -82,6 +94,8 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
       or(
         sql`exists (select 1 from ${shipmentItems} where ${shipmentItems.shipmentId} = ${shipments.id})`,
         sql`exists (select 1 from ${importParcels} where ${importParcels.shipmentId} = ${shipments.id})`,
+        // Tramos Japón → Miami: su envío y sus impuestos también son gastos de importación (antes no se sumaban).
+        sql`exists (select 1 from ${importTransitParcels} where ${importTransitParcels.shipmentId} = ${shipments.id})`,
       ),
     )),
     db.select({ day: sql<string>`${expenseDay}::text`, amount: accountingExpenses.amountMinor, category: accountingExpenses.category, purchaseId: importDisbursements.purchaseId })

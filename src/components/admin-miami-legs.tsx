@@ -72,7 +72,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
       <ul className="divide-y divide-ink/10 text-sm" aria-label="Unidades del envío a Miami">
         {mine.map(({ t, item, purchase }) => <li key={t.id} className="rounded-md py-2" data-testid="miami-renglon">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span><b>{t.quantity} × {title(item.productId)}</b> <span className="text-xs text-ink/70">· <Link href={`/admin/compras/${purchase.id}`} className="underline">{purchase.supplier}{purchase.reference && ` · ${purchase.reference}`}</Link></span></span>
+            <span><b>{t.quantity} × {title(item.productId)}</b> <span className="text-xs text-ink/70">· <Link href={`/admin/compras/${purchase.id}`} className="underline">#{purchase.number} · {purchase.supplier}{purchase.reference && ` · ${purchase.reference}`}</Link></span></span>
             <span className="text-xs tabular-nums">{prep ? "Se está armando" : s.status === "recibido_origen" ? `${t.quantity - t.forwarded} en Miami · ${t.forwarded} ya despachadas a Argentina` : "Viajando a Miami"}</span>
           </div>
           {prep && <div className="mt-1 flex flex-wrap items-end gap-3">

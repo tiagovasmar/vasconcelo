@@ -162,3 +162,11 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 
 - **Compra desde la factura PDF de Samurai:** completa el formulario (productos asociados al catálogo, precios y cargos en yenes); guardar sigue siendo explícito y el PDF queda adjunto. Sin OCR ni IA. Cualquier gasto del panel se puede cargar en otra moneda (compras: pesos, dólares o la moneda de la compra; Contabilidad: pesos o dólares). Migración `0033` sin aplicar en Supabase. Ver `docs/COMPRAS-IMPORTACIONES.md`.
 - **Mayorista directo:** sin opción de consulta ni sus botones; globo de WhatsApp en la esquina derecha; el pedido se envía con un botón y se cierra por WhatsApp. El menú «Mayorista» del panel muestra el número de solicitudes nuevas. Ver `docs/MAYORISTA-DIRECTO.md`.
+
+# Cambios de alcance del dueño (09/12/2026, entrega, seguimiento y número de compra)
+
+- Pedidos mayoristas: pago y entrega son condiciones separadas. La casilla «Pedido entregado al cliente» (fecha editable, desmarcable, con historial) no avisa ni cambia la etapa. «Finalizados» exige pago completo y entrega; los cancelados o perdidos conservan su sección.
+- Checklist de compra automático por unidades asignadas (✅/🟡/⬜ y porcentaje). Seguimiento interno por despacho desde las asignaciones (compra → producto → asignación → despacho → seguimiento), sin mostrar despachos de otro cliente.
+- Compras con número #N permanente (secuencia), vista compacta con miniaturas y artículos internos (`interno-…`, nunca publicados) para productos de facturas que no están en el catálogo. Migración `0034` sin aplicar en Supabase. Ver `docs/COMPRAS-IMPORTACIONES.md`.
+- Ante posibles duplicados históricos: informar al dueño antes de modificar registros reales.
+

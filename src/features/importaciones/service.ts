@@ -6,6 +6,7 @@ import { paymentTotals } from "@/features/pedidos/service";
 import { senaFor } from "@/features/pedidos/etapas";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { catalog } from "@/content/catalog";
+import { isInternalProduct } from "./internal-articles";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
@@ -478,7 +479,8 @@ export async function receiveParcel(db: Db | Tx, body: unknown, actor: Actor, no
         return conflict("La corrección contradice una llegada o entrega confirmada al cliente. Registrá una incidencia en su pedido.");
       }
     }
-    const releasedStock = a.destination !== "reventa" ? 0 : sh.availableAt !== null && sh.availableAt > now ? 0 : v.accepted;
+    // Un artículo interno (carta suelta, accesorio no publicado) se recibe y conserva su costo, pero no entra al stock de la tienda.
+    const releasedStock = a.destination !== "reventa" || isInternalProduct(item.productId) ? 0 : sh.availableAt !== null && sh.availableAt > now ? 0 : v.accepted;
     const stockDelta = releasedStock - parcel.releasedStock;
     if (stockDelta) {
       const common = { productId: item.productId, reason: `Recepción ${p.id} / ${sh.id}: ${v.reason}`, idempotencyKey: sha(`import:${v.idempotencyKey}`) };

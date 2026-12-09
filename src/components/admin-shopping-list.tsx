@@ -3,7 +3,7 @@ import { getDb } from "@/db/client";
 import { groupShoppingList, shoppingListOrders } from "@/features/importaciones/shopping-list";
 import { listTaobaoSuppliers } from "@/features/admin/taobao-suppliers";
 import { PurchaseForm } from "@/components/purchase-form";
-import { purchaseProducts } from "@/app/admin/compras/products";
+import { purchaseProductOptions } from "@/features/importaciones/internal-articles";
 
 const card = "rounded-xl border border-ink/20 bg-white p-4 sm:p-5";
 const dateOf = (ms: number) => new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(ms);
@@ -74,7 +74,7 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
         <h2 id="borrador-titulo" className="text-lg font-semibold">3. Compra al proveedor</h2>
         <p className="mt-1 text-sm text-ink/75">Una sola compra para todo. Ajustá cantidades si compraste distinto y sumá mercadería para stock propio.</p>
         <div className="mt-3">
-          <PurchaseForm managed products={purchaseProducts()} supplierNames={[...new Set(suppliers.filter((s) => !s.archived).map((s) => s.name))]}
+          <PurchaseForm managed products={await purchaseProductOptions(db)} supplierNames={[...new Set(suppliers.filter((s) => !s.archived).map((s) => s.name))]}
             prefill={{ items: products.map((p) => ({ productId: p.productId, quantity: p.total })), orders: chosen.map((o) => o.inquiryId),
               suggestions: products.flatMap((p) => p.orders.map((o) => ({ productId: p.productId, orderLineId: o.lineId, quantity: o.missing }))) }} />
         </div>

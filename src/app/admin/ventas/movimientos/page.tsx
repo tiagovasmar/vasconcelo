@@ -6,6 +6,8 @@ import { adminProducts } from "@/features/catalog/overrides";
 import { currentRate } from "@/features/fx/service";
 import { cleanReason, listMovements } from "@/features/sales/service";
 import { requireAdmin } from "@/server/admin";
+import { withPurchaseNumbers } from "@/features/importaciones/purchase-number";
+import { purchaseNumbersFor } from "@/features/importaciones/purchase-number-server";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +30,7 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
   const db = getDb();
   const fx = await currentRate(db);
   const [moves, all] = await Promise.all([listMovements(db, { productId: product?.id, kind: kind || undefined, limit: 300 }), adminProducts(db, catalog.products, fx)]);
+  const purchaseNumbers = await purchaseNumbersFor(db, moves.map((m) => m.reason));
   const products: StockProduct[] = all.filter((a) => !catalog.products.find((x) => x.id === a.product.id)?.retired).map((a) => ({ id: a.product.id, sku: a.product.sku, title: a.product.title, stock: a.product.stockQuantity }));
   const href = (k: string) => `/admin/ventas/movimientos?${new URLSearchParams({ ...(product ? { producto: product.id } : {}), ...(k ? { tipo: k } : {}) }).toString()}`;
 
@@ -64,7 +67,7 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
                   <td className="px-3 py-2"><Link href={`/admin/ventas/movimientos?producto=${encodeURIComponent(m.productId)}`} className="block font-medium underline-offset-2 hover:underline">{m.title}</Link><span className="font-mono text-xs text-ink/60">{m.sku}</span></td>
                   <td className={`whitespace-nowrap px-3 py-2 font-semibold ${m.delta < 0 ? "text-vermilion" : "text-emerald"}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
                   <td className="whitespace-nowrap px-3 py-2">{m.stockBefore === null ? "pendiente" : m.stockBefore} → <b>{m.stockAfter}</b></td>
-                  <td className="px-3 py-2">{cleanReason(m.reason)}</td>
+                  <td className="px-3 py-2">{withPurchaseNumbers(cleanReason(m.reason), purchaseNumbers)}</td>
                   <td className="px-3 py-2">{m.userEmail}</td>
                 </tr>
               ))}
