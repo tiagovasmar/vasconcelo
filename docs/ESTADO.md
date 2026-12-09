@@ -1,5 +1,17 @@
 # Estado del proyecto
 
+> **09/12/2026 — PUBLICADO en https://vasconcelo.shop (commit `92e5595`, pedido del dueño «Sí, publicalo»): «Próximamente» solo con unidades libres.**
+> - Se publicó solo esa corrección, aplicada sobre `main`. La tanda de entrega/seguimiento/número de compra (`c5d73f2`) y los cambios del 06/12 (6) siguen sin publicar en `codex/compras-importaciones`.
+> - Sin migraciones ni cambios en la base: solo código. `main` avanzó de `446591f` a `92e5595` sin reescribir historia.
+> - Verificado sin sesión:
+>   - `/proximamente` muestra 6 productos (Aura Seeker, OP-18, FB10, FB01, FB02, FB09) en lugar de 18;
+>   - el inicio dice «Ver todos los próximos ingresos (6)»;
+>   - inicio, sellados, fichas, carrito, mayorista directo y `/api/health` responden 200;
+>   - `/admin/tienda` redirige a ingresar.
+> - Pruebas antes de publicar (sobre `main` + la corrección):
+>   - suite completa 72/73 archivos; `scripts.test.ts` falló por plazo y pasó al repetirlo (3/3);
+>   - tsc y lint sin errores.
+
 > **06/12/2026 (5) — PUBLICADO en https://vasconcelo.shop (commit `75f40d5`, pedido del dueño «subilo»): la tanda (4) completa.** Respaldo verificado `backups/tienda-20261206-215945` (base completa y 34 fotos). Migración `0033` aplicada en Supabase: quedan 34 registradas y `cost_expenses` tiene `currency`, `amount_original_minor` y `manual_original_json`. Se conservan 27 ventas, 25 consultas y 5 gastos de compras. `main` avanzó de `adc9cb1` a `75f40d5` sin reescribir historia.
 > - Verificado sin sesión: inicio, mayorista directo (ya sin «Hacer una consulta»), carrito y `/api/health` responden 200 (`ok`, base `ok`); `/admin/compras` redirige a ingresar; la API de la lista del proveedor sin sesión responde 401.
 > - **No probado en producción:** el panel con la sesión del dueño ni la carga de una factura o lista real.
