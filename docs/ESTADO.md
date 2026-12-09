@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-> **09/12/2026 (2) — «Próximamente» solo con unidades libres (rama `codex/compras-importaciones`, local, sin publicar, sin migración).**
+> **09/12/2026 (2) — «Próximamente» solo con unidades libres. PUBLICADO el 09/12/2026 en `main` como `92e5595`, solo esta corrección y aplicada sobre `main`; la tanda (1) sigue sin publicar.**
 > - Las compras eliminadas ya no cuentan.
 > - Lo que piden los pedidos abiertos sin unidades vinculadas se descuenta. Ver [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md).
 > - Pruebas:
