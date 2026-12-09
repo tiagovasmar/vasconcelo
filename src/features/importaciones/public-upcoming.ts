@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb } from "@/db/client";
 import { storefrontOnce } from "@/features/admin/storefront";
-import { incomingProducts } from "./service";
+import { freeIncomingProducts } from "./free-incoming";
 import { arrivalEstimate } from "@/content/incoming-arrivals";
 
 const dayLabel = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
@@ -14,7 +14,7 @@ export async function publicUpcoming(productId?: string) {
   const settings = await storefrontOnce();
   const result = new Map<string, { traveling: boolean; fromPurchase: boolean; availableAt?: number | null }>();
   if (!settings.upcomingEnabled) return result;
-  for (const [id, incoming] of await incomingProducts(getDb(), productId)) {
+  for (const [id, incoming] of await freeIncomingProducts(getDb(), productId)) {
     if (settings.products[id] !== "ocultar") result.set(id, { traveling: incoming.traveling > 0, fromPurchase: true, availableAt: incoming.availableAt });
   }
   for (const [id, choice] of Object.entries(settings.products)) {

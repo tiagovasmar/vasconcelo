@@ -66,7 +66,7 @@ describe("eliminación recuperable de registros administrativos", () => {
     expect(report.totals.billedMinor).toBe(15000000);
   });
 
-  it("oculta y restaura una compra conservando artículos y stock próximo", async () => {
+  it("oculta y restaura una compra conservando artículos; eliminada no suma stock próximo", async () => {
     const { id } = await createPurchase(db, { supplier: "Proveedor de prueba", currency: "ARS", purchasedAt: at,
       items: [{ productId: "storm-sobre", quantity: 4, unitPriceOriginalMinor: 10000 }], idempotencyKey: "compra-eliminar-prueba" }, actor, at, { managedImport: true });
     const before = await incomingProducts(db);
@@ -74,9 +74,11 @@ describe("eliminación recuperable de registros administrativos", () => {
     expect(await listPurchases(db)).toEqual([]);
     expect(await listPurchases(db, undefined, { archived: true })).toMatchObject([{ id, items: [{ quantity: 4 }] }]);
     expect(await listPurchases(db, id)).toMatchObject([{ id, items: [{ quantity: 4 }] }]);
-    expect(await incomingProducts(db)).toEqual(before);
+    // Corrección del dueño (09/12/2026): una compra eliminada ya no figura en «Próximamente»; al restaurarla vuelve.
+    expect(await incomingProducts(db)).toEqual(new Map());
     await setRecordArchived(db, { kind: "purchase", recordId: id, archived: false }, actor, at + 1);
     expect(await listPurchases(db)).toMatchObject([{ id }]);
+    expect(await incomingProducts(db)).toEqual(before);
     expect(await listPurchases(db, undefined, { archived: true })).toEqual([]);
   });
 

@@ -101,3 +101,15 @@ Entrá a `/admin/compras` para comenzar. En `/proximamente` podés recorrer las 
 
 - En «Armar lista», un producto marcado «Pedido al proveedor» en la ficha del pedido mayorista (se ve tachado) no suma faltante; si todo el pedido está tachado, el pedido no aparece.
 - Los despachos se nombran por destino: «Despacho a Miami» (primer tramo, sale de Japón o de China hacia la casilla) y «Despacho a Argentina». La ficha de la compra pregunta «¿A dónde mandás esta compra?» con los dos botones. El aviso al cliente del primer tramo dice «Salió hacia Miami».
+
+## «Próximamente» solo con lo que no es de nadie (corrección del dueño, 09/12/2026)
+
+- **Problema:** la sección mostraba productos que en realidad ya eran de alguien.
+  - **Compras eliminadas:** sus unidades seguían contando. Así aparecían Inferno X, Mega Brave, 30th Celebration, Abyss Eye, Ruler of the Black Flame y las 151.
+  - **Unidades sin vincular:** las que se compraron para pedidos abiertos, pero todavía no se vincularon a esos pedidos, contaban como libres.
+- **Regla nueva** (`src/features/importaciones/free-incoming.ts`): lo libre se calcula como
+  - lo que viene en compras no eliminadas (stock propio marcado «Próximamente» más las unidades sin asignar);
+  - menos lo que todavía necesitan los pedidos abiertos (mayoristas aprobados y encargos), que es la cantidad menos lo cubierto, con el mismo criterio que «Armar lista».
+- Un producto aparece solo si le queda alguna unidad libre. «Ocultar» y «Mostrar» del panel siguen igual.
+- El panel (`/admin/productos`) sigue mostrando todo lo que viene, sin descontar pedidos; solo deja de contar las compras eliminadas.
+
