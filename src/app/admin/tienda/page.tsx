@@ -10,7 +10,7 @@ import { banners } from "@/content/banners";
 import { getDb } from "@/db/client";
 import { readStorefrontConfig } from "@/features/admin/storefront";
 import { listProducts } from "@/features/catalog/data";
-import { incomingProducts } from "@/features/importaciones/service";
+import { freeIncomingProducts } from "@/features/importaciones/free-incoming";
 import { requireAdmin } from "@/server/admin";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function StorefrontSettingsPage() {
   await requireAdmin("/admin/tienda");
   const db = getDb();
   const [{ config, version }, products, incoming, content, expansions] = await Promise.all([
-    readStorefrontConfig(db), listProducts(), incomingProducts(db), readStoreContent(db), listExpansions(),
+    readStorefrontConfig(db), listProducts(), freeIncomingProducts(db), readStoreContent(db), listExpansions(),
   ]);
   const options = products.filter((p) => !p.retired).map(({ id, title, sku }) => ({ id, title, sku, automatic: incoming.has(id) }))
     .sort((a, b) => Number(b.automatic || Boolean(config.products[b.id])) - Number(a.automatic || Boolean(config.products[a.id])) || a.title.localeCompare(b.title, "es"));

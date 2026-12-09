@@ -639,7 +639,13 @@ export async function importProgress(db: Db) {
 }
 
 /** Proyección pública deliberadamente limitada a producto y cantidad entrante. */
+/**
+ * Unidades que vienen en compras. Una compra ELIMINADA (sin movimientos) no cuenta; una ocultada o archivada con movimientos sí, porque sus
+ * unidades existen (mismo criterio que el informe de gastos). Para la tienda, ver `freeIncomingProducts`.
+ */
 export async function incomingProducts(db: Db, productId?: string, now = Date.now()) {
+  const notDeletedPurchase = sql`not exists (select 1 from admin_record_archives r where r.kind = 'purchase' and r.record_id = ${costPurchases.id}
+    and r.archived_at is not null and r.mode = 'eliminada')`;
   const reconciled = sql`coalesce((select sum(p.released_stock + p.missing + p.damaged) from import_parcels p where p.allocation_id = ${importAllocations.id}), 0)`;
   const expired = sql`coalesce((select sum(${importReservations.quantity}) from ${importReservations}
     inner join import_parcels p on p.id = ${importReservations.sourceParcelId}
@@ -656,11 +662,13 @@ export async function incomingProducts(db: Db, productId?: string, now = Date.no
     .from(importAllocations).innerJoin(costPurchaseItems, eq(importAllocations.itemId, costPurchaseItems.id))
     .innerJoin(costPurchases, eq(costPurchaseItems.purchaseId, costPurchases.id))
     .where(and(eq(importAllocations.destination, "reventa"), or(eq(importAllocations.visibility, "proximamente"), eq(importAllocations.visibility, "preventa")),
-      or(sql`${costPurchases.orderedAt} is not null`, eq(costPurchases.managedImport, true)), productId ? eq(costPurchaseItems.productId, productId) : undefined));
+      or(sql`${costPurchases.orderedAt} is not null`, eq(costPurchases.managedImport, true)), notDeletedPurchase,
+      productId ? eq(costPurchaseItems.productId, productId) : undefined));
   const unassigned = await db.select({ productId: costPurchaseItems.productId,
     quantity: sql<number>`(${costPurchaseItems.quantity} - coalesce((select sum(a.quantity) from import_allocations a where a.item_id = ${costPurchaseItems.id}), 0))::int` })
     .from(costPurchaseItems).innerJoin(costPurchases, eq(costPurchaseItems.purchaseId, costPurchases.id))
-    .where(and(eq(costPurchases.managedImport, true), eq(costPurchases.status, "borrador"), productId ? eq(costPurchaseItems.productId, productId) : undefined));
+    .where(and(eq(costPurchases.managedImport, true), eq(costPurchases.status, "borrador"), notDeletedPurchase,
+      productId ? eq(costPurchaseItems.productId, productId) : undefined));
   const result = new Map<string, { quantity: number; traveling: number; availableAt: number | null }>();
   for (const r of [...rows, ...unassigned.map((row) => ({ ...row, traveling: 0, availableAt: null }))]) {
     if (r.quantity <= 0) continue;

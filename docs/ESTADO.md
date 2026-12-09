@@ -1,5 +1,15 @@
 # Estado del proyecto
 
+> **09/12/2026 (2) — «Próximamente» solo con unidades libres (rama `codex/compras-importaciones`, local, sin publicar, sin migración).**
+> - Las compras eliminadas ya no cuentan.
+> - Lo que piden los pedidos abiertos sin unidades vinculadas se descuenta. Ver [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md).
+> - Pruebas:
+>   - suite completa 73/73 archivos (795 pruebas);
+>   - prueba nueva en `tests/pedidos-entrega-despachos.test.ts`;
+>   - `tests/registros-eliminados.test.ts` se actualizó: una compra eliminada ya no suma «Próximamente» y vuelve a sumar al restaurarla.
+> - Comprobado en la vista ficticia `http://localhost:3164/proximamente`.
+> - Con los datos reales solo se hicieron consultas de lectura.
+
 > **09/12/2026 — Entrega al cliente, checklist automático, seguimiento por despacho, vista compacta de compras, número #N y artículos internos (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md), última sección.
 > - Migración nueva `0034_pedidos_entrega_compras_numero` (tabla `internal_articles`, número de compra con secuencia, entrega al cliente en `order_tracks`). **No aplicada en Supabase.**
 > - Errores corregidos en el informe de gastos: una compra eliminada seguía sumando; el envío e impuestos del tramo a Miami no se contaban; y con envío en el despacho a Argentina se perdía el envío propio de la compra.

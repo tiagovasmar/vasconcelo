@@ -152,3 +152,16 @@ Rama `codex/compras-importaciones`, local, sin publicar. Requiere la migración 
   - Andrea, cobrada y entregada; Diego, cobrado sin entregar; Eva, entregada con saldo;
   - una compra de Samurai con un artículo interno.
 - Capturas: `node scripts/capturas-entrega-despachos.mjs` → `docs/capturas/entrega-despachos/`.
+
+### «Próximamente» solo con lo que no es de nadie (corrección del dueño, 09/12/2026)
+
+- **Problema:** la sección mostraba productos que en realidad ya eran de alguien.
+  - **Compras eliminadas:** sus unidades seguían contando. Así aparecían Inferno X, Mega Brave, 30th Celebration, Abyss Eye, Ruler of the Black Flame y las 151.
+  - **Unidades sin vincular:** las que se compraron para pedidos abiertos, pero todavía no se vincularon a esos pedidos, contaban como libres. Por ejemplo, 14 Aura Seeker sin asignar, mientras los pedidos piden 15 y solo hay 3 vinculadas.
+- **Regla nueva** (`src/features/importaciones/free-incoming.ts`): lo libre se calcula como
+  - lo que viene en compras no eliminadas (stock propio marcado «Próximamente» más las unidades sin asignar);
+  - menos lo que todavía necesitan los pedidos abiertos (mayoristas aprobados y encargos), que es la cantidad menos lo cubierto, con el mismo criterio que «Armar lista».
+- Un producto aparece solo si le queda alguna unidad libre. «Ocultar» y «Mostrar» del panel siguen igual.
+- El panel (`/admin/productos`) sigue mostrando todo lo que viene, sin descontar pedidos. Solo deja de contar las compras eliminadas, igual que el informe de gastos; una compra archivada con movimientos sigue contando.
+- Con los datos reales del 09/12 (solo lectura), quedarían Aura Seeker (2 libres), Dragon Ball FB01, FB02, FB09, FB10 y One Piece OP-18. Storm también tendría 3 libres, pero está oculto desde el panel.
+

@@ -12,6 +12,8 @@ import { matchInvoiceLine } from "@/features/importaciones/factura-samurai";
 import { createInternalArticle, purchaseProductOptions } from "@/features/importaciones/internal-articles";
 import { assignPurchaseUnits, orderLinkedCosts, unassignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
+import { freeIncomingProducts } from "@/features/importaciones/free-incoming";
+import { incomingProducts } from "@/features/importaciones/service";
 import { deletePurchase } from "@/features/importaciones/purchase-delete";
 import { adminSearch, exactRef } from "@/features/admin/buscar";
 import { updateShipmentCosts, updateShipmentMetadata, updateShipmentStatus } from "@/features/pedidos/envios";
@@ -325,3 +327,26 @@ describe("Integridad de costos y gastos (escenario 13)", () => {
     expect(products(await spendingReport(db as never, {}))).toBe(withExtra - 6_000_000);
   });
 });
+
+describe("«Próximamente» de la tienda: solo lo que no es de nadie (corrección del 09/12/2026)", () => {
+  it("descuenta lo que piden los pedidos abiertos sin unidades vinculadas, y no cuenta compras eliminadas", async () => {
+    const free = async () => (await freeIncomingProducts(db as never)).get(CAJA)?.quantity ?? 0;
+    // Compra de 14 cajas sin asignar: sin pedidos, las 14 son libres.
+    const p = await purchase(rmb([{ productId: CAJA, quantity: 14, unitPriceOriginalMinor: 50_000 }]));
+    expect(await free()).toBe(14);
+    // Pedidos que piden 15 y solo 3 vinculadas: las 12 que faltan vincular son de esos pedidos; no queda nada libre.
+    const a = await order("Pide diez (prueba)", [{ productId: CAJA, quantity: 10 }]);
+    await order("Pide cinco (prueba)", [{ productId: CAJA, quantity: 5 }]);
+    await assign(a, CAJA, p.item(), 3);
+    expect(await free()).toBe(0);
+    expect((await incomingProducts(db as never)).get(CAJA)?.quantity).toBe(11); // el total que viene, para el panel, no cambia de criterio
+    // Una segunda compra de 4: libres = 14 + 4 − 3 asignadas − 12 que faltan = 3.
+    const extra = await purchase(rmb([{ productId: CAJA, quantity: 4, unitPriceOriginalMinor: 50_000 }]));
+    expect(await free()).toBe(3);
+    // Eliminada, deja de contar (antes seguía figurando en «Próximamente»).
+    await deletePurchase(db, { purchaseId: extra.id, mode: "eliminar" }, actor, T);
+    expect(await free()).toBe(0);
+    expect((await incomingProducts(db as never)).get(CAJA)?.quantity).toBe(11);
+  });
+});
+
