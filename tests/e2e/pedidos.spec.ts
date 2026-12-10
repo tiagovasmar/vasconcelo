@@ -418,7 +418,7 @@ test("«Avisame cuando vuelva»: consentimiento, sin duplicados, cancelación y 
 });
 
 test("checkout directo exige WhatsApp y registra la seña después de la recepción", async ({ page }) => {
-  await api(ownerPage.request, "/api/admin/mayorista", { action: "tier", productId: "storm-caja", minQty: 1, unitPriceUsdMinor: 8000 });
+  await api(ownerPage.request, "/api/admin/mayorista", { action: "tier", productId: "storm-caja", minQty: 1, unitPriceUsdMinor: 10000 }); // 3 cajas = USD 300, el pedido mínimo
   await api(ownerPage.request, "/api/admin/mayorista", { action: "publish", productId: "storm-caja" });
   const settings = { minBoxes: 3, minUnits: null, minAmountMinor: null, combine: "producto", delayText: "Entre 8 y 15 días", delayFrom: "La seña", refundPeriod: "5 días", cancellationPolicy: "A coordinar con la tienda" };
   expect((await api(ownerPage.request, "/api/admin/mayorista", { action: "rules", ...settings })).ok()).toBe(true);
@@ -447,7 +447,7 @@ test("checkout directo exige WhatsApp y registra la seña después de la recepci
   ownerPage.once("dialog", dialog => dialog.accept());
   await ownerPage.getByRole("button", { name: "Recibí el pedido por WhatsApp" }).click();
   await ownerPage.getByTestId("aprobar-solicitud").getByRole("button", { name: "Aprobar solicitud" }).click();
-  await expect(ownerPage.getByTestId("deposito-mayorista")).toContainText("36.000");
+  await expect(ownerPage.getByTestId("deposito-mayorista")).toContainText("45.000"); // seña del 10% de USD 300 a $1.500
   await go(ownerPage, "/admin/pedidos?tipo=mayorista&saldo=pendientes");
   await expect(ownerPage.getByRole("link", { name: reference, exact: true })).toBeVisible();
 });

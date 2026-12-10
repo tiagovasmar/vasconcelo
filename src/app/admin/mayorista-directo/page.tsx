@@ -33,6 +33,6 @@ export default async function VistaPreviaMayorista() {
   const hero: HeroPhoto[] = HERO.filter((h) => cards.some((c) => c.productId === h.productId)).slice(0, 4).map(({ src, alt }) => ({ src, alt }));
   return (
     <DirectWholesale preview brand={store.name} open={data.open} cards={cards} hero={hero} rules={data.open ? data.rules : null} rate10k={data.open ? data.rate10k : null}
-      policy={{ cancellation: mayorista.cancellationPolicy, payment: mayorista.paymentNote, pickup: PICKUP_ADDRESS, senaPercent: mayorista.senaPercent }} />
+      policy={{ cancellation: mayorista.cancellationPolicy, payment: mayorista.paymentNote, pickup: PICKUP_ADDRESS, senaPercent: mayorista.senaPercent, minUsd: mayorista.minOrderUsdMinor }} />
   );
 }

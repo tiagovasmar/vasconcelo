@@ -8,7 +8,7 @@ import { PICKUP_ADDRESS } from "@/content/checkout-options";
 import { readWholesaleWhatsapp } from "@/features/mayorista/whatsapp";
 
 /**
- * Landing mayorista DIRECTA para quien llega desde reels y anuncios. Pública por enlace, pero fuera del menú, del pie y del sitemap, y `noindex`.
+ * Landing mayorista DIRECTA para quien llega desde reels y anuncios. Pública: desde el 10/12/2026 la enlazan el menú «Mayoristas» y el pie de la tienda; sigue fuera del sitemap y `noindex`.
  * No exige cuenta: los precios son solo los tramos PUBLICADOS y únicamente si el dueño abrió el catálogo. Los importes definitivos los calcula el servidor.
  */
 export const metadata: Metadata = {
@@ -50,7 +50,7 @@ export default async function MayoristaDirecto() {
       rules={data.open ? data.rules : null}
       rate10k={data.open ? data.rate10k : null}
       whatsappUrl={whatsappUrl}
-      policy={{ cancellation: mayorista.cancellationPolicy, payment: mayorista.paymentNote, pickup: PICKUP_ADDRESS, senaPercent: mayorista.senaPercent }}
+      policy={{ cancellation: mayorista.cancellationPolicy, payment: mayorista.paymentNote, pickup: PICKUP_ADDRESS, senaPercent: mayorista.senaPercent, minUsd: mayorista.minOrderUsdMinor }}
     />
   );
 }

@@ -9,6 +9,7 @@ import { kindLabel, languageLabel } from "@/content/labels";
 import type { Language, ProductKind } from "@/content/schema";
 import { transferencia } from "@/content/transferencia";
 import { PICKUP_ADDRESS } from "@/content/checkout-options";
+import { mayorista } from "@/content/politicas";
 import { resolveCustomer } from "@/features/customers/service";
 import { confirmedBoosters } from "@/features/catalog/per-booster";
 import { listAllProducts, listProducts } from "@/features/catalog/data";
@@ -232,12 +233,17 @@ export type DirectQuote = {
   boxes: number; units: number; subtotalArsMinor: number; promotionDiscountMinor: number; totalArsMinor: number; totalUsdMinor: number; depositArsMinor: number | null; balanceArsMinor: number | null;
   /** Lo mismo en USD (moneda de los precios mayoristas). La seña se transfiere en pesos con la cotización del día en que confirmamos el pedido. */
   depositUsdMinor: number | null; balanceUsdMinor: number | null;
-  minBoxes: number | null; missingBoxes: number; ok: boolean; problems: string[];
+  /** Pedido mínimo en USD (centavos) y cuánto falta para llegar. Lo decide el servidor (`mayorista.minOrderUsdMinor`). */
+  minUsdMinor: number; missingUsdMinor: number; ok: boolean; problems: string[];
 };
 
 async function priceDirect(db: Db, lines: Array<{ productId: string; quantity: number }>, now: number) {
-  const priced = await priceWholesale(db, lines, undefined, now);
-  const { rows, rules } = await wholesaleCatalog(db);
+  // En la landing directa el mínimo es un importe en USD (no cajas, unidades ni pesos del panel): se reemplazan esas reglas y se valida acá.
+  const priced = await priceWholesale(db, lines, undefined, now, { minBoxes: null, minUnits: null, minAmountMinor: null });
+  const { rows } = await wholesaleCatalog(db);
+  const minUsd = mayorista.minOrderUsdMinor;
+  const missingUsd = Math.max(0, minUsd - priced.totalUsdMinor);
+  const problems = missingUsd > 0 && lines.length > 0 ? [`El pedido mínimo es de ${formatUSD(minUsd)} (llevás ${formatUSD(priced.totalUsdMinor)}).`, ...priced.problems] : priced.problems;
   const boxes = lines.reduce((n, l) => rows.some((r) => r.productId === l.productId && r.kind === "box") ? n + l.quantity : n, 0);
   const deposit = priced.totalArsMinor > 0 ? senaFor(priced.totalArsMinor, "mayorista", priced.totalUsdMinor) : null;
   const depositUsd = senaUsdFor(priced.totalUsdMinor, "mayorista");
@@ -246,7 +252,7 @@ async function priceDirect(db: Db, lines: Array<{ productId: string; quantity: n
     boxes, units: priced.units, subtotalArsMinor: priced.subtotalArsMinor, promotionDiscountMinor: priced.pricing.promotionDiscountMinor, totalArsMinor: priced.totalArsMinor, totalUsdMinor: priced.totalUsdMinor,
     depositArsMinor: deposit, balanceArsMinor: deposit === null ? null : priced.totalArsMinor - deposit,
     depositUsdMinor: depositUsd, balanceUsdMinor: depositUsd === null ? null : priced.totalUsdMinor - depositUsd,
-    minBoxes: rules.minBoxes ?? null, missingBoxes: rules.minBoxes != null ? Math.max(0, rules.minBoxes - boxes) : 0, ok: priced.ok && lines.length > 0, problems: priced.problems,
+    minUsdMinor: minUsd, missingUsdMinor: missingUsd, ok: priced.ok && lines.length > 0 && missingUsd === 0, problems,
   };
   return { priced, quote };
 }

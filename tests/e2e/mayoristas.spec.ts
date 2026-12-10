@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { go } from "./helpers";
 
-test("la tienda reserva el mayorista para el enlace directo", async ({ page, request }) => {
+test("«Mayoristas» del menú y del pie lleva a la landing mayorista directa (10/12/2026)", async ({ page, request }) => {
   await go(page, "/");
   await expect(page.getByTestId("llamada-mayoristas")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Mayoristas", exact: true })).toHaveCount(0);
+  const links = page.getByRole("link", { name: "Mayoristas", exact: true });
+  await expect(links.first()).toHaveAttribute("href", "/mayorista-directo");
+  await page.getByRole("contentinfo").getByRole("link", { name: "Mayoristas", exact: true }).click();
+  await expect(page).toHaveURL(/\/mayorista-directo$/);
   for (const path of ["/mayoristas", "/mayoristas/catalogo", "/mayoristas/solicitar"]) {
     await go(page, path);
     await expect(page).toHaveURL(/\/mayorista-directo$/);

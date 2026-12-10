@@ -5,7 +5,7 @@ import { resolvedContact, storeContentOnce } from "@/features/admin/storefront-c
 import { getWhatsappNumber } from "@/features/inquiries/config";
 
 const cols = [
-  { title: "Tienda", links: [["/sellados", "Todos los sellados"], ["/sellados?juego=todos&disp=stock", "En stock"], ["/expansiones", "Expansiones"], ["/carrito", "Carrito"]] },
+  { title: "Tienda", links: [["/sellados", "Todos los sellados"], ["/sellados?juego=todos&disp=stock", "En stock"], ["/expansiones", "Expansiones"], ["/mayorista-directo", "Mayoristas"], ["/carrito", "Carrito"]] },
   { title: "Ayuda", links: [["/como-comprar", "Cómo comprar"], ["/como-comprar#envios", "Envíos y retiros"], ["/como-comprar#preguntas", "Preguntas frecuentes"], ["/cuenta", "Mi cuenta"]] },
   { title: "Legal (borrador)", links: [["/privacidad", "Privacidad"], ["/condiciones", "Condiciones"]] },
 ] as const;

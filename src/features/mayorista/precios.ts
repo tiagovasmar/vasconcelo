@@ -232,9 +232,9 @@ export async function quoteWholesalePromotions(db: Db, userId: string, body: unk
  * Cálculo mayorista completo del SERVIDOR (tramos publicados, mínimos de la regla vigente, cotización única del sitio y promociones del canal mayorista).
  * Lo comparten el catálogo de cuentas aprobadas y la landing directa de invitados: quien llama ya verificó el acceso.
  */
-export async function priceWholesale(db: Db, lines: Array<{ productId: string; quantity: number }>, couponCode: string | undefined, now = Date.now()) {
+export async function priceWholesale(db: Db, lines: Array<{ productId: string; quantity: number }>, couponCode: string | undefined, now = Date.now(), ruleOverrides: Partial<WholesaleRules> = {}) {
   const { rows, rules, rate10k } = await wholesaleCatalog(db);
-  const q = quote(rows, rules, lines, rate10k);
+  const q = quote(rows, { ...rules, ...ruleOverrides }, lines, rate10k);
   const pricingInput = q.lines.filter((l) => l.status === "ok").map((l) => ({ productId: l.productId, quantity: l.quantity, unitPriceMinor: l.unitArsMinor!, kind: rows.find((r) => r.productId === l.productId)!.kind as ProductKind }));
   const result = priceCampaigns(pricingInput, priceCart(pricingInput, COMBO_OFF), await listCampaigns(db), { channel: "mayorista", couponCode, rate10k, now });
   const grossUsd = q.lines.reduce((sum, l) => sum + (l.unitUsdMinor ?? 0) * l.quantity, 0);

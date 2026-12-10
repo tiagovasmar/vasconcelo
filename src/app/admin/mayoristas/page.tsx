@@ -66,7 +66,7 @@ export default async function AdminMayoristas() {
 
       <section className={card} aria-labelledby="landing-directa" data-testid="metricas-landing-directa">
         <h2 id="landing-directa" className="text-base font-semibold">Landing mayorista directa · últimos 30 días</h2>
-        <p className="mt-1 text-sm text-ink/75">Enlace público para reels y anuncios (fuera del menú y de buscadores): <Link href="/mayorista-directo" className="font-mono underline">/mayorista-directo</Link>. Sumale <span className="font-mono">?utm_source=instagram&amp;utm_medium=reel&amp;utm_campaign=…</span> para saber de qué video llegó cada pedido. Usa el mismo interruptor y los mismos tramos publicados de arriba.</p>
+        <p className="mt-1 text-sm text-ink/75">Enlace público para reels y anuncios (en el menú «Mayoristas» de la tienda y en el pie; fuera de buscadores): <Link href="/mayorista-directo" className="font-mono underline">/mayorista-directo</Link>. Sumale <span className="font-mono">?utm_source=instagram&amp;utm_medium=reel&amp;utm_campaign=…</span> para saber de qué video llegó cada pedido. Usa el mismo interruptor y los mismos tramos publicados de arriba.</p>
         <dl className="mt-3 grid grid-cols-3 gap-3 text-center">
           <div className="rounded-lg bg-paper-2 p-3"><dt className="text-xs text-ink/75">Consultas</dt><dd className="text-2xl font-bold" data-testid="metrica-consultas">{direct.totals.questions}</dd></div>
           <div className="rounded-lg bg-paper-2 p-3"><dt className="text-xs text-ink/75">Pedidos enviados</dt><dd className="text-2xl font-bold" data-testid="metrica-pedidos">{direct.totals.orders}</dd></div>

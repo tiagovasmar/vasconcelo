@@ -180,3 +180,9 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - Productos y stock: se quitó «Disponible por encargo»; el stock siempre se puede cargar o bajar y la marca vieja se quita sola con stock positivo.
 - Migración `0035` sin aplicar en Supabase. Ver `docs/PEDIDOS.md`.
 
+# Cambios de alcance del dueño (10/12/2026, mayoristas)
+
+- **Reemplaza** «fuera del menú y del pie» de la landing directa: «Mayoristas» del menú y del pie lleva a `/mayorista-directo` (sigue `noindex`).
+- Pedido mínimo de la landing: **USD 300 en total**; todos los productos suman (reemplaza el mínimo de cajas en la landing).
+- La venta mayorista es **únicamente por encargo**, y la landing lo aclara.
+
