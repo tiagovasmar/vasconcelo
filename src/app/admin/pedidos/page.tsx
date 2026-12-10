@@ -19,6 +19,7 @@ import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos
 import { isFullyPaid, LOGISTICS_LABEL, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
 import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
 import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
+import { AdminOrderPrepared } from "@/components/admin-order-prepared";
 import { boughtProgress } from "@/features/pedidos/wholesale-line-checks";
 
 export const dynamic = "force-dynamic";
@@ -168,6 +169,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                         {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{bought.bought}/{bought.total} u. compradas ({bought.percent}%)
                       </Link>
                     </div>}
+                    {!r.cancelled && <div><AdminOrderPrepared endpoint={`/api/admin/pedidos/${r.reference}`} preparedAt={r.preparedAt} editable={!archived} compact /></div>}
                   </td>
                   <td className="max-w-80 p-2 align-top">{kind === "mayorista" ? <>
                     {wholesale && <AdminDispatchLinks links={dispatches.get(r.reference) ?? []} compact />}

@@ -32,7 +32,7 @@ export default async function EditarProducto({ params }: { params: Promise<{ id:
   const p = a.product;
   const customGallery = parseGallery((await loadGalleries(db)).get(id));
   const exps = p.expansionIds.map((e) => catalog.expansions.find((x) => x.id === e)?.name).filter(Boolean);
-  const state: RowState = base.retired ? "retired" : !p.active ? (base.draftNote ? "draft" : "hidden") : p.orderOnly ? "order" : commercialState(p);
+  const state: RowState = base.retired ? "retired" : !p.active ? (base.draftNote ? "draft" : "hidden") : commercialState({ ...p, orderOnly: false });
   const rateLabel = fx.rate10k
     ? `Cotización vigente: ${formatRate(fx.rate10k)} por dólar (${fx.mode === "manual" ? "valor manual" : "dólar blue venta"}${fx.asOf && fx.mode === "auto" ? `, consultada ${ageLabel(nowMs() - fx.asOf)}` : ""}).`
     : "No hay una cotización utilizable: el precio en pesos queda pendiente hasta que se resuelva (ver Cotización).";

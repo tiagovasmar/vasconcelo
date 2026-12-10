@@ -38,6 +38,9 @@ import { CopyButton } from "@/components/copy-button";
 import { stockStateFor } from "@/features/pedidos/stock-comprobante";
 import { boughtProgress, emptyWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { AdminWholesaleDelivery } from "@/components/admin-wholesale-delivery";
+import { AdminOrderPrepared } from "@/components/admin-order-prepared";
+import { AdminOrderFix } from "@/components/admin-order-fix";
+import { orderFixBlock, orderLineLimits } from "@/features/pedidos/correcciones";
 import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
 import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
 import { isFullyPaid } from "@/features/pedidos/estado-mayorista";
@@ -97,6 +100,15 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       discount: inquiryLines.promotionDiscountMinor }).from(inquiryLines).where(eq(inquiryLines.inquiryId, id)),
   ]) : [new Map(), new Map(), []] as const;
   const linePrices = new Map(savedPrices.map(line => [line.id, wholesaleLinePrice(line)]));
+  const fixCurrency: "USD" | "ARS" = track?.agreedUsdMinor != null ? "USD" : "ARS";
+  const [fixBlock, fixLimits] = kind === "mayorista" && !review && track && !track.cancelledAt
+    ? await Promise.all([orderFixBlock(db, id), orderLineLimits(db, items.map((item) => item.lineId))]) : [null, null] as const;
+  const fixLines = fixLimits ? items.map((item) => {
+    const saved = savedPrices.find((line) => line.id === item.lineId);
+    const unit = fixCurrency === "USD" ? saved?.unitPriceUsdMinor ?? null : saved && saved.unitPriceMinor > 0 ? saved.unitPriceMinor : null;
+    const limit = fixLimits.get(item.lineId) ?? { min: 0, removable: true, reasons: [] };
+    return { lineId: item.lineId, productId: item.productId, title: item.title, sku: item.sku, quantity: item.quantity, unit, ...limit };
+  }) : [];
   const progressBought = boughtProgress(productChecks.values());
   const dispatchLinks = kind === "mayorista" && !review ? (await orderDispatchLinks(db, [id])).get(id) ?? [] : [];
   const productSubtotal = { USD: 0, ARS: 0 };
@@ -193,6 +205,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <div className="rounded-lg bg-emerald/10 px-3 py-2 sm:-my-2"><dt className="font-semibold text-emerald">Queda por pagar</dt><dd className="text-lg font-bold" data-testid="mayorista-saldo">{track.cancelledAt ? lostWhole ? "Cerrado por pérdida · ver saldo del cliente" : "Pedido cancelado" : balance === null ? "A confirmar" : summaryMoney(balance, summaryBalanceUsd)}</dd></div>
         </dl>
         {shippingPending && !track.cancelledAt && <p className="mt-2 text-sm text-ink/75">Envío a domicilio pendiente de cotizar.</p>}
+        {!track.cancelledAt && <AdminOrderPrepared endpoint={ep} preparedAt={track.preparedAt} editable={!archived} />}
         {!track.cancelledAt && <AdminWholesaleDelivery endpoint={ep} deliveredAt={track.customerDeliveredAt} version={track.updatedAt} editable={!archived}
           paid={isFullyPaid({ agreedMinor: track.agreedMinor, shippingRequired: directOrder && directDelivery.method === "envio", shippingCostMinor: track.shippingCostMinor, confirmedMinor: totals.confirmedMinor })} />}
         {excess > 0 && <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm" data-testid="mayorista-excedente"><b>Excedente recibido: {formatARS(excess)}.</b> Está incluido en lo cobrado. Revisá si corresponde corregir el total acordado o devolver la diferencia; no se suma automáticamente a la venta ni a la ganancia.</p>}
@@ -282,6 +295,9 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
             })}
           </ul>
         </> : <p className="mt-2 text-sm text-ink/75">Este pedido todavía no tiene productos cargados.</p>}
+        {fixLimits && track && <AdminOrderFix endpoint={ep} version={track.updatedAt} currency={fixCurrency} agreed={fixCurrency === "USD" ? track.agreedUsdMinor : track.agreedMinor}
+          lines={fixLines} blocked={archived ? "El pedido está en Eliminados. Restauralo antes de corregirlo." : fixBlock}
+          products={catalog.products.filter((p) => !p.retired && !p.addonOnly).map((p) => ({ id: p.id, title: p.title, sku: p.sku }))} />}
       </section>}
       {review && <section className={card} data-testid="revision-solicitud-mayorista">
         <h2 className={h2}>{track?.cancelledAt ? "Solicitud rechazada" : awaitingWhatsapp ? "Esperando WhatsApp" : "Revisar solicitud"}</h2>

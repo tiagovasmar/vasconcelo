@@ -516,6 +516,8 @@ export type AdminOrderRow = {
   shippingCostMinor: number | null; shippingRequired: boolean;
   /** Entrega al cliente marcada por el dueño (null = pendiente de entrega). */
   deliveredAt: number | null;
+  /** «Pedido preparado» marcado por el dueño (null = sin preparar). Independiente del pago. */
+  preparedAt: number | null;
   /** Hechos logísticos internos (solo pedidos mayoristas; el resto queda en falso). */
   logistics: LogisticsFacts;
 };
@@ -636,7 +638,7 @@ export async function listOrders(db: Db, opts: { kind?: string; stage?: string; 
     reference: t.inquiryId, kind: t.kind as TrackKind, stage: t.stage, cancelled: t.cancelledAt !== null, createdAt, name,
     phone, rate10k, carrier: t.customerCarrier, tracking: t.customerTrackingNumber, agreedMinor: t.agreedMinor, agreedUsdMinor: t.agreedUsdMinor,
     confirmedMinor: by(pays, t.inquiryId), pendingReceipts: by(recs, t.inquiryId), openIncidents: by(incs, t.inquiryId), failedNotices: by(notices, t.inquiryId),
-    shippingCostMinor: t.shippingCostMinor, shippingRequired: directIds.has(t.inquiryId) && homeDelivery(deliveryJson), deliveredAt: t.customerDeliveredAt,
+    shippingCostMinor: t.shippingCostMinor, shippingRequired: directIds.has(t.inquiryId) && homeDelivery(deliveryJson), deliveredAt: t.customerDeliveredAt, preparedAt: t.preparedAt,
     logistics: withStage(logistics.get(t.inquiryId) ?? { ...NO_LOGISTICS }, t.kind, t.stage),
   }));
 }

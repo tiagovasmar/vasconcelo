@@ -170,3 +170,13 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - Compras con número #N permanente (secuencia), vista compacta con miniaturas y artículos internos (`interno-…`, nunca publicados) para productos de facturas que no están en el catálogo. Migración `0034` sin aplicar en Supabase. Ver `docs/COMPRAS-IMPORTACIONES.md`.
 - Ante posibles duplicados históricos: informar al dueño antes de modificar registros reales.
 
+# Cambios de alcance del dueño (10/12/2026, pedido preparado, corrección y stock)
+
+- Casilla «Pedido preparado» en la lista de pedidos y en el pedido: independiente del pago, de la entrega y de la etapa; no avisa ni mueve nada.
+- «Corregir productos del pedido» (mayorista) en cualquier etapa:
+  - cantidades, precios, quitar y agregar;
+  - sin bajar de lo entregado ni de lo asignado desde compras (las faltantes al recibir no cuentan);
+  - total recalculado, igual o fijado a mano; pagos conservados; historial interno.
+- Productos y stock: se quitó «Disponible por encargo»; el stock siempre se puede cargar o bajar y la marca vieja se quita sola con stock positivo.
+- Migración `0035` sin aplicar en Supabase. Ver `docs/PEDIDOS.md`.
+

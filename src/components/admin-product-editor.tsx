@@ -53,8 +53,9 @@ const label = "block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/
 const btn = "min-h-11 rounded-lg border border-ink/40 bg-white px-3 text-sm font-medium hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40";
 const primary = "min-h-11 rounded-lg bg-emerald px-5 text-sm font-semibold text-paper transition hover:bg-emerald-2 disabled:cursor-not-allowed disabled:opacity-50";
 
-type StockMode = "qty" | "unknown" | "order";
-const modeOf = (d: Pick<EditorData, "stock" | "orderOnly">): StockMode => (d.orderOnly ? "order" : d.stock === null ? "unknown" : "qty");
+type StockMode = "qty" | "unknown";
+// «Solo por encargo» ya no se elige acá (cambio del dueño, 10/12/2026): el stock siempre se puede cargar; al guardar se quita la marca vieja.
+const modeOf = (d: Pick<EditorData, "stock">): StockMode => (d.stock === null ? "unknown" : "qty");
 const sig = (items: GalleryItem[]) => JSON.stringify(items.map((i) => [i.src, i.alt]));
 
 export function AdminProductEditor({ data }: { data: EditorData }) {
@@ -153,7 +154,7 @@ export function AdminProductEditor({ data }: { data: EditorData }) {
       if (t === "") local.stock = "Escribí la cantidad (0 si está agotado) o elegí «cantidad desconocida».";
       else if (!/^\d{1,7}$/.test(t)) local.stock = "El stock debe ser un número entero.";
       else stockValue = Number(t);
-    } else if (mode === "order") stockValue = 0;
+    }
     const maxT = max.trim();
     if (maxT !== "" && !/^\d{1,2}$/.test(maxT)) local.maxPerOrder = "El máximo por pedido es un entero entre 1 y 99, o vacío si no hay tope.";
     if (title.trim().length < 3) local.title = "El título debe tener al menos 3 caracteres.";
@@ -170,7 +171,7 @@ export function AdminProductEditor({ data }: { data: EditorData }) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(isArs ? { priceArsMinor: (arsPesos as number) * 100 } : { priceUsdMinor: parsedUsd }), stock: mode === "unknown" ? null : stockValue, maxPerOrder: maxT === "" ? null : Number(maxT), visible, orderOnly: mode === "order",
+          ...(isArs ? { priceArsMinor: (arsPesos as number) * 100 } : { priceUsdMinor: parsedUsd }), stock: mode === "unknown" ? null : stockValue, maxPerOrder: maxT === "" ? null : Number(maxT), visible, orderOnly: false,
           title: title.trim(), description: description.trim(), acknowledgeDraft: ack, expectedVersion: version,
         }),
       });
@@ -399,10 +400,9 @@ export function AdminProductEditor({ data }: { data: EditorData }) {
               <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="mode" checked={mode === "qty"} onChange={() => setMode("qty")} className="h-5 w-5 accent-emerald" /> {data.packSize ? "Packs en stock" : "Cantidad en stock"}</label>
               <input aria-label={data.packSize ? `Stock disponible — packs de ${data.packSize}` : "Cantidad en stock"} name="stock" inputMode="numeric" autoComplete="off" value={mode === "qty" ? stock : ""} onChange={(e) => setStock(e.target.value)} disabled={mode !== "qty"} placeholder="0 = sin stock" className={field + " !mt-0 max-w-40"} aria-invalid={Boolean(errs.stock)} />
               <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="mode" checked={mode === "unknown"} onChange={() => setMode("unknown")} className="h-5 w-5 accent-emerald" /> Cantidad desconocida (pendiente)</label>
-              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="mode" checked={mode === "order"} onChange={() => setMode("order")} className="h-5 w-5 accent-emerald" /> Disponible por encargo</label>
             </div>
             {errs.stock && <p className="text-xs font-medium text-vermilion">{errs.stock}</p>}
-            <p className="text-xs text-ink/65">Cero es <b>sin stock</b>; «desconocida» es <b>pendiente</b> (no es cero); «por encargo» no se vende de stock: se consulta y se cotiza con la tienda. Un artículo retirado se define por código.</p>
+            <p className="text-xs text-ink/65">Cero es <b>sin stock</b>; «desconocida» es <b>pendiente</b> (no es cero). Sin stock, el producto se puede consultar por encargo igual. Un artículo retirado se define por código.</p>
           </fieldset>
 
           <div>

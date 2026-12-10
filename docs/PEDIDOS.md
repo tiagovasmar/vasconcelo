@@ -130,3 +130,31 @@ En `/admin/pedidos?tipo=mayorista` la lista se divide en dos pestañas **por sal
 4. **Sin pedir al proveedor:** nada de lo anterior.
 
 Los pedidos cancelados siguen la regla del saldo (con la marca «Cancelado» a la vista); no hay una tercera pestaña.
+
+## Pedido preparado y corrección de productos (10/12/2026)
+
+**Pedido preparado** (`src/features/pedidos/preparado.ts`, acción `prepared`):
+- Casilla en cada fila de `/admin/pedidos` (todos los tipos, salvo cancelados) y en el resumen del pedido mayorista.
+- Es una marca del dueño, independiente del pago, de la entrega y de la etapa: un pedido puede estar preparado y sin pagar.
+- Marcar guarda fecha, hora y quién; desmarcar pide confirmación y la borra. Cada cambio queda en el historial interno (sin texto para el cliente).
+- No avisa al cliente, no cambia la etapa ni toca stock, pagos o costos.
+- El destino es explícito (marcar o desmarcar), así que repetirlo no duplica nada.
+- No se marca un pedido cancelado ni uno en Eliminados.
+
+**Corregir productos del pedido** (`src/features/pedidos/correcciones.ts`, acción `fix_lines`, desplegable al final de «Productos del pedido»):
+- Para «no llegó», «me equivoqué» o «faltó algo»: cambiar cantidad o precio unitario, quitar un producto (cantidad 0) o agregar productos del catálogo.
+- Vale en cualquier etapa, también después de la llegada. «Agregar productos al pedido» (ampliación) se sigue usando antes de la salida hacia Argentina.
+- **Mínimos por producto:** no se baja de las unidades entregadas al cliente, de las asignadas desde compras que llegaron o siguen en camino, ni de las de envíos del pedido. Las unidades marcadas como faltantes o dañadas al recibir **no** cuentan.
+  - Si las unidades asignadas no van a llegar, primero se quita la asignación o se registran como faltantes al recibir.
+  - Un producto con registros vinculados (asignaciones, envíos, entregas, pérdidas, sugerencias de compra o costo congelado) no se borra: queda con su mínimo.
+- Un producto que ya está en el pedido no se agrega otra vez: se cambia su cantidad.
+- **Total acordado**, a elección:
+  - «Recalcular con la diferencia», en la moneda del pedido (USD si el total está en dólares); los pesos siguen la relación guardada del pedido. Exige precio en los productos tocados.
+  - «Dejar el total como está».
+  - «Fijar el total nuevo».
+- Los pagos se conservan. Si lo cobrado supera el total nuevo, queda como excedente; no se devuelve ni se descuenta solo.
+- Queda en el historial interno con el antes, el después y el motivo (obligatorio). No avisa al cliente ni mueve stock.
+- Es idempotente por clave y exige la versión del pedido: si cambió en otra pestaña, se pide recargar.
+- No se corrige un pedido cancelado, en Eliminados o con una venta vigente que descontó stock (hoy ningún pedido mayorista real tiene una).
+
+Pruebas: `tests/pedido-preparado-correcciones.test.ts`.

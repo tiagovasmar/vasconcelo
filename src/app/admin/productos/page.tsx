@@ -42,7 +42,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
     const p = a.product;
     const base = catalog.products.find((x) => x.id === p.id)!;
     const exps = expOf(p.expansionIds);
-    const state: RowState = base.retired ? "retired" : !p.active ? (base.draftNote ? "draft" : "hidden") : p.orderOnly ? "order" : commercialState(p);
+    const state: RowState = base.retired ? "retired" : !p.active ? (base.draftNote ? "draft" : "hidden") : commercialState({ ...p, orderOnly: false });
     return {
       id: p.id, sku: p.sku, title: p.title, expansion: exps.map((e) => e.name).join(", ") || "—", kind: kindLabel[p.kind], language: languageLabel[p.language], lang: p.language, game: p.game ?? "pokemon", state,
       lowStock: state !== "retired" && state !== "hidden" && state !== "draft" && isLowStock(p.stockQuantity, Boolean(p.orderOnly), low.threshold), kindId: p.kind, expIds: p.expansionIds,

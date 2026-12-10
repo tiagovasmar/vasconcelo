@@ -246,6 +246,13 @@
       "when": 1796784994404,
       "tag": "0034_pedidos_entrega_compras_numero",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796928223374,
+      "tag": "0035_pedido_preparado",
+      "breakpoints": true
     }
   ]
 }

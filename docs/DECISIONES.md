@@ -208,4 +208,13 @@
     - El origen sale de la moneda solo cuando es inequívoco (RMB → China, JPY → Japón); si no, «Exterior».
   - **Número de compra:** secuencia de PostgreSQL con valor por defecto en la columna (segura con altas simultáneas). Las compras se archivan, nunca se borran del todo, así que el número no se reutiliza.
   - **Artículos internos:** tabla aparte (`internal_articles`) con prefijo `interno-`, fuera del catálogo publicado. Al recibirlos no se libera stock.
+- **Pedido preparado y corrección de productos (10/12/2026).**
+  - **«Preparado»:** columnas propias en `order_tracks` (`prepared_at`, `prepared_by_email`, migración `0035`), igual que la entrega, para no mezclarlo con la etapa ni con el pago. Se marca desde la lista sin versión, porque el destino es explícito y repetirlo no cambia nada.
+  - **Corrección:** reescribe `inquiry_lines` (actualiza, borra o agrega) en vez de sumar renglones de ajuste, para que el checklist, las asignaciones y la lista de compra sigan leyendo cantidades reales.
+    - Un renglón solo se borra si no tiene ningún registro vinculado, por las claves foráneas y para no perder historia; si tiene, baja hasta su mínimo.
+    - Las unidades faltantes o dañadas al recibir no fijan mínimo, porque justamente son las que «no llegaron».
+    - El total se recalcula en la moneda del pedido y los pesos siguen la relación guardada (`agreed_minor / agreed_usd_minor`), como en las ampliaciones.
+- **Stock sin «solo por encargo» (10/12/2026, pedido del dueño).**
+  - La marca `order_only` se conserva en la base y en el código para no tocar la tienda: sin stock, el producto se sigue ofreciendo por encargo.
+  - Deja de bloquear: el panel ya no la ofrece y cargar stock positivo la quita (`writeStock` y `saveProductChange`), dejando constancia en el historial del producto.
 

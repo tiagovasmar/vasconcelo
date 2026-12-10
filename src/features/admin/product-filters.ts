@@ -6,7 +6,6 @@ export const productFilters = [
   { id: "soldout", label: "Sin stock" },
   { id: "low", label: "Stock bajo" },
   { id: "available", label: "Disponibles" },
-  { id: "order", label: "Por encargo" },
   { id: "hidden", label: "Ocultos y borradores" },
   { id: "retired", label: "Retirados" },
   { id: "pending", label: "Disponibilidad a confirmar" },

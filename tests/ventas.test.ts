@@ -309,9 +309,12 @@ describe("entradas y ajustes de stock", () => {
     expect((await listMovements(db))[0].reason).toBe("Edición directa en Productos");
   });
 
-  it("un producto «solo por encargo» no puede recibir stock por esta vía", async () => {
+  it("un producto «solo por encargo» recibe stock igual y pierde la marca; después se puede bajar a 0", async () => {
     await saveProductChange(db, base, "storm-sobre", { orderOnly: true, stock: 0, expectedVersion: 0 }, actor);
-    expect(await code(moveStock(db, { kind: "entrada", productId: "storm-sobre", quantity: 2, reason: "Prueba", idempotencyKey: key() }, actor))).toBe("order_only");
+    expect((await moveStock(db, { kind: "entrada", productId: "storm-sobre", quantity: 2, reason: "Prueba", idempotencyKey: key() }, actor)).stockAfter).toBe(2);
+    const [row] = await db.select().from(productOverrides).where(eq(productOverrides.productId, "storm-sobre"));
+    expect(row.orderOnly).toBe(false);
+    expect((await moveStock(db, { kind: "ajuste", productId: "storm-sobre", newQuantity: 0, reason: "Conteo", idempotencyKey: key() }, actor)).stockAfter).toBe(0);
   });
 });
 

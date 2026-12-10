@@ -162,7 +162,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
     let skipped = 0;
     for (const r of chosen) {
       const cur = parseStock(draftOf(r).stock);
-      if (r.orderOnly || cur === undefined) {
+      if (cur === undefined) {
         skipped++;
         continue;
       }
@@ -170,7 +170,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
       set(r, { stock: String(Math.min(next, 1_000_000)) });
       done++;
     }
-    setBMsg({ ok: done > 0, text: `Stock aplicado a ${done} ${done === 1 ? "fila" : "filas"}${skipped ? ` (se omitieron ${skipped}: por encargo o con un valor inválido)` : ""}. Revisá y pulsá «Guardar» para confirmar.` });
+    setBMsg({ ok: done > 0, text: `Stock aplicado a ${done} ${done === 1 ? "fila" : "filas"}${skipped ? ` (se omitieron ${skipped}: con un valor inválido)` : ""}. Revisá y pulsá «Guardar» para confirmar.` });
   }
   function applyBulkPrice() {
     let fixed: number | null = null;
@@ -349,7 +349,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
                       {shownArs !== null ? <>{priceEdited && "→ "}{formatARS(shownArs)}</> : <span className="text-xs font-normal text-ink/70">{!isArs && (priceEdited ? parsedUsd !== null : r.usdMinor !== null) ? "Sin cotización" : "Pendiente"}</span>}
                     </td>
                     <td className={cell}>
-                      <input form={formId} aria-label={(r.packSize ? "Stock disponible — packs de " + r.packSize : "Stock") + ": " + r.title} name="stock" inputMode="numeric" autoComplete="off" value={r.orderOnly ? "" : d.stock} disabled={locked || r.orderOnly || busy[r.id]} onChange={(e) => set(r, { stock: e.target.value })} placeholder="—" className={field} data-testid="input-stock" />
+                      <input form={formId} aria-label={(r.packSize ? "Stock disponible — packs de " + r.packSize : "Stock") + ": " + r.title} name="stock" inputMode="numeric" autoComplete="off" value={d.stock} disabled={locked || busy[r.id]} onChange={(e) => set(r, { stock: e.target.value })} placeholder="—" className={field} data-testid="input-stock" />
                     </td>
                     <td className={cell}>
                       <span className={"inline-block rounded-full px-2 py-0.5 text-[.68rem] font-semibold ring-1 " + info.cls} data-testid="estado" title={info.help}>{info.label}</span>

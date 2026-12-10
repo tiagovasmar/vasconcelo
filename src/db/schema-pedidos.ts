@@ -81,6 +81,9 @@ export const orderTracks = pgTable("order_tracks", {
   /** Entrega del pedido al cliente marcada por el dueño (independiente del pago y de la etapa). null = pendiente de entrega. */
   customerDeliveredAt: ms("customer_delivered_at"),
   customerDeliveredByEmail: text("customer_delivered_by_email"),
+  /** «Pedido preparado» (armado para entregar o despachar): marca del dueño, independiente del pago, de la entrega y de la etapa. */
+  preparedAt: ms("prepared_at"),
+  preparedByEmail: text("prepared_by_email"),
   createdAt: ms("created_at").notNull(),
   updatedAt: ms("updated_at").notNull(),
 });

@@ -116,9 +116,13 @@ describe("valores del panel sobre el catálogo por código", () => {
     expect(b.changed).toContain("order_only");
   });
 
-  it("«solo por encargo» con stock disponible se rechaza", async () => {
-    await expect(saveProductChange(db, base, "storm-pack5", edit({ orderOnly: true, stock: 4 }), actor)).rejects.toThrow(/por encargo/i);
-    expect((await loadOverrides(db)).size).toBe(0);
+  it("cargar stock a un producto «solo por encargo» le quita la marca (el stock nunca queda bloqueado)", async () => {
+    await saveProductChange(db, base, "storm-pack5", edit({ orderOnly: true, stock: 0 }), actor, 10);
+    expect((await loadOverrides(db)).get("storm-pack5")!.orderOnly).toBe(true);
+    await saveProductChange(db, base, "storm-pack5", edit({ stock: 4, expectedVersion: 10 }), actor, 11);
+    const row = (await loadOverrides(db)).get("storm-pack5")!;
+    expect(row.stockQuantity).toBe(4);
+    expect(row.orderOnly).toBe(false);
   });
 
   it("un precio en ARS cargado antes (legado) no rige ni se convierte: queda como dato anterior", async () => {

@@ -192,9 +192,8 @@ export async function saveProductChange(db: Db, base: Product[], productId: stri
       title: edit.title === undefined ? before.title : edit.title && edit.title !== p.title ? edit.title : null,
       description: edit.description === undefined ? before.description : edit.description && edit.description !== p.description ? edit.description : null,
     };
-    if (after.orderOnly && after.stockQuantity !== null && after.stockQuantity > 0) {
-      throw new AdminError(400, "invalid_input", "Un producto «solo por encargo» no puede tener stock disponible: dejá el stock en 0 o vacío, o desmarcá «por encargo».");
-    }
+    // Cargar stock a un producto que venía marcado «solo por encargo» le quita la marca: el stock nunca queda bloqueado (cambio del dueño, 10/12/2026).
+    if (after.orderOnly && after.stockQuantity !== null && after.stockQuantity > 0) after.orderOnly = false;
     const changedKeys = (Object.keys(after) as Array<keyof Values>).filter((k) => before[k] !== after[k]);
     if (!changedKeys.length) return { changed: [], version };
     if (p.draftNote && after.visible && !before.visible && !edit.acknowledgeDraft) {
@@ -239,6 +238,8 @@ export async function writeStock(tx: Tx, p: Product, row: OverrideRow | undefine
   if (!Number.isInteger(after) || after < 0) throw new AdminError(400, "invalid_input", "El stock no puede ser negativo.");
   const before = row ? row.stockQuantity : defaultStock(p);
   const wasOrderOnly = row?.orderOnly ?? p.orderOnly;
+  // Con stock disponible, la marca vieja «solo por encargo» se quita siempre: nunca bloquea entradas ni ajustes.
+  enableStock = enableStock || (after > 0 && Boolean(wasOrderOnly));
   const stamp = Math.max(now, (row?.updatedAt ?? 0) + 1);
   if (row) await tx.update(productOverrides).set({ stockQuantity: after, ...(enableStock ? { orderOnly: false } : {}), updatedAt: stamp, updatedByEmail: actor.email }).where(eq(productOverrides.productId, p.id));
   else {

@@ -429,10 +429,8 @@ export async function moveStockInTransaction(tx: Tx, input: StockMoveInput, acto
       if (correctionDelta !== undefined && (stock === null || after < 0)) throw new SaleError(409, "stock_pending", "La corrección supera el stock contado. Revisá los movimientos antes de corregir.");
       if (stock === after) throw new SaleError(400, "invalid_input", "El stock ya es esa cantidad: no hay nada que ajustar.");
     }
-    const orderOnly = row ? row.orderOnly : Boolean(p.orderOnly);
-    if (orderOnly && after > 0 && !enableImportStock) throw new SaleError(409, "order_only", "Este producto está marcado «solo por encargo»: desmarcalo en Productos antes de cargarle stock.");
     const label = input.kind === "entrada" ? "entrada" : "ajuste";
-    const w = await writeStock(tx, p, row, after, actor, `${actor.email} (${label} de stock)`, now, enableImportStock && input.kind === "entrada");
+    const w = await writeStock(tx, p, row, after, actor, `${actor.email} (${label} de stock)`, now, (enableImportStock && input.kind === "entrada") || after > 0);
     await tx.insert(stockMovements).values({ productId: p.id, sku: p.sku, title: row?.title ?? p.title, kind: input.kind, delta: after - (stock ?? 0), stockBefore: stock, stockAfter: after, reason: `${input.reason} ${mark}`, saleId: null, userId: actor.id, userEmail: actor.email, createdAt: w.version });
     return { stockBefore: stock, stockAfter: after, replayed: false };
   } catch (e) {

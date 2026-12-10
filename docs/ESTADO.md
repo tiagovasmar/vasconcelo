@@ -1,5 +1,17 @@
 # Estado del proyecto
 
+> **10/12/2026 — «Pedido preparado», corrección de productos dentro del pedido y stock sin bloqueo «solo por encargo» (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [PEDIDOS.md](PEDIDOS.md), última sección.
+> - **Pedido preparado:** casilla en cada fila de la lista de pedidos y en el resumen del pedido. Es independiente del pago (preparado y sin pagar es válido), de la entrega y de la etapa; queda en el historial interno y no avisa al cliente.
+> - **Corregir productos del pedido** (pedido mayorista → Productos): cambiar cantidades o precios, quitar productos y agregar los que faltaron, en cualquier etapa (también después de la llegada). No baja de lo entregado ni de lo asignado desde compras; las unidades marcadas como faltantes o dañadas al recibir no cuentan. El total se recalcula, se deja igual o se fija a mano; los pagos se conservan.
+> - **Stock:** se quitó la opción «Disponible por encargo» del editor y el filtro «Por encargo». El stock siempre se puede cargar o bajar; con stock positivo la marca vieja se quita sola, y sin stock el producto se sigue consultando por encargo.
+> - Migración nueva `0035_pedido_preparado` (`order_tracks.prepared_at`, `prepared_by_email`). **No aplicada en Supabase** (tampoco la `0034`).
+> - Pruebas:
+>   - nueva `tests/pedido-preparado-correcciones.test.ts` (7);
+>   - `tests/admin.test.ts` y `tests/ventas.test.ts` se actualizaron con la regla nueva de «por encargo»;
+>   - suite completa 73/74 archivos. La única falla fue de `tests/pedidos.test.ts`: el número de pedido sorteado contenía «CBU». Es una prueba que falla al azar y no tiene relación con este cambio; repetida, pasó 25/25;
+>   - tsc sin errores.
+> - Capturas de escritorio y celular en `docs/capturas/preparado-correcciones/` (script `scripts/capturas-preparado-correcciones.mjs`), tomadas de la vista ficticia `http://localhost:3164`.
+
 > **09/12/2026 (2) — «Próximamente» solo con unidades libres. PUBLICADO el 09/12/2026 en `main` como `92e5595`, solo esta corrección y aplicada sobre `main`; la tanda (1) sigue sin publicar.**
 > - Las compras eliminadas ya no cuentan.
 > - Lo que piden los pedidos abiertos sin unidades vinculadas se descuenta. Ver [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md).
