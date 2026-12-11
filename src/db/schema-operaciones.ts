@@ -207,3 +207,73 @@ export const cardMatches = pgTable("card_matches", {
   uniqueIndex("card_matches_one_confirmed").on(t.chargeId).where(sql`${t.decision} = 'confirmado' and ${t.undoneAt} is null`),
   index("card_matches_cycle_idx").on(t.cycleId),
 ]);
+
+/* ---------- Lectura automática con IA (migración 0036) ----------
+ * El dueño manda a leer una captura o PDF ya guardado en el almacén privado; el proveedor (Claude Haiku 5.5, de Anthropic) devuelve PROPUESTAS.
+ * Una propuesta no es un cargo ni un gasto: no toca la conciliación, la caja, los costos ni los saldos hasta que el dueño la confirma.
+ * Al confirmar se crea el cargo en el ciclo (con la marca «personal» si no es del negocio) y, solo si tildó «Figura en costos»,
+ * el gasto con el circuito existente e idempotente («Registrar este gasto»). */
+export const cardAiReadings = pgTable("card_ai_readings", {
+  id: text("id").primaryKey(),
+  cycleId: text("cycle_id").notNull().references(() => cardCycles.id),
+  fileId: text("file_id").notNull().references(() => cardCycleFiles.id),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  /** ok | error */
+  status: text("status").notNull(),
+  error: text("error"),
+  /** Observaciones generales del lector (por ejemplo «la captura está cortada»). */
+  notes: text("notes"),
+  /** Totales que el lector vio impresos en el resumen (para avisar si faltan filas). */
+  statementTotalArsMinor: ms("statement_total_ars_minor"),
+  statementTotalUsdMinor: ms("statement_total_usd_minor"),
+  inputTokens: integer("input_tokens"),
+  outputTokens: integer("output_tokens"),
+  /** Lectura reemplazada por otra del mismo archivo: sus propuestas pendientes quedan descartadas. */
+  supersededAt: ms("superseded_at"),
+  createdAt: ms("created_at").notNull(),
+  createdByEmail: text("created_by_email").notNull(),
+}, (t) => [
+  index("card_ai_readings_cycle_idx").on(t.cycleId),
+  check("card_ai_readings_status_check", sql`${t.status} in ('ok', 'error')`),
+]);
+
+export const cardAiProposals = pgTable("card_ai_proposals", {
+  id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+  readingId: text("reading_id").notNull().references(() => cardAiReadings.id),
+  cycleId: text("cycle_id").notNull().references(() => cardCycles.id),
+  position: integer("position").notNull(),
+  /** consumo | cuota | devolucion | impuesto | comision | saldo_anterior | pago (como card_charges) */
+  kind: text("kind").notNull(),
+  occurredOn: text("occurred_on"),
+  postedOn: text("posted_on"),
+  description: text("description").notNull(),
+  merchant: text("merchant"),
+  installmentNo: integer("installment_no"),
+  installmentTotal: integer("installment_total"),
+  /** Importe firmado en centavos (null si el lector no pudo leerlo: nunca se completa por aproximación). */
+  amountMinor: ms("amount_minor"),
+  currency: text("currency").notNull(),
+  /** alta | media | baja */
+  confidence: text("confidence").notNull(),
+  doubt: text("doubt"),
+  /** Sugerencia del lector (el dueño decide). */
+  suggestedCategory: text("suggested_category"),
+  /** pendiente | confirmada | descartada */
+  status: text("status").notNull().default("pendiente"),
+  business: boolean("business"),
+  inCosts: boolean("in_costs"),
+  category: text("category"),
+  chargeId: integer("charge_id").unique().references(() => cardCharges.id),
+  expenseId: text("expense_id").references(() => accountingExpenses.id),
+  discardReason: text("discard_reason"),
+  decidedAt: ms("decided_at"),
+  decidedByEmail: text("decided_by_email"),
+}, (t) => [
+  index("card_ai_proposals_cycle_idx").on(t.cycleId),
+  uniqueIndex("card_ai_proposals_position").on(t.readingId, t.position),
+  check("card_ai_proposals_currency_check", sql`${t.currency} in ('ARS', 'USD')`),
+  check("card_ai_proposals_status_check", sql`${t.status} in ('pendiente', 'confirmada', 'descartada')`),
+  check("card_ai_proposals_confidence_check", sql`${t.confidence} in ('alta', 'media', 'baja')`),
+  check("card_ai_proposals_costs_check", sql`${t.inCosts} is not true or ${t.business} is true`),
+]);

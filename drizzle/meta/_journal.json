@@ -253,6 +253,13 @@
       "when": 1796928223374,
       "tag": "0035_pedido_preparado",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796949513994,
+      "tag": "0036_conciliacion_ia",
+      "breakpoints": true
     }
   ]
 }

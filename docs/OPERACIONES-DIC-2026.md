@@ -64,7 +64,32 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin serv
 - La comparación «Mis gastos registrados | Cargos de la tarjeta | Estado» sugiere vínculos por moneda, importe (exacto, cuota × N o ±10%), fecha y concepto, siempre con el motivo. Lo ambiguo queda pendiente.
 - Importar, confirmar, rechazar, deshacer, marcar como personal o descartar **solo cambian la conciliación**.
 - La única acción que crea un gasto es **«Registrar este gasto»**: es idempotente por cargo y lo carga en la cuenta Tarjeta de crédito.
-- **No hay OCR ni IA:** ninguna imagen se envía a un proveedor externo. Las capturas se guardan como respaldo y las filas se escriben o pegan a mano (o desde el CSV). Si más adelante se quiere OCR, hay que elegir un proveedor y aceptar que las imágenes salgan del sitio.
+- ~~No hay OCR ni IA~~ — **reemplazado el 10/12/2026:** el dueño eligió la lectura con IA (Claude Haiku 5.5, de Anthropic) y aceptó que los archivos que manda a leer salgan hacia ese proveedor. Ver la sección 5 bis. La carga a mano y el CSV siguen igual.
+
+## 5 bis. Lectura con IA del resumen (10/12/2026, rama `feature/conciliacion-ia`, sin publicar)
+- **Pedido del dueño:** subir capturas, PDF o cualquier comprobante del resumen y que la IA arme los asientos con lo que pagó; después él tilda cuáles son gastos del negocio y cuáles figuran en los costos.
+- **Proveedor:** Claude Haiku 5.5 (`claude-haiku-5-5`), de Anthropic. Lo eligió el dueño el 10/12/2026 frente a Opus 5.5 por costo (USD 0,10 / 0,50 por millón de tokens de entrada / salida con avisos de hasta 100 mil tokens). Lee imágenes PNG/JPG/WEBP, PDF y CSV/texto con el SDK oficial (`@anthropic-ai/sdk`) y salida estructurada.
+- **Clave:** solo como variable de entorno `ANTHROPIC_API_KEY` en Netlify. El código no la guarda ni la muestra. Sin clave, el botón «Leer con IA» queda desactivado con el aviso y todo lo demás funciona como antes.
+- **Qué sale de la tienda:** solo el archivo sobre el que el dueño aprieta «Leer con IA» (o «Volver a leer», que pide confirmación). Nada se envía solo. Un archivo ya leído no se reenvía.
+- **Lectura = propuestas.** Cada lectura (`card_ai_readings`) guarda modelo, tokens, notas y los totales impresos que vio. Sus filas (`card_ai_proposals`) son propuestas: no son cargos ni gastos y no tocan la conciliación, la caja, los costos ni los saldos.
+  - Lo ilegible queda vacío y con «Dudosa: completá vos». Los importes se reciben como texto decimal y cualquier forma rara se rechaza: **nunca se aproxima**.
+  - Las secuencias de 12 o más dígitos se tapan («[número omitido]»): no se guardan números de tarjeta.
+  - Si el total impreso que leyó la IA no coincide con la suma de sus propuestas, se avisa (puede faltar una página).
+  - Si ya hay un cargo igual en el ciclo, la propuesta se marca y no se confirma sin tildar «es otro cargo real» (o se descarta).
+  - Si ya hay un gasto registrado con el mismo importe y fecha cercana (±3 días), se avisa para no cargarlo dos veces.
+- **Lo que tilda el dueño en cada propuesta** (puede corregir fecha, concepto, comercio, cuota, importe, moneda y tipo antes):
+  - **«¿Gasto del negocio?» No** → el cargo queda en el ciclo como personal. No es gasto ni costo.
+  - **Sí, sin «Figura en los costos»** → el cargo queda como del negocio sin crear un gasto. Sirve, por ejemplo, para algo ya cargado en Compras o en otro gasto: se vincula en la comparación.
+  - **Sí + «Figura en los costos»** (con categoría; en dólares, además los pesos que representa) → se crea el gasto con el **mismo circuito idempotente de «Registrar este gasto»**. Confirmar dos veces no crea otro gasto.
+  - **Descartar** → la propuesta queda como historia y no se registra nada.
+- **Corregir algo ya confirmado:** se hace con las herramientas de siempre de la comparación (marcar personal, descartar la fila, deshacer el vínculo). Como antes, el gasto creado queda en Contabilidad hasta que se anule allí.
+- **Límites reales:**
+  - Una lectura tiene un tope de 24 s, por el límite de las funciones de Netlify. Un PDF largo conviene subirlo en partes (una captura por página).
+  - La IA puede equivocarse: por eso todo pasa por la bandeja.
+  - **No se probó contra el proveedor real:** no hay clave en el entorno de desarrollo. Las pruebas y la vista local usan un lector simulado.
+- **Vista local:** `PREVIEW_TARJETAS_IA=1` agrega una tarjeta ficticia con una captura ya leída por el lector SIMULADO (`LECTOR_IA_SIMULADO=1`, que no funciona en Netlify ni en producción). La vista previa anula `ANTHROPIC_API_KEY`, así que nunca llama al proveedor.
+- **Migración `0036_conciliacion_ia`:** aditiva (dos tablas nuevas con RLS y sin permisos para `anon`/`authenticated`). **No aplicada en Supabase.**
+- **Pruebas:** `tests/conciliacion-ia.test.ts` (14), con el proveedor simulado. Capturas en `docs/capturas/conciliacion-ia/`.
 
 ## Migración 0030
 - Es solo aditiva: tablas de líneas de despacho, contenido de tienda (`admin_settings`), cobros, comprobantes, planes de cobro, cuentas, detalles de gastos, transferencias, tarjetas, ciclos, archivos, importaciones, cargos y vínculos.

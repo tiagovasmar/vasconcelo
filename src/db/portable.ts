@@ -94,6 +94,8 @@ export const TABLES: TableSpec[] = [
   { name: "card_imports", pk: ["id"], optional: true },
   { name: "card_charges", pk: ["id"], identity: "id", optional: true },
   { name: "card_matches", pk: ["id"], identity: "id", optional: true },
+  { name: "card_ai_readings", pk: ["id"], optional: true },
+  { name: "card_ai_proposals", pk: ["id"], identity: "id", optional: true },
   { name: "import_allocations", pk: ["id"], identity: "id", optional: true },
   { name: "import_parcels", pk: ["id"], identity: "id", optional: true },
   { name: "import_receipts", pk: ["operation_key"], optional: true },

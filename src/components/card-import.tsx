@@ -73,9 +73,9 @@ export function CardImport({ cycleId }: { cycleId: string }) {
     <h2 id="h-cargar" className="text-lg font-semibold">Cargar el resumen</h2>
     <div className="mt-3 grid gap-4 lg:grid-cols-2">
       <div>
-        <p className="text-sm font-semibold">1. Capturas del resumen (opcional, respaldo privado)</p>
+        <p className="text-sm font-semibold">1. Capturas o PDF del resumen (respaldo privado)</p>
         <input type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" className="mt-1 block text-sm" onChange={(e) => upload(e.target.files)} aria-label="Subir capturas del resumen" />
-        <p className="mt-1 text-xs text-ink/70">No se leen automáticamente (no hay OCR configurado). Podés subir varias; una captura repetida no se duplica.</p>
+        <p className="mt-1 text-xs text-ink/70">Quedan guardadas en privado. Para que la IA proponga los asientos, usá «Leer con IA» en la bandeja de abajo. Una captura repetida no se duplica.</p>
         {uploads.length > 0 && <ul className="mt-1 text-xs" role="status">{uploads.map((u) => <li key={u}>{u}</li>)}</ul>}
       </div>
       <div>

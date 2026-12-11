@@ -32,6 +32,8 @@ async function main() {
     MAIL_DIR: path.join(dir, "mail"), RECEIPTS_DIR: path.join(dir, "receipts"), UPLOADS_DIR: path.join(dir, "uploads"),
     DEV_PEDIDOS_PASSWORD_FILE: path.join(dir, "clientes.txt"), DEV_ADMIN_PASSWORD_FILE: path.join(dir, "admin.txt"),
     NEXT_DIST_DIR: `.next-preview-pedidos-${suffix}`, WHATSAPP_NUMBER: process.env.PREVIEW_WHATSAPP_NUMBER ?? "", CATALOG_FIXTURE: "",
+    // Lectura con IA: en la vista ficticia SIEMPRE el lector simulado; nunca se usa una clave real ni se envía nada al proveedor.
+    ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", LECTOR_IA_SIMULADO: "1",
   });
   fs.writeFileSync(path.join(dir, "acceso.txt"), `Vista previa FICTICIA: http://localhost:${port}\nCliente: ana.prueba@example.com\nMayorista aprobada: marta.prueba@example.com\nContraseña clientes: clientes.txt\nAdministrador: ${env.ADMIN_EMAIL}\nContraseña admin: admin.txt\nBase nueva descartable; ninguna condición es comercial real.\n`);
   const run = (args: string[]) => new Promise<void>((resolve, reject) => {
@@ -44,6 +46,8 @@ async function main() {
     await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-pedidos.ts"]);
     // PREVIEW_COMPRAS_ESCENARIO=1: suma el escenario ficticio de Compras (lista de compra, asignaciones, despacho de 14 u., avisos de costo).
     if (process.env.PREVIEW_COMPRAS_ESCENARIO === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-compras-escenario.ts"]);
+    // PREVIEW_TARJETAS_IA=1: suma una tarjeta ficticia con una captura ya leída por el lector simulado (bandeja de propuestas).
+    if (process.env.PREVIEW_TARJETAS_IA === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-tarjetas-ia-escenario.ts"]);
     // PREVIEW_PEDIDOS_DEV=1: misma base descartable, pero con `next dev` (recarga en caliente) para iterar sin compilar cada vez.
     if (process.env.PREVIEW_PEDIDOS_DEV === "1") {
       console.log(`Vista previa FICTICIA (desarrollo): http://localhost:${port}. Accesos solo en ${path.join(dir, "acceso.txt")}`);

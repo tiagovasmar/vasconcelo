@@ -186,3 +186,9 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - Pedido mínimo de la landing: **USD 300 en total, ADEMÁS del mínimo de cajas del panel** (se exigen los dos; evita, por ejemplo, 3 cajas Slim por USD 150).
 - La venta mayorista es **únicamente por encargo**, y la landing lo aclara.
 
+
+# Cambios de alcance del dueño (10/12/2026, lectura con IA en la conciliación de tarjeta)
+
+- **Reemplaza** «Sin OCR/IA» del 05/12 solo para la conciliación de tarjeta. El dueño eligió **Claude Haiku 5.5** (Anthropic) y aceptó que los archivos que manda a leer se envíen a ese proveedor. La clave va solo como `ANTHROPIC_API_KEY` en Netlify; sin clave, la lectura queda desactivada.
+- La IA solo deja **propuestas** (no tocan la conciliación ni la contabilidad). En cada una, el dueño tilda «¿Gasto del negocio?» (No → cargo personal) y «Figura en los costos». Solo esta última crea el gasto con «Registrar este gasto», que es idempotente. Nada se envía al proveedor sin que el dueño apriete «Leer con IA». Nunca se aproxima un importe ni se guarda un número de tarjeta.
+- Migración `0036` sin aplicar en Supabase. Ver `docs/OPERACIONES-DIC-2026.md`, sección 5 bis.

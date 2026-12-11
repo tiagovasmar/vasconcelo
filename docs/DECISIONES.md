@@ -218,3 +218,12 @@
   - La marca `order_only` se conserva en la base y en el código para no tocar la tienda: sin stock, el producto se sigue ofreciendo por encargo.
   - Deja de bloquear: el panel ya no la ofrece y cargar stock positivo la quita (`writeStock` y `saveProductChange`), dejando constancia en el historial del producto.
 
+
+## Lectura con IA en la conciliación de tarjeta (10/12/2026)
+- **Proveedor y modelo:** Claude Haiku 5.5 (`claude-haiku-5-5`) por elección del dueño (más barato que Opus 5.5). Se usa el SDK oficial `@anthropic-ai/sdk` con `messages.parse` y salida estructurada (Zod). `effort: "low"`, `maxRetries: 0` y tope de 24 s para entrar en el límite de las funciones de Netlify. Sin respaldo automático ante un rechazo: Haiku no tiene `fallbacks` del lado del servidor, así que el rechazo se informa y se carga a mano.
+- **Clave fuera del código:** `ANTHROPIC_API_KEY` solo como variable de entorno. `getStatementReader()` devuelve `null` sin clave, y el servidor responde 503 «no configurado» sin enviar nada.
+- **Propuestas separadas de los cargos:** tablas nuevas (`card_ai_readings`, `card_ai_proposals`) en vez de escribir directo en `card_charges`. Así se conserva la regla de 0030 («importar no toca la contabilidad») y se puede descartar o releer sin dejar rastros en la conciliación.
+- **Dos tildes:** «del negocio» se guarda en el cargo con la marca `personal` que ya existía. «Figura en costos» decide si se llama a `registerExpenseFromCharge`, el único camino que crea un gasto, idempotente por cargo. El cargo se crea en una transacción y el gasto después, también idempotente: si se corta en el medio, reconfirmar completa lo que falta sin duplicar.
+- **Importes como texto decimal:** el modelo devuelve `"12450.50"` y el servidor lo convierte con una expresión estricta. Lo que no encaja queda vacío; no se usan flotantes ni se aproxima.
+- **Contra la inyección de instrucciones:** el aviso de sistema indica que el contenido del archivo es un dato. Además, la salida solo puede crear propuestas que el dueño revisa.
+- **Lector simulado** (`LECTOR_IA_SIMULADO=1`) solo para la vista local descartable: se desactiva con `NETLIFY=true` o `CONTEXT=production`, y la vista previa vacía `ANTHROPIC_API_KEY`.

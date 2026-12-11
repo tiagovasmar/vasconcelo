@@ -1,5 +1,20 @@
 # Estado del proyecto
 
+> **10/12/2026 (4) — Lectura con IA en Contabilidad → «Conciliación de tarjeta por ciclo» (rama `feature/conciliacion-ia`, local, SIN publicar, sin push).** Detalle en [OPERACIONES-DIC-2026.md](OPERACIONES-DIC-2026.md), sección 5 bis.
+> - El dueño eligió **Claude Haiku 5.5** (Anthropic) y aceptó que los archivos que manda a leer se envíen a ese proveedor.
+> - Cómo funciona:
+>   - «Leer con IA» sobre una captura, PDF o CSV del ciclo deja **propuestas** de asientos (fecha, comercio, importe, moneda, cuotas) en una bandeja;
+>   - en cada una, el dueño tilda «¿Gasto del negocio?» y «Figura en los costos»;
+>   - solo lo último crea el gasto, con «Registrar este gasto» (idempotente).
+> - **Pendiente del dueño para usarla:** cargar `ANTHROPIC_API_KEY` en las variables de Netlify, aplicar la migración `0036_conciliacion_ia` en Supabase y publicar. Las dos cosas requieren su autorización. Sin clave, el botón queda desactivado y todo sigue como antes.
+> - Pruebas:
+>   - `tests/conciliacion-ia.test.ts` 14/14, con el proveedor simulado (no se llamó a Anthropic);
+>   - `tests/operaciones-facturacion-tarjetas.test.ts` sigue bien;
+>   - `npm run verify`: tsc y catálogo sin errores. Lint con 0 errores y 1 advertencia que ya existía (`scripts/capturas-adicionales.mjs`). Suite completa: 817 bien y 1 omitida;
+>   - 2 archivos (`consultas-ventas`, `pedidos`) agotaron el tiempo de espera al cerrar la base de prueba. Repetidos solos: 53/53 bien.
+> - Vista local con datos ficticios: `PREVIEW_PEDIDOS_DEV=1 PREVIEW_TARJETAS_IA=1` en `scripts/preview-pedidos.ts`. Capturas de escritorio y celular en `docs/capturas/conciliacion-ia/`.
+> - **No verificado:** una lectura real con Claude Haiku 5.5 (sin clave en desarrollo) y el tiempo real de una lectura dentro del límite de Netlify.
+
 > **10/12/2026 (3) — PUBLICADO en https://vasconcelo.shop (commit `d6100a4`, pedido del dueño «Sí, publicalo»): todo lo pendiente de `codex/compras-importaciones`.**
 > - Incluye la tanda del 09/12 (entrega al cliente, checklist, seguimiento por despacho, compras #N, artículos internos), el «Pedido al proveedor» automático del 06/12 (6), «Pedido preparado», corregir productos del pedido, stock sin bloqueo «solo por encargo» y mayoristas (menú, mínimo de cajas + USD 300, únicamente por encargo).
 > - Respaldo verificado antes de tocar nada: `backups/tienda-20261210-210927` (base completa y 34 fotos).

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdminForm } from "@/components/admin-form";
 import { getDb } from "@/db/client";
+import { readerStatus } from "@/features/contabilidad/lector-ia";
 import { listCards } from "@/features/contabilidad/tarjetas";
 import { requireAdmin } from "@/server/admin";
 
@@ -11,12 +12,13 @@ const ymd = (s: string) => s.split("-").reverse().join("/");
 export default async function Tarjetas() {
   await requireAdmin("/admin/contabilidad/tarjetas");
   const cards = await listCards(getDb());
+  const ia = readerStatus();
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Contabilidad</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Conciliación de tarjeta por ciclo</h1>
-      <p className="mt-2 max-w-3xl text-sm text-ink/75">Compará tus gastos registrados con los cargos del resumen de cada ciclo. Importar, confirmar o vincular solo cambia la conciliación: no crea gastos, no mueve caja ni cambia costos, márgenes o saldos. Para crear un gasto faltante usás «Registrar este gasto», siempre a mano.</p>
-      <p className="mt-2 max-w-3xl rounded-lg border border-gold bg-gold/15 p-3 text-sm">Lectura automática de capturas (OCR o IA): no hay ninguna integración configurada en la tienda, así que las capturas se guardan como respaldo privado y las filas se cargan pegando la tabla o con el CSV. Si más adelante se conecta un servicio externo, las imágenes saldrían de la tienda hacia ese proveedor: se pedirá tu elección antes.</p>
+      <p className="mt-2 max-w-3xl text-sm text-ink/75">Compará tus gastos registrados con los cargos del resumen de cada ciclo. Importar, confirmar o vincular solo cambia la conciliación: no crea gastos, no mueve caja ni cambia costos, márgenes o saldos. Para crear un gasto faltante usás «Registrar este gasto» o confirmás una propuesta de la IA tildada «Figura en los costos»: siempre con tu decisión.</p>
+      <p className="mt-2 max-w-3xl rounded-lg border border-emerald/40 bg-white p-3 text-sm" data-testid="aviso-ia">{ia.simulated ? "Lectura con IA: lector SIMULADO de la vista local (no se envía nada a ningún proveedor)." : ia.configured ? "Lectura con IA activada (Claude Haiku 5.5, de Anthropic, elegido por vos el 10/12/2026). Dentro de cada ciclo, «Leer con IA» envía ese archivo a Anthropic y deja propuestas de asientos; nada se registra hasta que tildes si es gasto del negocio y si figura en los costos." : "Lectura con IA (Claude Haiku 5.5, de Anthropic): elegida por vos el 10/12/2026, pero todavía falta cargar la clave ANTHROPIC_API_KEY en Netlify. Mientras tanto las capturas se guardan como respaldo privado y las filas se cargan pegando la tabla o con el CSV."}</p>
       <nav className="mt-3 flex flex-wrap gap-x-5 text-sm font-semibold"><Link href="/admin/contabilidad" className="underline">Resumen de contabilidad</Link><Link href="/admin/contabilidad/movimientos" className="underline">Movimientos</Link></nav>
 
       <section className="mt-6 grid gap-4" aria-label="Tarjetas">
