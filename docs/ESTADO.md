@@ -2,10 +2,10 @@
 
 > **10/12/2026 (2) — «Mayoristas» en el menú, pedido mínimo de USD 300 y «únicamente por encargo» (local, sin publicar).**
 > - «Mayoristas» en el menú principal, el menú del celular y el pie lleva a `/mayorista-directo`. La landing sigue `noindex` y fuera del sitemap.
-> - En la landing, el pedido mínimo es de USD 300 en total y todos los productos suman (`mayorista.minOrderUsdMinor`). El servidor lo valida al cotizar y al crear el pedido, y ya no aplica el mínimo de cajas del panel.
+> - **Corrección del dueño (misma fecha):** el mínimo de USD 300 se **suma** al mínimo de cajas del panel, no lo reemplaza. Sirve para que no entre, por ejemplo, un pedido de 3 cajas Slim por USD 150. El servidor exige los dos al cotizar y al crear el pedido (`mayorista.minOrderUsdMinor`), y la landing muestra «Mínimo 3 cajas y USD 300» y lo que falta de cada uno.
 > - La landing aclara en el banner, en «Cómo es el pedido», en el catálogo, en las preguntas frecuentes y en el pie que la venta es únicamente por encargo.
 > - Pruebas: `tests/mayorista-directo.test.ts` 22/22; tsc sin errores. Las pruebas de navegador (`tests/e2e/mayoristas.spec.ts` y `tests/e2e/pedidos.spec.ts`) se actualizaron pero **no se ejecutaron**.
-> - Capturas parciales en `docs/capturas/mayoristas-minimo/`: las de escritorio y el menú del celular. Faltan las de la landing y del resumen en celular.
+> - Capturas de escritorio y celular en `docs/capturas/mayoristas-minimo/` (`scripts/capturas-mayoristas-minimo.mjs`), tomadas de la vista ficticia `http://localhost:3164`.
 > - **Pendiente:** la imagen exportable del catálogo mayorista y el catálogo para cuentas todavía muestran el mínimo de cajas del panel.
 
 > **10/12/2026 — «Pedido preparado», corrección de productos dentro del pedido y stock sin bloqueo «solo por encargo» (rama `codex/compras-importaciones`, local, sin publicar, sin push).** Detalle en [PEDIDOS.md](PEDIDOS.md), última sección.

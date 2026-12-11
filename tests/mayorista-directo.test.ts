@@ -19,8 +19,8 @@ import { readWholesaleWhatsapp, saveWholesaleWhatsapp } from "@/features/mayoris
 
 /**
  * Landing mayorista DIRECTA (invitados) con DATOS FICTICIOS de prueba. Dólar fijado en 1.500 → USD 10,00 = $15.000.
- * Cajas: storm-caja (ja) USD 100 desde 1 / USD 70 desde 6 · ejemplo-caja (en) USD 50 desde 1. El panel tiene un mínimo de 3 cajas, pero la landing usa el
- * pedido mínimo de USD 300 (`mayorista.minOrderUsdMinor`, definido por el dueño el 10/12/2026).
+ * Cajas: storm-caja (ja) USD 100 desde 1 / USD 70 desde 6 · ejemplo-caja (en) USD 50 desde 1. Mínimo de prueba: 3 cajas Y, además, USD 300 en total
+ * (`mayorista.minOrderUsdMinor`, definido por el dueño el 10/12/2026: los dos mínimos se exigen juntos).
  */
 let db: Db;
 const actor = { id: "admin-1", email: "dueno@example.com" };
@@ -109,28 +109,36 @@ describe("landing mayorista directa: catálogo y cotización", () => {
   it("combina juegos, aplica el tramo por cantidad total y calcula seña del 10% y saldo", async () => {
     await abrir();
     const dos = await quoteDirect(db, { lines: surtido(2, 0) });
-    expect(dos).toMatchObject({ boxes: 2, minUsdMinor: 30_000, missingUsdMinor: 10_000, ok: false });
-    expect(dos.problems[0]).toMatch(/pedido mínimo es de USD 300/);
-    // Justo USD 300 alcanza; el mínimo de cajas del panel no se aplica en la landing (1 caja de USD 100 + 4 de USD 50 = USD 300 con 5 cajas también vale).
-    expect(await quoteDirect(db, { lines: surtido(3, 0) })).toMatchObject({ totalUsdMinor: 30_000, missingUsdMinor: 0, ok: true });
-    expect(await quoteDirect(db, { lines: surtido(1, 4) })).toMatchObject({ boxes: 5, missingUsdMinor: 0 });
+    expect(dos).toMatchObject({ boxes: 2, missingBoxes: 1, minUsdMinor: 30_000, missingUsdMinor: 10_000, ok: false });
+    expect(dos.problems.join(" ")).toMatch(/3 cajas.*USD 300/);
+    // Tres cajas baratas cumplen el mínimo de cajas pero no el de USD 300: no alcanza (el caso que el mínimo en dólares evita).
+    const baratas = await quoteDirect(db, { lines: [{ productId: "ejemplo-caja", quantity: 3 }] });
+    expect(baratas).toMatchObject({ boxes: 3, missingBoxes: 0, totalUsdMinor: 15_000, missingUsdMinor: 15_000, ok: false });
+    // Con los dos mínimos cumplidos, sí: 3 cajas por justo USD 300, o 5 cajas por USD 300.
+    expect(await quoteDirect(db, { lines: surtido(3, 0) })).toMatchObject({ totalUsdMinor: 30_000, missingBoxes: 0, missingUsdMinor: 0, ok: true });
+    expect(await quoteDirect(db, { lines: surtido(1, 4) })).toMatchObject({ boxes: 5, missingUsdMinor: 0, ok: true });
     const seis = await quoteDirect(db, { lines: surtido(4, 2) });
     // 6 cajas en total (combinan): storm pasa al tramo de 6 → USD 70 = $105.000; slim USD 50 = $75.000.
     expect(seis.lines.find((l) => l.productId === "storm-caja")).toMatchObject({ unitArsMinor: 10_500_000, tierMinQty: 6 });
     expect(seis.totalArsMinor).toBe(4 * 10_500_000 + 2 * 7_500_000);
     expect(seis.depositArsMinor).toBe(senaFor(seis.totalArsMinor, "mayorista", seis.totalUsdMinor));
     expect(seis.depositArsMinor! + seis.balanceArsMinor!).toBe(seis.totalArsMinor);
-    expect(seis).toMatchObject({ ok: true, missingUsdMinor: 0, boxes: 6 });
+    expect(seis).toMatchObject({ ok: true, missingBoxes: 0, missingUsdMinor: 0, boxes: 6 });
   });
 });
 
 describe("pedido invitado", () => {
-  it("rechaza un pedido de USD 200 (mínimo USD 300) y no guarda nada", async () => {
+  it("rechaza dos cajas (mínimo 3) y tres cajas de USD 150 (mínimo USD 300), y no guarda nada", async () => {
     await abrir();
     const q = await quoteDirect(db, { lines: surtido(2, 0) });
     const e = await err(createDirectOrder(db, { lines: surtido(2, 0), expectedTotalMinor: q.totalArsMinor, ...contacto, idempotencyKey: key() }, { sessionTokenHash: SES }));
     expect(e.code).toBe("order_rule");
-    expect(e.message).toMatch(/USD 300/);
+    expect(e.message).toMatch(/3 cajas/);
+    const baratas = [{ productId: "ejemplo-caja", quantity: 3 }];
+    const qb = await quoteDirect(db, { lines: baratas });
+    const eb = await err(createDirectOrder(db, { lines: baratas, expectedTotalMinor: qb.totalArsMinor, ...contacto, idempotencyKey: key() }, { sessionTokenHash: SES }));
+    expect(eb.code).toBe("order_rule");
+    expect(eb.message).toMatch(/USD 300/);
     expect(await db.select().from(inquiries)).toHaveLength(0);
   });
 

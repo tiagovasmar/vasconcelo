@@ -23,7 +23,7 @@ try {
     await go(`${BASE}/`);
     if (mobile) await page.locator(`summary[aria-label="Menú"]`).click();
     await shot("01-menu-mayoristas");
-    await (mobile ? page.getByRole("navigation", { name: "Móvil" }) : page.getByRole("navigation", { name: "Principal" })).getByRole("link", { name: "Mayoristas", exact: true }).click();
+    await (mobile ? page.getByRole("navigation", { name: "Móvil" }) : page.getByRole("navigation", { name: "Principal" })).getByRole("link", { name: /Mayoristas/ }).click();
     await page.waitForURL(/\/mayorista-directo/);
     await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" }).catch(() => {});
     // 2. Landing: aviso «únicamente por encargo» y pedido mínimo.

@@ -183,6 +183,6 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 # Cambios de alcance del dueño (10/12/2026, mayoristas)
 
 - **Reemplaza** «fuera del menú y del pie» de la landing directa: «Mayoristas» del menú y del pie lleva a `/mayorista-directo` (sigue `noindex`).
-- Pedido mínimo de la landing: **USD 300 en total**; todos los productos suman (reemplaza el mínimo de cajas en la landing).
+- Pedido mínimo de la landing: **USD 300 en total, ADEMÁS del mínimo de cajas del panel** (se exigen los dos; evita, por ejemplo, 3 cajas Slim por USD 150).
 - La venta mayorista es **únicamente por encargo**, y la landing lo aclara.
 

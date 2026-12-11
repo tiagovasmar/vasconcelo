@@ -18,7 +18,7 @@ export const mayorista = {
   /** Recargo interno sobre el costo final (referencia de trabajo para proponer precios; el dueño fija cada tramo). */
   referenceMarkupOverCostPercent: 50,
   senaPercent: 10,
-  /** Pedido mínimo de la landing mayorista directa, en USD (centavos). Definido por el dueño el 10/12/2026: USD 300 en total, combinando cualquier producto. Reemplaza al mínimo de cajas en esa landing. */
+  /** Pedido mínimo de la landing mayorista directa, en USD (centavos), definido por el dueño el 10/12/2026. Se SUMA al mínimo de cajas del panel (no lo reemplaza): evita, por ejemplo, 3 cajas Slim por USD 150. */
   minOrderUsdMinor: 30_000,
   /** La venta mayorista es ÚNICAMENTE por encargo (definido por el dueño el 10/12/2026): no hay stock para entrega inmediata. */
   onlyByOrder: true,

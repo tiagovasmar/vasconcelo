@@ -27,7 +27,7 @@ export type DirectCard = {
   priceState: "publicado" | "borrador" | "pendiente";
 };
 export type HeroPhoto = { src: string; alt: string };
-/** `minUsd`: pedido mínimo en USD (centavos), combinando cualquier producto. La venta mayorista es únicamente por encargo. */
+/** `minUsd`: pedido mínimo en USD (centavos), que se SUMA al mínimo de cajas del panel. La venta mayorista es únicamente por encargo. */
 type Policy = { cancellation: string; payment: string; pickup: string; senaPercent: number; minUsd: number };
 
 const GROUPS: Array<{ id: DirectGroup; label: string; short: string }> = [
@@ -129,6 +129,9 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
   const linesKey = JSON.stringify(lines);
   const local = useMemo(() => (rules ? quote(rows, rules, lines, rate10k) : null), [rows, rules, lines, rate10k]);
   const units = lines.reduce((n, l) => n + l.quantity, 0);
+  const boxes = lines.reduce((n, l) => (cards.find((c) => c.productId === l.productId)?.countsForMinimum ? n + l.quantity : n), 0);
+  const minBoxes = rules?.minBoxes ?? null;
+  const missingBoxes = minBoxes !== null ? Math.max(0, minBoxes - boxes) : 0;
 
   const unitFor = useCallback((c: DirectCard, n: number) => {
     const basis = rules?.combine === "pedido" ? Math.max(units, n) : n;
@@ -164,11 +167,15 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
   const depositUsd = fresh ? fresh.depositUsdMinor : senaUsdFor(totalUsd, "mayorista");
   const balanceUsd = depositUsd === null ? null : totalUsd - depositUsd;
   const aCotizar = (fresh?.lines ?? local?.lines ?? []).some((l) => l.status === "a_cotizar");
-  // Pedido mínimo en USD (combinando cualquier producto): mientras se elige se muestra con el total local; al enviar decide el servidor.
+  // Dos mínimos a la vez: las cajas del panel Y el total en USD (evita, por ejemplo, 3 cajas Slim por USD 150). Al enviar decide el servidor.
   const minUsd = rules ? policy.minUsd : null;
-  const missing = minUsd !== null ? Math.max(0, minUsd - totalUsd) : 0;
+  const missingUsd = minUsd !== null ? Math.max(0, minUsd - totalUsd) : 0;
+  const missing = missingBoxes > 0 || missingUsd > 0;
+  const progress = Math.min(minBoxes ? boxes / minBoxes : 1, minUsd ? totalUsd / minUsd : 1);
+  const missingText = faltanText(missingBoxes, missingUsd);
+  const reachedText = `Mínimo alcanzado${minBoxes !== null ? `: ${plural(boxes, "caja", "cajas")} y ${usd(totalUsd)}` : ""}`;
   const otherProblems = (fresh?.problems ?? local?.problems ?? []).filter((p) => !/compra mínima es de|pedido mínimo es de/i.test(p));
-  const canOrder = Boolean(fresh?.ok) && missing === 0 && lines.length > 0;
+  const canOrder = Boolean(fresh?.ok) && !missing && lines.length > 0;
 
   const setLine = useCallback((id: string, n: number) => {
     const v = Math.max(0, Math.min(9999, Math.floor(n) || 0));
@@ -242,7 +249,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
   const index = useMemo(() => new Map(cards.map((c, i) => [c.productId, i + 1])), [cards]);
   const clearFilters = () => { setGame("todos"); setCategory("todas"); setCollection(""); setSearch(""); };
 
-  const minText = usd(policy.minUsd);
+  const minText = minBoxes !== null ? `${plural(minBoxes, "caja", "cajas")} y ${usd(policy.minUsd)}` : usd(policy.minUsd);
   const pct = policy.senaPercent;
 
   return (
@@ -279,7 +286,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
               <a href="#catalogo" className="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-gold px-6 text-lg font-extrabold text-ink shadow-[0_5px_0_rgba(0,0,0,.28)] transition hover:-translate-y-0.5 hover:bg-paper" data-testid="cta-catalogo">Ver cajas y precios <span aria-hidden="true">→</span></a>
               <a href="#como-funciona" className="hidden min-h-13 items-center justify-center rounded-lg border border-paper/40 px-5 font-bold hover:bg-paper/10 sm:inline-flex">Cómo funciona la seña</a>
             </div>
-            <p className="mt-3 text-sm font-semibold text-paper/85">Pedido mínimo {minText} combinando productos · Únicamente por encargo · Buenos Aires: entrega estimada en 10–14 días desde la confirmación</p>
+            <p className="mt-3 text-sm font-semibold text-paper/85">Mínimo {minText} en total, combinables · Únicamente por encargo · Buenos Aires: entrega estimada en 10–14 días desde la confirmación</p>
           </div>
           {hero.length >= 2 && (
             <div className="relative mx-auto w-full max-w-[560px]" aria-hidden="true">
@@ -304,7 +311,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         {/* Datos clave, numerados */}
         <dl className="relative grid grid-cols-2 border-t border-paper/15 bg-ink/35 md:grid-cols-4" data-testid="datos-clave">
           {[
-            ["Mínimo", minText, "por pedido, combinando productos"],
+            ["Mínimo", minText, "en total, combinables entre juegos"],
             ["Precios", "En USD", "hasta 9 cajas · 10+ se negocia"],
             ["Seña", `${pct}% para reservar`, "por transferencia"],
             ["Entrega", "10–14 días", "en Buenos Aires"],
@@ -327,7 +334,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
           </div>
           <ol className="mt-6 grid gap-px overflow-hidden rounded-xl border border-ink/15 bg-ink/15 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              ["Armá el surtido", `Elegí cajas de distintas colecciones y juegos. El pedido mínimo es de ${minText} en total.`],
+              ["Armá el surtido", `Elegí cajas de distintas colecciones y juegos. El mínimo es de ${minText} en total.`],
               ["Finalizá la compra", "Dejás tu nombre, tu teléfono y elegís envío, retiro o punto de encuentro. La dirección y el horario se coordinan por WhatsApp."],
               [`Reservá con el ${pct}%`, `Te confirmamos disponibilidad y monto por WhatsApp. Recién ahí transferís la seña y subís el comprobante desde tu seguimiento.`],
               ["Pagá el resto al recibir", `El ${100 - pct}% restante se paga cuando llega el pedido, antes del envío o al retirar.`],
@@ -403,7 +410,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                   })}
                 </ul>
               )}
-              {minUsd !== null && lines.length > 0 && <p className={`mt-2 text-sm font-bold ${missing ? "text-vermilion" : "text-emerald"}`} data-testid="checkout-minimo">{missing ? `${faltanText(missing)}: sumá más cantidad o volvé al catálogo.` : `Mínimo de ${minText} alcanzado`}</p>}
+              {minUsd !== null && lines.length > 0 && <p className={`mt-2 text-sm font-bold ${missing ? "text-vermilion" : "text-emerald"}`} data-testid="checkout-minimo">{missing ? `${missingText}: sumá más cantidad o volvé al catálogo.` : reachedText}</p>}
               {lines.length > 0 && <dl className="mt-3 space-y-1.5 border-t border-ink/15 pt-3 text-sm" data-testid="checkout-totales">
                 <div className="flex items-baseline justify-between gap-4"><dt className="font-bold">Total{aCotizar ? " (sin lo que va a cotizar)" : ""}</dt><dd className="text-2xl font-extrabold tabular-nums text-emerald" data-testid="checkout-total">{usd(totalUsd)}</dd></div>
                 {totalArs > 0 && <div className="flex justify-end text-xs text-ink/60"><span>≈ {formatARS(totalArs)} con la cotización de hoy</span></div>}
@@ -474,7 +481,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
               </div>
             </div>
 
-            <p className="mt-4 rounded-lg border-l-4 border-gold bg-white px-4 py-3 text-sm" data-testid="aviso-combinar"><b>Combiná colecciones y juegos.</b> El pedido mínimo es de {minText} en total{rules?.combine === "pedido" ? " y todas las unidades suman para el precio por cantidad" : ""}: todos los productos suman. Es <b>únicamente por encargo</b>: no hay stock para entrega inmediata.</p>
+            <p className="mt-4 rounded-lg border-l-4 border-gold bg-white px-4 py-3 text-sm" data-testid="aviso-combinar"><b>Combiná colecciones y juegos.</b> El mínimo es de {minText} en total{rules?.combine === "pedido" ? "; todas las unidades suman para el precio por cantidad" : ""}. Las cajas Slim cuentan como caja; los sobres sueltos y los especiales no suman cajas, pero sí al total en USD. Es <b>únicamente por encargo</b>: no hay stock para entrega inmediata.</p>
             <p role="status" className="mt-3 text-sm text-ink/70">{plural(shown.length, "producto", "productos")}{shown.length !== cards.length && <> · <button type="button" onClick={clearFilters} className="font-bold underline">Ver todo</button></>}</p>
 
             <div data-testid="catalogo-mayorista-directo">
@@ -510,6 +517,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                             <p className="mt-1 flex flex-wrap gap-0.5 text-[.56rem] font-bold sm:mt-1.5 sm:gap-1 sm:text-[.7rem]">
                               <span className="rounded bg-paper-2 px-1 py-0.5 sm:px-1.5">{c.languageName}</span>
                               {c.boosters && !/sobres?/i.test(formatOf(c)) && <span className="hidden rounded bg-paper-2 px-1.5 py-0.5 sm:inline">{c.boosters} sobres</span>}
+                              {!c.countsForMinimum && <span className="rounded bg-gold/35 px-1.5 py-0.5">No suma cajas al mínimo</span>}
                             </p>
                             <div className="mt-1.5 border-t border-dashed border-ink/15 pt-1.5 sm:mt-2.5 sm:pt-2">
                               <p className="flex flex-wrap items-baseline gap-x-1.5">
@@ -581,8 +589,8 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                   )}
                   {minUsd !== null && (
                     <div className="mt-4" data-testid="progreso-minimo">
-                      <div className="h-2 overflow-hidden rounded-full bg-paper/15" aria-hidden="true"><div className="h-full rounded-full bg-gold transition-[width]" style={{ width: `${Math.min(100, (totalUsd / minUsd) * 100)}%` }} /></div>
-                      <p className={`mt-2 text-sm font-bold ${missing ? "text-gold" : "text-paper"}`} data-testid="faltan-minimo">{missing ? faltanText(missing) : `Mínimo de ${minText} alcanzado`}</p>
+                      <div className="h-2 overflow-hidden rounded-full bg-paper/15" aria-hidden="true"><div className="h-full rounded-full bg-gold transition-[width]" style={{ width: `${Math.min(100, progress * 100)}%` }} /></div>
+                      <p className={`mt-2 text-sm font-bold ${missing ? "text-gold" : "text-paper"}`} data-testid="faltan-minimo">{missing ? missingText : reachedText}</p>
                     </div>
                   )}
                   {lines.length > 0 && <dl className="mt-4 space-y-2 border-t border-paper/15 pt-4 text-sm" data-testid="totales-directo">
@@ -599,8 +607,8 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                   {priceNotice && <p role="alert" className="mt-3 rounded-xl bg-gold px-3 py-2 text-sm font-bold text-ink" data-testid="aviso-precio">{priceNotice}</p>}
                   {lines.length > 0 && otherProblems.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-vermilion-bright">{otherProblems.map((p) => <li key={p}>{p}</li>)}</ul>}
                   <div className="mt-5 grid gap-2">
-                        <button type="button" disabled={lines.length === 0 || preview || missing > 0} aria-describedby={missing > 0 ? "falta-minimo" : undefined} onClick={openCheckout} className="min-h-13 rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-45" data-testid="ir-pedido">{lines.length > 0 && missing > 0 ? `Hacer pedido · ${faltanText(missing).toLowerCase()}` : "Hacer pedido"}</button>
-                        {lines.length > 0 && missing > 0 && <p id="falta-minimo" className="text-center text-xs text-paper/80" data-testid="falta-minimo">El pedido se habilita con {minText}.{whatsappUrl ? " ¿Dudas? Escribinos por WhatsApp desde el botón verde." : ""}</p>}
+                        <button type="button" disabled={lines.length === 0 || preview || missing} aria-describedby={missing ? "falta-minimo" : undefined} onClick={openCheckout} className="min-h-13 rounded-lg bg-gold px-5 text-base font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-45" data-testid="ir-pedido">{lines.length > 0 && missing ? `Hacer pedido · ${missingText.charAt(0).toLowerCase()}${missingText.slice(1)}` : "Hacer pedido"}</button>
+                        {lines.length > 0 && missing && <p id="falta-minimo" className="text-center text-xs text-paper/80" data-testid="falta-minimo">El pedido se habilita con {minText}.{whatsappUrl ? " ¿Dudas? Escribinos por WhatsApp desde el botón verde." : ""}</p>}
                       </div>
                 </>}
             </div>
@@ -632,19 +640,19 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
 
       {open && !sheet && !checkout && (
         <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">
-          <button type="button" onClick={() => setSheet(true)} className="flex w-full items-center gap-3 rounded-2xl bg-emerald py-2.5 pl-2.5 pr-3.5 text-left text-paper shadow-[0_10px_30px_rgba(11,64,50,.45)] ring-1 ring-gold/25" data-testid="barra-resumen" aria-label={`Ver carrito: ${plural(units, "producto", "productos")}${lines.length ? `, total ${usd(totalUsd)}` : ""}`}>
+          <button type="button" onClick={() => setSheet(true)} className="flex w-full items-center gap-3 rounded-2xl bg-emerald py-2.5 pl-2.5 pr-3.5 text-left text-paper shadow-[0_10px_30px_rgba(11,64,50,.45)] ring-1 ring-gold/25" data-testid="barra-resumen" aria-label={`Ver carrito: ${plural(boxes, "caja", "cajas")}${lines.length ? `, total ${usd(totalUsd)}` : ""}`}>
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-paper/10" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>
-              {units > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[.68rem] font-extrabold tabular-nums text-ink">{units}</span>}
+              {boxes > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[.68rem] font-extrabold tabular-nums text-ink">{boxes}</span>}
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-sm font-bold">{lines.length ? plural(units, "producto", "productos") : "Tu carrito está vacío"}</span>
+                <span className="truncate text-sm font-bold">{lines.length ? (minBoxes !== null ? `${Math.min(boxes, minBoxes)} de ${plural(minBoxes, "caja", "cajas")}` : plural(boxes, "caja", "cajas")) : "Tu carrito está vacío"}</span>
                 {lines.length > 0 && <b className="shrink-0 text-base tabular-nums text-gold">{usd(totalUsd)}</b>}
               </span>
-              {minUsd !== null && <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-paper/15"><span className="block h-full rounded-full bg-gold transition-[width]" style={{ width: `${Math.min(100, (totalUsd / minUsd) * 100)}%` }} /></span>}
+              {minUsd !== null && <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-paper/15"><span className="block h-full rounded-full bg-gold transition-[width]" style={{ width: `${Math.min(100, progress * 100)}%` }} /></span>}
               <span className="mt-1 flex items-center justify-between gap-2 text-[.72rem] text-paper/80">
-                <span className="truncate">{lines.length ? (missing ? faltanText(missing) : "Mínimo alcanzado") : `Pedido mínimo ${minText}`}</span>
+                <span className="truncate">{lines.length ? (missing ? missingText : "Mínimo alcanzado") : `Mínimo ${minText}`}</span>
                 <span className="shrink-0 font-semibold text-paper">Ver carrito ›</span>
               </span>
             </span>
@@ -657,7 +665,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
 
       <footer className="bg-ink px-4 py-8 text-center text-xs text-paper/70 sm:px-8">
         <p className="display text-2xl italic text-paper">{brand}</p>
-        <p className="mt-1">Venta mayorista únicamente por encargo, con pedido mínimo de {minText}. Precios en USD sujetos a confirmación de disponibilidad.</p>
+        <p className="mt-1">Venta mayorista únicamente por encargo, con mínimo de {minText} en total. Precios en USD sujetos a confirmación de disponibilidad.</p>
       </footer>
     </div>
   );
@@ -671,7 +679,7 @@ function faq({ minText, pct, policy }: { minText: string; pct: number; policy: P
     ["¿Por qué los precios están en dólares? ¿Cómo pago?", <>Los precios mayoristas se fijan en USD. Pagás <b>en pesos</b>: la seña se calcula con la cotización del día en que confirmamos tu pedido y queda a la vista en tu seguimiento. {policy.payment}</>],
     ["¿Cuándo pago el resto?", <>El {100 - pct}% restante, cuando el pedido llega: antes del envío o al retirarlo. Te avisamos el importe en tu seguimiento.</>],
     ["¿Hay stock para entrega inmediata?", <>No. La venta mayorista es <b>únicamente por encargo</b>: con la seña confirmada pedimos tu surtido al proveedor y te avisamos en tu seguimiento cuando llega.</>],
-    ["¿Cuál es la compra mínima?", <>Un pedido de <b>{minText} en total</b>, y se pueden <b>combinar colecciones, idiomas y juegos</b> (Pokémon japonés y chino, One Piece y Dragon Ball). Todos los productos suman para el mínimo.</>],
+    ["¿Cuál es la compra mínima?", <><b>{minText} en total</b>: hacen falta las dos cosas (por ejemplo, 3 cajas Slim que no llegan a USD 300 no alcanzan). Se pueden <b>combinar colecciones, idiomas y juegos</b> (Pokémon japonés y chino, One Piece y Dragon Ball). Las cajas Slim cuentan como caja; los sobres sueltos y los productos especiales no suman cajas, pero sí al total en USD.</>],
     ["¿Cuánto tarda?", <>En Buenos Aires, la entrega estimada es de 10 a 14 días desde la confirmación. Para otras zonas te lo confirmamos junto con el envío.</>],
     ["¿Cómo recibo el pedido?", <>Elegís una de tres opciones al finalizar: <b>envío a domicilio</b> (el costo se cotiza aparte y lo ves en tu seguimiento), <b>retirar el pedido</b> en {policy.pickup} o un <b>punto de encuentro en CABA</b>. La dirección, el lugar y el horario exactos se coordinan por WhatsApp.</>],
     ["¿Puedo cancelar? ¿Me devuelven la seña?", <>{policy.cancellation} Si el paquete se pierde o un problema nos impide cumplir el pedido, se reintegra la seña.</>],
@@ -824,9 +832,11 @@ function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" 
     </div>
   );
 }
-/** `missing` en centavos de USD. */
-function faltanText(missing: number) {
-  return `Te faltan ${usd(missing)} para el mínimo`;
+/** Lo que falta para los dos mínimos: cajas y USD (centavos). */
+function faltanText(boxes: number, usdMissing: number) {
+  const parts = [boxes > 0 ? (boxes === 1 ? "1 caja" : `${boxes} cajas`) : null, usdMissing > 0 ? usd(usdMissing) : null].filter(Boolean);
+  if (!parts.length) return "";
+  return `${boxes === 1 && !usdMissing ? "Te falta" : "Te faltan"} ${parts.join(" y ")} para el mínimo`;
 }
 
 /** Botón flotante para volver a la parte principal (arriba de todo) cuando ya se bajó por el catálogo. En celular queda arriba de la barra del carrito. */
