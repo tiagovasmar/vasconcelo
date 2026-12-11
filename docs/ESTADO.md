@@ -40,6 +40,18 @@
 >   - tsc y lint sin errores.
 > - Capturas de escritorio y celular en `docs/capturas/entrega-despachos/`, tomadas de la vista ficticia `http://localhost:3164` (`vista-compras-3164-dev`). Sin capturas del «antes».
 
+> **09/12/2026 — PUBLICADO en https://vasconcelo.shop (commit `92e5595`, pedido del dueño «Sí, publicalo»): «Próximamente» solo con unidades libres.**
+> - Se publicó solo esa corrección, aplicada sobre `main`. La tanda de entrega/seguimiento/número de compra (`c5d73f2`) y los cambios del 06/12 (6) siguen sin publicar en `codex/compras-importaciones`.
+> - Sin migraciones ni cambios en la base: solo código. `main` avanzó de `446591f` a `92e5595` sin reescribir historia.
+> - Verificado sin sesión:
+>   - `/proximamente` muestra 6 productos (Aura Seeker, OP-18, FB10, FB01, FB02, FB09) en lugar de 18;
+>   - el inicio dice «Ver todos los próximos ingresos (6)»;
+>   - inicio, sellados, fichas, carrito, mayorista directo y `/api/health` responden 200;
+>   - `/admin/tienda` redirige a ingresar.
+> - Pruebas antes de publicar (sobre `main` + la corrección):
+>   - suite completa 72/73 archivos; `scripts.test.ts` falló por plazo y pasó al repetirlo (3/3);
+>   - tsc y lint sin errores.
+
 > **06/12/2026 (6) — «Pedido al proveedor» automático al asignar unidades (rama `codex/compras-importaciones`, local, sin publicar).** Sin casilla manual: el producto queda tachado al asignarle todas sus unidades desde una compra; parcial muestra «2/3 u. asignadas». La lista de pedidos muestra «2/3 pedidos». Las marcas manuales anteriores (en producción hay 68 líneas marcadas a mano sin unidades asignadas) se respetan como «Marcado a mano antes» y se pueden quitar. Sin migración. Pruebas: compras-listas-asignaciones, estado-mayorista y compras-miami-yen 20/20; tsc y lint sin errores; recorrido en la vista 3164 (asignar 1 de Storm Emeralda → «1/1 u. asignadas · Pedido al proveedor», tachado; lista «2/3 pedidos»).
 
 > **06/12/2026 (5) — PUBLICADO en https://vasconcelo.shop (commit `75f40d5`, pedido del dueño «subilo»): la tanda (4) completa.** Respaldo verificado `backups/tienda-20261206-215945` (base completa y 34 fotos). Migración `0033` aplicada en Supabase: quedan 34 registradas y `cost_expenses` tiene `currency`, `amount_original_minor` y `manual_original_json`. Se conservan 27 ventas, 25 consultas y 5 gastos de compras. `main` avanzó de `adc9cb1` a `75f40d5` sin reescribir historia.
