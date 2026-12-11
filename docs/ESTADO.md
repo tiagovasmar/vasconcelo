@@ -1,12 +1,26 @@
 # Estado del proyecto
 
+> **10/12/2026 (5) — PUBLICADA la lectura con IA en https://vasconcelo.shop (commit `bfd3af7`, pedido del dueño «Sí, publicalo»).**
+> - El dueño cargó `ANTHROPIC_API_KEY` en Netlify antes de publicar. Nadie leyó ni guardó la clave.
+> - Migración `0036_conciliacion_ia` aplicada en Supabase con el conector de Supabase:
+>   - se registró en `drizzle.__drizzle_migrations` con el mismo hash que calcula `npm run db:migrate`, así que no se vuelve a aplicar; quedan 37 registradas;
+>   - tablas nuevas vacías, con RLS y sin permisos para `anon`;
+>   - antes y después: 29 ventas y 31 consultas.
+> - **No se hizo un respaldo completo previo:** no se usaron las credenciales de producción, por indicación de la sesión que encargó la tarea. La migración solo agrega dos tablas vacías y no modifica filas existentes.
+> - `main` avanzó de `f330937` a `bfd3af7` (avance rápido). Netlify desplegó en unos 2 minutos.
+> - Verificado sin sesión:
+>   - inicio, sellados, mayorista directo, carrito y `/api/health` dan 200;
+>   - `/admin/contabilidad/tarjetas` pide ingresar;
+>   - la API nueva `/api/admin/contabilidad/tarjetas/ia` existe y responde 401 sin sesión.
+> - **Falta comprobar con la sesión del dueño:** que el aviso diga «Lectura con IA activada» y una primera lectura real (tiempo y calidad).
+
 > **10/12/2026 (4) — Lectura con IA en Contabilidad → «Conciliación de tarjeta por ciclo» (rama `feature/conciliacion-ia`, local, SIN publicar, sin push).** Detalle en [OPERACIONES-DIC-2026.md](OPERACIONES-DIC-2026.md), sección 5 bis.
 > - El dueño eligió **Claude Haiku 5.5** (Anthropic) y aceptó que los archivos que manda a leer se envíen a ese proveedor.
 > - Cómo funciona:
 >   - «Leer con IA» sobre una captura, PDF o CSV del ciclo deja **propuestas** de asientos (fecha, comercio, importe, moneda, cuotas) en una bandeja;
 >   - en cada una, el dueño tilda «¿Gasto del negocio?» y «Figura en los costos»;
 >   - solo lo último crea el gasto, con «Registrar este gasto» (idempotente).
-> - **Pendiente del dueño para usarla:** cargar `ANTHROPIC_API_KEY` en las variables de Netlify, aplicar la migración `0036_conciliacion_ia` en Supabase y publicar. Las dos cosas requieren su autorización. Sin clave, el botón queda desactivado y todo sigue como antes.
+> - (Clave cargada, migración aplicada y publicado: ver la entrada (5).)
 > - Pruebas:
 >   - `tests/conciliacion-ia.test.ts` 14/14, con el proveedor simulado (no se llamó a Anthropic);
 >   - `tests/operaciones-facturacion-tarjetas.test.ts` sigue bien;

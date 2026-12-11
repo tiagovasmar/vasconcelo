@@ -191,4 +191,4 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 
 - **Reemplaza** «Sin OCR/IA» del 05/12 solo para la conciliación de tarjeta. El dueño eligió **Claude Haiku 5.5** (Anthropic) y aceptó que los archivos que manda a leer se envíen a ese proveedor. La clave va solo como `ANTHROPIC_API_KEY` en Netlify; sin clave, la lectura queda desactivada.
 - La IA solo deja **propuestas** (no tocan la conciliación ni la contabilidad). En cada una, el dueño tilda «¿Gasto del negocio?» (No → cargo personal) y «Figura en los costos». Solo esta última crea el gasto con «Registrar este gasto», que es idempotente. Nada se envía al proveedor sin que el dueño apriete «Leer con IA». Nunca se aproxima un importe ni se guarda un número de tarjeta.
-- Migración `0036` sin aplicar en Supabase. Ver `docs/OPERACIONES-DIC-2026.md`, sección 5 bis.
+- Migración `0036` aplicada en Supabase y publicado el 10/12/2026 con autorización del dueño. Ver `docs/OPERACIONES-DIC-2026.md`, sección 5 bis.

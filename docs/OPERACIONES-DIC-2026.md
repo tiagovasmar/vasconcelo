@@ -66,7 +66,7 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin serv
 - La única acción que crea un gasto es **«Registrar este gasto»**: es idempotente por cargo y lo carga en la cuenta Tarjeta de crédito.
 - ~~No hay OCR ni IA~~ — **reemplazado el 10/12/2026:** el dueño eligió la lectura con IA (Claude Haiku 5.5, de Anthropic) y aceptó que los archivos que manda a leer salgan hacia ese proveedor. Ver la sección 5 bis. La carga a mano y el CSV siguen igual.
 
-## 5 bis. Lectura con IA del resumen (10/12/2026, rama `feature/conciliacion-ia`, sin publicar)
+## 5 bis. Lectura con IA del resumen (10/12/2026, publicada en `bfd3af7`)
 - **Pedido del dueño:** subir capturas, PDF o cualquier comprobante del resumen y que la IA arme los asientos con lo que pagó; después él tilda cuáles son gastos del negocio y cuáles figuran en los costos.
 - **Proveedor:** Claude Haiku 5.5 (`claude-haiku-5-5`), de Anthropic. Lo eligió el dueño el 10/12/2026 frente a Opus 5.5 por costo (USD 0,10 / 0,50 por millón de tokens de entrada / salida con avisos de hasta 100 mil tokens). Lee imágenes PNG/JPG/WEBP, PDF y CSV/texto con el SDK oficial (`@anthropic-ai/sdk`) y salida estructurada.
 - **Clave:** solo como variable de entorno `ANTHROPIC_API_KEY` en Netlify. El código no la guarda ni la muestra. Sin clave, el botón «Leer con IA» queda desactivado con el aviso y todo lo demás funciona como antes.
@@ -88,7 +88,7 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin serv
   - La IA puede equivocarse: por eso todo pasa por la bandeja.
   - **No se probó contra el proveedor real:** no hay clave en el entorno de desarrollo. Las pruebas y la vista local usan un lector simulado.
 - **Vista local:** `PREVIEW_TARJETAS_IA=1` agrega una tarjeta ficticia con una captura ya leída por el lector SIMULADO (`LECTOR_IA_SIMULADO=1`, que no funciona en Netlify ni en producción). La vista previa anula `ANTHROPIC_API_KEY`, así que nunca llama al proveedor.
-- **Migración `0036_conciliacion_ia`:** aditiva (dos tablas nuevas con RLS y sin permisos para `anon`/`authenticated`). **No aplicada en Supabase.**
+- **Migración `0036_conciliacion_ia`:** aditiva (dos tablas nuevas con RLS y sin permisos para `anon`/`authenticated`). **Aplicada en Supabase el 10/12/2026.**
 - **Pruebas:** `tests/conciliacion-ia.test.ts` (14), con el proveedor simulado. Capturas en `docs/capturas/conciliacion-ia/`.
 
 ## Migración 0030
