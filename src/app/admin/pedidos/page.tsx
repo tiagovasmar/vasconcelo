@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { catalog } from "@/content/catalog";
-import { inquiryLines } from "@/db/schema";
+import { inquiryLines, lineDeliveries, orderPayments } from "@/db/schema";
 import { getDb } from "@/db/client";
 import { remainingOrderBalance, senaFor, senaUsdFor, STAGE_LABEL, stagesFor, type Stage } from "@/features/pedidos/etapas";
 import { orderUsdEquivalent } from "@/features/pedidos/mayorista-costos";
@@ -16,7 +16,7 @@ import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
-import { isFullyPaid, LOGISTICS_LABEL, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
+import { fullyPaidAt, isFullyPaid, LOGISTICS_LABEL, preparedAndPaid, preparedAndPaidText, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
 import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
 import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
 import { AdminOrderPrepared } from "@/components/admin-order-prepared";
@@ -69,6 +69,15 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
       .from(inquiryLines).where(inArray(inquiryLines.inquiryId, wholesaleIds)).orderBy(inquiryLines.id),
     loadGalleries(db),
   ]) : [[], new Map()] as const;
+  // Pagos confirmados (para la fecha en que se completó el saldo) y unidades entregadas por pedido (entregas parciales).
+  const [paidRows, deliveredRows] = wholesaleIds.length > 0 ? await Promise.all([
+    db.select({ inquiryId: orderPayments.inquiryId, amountMinor: orderPayments.amountMinor, paidAt: orderPayments.paidAt, createdAt: orderPayments.createdAt })
+      .from(orderPayments).where(and(inArray(orderPayments.inquiryId, wholesaleIds), eq(orderPayments.status, "confirmado"))),
+    db.select({ inquiryId: lineDeliveries.inquiryId, n: sql<number>`sum(${lineDeliveries.quantity})::int` }).from(lineDeliveries)
+      .where(inArray(lineDeliveries.inquiryId, wholesaleIds)).groupBy(lineDeliveries.inquiryId),
+  ]) : [[], []] as const;
+  const paymentsByOrder = Map.groupBy(paidRows, p => p.inquiryId);
+  const deliveredByOrder = new Map(deliveredRows.map(r => [r.inquiryId, Number(r.n)]));
   const lineChecks = await wholesaleLineOrderStatus(db, previewLines.map(line => ({ id: line.id, quantity: line.quantity })));
   const dispatches = await orderDispatchLinks(db, wholesaleIds);
   const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
@@ -170,6 +179,15 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                       </Link>
                     </div>}
                     {!r.cancelled && <div><AdminOrderPrepared endpoint={`/api/admin/pedidos/${r.reference}`} preparedAt={r.preparedAt} editable={!archived} compact /></div>}
+                    {wholesale && !r.cancelled && (() => {
+                      const fullyPaid = isFullyPaid(r);
+                      const lapse = preparedAndPaid({ createdAt: r.createdAt, preparedAt: r.preparedAt, deliveredAt: r.deliveredAt, fullyPaid,
+                        paidAt: fullyPaid ? fullyPaidAt(paymentsByOrder.get(r.reference) ?? [], wholesaleOrderTotal(r)) : null });
+                      if (!lapse) return null;
+                      return <span data-testid="plazo-preparado-pagado" data-dias={lapse.kind === "dias" ? lapse.days : undefined}
+                        title={lapse.kind === "dias" ? `Desde el pedido (${deliveredOn(r.createdAt)}) hasta ${deliveredOn(lapse.completedAt)}, cuando quedó preparado y pagado por completo.` : "El pedido no tiene registrada la fecha en que quedó preparado o pagado por completo."}
+                        className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${lapse.kind === "dias" ? "border-emerald/40 text-emerald" : "border-ink/20 text-ink/65"}`}>{preparedAndPaidText(lapse)}</span>;
+                    })()}
                   </td>
                   <td className="max-w-80 p-2 align-top">{kind === "mayorista" ? <>
                     {wholesale && <AdminDispatchLinks links={dispatches.get(r.reference) ?? []} compact />}
@@ -177,12 +195,18 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                   </> : kindName[r.kind]}</td>
                   <td className="p-2 align-top">{wholesaleList ? (() => {
                     const label = logisticsLabel(r.logistics);
+                    const units = preview.reduce((n, line) => n + line.quantity, 0);
+                    const deliveredUnits = deliveredByOrder.get(r.reference) ?? 0;
+                    const partial = !r.cancelled && !r.deliveredAt && deliveredUnits > 0 && deliveredUnits < units
+                      ? <span data-testid="entrega-parcial" className="mb-1 block w-fit rounded-full bg-gold/40 px-2 py-0.5 text-xs font-semibold text-ink">Entrega parcial · {deliveredUnits}/{units} u.</span> : null;
                     // Pago completo: etiqueta verde FINALIZADO y debajo la entrega. Los cancelados conservan su etiqueta.
                     if (!r.cancelled && isFullyPaid(r)) return <>
+                      {partial}
                       <span data-testid="finalizado" className="inline-block whitespace-nowrap rounded-full bg-emerald px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-paper">FINALIZADO</span>
                       <span data-testid="entrega" data-entrega={r.deliveredAt ? "entregado" : "pendiente"} className={`mt-1 block text-xs font-semibold ${r.deliveredAt ? "text-emerald" : "text-ink/80"}`}>{r.deliveredAt ? `Entregado ${deliveredOn(r.deliveredAt)}` : "Pendiente de entrega"}</span>
                     </>;
                     return <>
+                      {partial}
                       <span data-testid="logistica" data-logistica={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[label]}`}>{LOGISTICS_LABEL[label]}</span>
                       {r.cancelled && <b className="mt-1 block text-xs text-vermilion">Cancelado</b>}
                       {!r.cancelled && r.deliveredAt && <span data-testid="entrega" data-entrega="entregado" className="mt-1 block text-xs font-semibold text-emerald">Entregado {deliveredOn(r.deliveredAt)} · saldo pendiente</span>}

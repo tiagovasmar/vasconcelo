@@ -158,3 +158,37 @@ Los pedidos cancelados siguen la regla del saldo (con la marca «Cancelado» a l
 - No se corrige un pedido cancelado, en Eliminados o con una venta vigente que descontó stock (hoy ningún pedido mayorista real tiene una).
 
 Pruebas: `tests/pedido-preparado-correcciones.test.ts`.
+
+## Plazo «preparado y pagado», pago arriba y entregas parciales por producto (11/12/2026)
+
+Rama `feature/pedidos-entregas-y-pagos` (desde `origin/main`), local, sin push ni publicación. **Sin migraciones nuevas.**
+
+**1. «Preparado y pagado en N días» (lista de pedidos mayoristas).** Etiqueta discreta debajo de la casilla «Pedido preparado».
+- Días corridos (calendario de Buenos Aires) desde la creación del pedido hasta la fecha en que se cumplieron las dos condiciones: preparado (`order_tracks.prepared_at`) y saldo completo confirmado.
+- La fecha del pago completo es la del pago confirmado que hizo llegar al total (`fullyPaidAt`, por fecha real del ingreso). La seña o un pago parcial no la completan.
+- Si ocurrieron en días distintos, cuenta la más tardía. Mismo día: «Preparado y pagado en el día».
+- Se recalcula al leer: si se anula un pago y reaparece saldo, la etiqueta desaparece; con un nuevo pago completo, vuelve con la nueva fecha. Desmarcar «preparado» también la quita.
+- «Sin fecha registrada»: pagado por completo y entregado, pero sin marca de preparado (pedidos anteriores a la casilla del 10/12) o sin fecha de pago reconstruible.
+- No cambia secciones ni orden («Finalizados» sigue igual). Reglas en `src/features/pedidos/estado-mayorista.ts`.
+
+**2. Formulario de pago debajo del resumen (detalle mayorista).**
+- El bloque «Registrar seña del 10%» / «Pagos» va justo después del resumen, antes de despachos y productos.
+- Orden dentro del bloque: formulario (moneda, importe recibido, fecha y «Confirmar ingreso»); «Más datos» cerrado con medio, tipo, comprobante y nota, con sus valores a la vista; historial y correcciones de pagos (desplegable); editar total y cotización.
+- En celular, el saldo pendiente del resumen tiene el botón «Registrar pago», que lleva directo al formulario (`#form-pago`).
+- La lógica de seña, saldo, moneda, cotización acordada y comprobantes no cambió (mismo componente y la misma acción `payment`). Los pedidos de stock y los encargos conservan su orden.
+
+**3. Entregas parciales por producto (sección «Entregas al cliente», `#entrega`).**
+- Muestra, por producto, las unidades pedidas, entregadas y pendientes (pendientes = pedidas − entregadas − perdidas), el estado («Entrega parcial» o «Entregado») y el historial (fecha, contenido, nota, quién y cuándo se registró).
+- «Registrar entrega parcial»: cantidad por producto, fecha y nota opcional (interna). Admite varias entregas por pedido.
+- En el servidor (`recordWholesalePartialDelivery`, acción `wholesale_partial_delivery`), dentro de una transacción con el pedido bloqueado:
+  - cantidades enteras y positivas, sin repetir producto y sin superar lo pendiente;
+  - fecha posterior al pedido y no futura;
+  - pedido mayorista no cancelado ni eliminado;
+  - una clave por intento: un doble toque o un reintento devuelve «ya estaba registrado» y no suma unidades.
+- Reutiliza `line_deliveries`, la tabla de entregas por artículo que ya usaban los encargos. Lo entregado ahí ya lo respetan «Corregir productos del pedido» (no deja bajar de lo entregado) y el seguimiento. El campo técnico `method` se guarda como `retiro`: en este formulario no se pregunta cómo se entregó.
+- Cuando no queda nada pendiente, se marca «Pedido entregado al cliente» con la fecha de la última entrega. Si el pedido ya estaba marcado (pedidos antiguos), se conserva su fecha.
+- **No** toca pagos, saldo, cobros ni stock: la venta mayorista es por encargo y no sale del stock minorista; la entrega existente tampoco descontaba. No avisa al cliente y no cambia la etapa (igual que la casilla del 09/12).
+- La lista muestra «Entrega parcial · X/Y u.» mientras queden unidades y el pedido no esté marcado como entregado.
+- Para mayoristas, el formulario anterior «Registrar una entrega» queda oculto. Ese formulario exigía que las unidades hubieran llegado y el pago completo, y movía la etapa. Encargos y compras de stock lo conservan.
+
+Pruebas: `tests/pedidos-plazo-entregas.test.ts`. Capturas en `docs/capturas/pedidos-entregas-pagos/`.

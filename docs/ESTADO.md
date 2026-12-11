@@ -1,5 +1,20 @@
 # Estado del proyecto
 
+> **11/12/2026 — Plazo «preparado y pagado», pago arriba y entregas parciales por producto (rama `feature/pedidos-entregas-y-pagos`, desde `origin/main`; local, SIN push ni publicación, sin migraciones).** Detalle en [PEDIDOS.md](PEDIDOS.md), última sección.
+> - Lista mayorista: «Preparado y pagado en N días» (o «sin fecha registrada») y «Entrega parcial · X/Y u.».
+> - Detalle mayorista: formulario de pago debajo del resumen, «Más datos» plegado y, en celular, «Registrar pago» junto al saldo.
+> - Entregas parciales por producto (`line_deliveries`): validadas en el servidor e idempotentes; al completarse marcan «Entregado». No tocan pagos ni stock.
+> - Pruebas: `tests/pedidos-plazo-entregas.test.ts` 5/5. Suite completa: 822 bien y 1 omitida. 11 archivos agotaron el tiempo al borrar la base de prueba (con el servidor de desarrollo compilando a la vez). Repetidos junto con los de pedidos: 15 archivos y 279/279 bien. `tsc` y `eslint` sin errores.
+> - Verificado en local (`http://localhost:3000`, base `npm run dev:db`) con Playwright, iniciando sesión como el admin local:
+>   - seña de USD 100 cargada desde celular en TT-GU3JB76P;
+>   - TT-CSUGTWSB preparado hoy, con el saldo pagado hace 2 días → «Preparado y pagado en 9 días»;
+>   - TT-XDUA8TW7: dos entregas (1 + 2 cajas) completan el pedido y queda marcado «Entregado»;
+>   - entregar 3 cajas con 2 pendientes da 409;
+>   - repetir la misma clave devuelve `replayed`, sin duplicar.
+> - Capturas: `docs/capturas/pedidos-entregas-pagos/`.
+> - Para iniciar sesión en :3000 hace falta `BETTER_AUTH_URL=http://localhost:3000`. `.env.local` apunta a :3200. Se agregó la configuración `tienda-3000-login` en `.claude/launch.json` (archivo local, sin commitear).
+> - La rama `feature/contabilidad-por-mes` (carpeta `vasconcelo-conciliacion-ia`, con la migración `0037` sin commitear) no se tocó.
+
 > **10/12/2026 (5) — PUBLICADA la lectura con IA en https://vasconcelo.shop (commit `bfd3af7`, pedido del dueño «Sí, publicalo»).**
 > - El dueño cargó `ANTHROPIC_API_KEY` en Netlify antes de publicar. Nadie leyó ni guardó la clave.
 > - Migración `0036_conciliacion_ia` aplicada en Supabase con el conector de Supabase:

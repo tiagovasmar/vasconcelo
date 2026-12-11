@@ -77,3 +77,48 @@ export function logisticsLabel(f: LogisticsFacts): LogisticsLabel {
 }
 
 export const NO_LOGISTICS: LogisticsFacts = { productPaid: false, freightLoaded: false, taxesPaid: false };
+
+/* ---------- «Preparado y pagado en N días» (11/12/2026) ---------- */
+
+const DAY_MS = 86_400_000;
+/** Argentina es UTC−3 todo el año (sin horario de verano): el día calendario local sale de correr 3 horas. */
+const arDay = (ms: number) => Math.floor((ms - 3 * 3_600_000) / DAY_MS);
+
+/** Días corridos (calendario de Buenos Aires) entre dos fechas; nunca negativo. */
+export const calendarDaysBetween = (from: number, to: number) => Math.max(0, arDay(to) - arDay(from));
+
+/**
+ * Fecha en que los pagos CONFIRMADOS alcanzaron el total (por fecha real del ingreso). Los anulados no se pasan: si se anula un pago y reaparece saldo,
+ * deja de haber fecha (o se mueve al pago que vuelve a completar el total). null = el total no está definido o todavía no se cubrió.
+ */
+export function fullyPaidAt(payments: ReadonlyArray<{ amountMinor: number; paidAt: number; createdAt?: number }>, total: number | null): number | null {
+  if (total === null) return null;
+  let sum = 0;
+  for (const p of [...payments].sort((a, b) => a.paidAt - b.paidAt || (a.createdAt ?? 0) - (b.createdAt ?? 0))) {
+    sum += p.amountMinor;
+    if (sum >= total) return p.paidAt;
+  }
+  return null;
+}
+
+export type PreparedAndPaid = { kind: "dias"; days: number; completedAt: number } | { kind: "sin_fecha" } | null;
+
+/**
+ * Plazo del pedido: desde su creación hasta que se cumplieron las DOS condiciones (preparado y saldo completo confirmado); si ocurrieron en días distintos, la más tardía.
+ * La seña o un pago parcial no completan el plazo. Sin pago completo o sin preparar → null (no se muestra nada).
+ * «Sin fecha registrada»: pago completo y entregado pero sin marca de preparado (pedidos anteriores a la casilla del 10/12) o sin fecha de pago reconstruible.
+ */
+export function preparedAndPaid(o: { createdAt: number; preparedAt: number | null; paidAt: number | null; fullyPaid: boolean; deliveredAt: number | null }): PreparedAndPaid {
+  if (!o.fullyPaid) return null;
+  if (o.preparedAt !== null && o.paidAt !== null) {
+    const completedAt = Math.max(o.preparedAt, o.paidAt);
+    return { kind: "dias", days: calendarDaysBetween(o.createdAt, completedAt), completedAt };
+  }
+  if (o.preparedAt !== null || o.deliveredAt !== null) return { kind: "sin_fecha" };
+  return null;
+}
+
+export function preparedAndPaidText(p: NonNullable<PreparedAndPaid>): string {
+  if (p.kind === "sin_fecha") return "Preparado y pagado: sin fecha registrada";
+  return p.days === 0 ? "Preparado y pagado en el día" : `Preparado y pagado en ${p.days} ${p.days === 1 ? "día" : "días"}`;
+}

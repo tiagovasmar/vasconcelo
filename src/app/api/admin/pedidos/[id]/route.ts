@@ -11,7 +11,7 @@ import { recordDelivery } from "@/features/pedidos/envios";
 import { addWholesaleCost, setWholesaleGuide, voidWholesaleCost } from "@/features/pedidos/mayorista-admin";
 import { updateWholesaleContact } from "@/features/pedidos/mayorista-manual";
 import { addWholesaleProducts } from "@/features/pedidos/wholesale-additions";
-import { setCustomerDelivery } from "@/features/pedidos/entrega-mayorista";
+import { recordWholesalePartialDelivery, setCustomerDelivery } from "@/features/pedidos/entrega-mayorista";
 import { setOrderPrepared } from "@/features/pedidos/preparado";
 import { fixOrderLines } from "@/features/pedidos/correcciones";
 import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
@@ -64,6 +64,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "wholesale_void_cost": return voidWholesaleCost(db, id, b, actor);
         case "wholesale_guide": return setWholesaleGuide(db, id, b, Date.now(), actor);
         case "customer_delivery": return setCustomerDelivery(db, id, b, actor);
+        case "wholesale_partial_delivery": return recordWholesalePartialDelivery(db, id, b, actor);
         case "prepared": return setOrderPrepared(db, id, b, actor);
         case "fix_lines": return fixOrderLines(db, id, b, actor);
         case "wholesale_contact": return updateWholesaleContact(db, id, b, actor);

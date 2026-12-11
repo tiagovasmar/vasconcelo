@@ -192,3 +192,9 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - **Reemplaza** «Sin OCR/IA» del 05/12 solo para la conciliación de tarjeta. El dueño eligió **Claude Haiku 5.5** (Anthropic) y aceptó que los archivos que manda a leer se envíen a ese proveedor. La clave va solo como `ANTHROPIC_API_KEY` en Netlify; sin clave, la lectura queda desactivada.
 - La IA solo deja **propuestas** (no tocan la conciliación ni la contabilidad). En cada una, el dueño tilda «¿Gasto del negocio?» (No → cargo personal) y «Figura en los costos». Solo esta última crea el gasto con «Registrar este gasto», que es idempotente. Nada se envía al proveedor sin que el dueño apriete «Leer con IA». Nunca se aproxima un importe ni se guarda un número de tarjeta.
 - Migración `0036` aplicada en Supabase y publicado el 10/12/2026 con autorización del dueño. Ver `docs/OPERACIONES-DIC-2026.md`, sección 5 bis.
+
+# Cambios de alcance del dueño (11/12/2026, plazo, pago arriba y entregas parciales)
+
+- Lista mayorista: etiqueta «Preparado y pagado en N días» (días corridos desde la creación hasta la más tardía entre «preparado» y el pago completo confirmado; la seña o un pago parcial no cuentan; se recalcula si se anula un pago; «Sin fecha registrada» para pedidos viejos). No cambia secciones ni orden de «Finalizados».
+- Detalle mayorista: el formulario de pago va justo debajo del resumen; en celular, «Registrar pago» junto al saldo. Misma lógica de seña, saldo, moneda, cotización y comprobantes.
+- Entregas parciales por producto (`line_deliveries`, sin migración): varias por pedido, validadas en el servidor (enteras, positivas, sin superar lo pendiente, idempotentes); completar todo marca «Entregado» (se conserva la fecha de los ya marcados). No tocan pagos, saldo ni stock. Ver `docs/PEDIDOS.md`.

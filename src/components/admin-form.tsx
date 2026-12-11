@@ -33,8 +33,10 @@ export const newKey = (): string => (globalThis.crypto?.randomUUID?.() ?? `${Dat
 export const dateToMs = (ymd: string): number | null => (/^\d{4}-\d{2}-\d{2}$/.test(ymd) && Number.isFinite(Date.parse(`${ymd}T12:00:00-03:00`)) ? Date.parse(`${ymd}T12:00:00-03:00`) : null);
 export const todayYmd = (): string => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
 
-export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submit, ok = "Guardado.", compact = false, confirmText, idempotent = true, resetAfterSave = true, testId, preview }: {
+export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submit, ok = "Guardado.", compact = false, confirmText, idempotent = true, resetAfterSave = true, testId, preview, secondary }: {
   endpoint: string; method?: "POST" | "PATCH" | "PUT"; fixed?: Record<string, unknown>; fields: FormField[]; submit: string; ok?: string; compact?: boolean; confirmText?: string; idempotent?: boolean; resetAfterSave?: boolean; testId?: string;
+  /** Campos con valor por defecto que casi nunca cambian: van en un desplegable cerrado antes del botón, con su valor actual a la vista. Se envían igual. */
+  secondary?: { names: string[]; summary: (values: Readonly<Record<string, string | boolean>>) => string };
   preview?: (values: Readonly<Record<string, string | boolean>>, update: (patch: Record<string, string>) => void) => React.ReactNode;
 }) {
   const router = useRouter();
@@ -84,9 +86,7 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
     }
   }
 
-  return (
-    <form onSubmit={onSubmit} className={compact ? "flex flex-wrap items-end gap-3" : "grid gap-3 sm:grid-cols-2"} data-testid={testId}>
-      {fields.map((f) => {
+  const renderField = (f: FormField) => {
         const id = `${formId}-${f.name}`.replace(/[^a-z0-9-]/gi, "");
         const t = f.type ?? "text";
         return (
@@ -104,7 +104,15 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
             )}
           </div>
         );
-      })}
+  };
+
+  return (
+    <form onSubmit={onSubmit} className={compact ? "flex flex-wrap items-end gap-3" : "grid gap-3 sm:grid-cols-2"} data-testid={testId}>
+      {fields.filter((f) => !secondary?.names.includes(f.name)).map(renderField)}
+      {secondary && <details className={compact ? "w-full" : "sm:col-span-2"} data-testid="form-mas-datos">
+        <summary className="cursor-pointer py-1 text-sm"><span className="font-semibold underline">Más datos</span> <span className="text-ink/75">· {secondary.summary(values)}</span></summary>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">{fields.filter((f) => secondary.names.includes(f.name)).map(renderField)}</div>
+      </details>}
       {preview?.(values, (patch) => setValues((current) => ({ ...current, ...patch })))}
       <div className={compact ? "" : "sm:col-span-2"}>
         <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Guardando…" : submit}</button>

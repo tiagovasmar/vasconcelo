@@ -25,15 +25,26 @@ export function AdminOrderPayment({ endpoint, wholesale, preferPesos = false, ag
     { name: "receiptId", label: "Comprobante que respalda el pago", type: "select", optional: true, options: receipts },
     { name: "internalNote", label: "Nota interna (opcional)", optional: true },
   ];
+  // Mayorista: el importe recibido y la fecha primero, para registrar rápido desde el celular (el resto conserva sus valores por defecto).
+  if (wholesale) {
+    const order = ["amountMinor", "paidAt", "method", "kind", "receiptId", "internalNote"];
+    fields.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  }
   return <>
     {canUseUsd && <label className="mb-3 grid max-w-xs gap-1 text-sm font-semibold">Moneda del ingreso
       <select value={currency} onChange={(event) => setCurrency(event.target.value as "ARS" | "USD")} className="min-h-11 rounded-md border border-ink/40 bg-white px-3" data-testid="moneda-pago">
         <option value="USD">USD · dólares</option><option value="ARS">ARS · pesos</option>
       </select>
     </label>}
-    {currency === "USD" && <p className="mb-3 text-sm text-ink/75">Se conserva el importe en USD con sus centavos. El equivalente contable usa el total y la conversión acordados del pedido; no cambia con el dólar del día.</p>}
+    {currency === "USD" && <p className="mb-3 hidden text-sm text-ink/75 sm:block">Se conserva el importe en USD con sus centavos. El equivalente contable usa el total y la conversión acordados del pedido; no cambia con el dólar del día.</p>}
     <AdminForm key={`${currency}-${confirmedMinor}-${balance}`} endpoint={endpoint} fixed={{ action: "payment", currency }} fields={fields}
-      submit="Confirmar ingreso" ok="Ingreso confirmado." testId="form-pago" preview={(values) => {
+      submit="Confirmar ingreso" ok="Ingreso confirmado." testId="form-pago"
+      secondary={wholesale ? { names: ["method", "kind", "receiptId", "internalNote"], summary: (v) => [
+        ({ transferencia: "Transferencia", efectivo: "Efectivo", otro: "Otro medio" } as Record<string, string>)[String(v.method)] ?? String(v.method),
+        ({ sena: "Seña", saldo: "Saldo", pago_total: "Pago total", otro: "Otro pago" } as Record<string, string>)[String(v.kind)] ?? String(v.kind),
+        v.receiptId ? "con comprobante" : receipts.length ? `${receipts.length} comprobante${receipts.length === 1 ? "" : "s"} para vincular` : "sin comprobante",
+      ].join(" · ") } : undefined}
+      preview={(values) => {
         const original = parseMoney(String(values.amountMinor ?? ""));
         if (currency !== "USD" || original === null || original <= 0 || agreedMinor === null) return null;
         const converted = usdOrderPayment(original, { agreedMinor, agreedUsdMinor, rate10k }, confirmedMinor);
