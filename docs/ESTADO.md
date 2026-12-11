@@ -1,5 +1,14 @@
 # Estado del proyecto
 
+> **10/12/2026 (3) — PUBLICADO en https://vasconcelo.shop (commit `d6100a4`, pedido del dueño «Sí, publicalo»): todo lo pendiente de `codex/compras-importaciones`.**
+> - Incluye la tanda del 09/12 (entrega al cliente, checklist, seguimiento por despacho, compras #N, artículos internos), el «Pedido al proveedor» automático del 06/12 (6), «Pedido preparado», corregir productos del pedido, stock sin bloqueo «solo por encargo» y mayoristas (menú, mínimo de cajas + USD 300, únicamente por encargo).
+> - Respaldo verificado antes de tocar nada: `backups/tienda-20261210-210927` (base completa y 34 fotos).
+> - Migraciones `0034` y `0035` aplicadas en Supabase con `npm run db:migrate`: 36 registradas; las 14 compras quedaron numeradas #1–#14; columnas `prepared_at`/`prepared_by_email` creadas; `internal_articles` con RLS. Se conservan 29 ventas y 31 consultas.
+> - `main` avanzó de `860b8dd` a `d6100a4` (unión sin reescribir historia; conflictos solo en documentos).
+> - Pruebas antes de publicar: suite completa 802 bien; 10 archivos fallaron al levantar la base de prueba y pasaron al repetirlos (215/215); tsc y lint sin errores; `next build` completo.
+> - Verificado sin sesión: inicio, sellados, próximamente, carrito, mayorista directo y `/api/health` dan 200; el menú tiene «Mayoristas» → `/mayorista-directo`; la landing muestra «Mínimo 3 cajas y USD 300» y «únicamente por encargo»; `/mayoristas` redirige a la landing; `/admin/*` pide ingresar.
+> - Sigue pendiente la respuesta del dueño sobre el posible duplicado CO-35A28B8D30 / CO-9B32F4A693 (nada modificado).
+
 > **10/12/2026 (2) — «Mayoristas» en el menú, pedido mínimo de USD 300 y «únicamente por encargo» (local, sin publicar).**
 > - «Mayoristas» en el menú principal, el menú del celular y el pie lleva a `/mayorista-directo`. La landing sigue `noindex` y fuera del sitemap.
 > - **Corrección del dueño (misma fecha):** el mínimo de USD 300 se **suma** al mínimo de cajas del panel, no lo reemplaza. Sirve para que no entre, por ejemplo, un pedido de 3 cajas Slim por USD 150. El servidor exige los dos al cotizar y al crear el pedido (`mayorista.minOrderUsdMinor`), y la landing muestra «Mínimo 3 cajas y USD 300» y lo que falta de cada uno.
