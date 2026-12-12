@@ -101,3 +101,14 @@ Las consultas sin pedido quedan en **Admin → Consultas** (con el surtido adjun
 - Barra inferior del carrito rediseñada: ícono con cantidad, «N de M cajas» con barra de progreso, total en USD y «Ver carrito».
 - Botón flotante «Volver al inicio» al bajar por el catálogo (sobre la barra del carrito en celular).
 - El pago mayorista no cambió: sin seña ni comprobante al crear el pedido.
+
+
+## Pestañas viejas sin «¿Ya compraste?» (urgencia del dueño, 12/12/2026)
+
+- **Problema:** una pestaña abierta antes del 06/12 (por ejemplo, en el navegador de Instagram) muestra el formulario viejo. Ese formulario tiene «1. Tus datos», «2. Entrega» y «Confirmar pedido», y no tiene la pregunta «¿Ya compraste?».
+- Desde el 06/12 el servidor exigía esa respuesta. Al enviar desde una pestaña vieja respondía «Elegí si es tu primer pedido o si ya pediste anteriormente», y el mayorista no podía pedir.
+- **Corrección:** la respuesta es opcional en el servidor (`src/app/api/mayorista-directo/pedido/route.ts`).
+  - Sin respuesta, el pedido sigue el circuito anterior: se guarda, avisa al dueño por correo y devuelve el enlace de WhatsApp.
+  - Un valor inventado se sigue rechazando.
+  - El formulario actual no cambia.
+- Prueba: `tests/mayorista-directo-formulario-viejo.test.ts`.

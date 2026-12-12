@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+> **12/12/2026 (2) — URGENTE: mayoristas con la pestaña vieja no podían enviar el pedido.** El servidor exigía «¿Ya compraste?» y el formulario de antes del 06/12 no lo manda. Ahora es opcional en el servidor; ver [MAYORISTA-DIRECTO.md](MAYORISTA-DIRECTO.md), última sección. Publicado a pedido del dueño («arreglá ese error urgente»).
+
 > **12/12/2026 — PUBLICADO en https://vasconcelo.shop (commit `29c5541`, pedido del dueño «subí todo lo hecho hasta ahora»): rama `feature/pedidos-entregas-y-pagos`.**
 > - Incluye: «Preparado y pagado en N días», pago debajo del resumen, entregas parciales por producto, y «Próximamente» sin unidades sin destino.
 > - Sin migraciones: no se tocó la estructura de la base. `main` avanzó en línea recta de `ae13b75` a `29c5541`.

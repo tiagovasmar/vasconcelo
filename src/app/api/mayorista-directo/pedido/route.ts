@@ -21,8 +21,12 @@ export async function POST(req: Request) {
   const session = await guestSession();
   try {
     const db = getDb();
+    // «¿Ya compraste?» es opcional en el servidor (urgencia del dueño, 12/12/2026): una pestaña abierta antes del 06/12 (por ejemplo, el navegador
+    // de Instagram) manda el formulario viejo sin esa respuesta, y rechazarlo dejaba a esos mayoristas sin poder pedir. Sin la respuesta, el pedido
+    // sigue el circuito anterior (se guarda, avisa al dueño por correo y abre WhatsApp). Un valor inválido sí se rechaza.
     const customerType = (body as { customerType?: unknown } | null)?.customerType;
-    if (customerType !== "primero" && customerType !== "habitual") return errorJson(400, "invalid_input", "Elegí si es tu primer pedido o si ya pediste anteriormente.");
+    if (customerType != null && customerType !== "" && customerType !== "primero" && customerType !== "habitual") return errorJson(400, "invalid_input", "Elegí si es tu primer pedido o si ya pediste anteriormente.");
+    if (customerType === "" && body && typeof body === "object") delete (body as { customerType?: unknown }).customerType;
     const number = await readWholesaleWhatsapp(db).catch(() => null);
     if (!number) return errorJson(503, "unavailable", "El WhatsApp mayorista no está disponible ahora. Conservamos tu carrito para que vuelvas a intentar.");
     const r = await createDirectOrder(db, body, { sessionTokenHash: session.sessionTokenHash });
