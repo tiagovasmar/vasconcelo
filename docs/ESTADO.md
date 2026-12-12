@@ -2,9 +2,9 @@
 
 > **11/12/2026 (2) — Selección de «Próximamente» aplicada en la tienda publicada (pedido del dueño).** Solo se tocó el ajuste `storefront_display` de Supabase. Es el mismo valor que guarda Configuración → Tienda; no hubo código nuevo publicado.
 > - Se muestran: Storm Emeralda, Aura Seeker y Dragon Ball FB01, FB02, FB03, FB09 y FB10 (todas las que figuran en compras).
-> - Se ocultan: Inferno X, Abyss Eye y One Piece OP-18. Se conservan ocultos los que ya estaban (Mega Dream ex, Mega Symphonia, Ninja Spinner).
-> - Verificado en https://vasconcelo.shop/proximamente: aparecen esos 7 productos.
-> - **Pendiente:** el dueño pidió «One Piece OP19». No existe en el catálogo ni en ninguna compra; la única de One Piece en compras es la OP-18. Esperando confirmación.
+> - Después el dueño confirmó que «OP19» era la OP-18: también se muestra (8 productos en total).
+> - Se ocultan: Inferno X y Abyss Eye. Se conservan ocultos los que ya estaban (Mega Dream ex, Mega Symphonia, Ninja Spinner).
+> - Verificado en https://vasconcelo.shop/proximamente: aparecen esos 8 productos.
 > - La corrección de código («las unidades sin destino no se publican solas», commit `a928874`) sigue sin publicar.
 
 > **11/12/2026 — Plazo «preparado y pagado», pago arriba y entregas parciales por producto (rama `feature/pedidos-entregas-y-pagos`, desde `origin/main`; local, SIN push ni publicación, sin migraciones).** Detalle en [PEDIDOS.md](PEDIDOS.md), última sección.
