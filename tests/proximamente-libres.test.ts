@@ -5,7 +5,7 @@ import { createPurchase } from "@/features/costos/service";
 import { freeIncomingProducts } from "@/features/importaciones/free-incoming";
 import { assignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { deletePurchase } from "@/features/importaciones/purchase-delete";
-import { incomingProducts } from "@/features/importaciones/service";
+import { incomingProducts, saveDestination, setPublication } from "@/features/importaciones/service";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
@@ -32,23 +32,30 @@ async function purchase(quantity: number) {
 }
 
 describe("«Próximamente» de la tienda: solo lo que no es de nadie", () => {
-  it("descuenta lo que piden los pedidos abiertos sin unidades vinculadas, y no cuenta compras eliminadas", async () => {
+  it("las unidades sin asignar no se publican solas (11/12/2026): solo lo marcado «Próximamente», menos lo que piden los pedidos abiertos", async () => {
     const free = async () => (await freeIncomingProducts(db as never)).get(CAJA)?.quantity ?? 0;
-    // Compra de 14 cajas sin asignar: sin pedidos, las 14 son libres.
-    const p = await purchase(14);
+    // Compra de 18 cajas sin destino (pueden ser para mayoristas): no aparecen en la tienda, el panel sí las ve.
+    const p = await purchase(18);
+    expect(await free()).toBe(0);
+    expect((await incomingProducts(db as never)).get(CAJA)?.quantity).toBe(18);
+    // El dueño destina 14 a stock propio (reventa): esas sí.
+    const reventa = await saveDestination(db as never, { itemId: p.itemId, quantity: 14, destination: "reventa" });
+    expect(await free()).toBe(14); // destinar a reventa las publica como «Próximamente» (como siempre)
+    await setPublication(db as never, { allocationId: reventa.id, visibility: "privado" });
+    expect(await free()).toBe(0); // si las pasa a privado, desaparecen
+    await setPublication(db as never, { allocationId: reventa.id, visibility: "proximamente" });
     expect(await free()).toBe(14);
-    // Pedidos que piden 15 y solo 3 vinculadas: las 12 que faltan vincular son de esos pedidos; no queda nada libre.
+    // Pedidos que piden 15 con 3 vinculadas (de las 4 sin destino): las 12 que faltan se descuentan de lo publicado.
     const a = await order("Pide diez (prueba)", 10);
     await order("Pide cinco (prueba)", 5);
     await assignPurchaseUnits(db, { inquiryId: a.id, orderLineId: a.lineId, itemId: p.itemId, quantity: 3, idempotencyKey: key() }, actor, T);
-    expect(await free()).toBe(0);
-    expect((await incomingProducts(db as never)).get(CAJA)?.quantity).toBe(11); // el panel sigue viendo todo lo que viene
-    // Una segunda compra de 4: libres = 14 + 4 − 3 asignadas − 12 que faltan = 3.
+    expect(await free()).toBe(2);
+    expect((await incomingProducts(db as never)).get(CAJA)?.quantity).toBe(15); // 14 marcadas + 1 sin destino
+    // Otra compra destinada a reventa suma; eliminada, deja de contar.
     const extra = await purchase(4);
-    expect(await free()).toBe(3);
-    // Eliminada, deja de contar.
+    await saveDestination(db as never, { itemId: extra.itemId, quantity: 4, destination: "reventa" });
+    expect(await free()).toBe(6);
     await deletePurchase(db, { purchaseId: extra.id, mode: "eliminar" }, actor, T);
-    expect(await free()).toBe(0);
-    expect((await incomingProducts(db as never)).get(CAJA)?.quantity).toBe(11);
+    expect(await free()).toBe(2);
   });
 });

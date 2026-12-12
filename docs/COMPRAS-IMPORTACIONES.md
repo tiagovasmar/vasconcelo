@@ -165,3 +165,15 @@ Rama `codex/compras-importaciones`, local, sin publicar. Requiere la migración 
 - El panel (`/admin/productos`) sigue mostrando todo lo que viene, sin descontar pedidos. Solo deja de contar las compras eliminadas, igual que el informe de gastos; una compra archivada con movimientos sigue contando.
 - Con los datos reales del 09/12 (solo lectura), quedarían Aura Seeker (2 libres), Dragon Ball FB01, FB02, FB09, FB10 y One Piece OP-18. Storm también tendría 3 libres, pero está oculto desde el panel.
 
+
+### «Próximamente»: las unidades sin destino ya no se publican solas (corrección del dueño, 11/12/2026)
+
+- **Problema:** seguían apareciendo cajas compradas para mayoristas: Aura Seeker, Dragon Ball FB01/FB02/FB09/FB10, One Piece OP-18, Inferno X y Abyss Eye.
+  - Salían de unidades **sin asignar** de compras en borrador (#1, #6, #8, #9, #11, #13 y #14).
+  - La regla del 09/12 las tomaba como libres siempre que no hubiera un pedido abierto que las reclamara. Una compra para mayoristas sin pedido cargado (o con pedidos ya cerrados) quedaba publicada.
+- **Regla nueva:** la tienda solo publica las unidades destinadas a **stock propio (reventa)** con visibilidad «Próximamente» o «Preventa». Después descuenta lo que piden los pedidos abiertos, como antes.
+  - Una unidad sin destino puede ser para un mayorista: no se publica.
+  - Para anunciar algo, se destina a stock propio en la compra, o se fuerza con «Mostrar» en Configuración → Tienda.
+- El panel (`/admin/productos`) sigue viendo todo lo que viene, incluidas las unidades sin destino.
+- Con los datos reales del 11/12 (solo lectura), solo quedaría como candidata la caja china 30th (compras #3 y #4, destinadas a reventa). Hoy no aparece porque la cubren pedidos o porque está oculta.
+- Código: `incomingProducts(…, { includeUnassigned: false })` en `src/features/importaciones/free-incoming.ts`. Pruebas: `tests/proximamente-libres.test.ts`, `tests/pedidos-entrega-despachos.test.ts`.

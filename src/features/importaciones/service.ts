@@ -643,7 +643,11 @@ export async function importProgress(db: Db) {
  * Unidades que vienen en compras. Una compra ELIMINADA (sin movimientos) no cuenta; una ocultada o archivada con movimientos sí, porque sus
  * unidades existen (mismo criterio que el informe de gastos). Para la tienda, ver `freeIncomingProducts`.
  */
-export async function incomingProducts(db: Db, productId?: string, now = Date.now()) {
+/**
+ * Lo que viene en compras vigentes. `includeUnassigned` (por defecto sí, para el panel) suma las unidades de compras en borrador que todavía no
+ * tienen destino. La tienda pública lo pasa en `false` (corrección del dueño, 11/12/2026): una unidad sin destino puede ser para mayoristas.
+ */
+export async function incomingProducts(db: Db, productId?: string, now = Date.now(), { includeUnassigned = true }: { includeUnassigned?: boolean } = {}) {
   const notDeletedPurchase = sql`not exists (select 1 from admin_record_archives r where r.kind = 'purchase' and r.record_id = ${costPurchases.id}
     and r.archived_at is not null and r.mode = 'eliminada')`;
   const reconciled = sql`coalesce((select sum(p.released_stock + p.missing + p.damaged) from import_parcels p where p.allocation_id = ${importAllocations.id}), 0)`;
@@ -664,7 +668,7 @@ export async function incomingProducts(db: Db, productId?: string, now = Date.no
     .where(and(eq(importAllocations.destination, "reventa"), or(eq(importAllocations.visibility, "proximamente"), eq(importAllocations.visibility, "preventa")),
       or(sql`${costPurchases.orderedAt} is not null`, eq(costPurchases.managedImport, true)), notDeletedPurchase,
       productId ? eq(costPurchaseItems.productId, productId) : undefined));
-  const unassigned = await db.select({ productId: costPurchaseItems.productId,
+  const unassigned = !includeUnassigned ? [] : await db.select({ productId: costPurchaseItems.productId,
     quantity: sql<number>`(${costPurchaseItems.quantity} - coalesce((select sum(a.quantity) from import_allocations a where a.item_id = ${costPurchaseItems.id}), 0))::int` })
     .from(costPurchaseItems).innerJoin(costPurchases, eq(costPurchaseItems.purchaseId, costPurchases.id))
     .where(and(eq(costPurchases.managedImport, true), eq(costPurchases.status, "borrador"), notDeletedPurchase,
