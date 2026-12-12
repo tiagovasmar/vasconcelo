@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+> **12/12/2026 — PUBLICADO en https://vasconcelo.shop (commit `29c5541`, pedido del dueño «subí todo lo hecho hasta ahora»): rama `feature/pedidos-entregas-y-pagos`.**
+> - Incluye: «Preparado y pagado en N días», pago debajo del resumen, entregas parciales por producto, y «Próximamente» sin unidades sin destino.
+> - Sin migraciones: no se tocó la estructura de la base. `main` avanzó en línea recta de `ae13b75` a `29c5541`.
+> - Antes de publicar: tsc y lint sin errores, `next build` completo, y las pruebas de las partes tocadas en verde (279/279 y 28/28).
+> - Verificado sin sesión: inicio, sellados, próximamente, mayorista directo y `/api/health` dan 200, y `/admin/pedidos` pide ingresar. «Próximamente» muestra los 8 productos elegidos.
+
 > **11/12/2026 (2) — Selección de «Próximamente» aplicada en la tienda publicada (pedido del dueño).** Solo se tocó el ajuste `storefront_display` de Supabase. Es el mismo valor que guarda Configuración → Tienda; no hubo código nuevo publicado.
 > - Se muestran: Storm Emeralda, Aura Seeker y Dragon Ball FB01, FB02, FB03, FB09 y FB10 (todas las que figuran en compras).
 > - Después el dueño confirmó que «OP19» era la OP-18: también se muestra (8 productos en total).
