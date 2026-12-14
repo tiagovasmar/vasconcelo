@@ -1,3 +1,6 @@
+import { weightKey, weightRates } from "@/features/importaciones/weight-rates";
+import { freightCents, weightRate, type WeightRate } from "@/lib/miami-weight";
+import { adminSettings } from "@/db/schema";
 import { pesosPerUnit10k } from "@/lib/rate-text";
 import { importShipmentItems, MIAMI_LABEL, transitShares } from "@/features/importaciones/tracking";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
@@ -57,6 +60,7 @@ export async function updateShipmentMetadata(db: Db, shipmentId: string, body: u
   const fields = parseOr400(z.object({ carrier: TEXT(80), trackingNumber: TEXT(100), internalNote: TEXT(500) }), body);
   return db.transaction(async (tx) => {
     await lockKey(tx, `shipment:${shipmentId}`);
+    if ((fields.carrier || fields.trackingNumber) && (await weightRates(tx, [shipmentId])).has(shipmentId)) return fail(409, "order_rule", "El envío por kilo no lleva guía.");
     const [row] = await tx.update(shipments).set({ ...fields, updatedAt: now }).where(eq(shipments.id, shipmentId)).returning({ id: shipments.id });
     if (!row) return fail(404, "not_found", "El envío no existe.");
     return { changed: true };
@@ -67,6 +71,7 @@ export async function updateShipmentCustomsPayment(db: Db, shipmentId: string, b
   const { customsPaidAt } = parseOr400(z.object({ customsPaidAt: DATE.nullable() }), body);
   return db.transaction(async (tx) => {
     await lockKey(tx, `shipment:${shipmentId}`);
+    if (customsPaidAt && (await weightRates(tx, [shipmentId])).has(shipmentId)) return fail(409, "order_rule", "El envío por kilo ya incluye impuestos.");
     const [row] = await tx.update(shipments).set({ customsPaidAt, updatedAt: now }).where(eq(shipments.id, shipmentId)).returning({ id: shipments.id });
     if (!row) return fail(404, "not_found", "El envío no existe.");
     return { changed: true };
@@ -114,7 +119,17 @@ async function legCostInPesos(db: Db, cost: z.infer<typeof LegCost>, label: stri
   return { currency: cost.currency, original: cost.amountMinor, rate10k, pesos };
 }
 
-export async function updateShipmentCosts(db: Db, shipmentId: string, body: unknown, now = Date.now()) {
+export async function updateShipmentCosts(db: Db, shipmentId: string, body: unknown, now = Date.now(), email = "system") {
+  if (body && typeof body === "object" && "method" in body && body.method === "miami_kg") {
+    const input = parseOr400(z.object({ kg: z.string(), price: z.string(), freightRateText: z.string().nullish() }), body);
+    const weight = weightRate(input.kg, input.price);
+    if (!weight) return fail(400, "invalid_input", "Revisá el peso en kg y la tarifa por kilo.");
+    const f = await legCostInPesos(db, { currency: "USD", amountMinor: freightCents(weight), rateText: input.freightRateText }, "del envío", now);
+    return saveShipmentCosts(db, shipmentId, {
+      freightMinor: f.pesos, freightCurrency: "USD", freightOriginalMinor: f.original, freightUsdMinor: f.original, freightRate10k: f.rate10k,
+      customsMinor: 0, customsOriginalMinor: 0, customsCurrency: "ARS", customsRate10k: 10000,
+    }, now, { weight, email });
+  }
   const amount = z.number().int().min(0).max(100_000_000_000).nullable();
   // El formulario del panel manda los campos planos (moneda, importe y cotización de cada gasto); importe vacío = pendiente.
   const flat = (body ?? {}) as Record<string, unknown>;
@@ -156,7 +171,7 @@ export async function updateShipmentCosts(db: Db, shipmentId: string, body: unkn
   return saveShipmentCosts(db, shipmentId, costs, now);
 }
 
-async function saveShipmentCosts(db: Db, shipmentId: string, costs: Partial<typeof shipments.$inferInsert>, now: number) {
+async function saveShipmentCosts(db: Db, shipmentId: string, costs: Partial<typeof shipments.$inferInsert>, now: number, method?: { weight: WeightRate; email: string }) {
   return db.transaction(async (tx) => {
     await lockKey(tx, `shipment:${shipmentId}`);
     const viaParcels = await tx.selectDistinct({ id: costPurchaseItems.purchaseId }).from(importParcels)
@@ -171,6 +186,16 @@ async function saveShipmentCosts(db: Db, shipmentId: string, costs: Partial<type
       const [closed] = await tx.select({ id: costPurchases.id }).from(costPurchases)
         .where(and(inArray(costPurchases.id, purchases.map((p) => p.id)), eq(costPurchases.status, "confirmada"))).limit(1);
       if (closed) return fail(409, "order_rule", "El despacho tiene compras con costos cerrados.");
+    }
+    const key = weightKey(shipmentId);
+    if (method) {
+      const [s] = await tx.select().from(shipments).where(eq(shipments.id, shipmentId));
+      if (!s || s.leg !== "argentina") return fail(400, "invalid_input", "Este método es solo para el tramo a Argentina.");
+      if (s.trackingNumber || s.carrier || s.customsMinor || s.customsPaidAt) return fail(409, "order_rule", "Revisá y quitá la empresa, la guía o los impuestos cargados antes de usar el envío por kilo.");
+      const values = { value: JSON.stringify(method.weight), updatedAt: now, updatedByEmail: method.email };
+      await tx.insert(adminSettings).values({ key, ...values }).onConflictDoUpdate({ target: adminSettings.key, set: values });
+    } else {
+      await tx.delete(adminSettings).where(eq(adminSettings.key, key));
     }
     const [row] = await tx.update(shipments).set({ ...costs, updatedAt: now }).where(eq(shipments.id, shipmentId)).returning({ id: shipments.id });
     if (!row) return fail(404, "not_found", "El despacho no existe.");

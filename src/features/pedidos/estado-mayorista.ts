@@ -69,7 +69,13 @@ export const LOGISTICS_LABEL: Record<LogisticsLabel, string> = {
 };
 
 /** Reglas en orden: la primera que se cumple define la etiqueta. */
-export function logisticsLabel(f: LogisticsFacts): LogisticsLabel {
+export function logisticsLabel(f: LogisticsFacts, trips: ReadonlyArray<{ byWeight: boolean; status: string; leg: string; transitAt: number | null }> = []): LogisticsLabel {
+  const finalLegs = trips.filter((t) => t.leg === "argentina");
+  if (finalLegs.length && finalLegs.every((t) => t.byWeight)) {
+    if (finalLegs.every((t) => t.status === "recibido_argentina")) return "proxima_entrega";
+    return finalLegs.some((t) => t.transitAt !== null || ["en_transito", "recibido_argentina", "pendiente_revision"].includes(t.status))
+      ? "en_camino" : "sin_despachar";
+  }
   if (f.taxesPaid) return "proxima_entrega";
   if (f.freightLoaded) return "en_camino";
   if (f.productPaid) return "sin_despachar";

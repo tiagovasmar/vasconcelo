@@ -1,3 +1,4 @@
+import { renamePurchase } from "@/features/importaciones/purchase-names";
 import { releaseReservation } from "@/features/importaciones/preorders";
 import { getDb } from "@/db/client";
 import { flushQuietly } from "@/features/avisos/outbox";
@@ -13,6 +14,7 @@ export async function POST(req: Request) {
     const b = (body ?? {}) as Record<string, unknown>;
     const db = getDb();
     switch (b.action) {
+      case "rename": return renamePurchase(db, b, user.email);
       case "create": return createPurchase(db, b, user, Date.now(), { managedImport: true });
       case "edit": return createPurchase(db, b, user, Date.now(), { editId: String(b.purchaseId ?? ""), managedImport: true });
       case "internal_article": return createInternalArticle(db, b, user);

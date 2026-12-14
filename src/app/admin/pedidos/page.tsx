@@ -37,6 +37,7 @@ const deliveredOn = (ms: number) => new Intl.DateTimeFormat("es-AR", { timeZone:
 export default async function AdminPedidos({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin("/admin/pedidos");
   const sp = await searchParams;
+  if (one(sp.tipo) !== "mayorista") redirect(sp.pendiente === "comprobantes" ? "/admin/facturacion#comprobantes" : "/admin/consultas");
   const kind = ["stock", "encargo", "mayorista"].includes(one(sp.tipo)) ? one(sp.tipo) : undefined;
   const stageOptions = stagesFor("mayorista");
   const search = kind === "mayorista" ? one(sp.q).trim().slice(0, 100) : "";
@@ -82,15 +83,10 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const dispatches = await orderDispatchLinks(db, wholesaleIds);
   const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
   const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
-  const kindHref = (value?: string) => {
-    const params = new URLSearchParams({ ...(value ? { tipo: value } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
-    return `/admin/pedidos${params.size ? `?${params}` : ""}`;
-  };
   const allBalancesHref = () => {
     const params = new URLSearchParams({ tipo: "mayorista", ...(search ? { q: search } : {}), ...(stage ? { etapa: stage } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
     return `/admin/pedidos?${params}`;
   };
-  const tab = (k: string | undefined, label: string) => <Link key={label} href={kindHref(k)} aria-current={kind === k ? "page" : undefined} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${kind === k ? "border-ink bg-ink text-paper" : "border-ink/30 hover:bg-white"}`}>{label}</Link>;
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
@@ -103,7 +99,6 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
         </div>}
       </div>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná los pedidos aprobados y los que cargaste manualmente." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al aprobar una solicitud mayorista o desde el detalle de cualquier consulta."}</p>
-      <div className="mt-4 flex flex-wrap gap-2">{tab(undefined, "Todos")}{tab("stock", "Compras de stock")}{tab("encargo", "Encargos")}{tab("mayorista", "Mayoristas")}</div>
       <p className="mt-3 text-sm"><Link href={archived ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos?tipo=mayorista&eliminados=1"} className="font-semibold underline">{archived ? "Volver a pedidos mayoristas" : "Ver pedidos mayoristas eliminados"}</Link></p>
       {archived && <p className="mt-2 text-sm text-ink/75">Eliminados de la lista principal. Se conservan sus pagos, ventas y seguimiento. Podés restaurarlos.</p>}
       {pending && <p className="mt-3 text-sm"><strong>{pending === "retiro" ? "Listos para retirar" : "Comprobantes por revisar"}</strong> · <Link href={kind ? `/admin/pedidos?tipo=${kind}` : "/admin/pedidos"} className="underline">Quitar filtro</Link></p>}
@@ -194,7 +189,9 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                     {r.tracking && <p className="mt-1 border-t border-ink/10 pt-1 text-xs"><span className="text-ink/70">Guía al cliente:</span> {r.carrier} <span className="break-all font-mono">{r.tracking}</span></p>}
                   </> : kindName[r.kind]}</td>
                   <td className="p-2 align-top">{wholesaleList ? (() => {
-                    const label = logisticsLabel(r.logistics);
+                    const trips = dispatches.get(r.reference) ?? [];
+                    // Un flete por kilo se puede presupuestar antes de que salga el bolso.
+                    const label = logisticsLabel(r.logistics, trips);
                     const units = preview.reduce((n, line) => n + line.quantity, 0);
                     const deliveredUnits = deliveredByOrder.get(r.reference) ?? 0;
                     const partial = !r.cancelled && !r.deliveredAt && deliveredUnits > 0 && deliveredUnits < units

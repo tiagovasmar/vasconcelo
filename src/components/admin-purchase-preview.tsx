@@ -8,7 +8,7 @@ import { quoteAmount } from "@/lib/taobao-quote";
 type Item = { id: number; productId: string; quantity: number; unitPriceOriginalMinor: number };
 type Expense = { amountMinor: number | null; currency: string; amountOriginalMinor: number | null; certainty: string };
 export type PurchasePreviewData = {
-  id: string; number: number; supplier: string; reference: string | null; purchasedAt: number; currency: string;
+  id: string; number: number; purchaseName?: string; supplier: string; reference: string | null; purchasedAt: number; currency: string;
   rateToArs10k: number | null; usdToArs10k: number | null; items: Item[]; expenses: Expense[];
 };
 export type PurchaseUnits = { units: number; customers: number; stock: number; personal: number; unassigned: number; dispatched: number };
@@ -57,7 +57,7 @@ export function AdminPurchasePreview({ p, titles, images, units, stage, costsClo
   return <li className="grid gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]" data-testid="compra-preview" data-numero={p.number}>
     <div className="min-w-0">
       <p className="break-words">
-        <Link href={`/admin/compras/${p.id}`} className="font-semibold underline underline-offset-4"><span className="tabular-nums">#{p.number}</span> · {p.supplier}</Link>
+        <Link href={`/admin/compras/${p.id}`} className="font-semibold underline underline-offset-4"><span className="tabular-nums">#{p.number}</span> · {p.purchaseName || p.supplier}</Link>{p.purchaseName && <span className="ml-2 text-sm text-ink/70">{p.supplier}</span>}
         {p.reference && <span className="ml-1 text-sm text-ink/75">· {p.reference}</span>}
       </p>
       <p className="text-xs text-ink/75">{dateOf(p.purchasedAt)} · {totalUnits} {totalUnits === 1 ? "unidad" : "unidades"} · {products} {products === 1 ? "producto" : "productos"} · <span className="font-mono">{p.id}</span></p>

@@ -58,8 +58,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
     const stage = !p.orderedAt ? "registrada" : reviewed === total ? "finalizada" : loaded === total && first > 0 ? SHIPMENT_STATUSES[first] : "comprada";
     return { ...p, total, stage, awaitingReceipt: parts.some((part) => part.status !== "preparando" && part.reviewed < part.quantity) };
   }).filter((p) =>
-    (!q || (numberQuery !== null ? p.number === numberQuery || (!q.startsWith("#") && [p.reference].some((v) => v?.toLowerCase().includes(q)))
-      : [p.id, p.reference, p.supplier, ...p.items.map((i) => labels.get(i.productId))].some((v) => v?.toLowerCase().includes(q)))) &&
+    (!q || (numberQuery !== null ? p.number === numberQuery || (!q.startsWith("#") && [p.reference, p.purchaseName].some((v) => v?.toLowerCase().includes(q)))
+      : [p.id, p.purchaseName, p.reference, p.supplier, ...p.items.map((i) => labels.get(i.productId))].some((v) => v?.toLowerCase().includes(q)))) &&
     (!supplier || p.supplier.toLowerCase().includes(supplier)) && (!from || dateOf(p.purchasedAt) >= from) && (!to || dateOf(p.purchasedAt) <= to) &&
     (!status || (status === p.stage || status === p.status)) && (!awaitingReceipt || p.awaitingReceipt));
   const deps = await purchaseDependencies(db, purchases.map((p) => p.id));
@@ -91,7 +91,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         <form className="my-4 grid gap-3 sm:grid-cols-3">
           {archived && <input type="hidden" name="eliminadas" value="1" />}
           {awaitingReceipt && <input type="hidden" name="recepcion" value="pendiente" />}
-          <label className="min-w-0 text-sm">Buscar<input name="q" defaultValue={q} placeholder="#24, referencia, producto o SKU" className={field} /></label>
+          <label className="min-w-0 text-sm">Buscar<input name="q" defaultValue={q} placeholder="#24, nombre, referencia, producto o SKU" className={field} /></label>
           <label className="min-w-0 text-sm">Proveedor<input name="proveedor" defaultValue={supplier} className={field} /></label>
           <label className="min-w-0 text-sm">Estado<select name="estado" defaultValue={status} className={field}>
             <option value="">Todos</option><option value="borrador">Costos abiertos</option><option value="confirmada">Costos cerrados</option>{Object.entries(stages).filter(([stage]) => stage !== "preparando").map(([stage, label]) => <option value={stage} key={stage}>{label}</option>)}

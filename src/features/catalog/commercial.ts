@@ -31,7 +31,7 @@ export const PRICE_PENDING = "Precio a confirmar";
 export const priceLabel = (p: Pick<Product, "priceMinor">) => (p.priceMinor === null ? PRICE_PENDING : formatARS(p.priceMinor));
 
 export function availabilityLabel(p: Pick<Product, "stockQuantity"> & { orderOnly?: boolean }): { text: string; tone: "ok" | "bad" | "pending" | "order" } {
-  if (p.orderOnly) return { text: "Disponible por encargo", tone: "order" };
+  if (p.orderOnly) return { text: "Sin stock", tone: "bad" };
   if (p.stockQuantity === null) return { text: "Disponibilidad a confirmar", tone: "pending" };
   return p.stockQuantity > 0 ? { text: "Disponible", tone: "ok" } : { text: "Sin stock", tone: "bad" };
 }

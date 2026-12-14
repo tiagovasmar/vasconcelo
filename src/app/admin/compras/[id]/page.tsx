@@ -77,7 +77,14 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
     <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-8 sm:px-8">
       <header>
         <Link href="/admin/compras" className="text-sm font-semibold underline">Volver a compras</Link>
-        <h1 className="mt-2 break-words text-3xl font-semibold"><span className="tabular-nums text-emerald" data-testid="numero-compra">#{p.number}</span> · {p.supplier}</h1>
+        <h1 className="mt-2 break-words text-3xl font-semibold"><span className="tabular-nums text-emerald" data-testid="numero-compra">#{p.number}</span> · {p.purchaseName || p.supplier}</h1>
+        {p.purchaseName && <p className="text-sm">{p.supplier}</p>}
+        {!archived && <details key={p.purchaseName ?? ""} className="my-2">
+          <summary className="cursor-pointer text-sm font-semibold underline">{p.purchaseName ? "Cambiar nombre" : "Poner nombre a la compra"}</summary>
+          <AdminForm compact endpoint={EP} fixed={{ action: "rename", purchaseId: p.id }} fields={[
+            { name: "purchaseName", label: "Nombre de la compra", maxLength: 90, defaultValue: p.purchaseName ?? "", help: "Dejalo vacío para volver a mostrar el proveedor." },
+          ]} submit="Guardar nombre" />
+        </details>}
         <p className="mt-1 break-words text-sm">{p.id} · {date(p.purchasedAt)}{p.reference && ` · Ref. ${p.reference}`} · {p.currency}{p.rateToArs10k && ` · ${p.rateToArs10k / 10_000} ARS por ${p.currency}`}</p>
         <p className="mt-1 text-sm text-ink/75">{reconciled === totalUnits ? `Recepción revisada y finalizada · ${date(history.reduce((n, h) => Math.max(n, h.occurredAt), 0))}` : p.orderedAt ? `Comprado al proveedor · ${date(p.orderedAt)}` : "Compra registrada"}</p>
         {p.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{p.note}</p>}

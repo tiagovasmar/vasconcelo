@@ -248,8 +248,7 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
         )}
         {bad && line.status === "pending_commercial" && (
           <div role="alert" className="mt-3 border-l-4 border-vermilion bg-vermilion/10 p-3 text-sm" data-testid="aviso-pendiente">
-            <p><b>Todavía no se puede comprar.</b> El precio y la disponibilidad de este producto están por confirmarse. Podés consultarlo por encargo o quitarlo del carrito.</p>
-            <button type="button" onClick={() => cartActions.setMode(item.productId, "encargo")} className="mt-2 min-h-11 bg-ink px-4 font-bold text-paper hover:bg-emerald">Consultar por encargo</button>
+            <p><b>Todavía no se puede comprar.</b> El precio y la disponibilidad de este producto están por confirmarse. Quitalo del carrito para continuar.</p>
           </div>
         )}
         {bad && line.status === "retired" && (
@@ -259,8 +258,7 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
         )}
         {bad && (line.status === "out_of_stock" || line.status === "unavailable") && (
           <div role="alert" className="mt-3 border-l-4 border-vermilion bg-vermilion/10 p-3 text-sm">
-            <p><b>{line.status === "out_of_stock" ? "Sin stock por ahora." : "Este producto ya no está en el catálogo."}</b> {line.status === "out_of_stock" ? "Podés consultarlo por encargo o quitarlo del carrito para continuar." : "Quitalo del carrito para continuar."}</p>
-            {line.status === "out_of_stock" && <button type="button" onClick={() => cartActions.setMode(item.productId, "encargo")} className="mt-2 min-h-11 bg-ink px-4 font-bold text-paper hover:bg-emerald">Consultar por encargo</button>}
+            <p><b>{line.status === "out_of_stock" ? "Sin stock por ahora." : "Este producto ya no está en el catálogo."}</b> Quitalo del carrito para continuar.</p>
           </div>
         )}
       </li>

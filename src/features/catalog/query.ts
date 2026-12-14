@@ -8,7 +8,7 @@ export const availabilityFilters = [
   { id: "todos", label: "Todos" },
   { id: "stock", label: "Solo en stock" },
   { id: "proximamente", label: "Próximamente" },
-  { id: "encargo", label: "Por encargo" },
+  { id: "encargo", label: "Sin stock" },
 ] as const;
 export type Availability = (typeof availabilityFilters)[number]["id"];
 export function catalogAvailability(product: Product, upcoming: boolean): Exclude<Availability, "todos"> | "pendiente" {

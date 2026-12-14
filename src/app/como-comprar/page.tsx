@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowIcon, CartIcon, CubeIcon, TruckIcon } from "@/components/icons";
-import { encargo } from "@/content/politicas";
 import { defaultFaq } from "@/content/faq";
 import { resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 
 export const metadata: Metadata = {
   title: "Cómo comprar",
-  description: "Cómo comprar en Vasconcelo: carrito, transferencia con comprobante, efectivo por WhatsApp, encargos y entregas.",
+  description: "Cómo comprar en Vasconcelo: carrito, transferencia con comprobante, efectivo por WhatsApp y entregas.",
 };
 
 const stepsFor = (c: Contact) => [
@@ -20,7 +19,6 @@ const stepsFor = (c: Contact) => [
 const routesFor = (c: Contact): Array<{ title: string; text: React.ReactNode }> => [
   { title: "Transferencia (productos en stock)", text: "Finalizás la compra en la web, transferís al alias de la tienda y subís el comprobante. Al subirlo apartamos tus productos; la tienda revisa el ingreso y confirma el pago. Podés ver el estado en el seguimiento de tu pedido." },
   { title: "Efectivo", text: `Preparás el pedido en la web y lo enviás por WhatsApp. La tienda confirma disponibilidad y coordina el pago al retirar o recibir. ${c.payOnDelivery}` },
-  { title: "Por encargo", text: `Para productos sin stock: consultás por WhatsApp y la tienda confirma proveedor, disponibilidad y cotización. Si se confirma, se encarga con una seña del ${encargo.senaPercent}% de lo cotizado y el saldo (${100 - encargo.senaPercent}%) se paga al llegar, antes del despacho o del retiro.` },
 ];
 
 
@@ -40,7 +38,7 @@ export default async function ComoComprar() {
         <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14">
           <p className="eyebrow text-vermilion-bright">Cómo comprar</p>
           <h1 className="display mt-3 text-[clamp(2.6rem,9vw,6rem)]">De tu carrito <span className="text-gold">a tu próxima apertura.</span></h1>
-          <p className="mt-4 max-w-xl text-paper/80">Con transferencia finalizás la compra en la web y subís el comprobante. En efectivo o por encargo, seguís por WhatsApp. Sin cobros en el sitio y sin obligación de crear una cuenta.</p>
+          <p className="mt-4 max-w-xl text-paper/80">Con transferencia finalizás la compra en la web y subís el comprobante. En efectivo, seguís por WhatsApp. Sin cobros en el sitio y sin obligación de crear una cuenta.</p>
         </div>
       </section>
 

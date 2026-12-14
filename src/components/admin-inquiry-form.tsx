@@ -44,7 +44,7 @@ export function AdminInquiryForm({ products }: { products: ManualProduct[] }) {
   const matches = useMemo(() => {
     const terms = norm(q).split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
-    return products.filter((p) => !rows.some((r) => r.productId === p.id) && terms.every((t) => norm(`${p.title} ${p.sku} ${p.id}`).includes(t))).slice(0, 8);
+    return products.filter((p) => !p.orderOnly && (p.stock ?? 0) > 0 && !rows.some((r) => r.productId === p.id) && terms.every((t) => norm(`${p.title} ${p.sku} ${p.id}`).includes(t))).slice(0, 8);
   }, [q, products, rows]);
 
   const parsed = rows.map((r) => ({ ...r, qty: /^\d{1,3}$/.test(r.quantity.trim()) ? Number(r.quantity.trim()) : null, unit: r.fulfillment === "encargo" && r.price.trim() === "" ? 0 : pesos(r.price) }));
@@ -95,7 +95,7 @@ export function AdminInquiryForm({ products }: { products: ManualProduct[] }) {
 
       <section className="rounded-xl border border-ink/15 bg-white p-4 sm:p-5">
         <h2 className="text-base font-semibold">Productos</h2>
-        <p className="mt-1 text-xs text-ink/70">Precios cotizados a la persona. Una consulta no reserva ni descuenta stock. «Por encargo» no sale de tu stock.</p>
+        <p className="mt-1 text-xs text-ink/70">Precios cotizados a la persona. Una consulta no reserva ni descuenta stock.</p>
         <div className="mt-3">
           <label htmlFor="m-buscar" className={lbl}>Agregar producto (nombre, colección o SKU)</label>
           <input id="m-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" className={`${field} mt-1`} data-testid="m-buscar" />
@@ -104,7 +104,7 @@ export function AdminInquiryForm({ products }: { products: ManualProduct[] }) {
               {matches.length === 0 && <li className="px-3 py-3 text-sm text-ink/70">Ningún producto coincide (o ya está agregado).</li>}
               {matches.map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => { setRows((rs) => [...rs, { productId: p.id, quantity: "1", price: p.priceMinor ? String(Math.round(p.priceMinor / 100)) : "", fulfillment: p.orderOnly || !p.stock ? "encargo" : "stock" }]); setQ(""); key.current = newKey(); }} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gold/30" data-testid={`m-agregar-${p.id}`}>
+                  <button type="button" onClick={() => { setRows((rs) => [...rs, { productId: p.id, quantity: "1", price: p.priceMinor ? String(Math.round(p.priceMinor / 100)) : "", fulfillment: "stock" }]); setQ(""); key.current = newKey(); }} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gold/30" data-testid={`m-agregar-${p.id}`}>
                     <span className="min-w-0"><b className="block truncate">{p.title}</b><span className="font-mono text-xs text-ink/60">{p.sku}</span></span>
                     <span className="shrink-0 text-xs text-ink/70">{p.orderOnly ? "por encargo" : p.stock === null ? "stock pendiente" : `stock ${p.stock}`}</span>
                   </button>
@@ -127,14 +127,14 @@ export function AdminInquiryForm({ products }: { products: ManualProduct[] }) {
                     <div><label className={lbl} htmlFor={`mq-${r.productId}`}>Cantidad</label><input id={`mq-${r.productId}`} inputMode="numeric" value={r.quantity} onChange={(e) => patch(r.productId, { quantity: e.target.value.replace(/\D/g, "").slice(0, 3) })} className={field} data-testid={`m-cant-${r.productId}`} /></div>
                     <div><label className={lbl} htmlFor={`mp-${r.productId}`}>Precio c/u ($)</label><input id={`mp-${r.productId}`} inputMode="numeric" value={r.price} onChange={(e) => patch(r.productId, { price: e.target.value.replace(/\D/g, "").slice(0, 9) })} className={field} data-testid={`m-precio-${r.productId}`} /></div>
                     <div className="col-span-2"><label className={lbl} htmlFor={`mf-${r.productId}`}>Sale…</label>
-                      <select id={`mf-${r.productId}`} value={r.fulfillment} onChange={(e) => patch(r.productId, { fulfillment: e.target.value as "stock" | "encargo" })} className={field} data-testid={`m-origen-${r.productId}`}><option value="stock">Del stock propio</option><option value="encargo">Por encargo</option></select></div>
+                      <select id={`mf-${r.productId}`} value={r.fulfillment} onChange={(e) => patch(r.productId, { fulfillment: e.target.value as "stock" | "encargo" })} className={field} data-testid={`m-origen-${r.productId}`}><option value="stock">Del stock propio</option></select></div>
                   </div>
                 </li>
               );
             })}
           </ul>
         )}
-        <p className="mt-3 text-sm font-semibold" data-testid="m-subtotal">Subtotal cotizado (sin los productos por encargo): {formatARS(subtotal)}</p>
+        <p className="mt-3 text-sm font-semibold" data-testid="m-subtotal">Subtotal cotizado: {formatARS(subtotal)}</p>
       </section>
 
       <section className="rounded-xl border border-ink/15 bg-white p-4 sm:p-5">

@@ -1,7 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import type { Tx } from "@/db/lock";
-import { costPurchaseItems, costPurchases, importAllocations, importParcels, inquiryLines, shipmentItems, shipments } from "@/db/schema";
+import { costPurchaseItems, costPurchases, importAllocations, importParcels, inquiryLines, inquirySales, saleLines, sales, shipmentItems, shipments } from "@/db/schema";
+import { weightRates } from "./weight-rates";
 import { trackingUrl } from "@/lib/tracking-url";
 import { MIAMI_LABEL, transitShares } from "./tracking";
 
@@ -20,6 +21,7 @@ export type DispatchLink = {
   shipmentId: string; label: string; leg: "argentina" | "miami";
   origin: string; destination: "Argentina" | "Miami";
   carrier: string | null; trackingNumber: string | null; trackingUrl: string | null;
+  byWeight: boolean; transitAt: number | null;
   sentAt: number | null; arrivedAt: number | null; createdAt: number;
   status: string; statusLabel: string;
   units: number;
@@ -46,13 +48,27 @@ export function dispatchStatusLabel(leg: string, status: string): string {
 export async function orderDispatchLinks(q: Q, inquiryIds: string[]): Promise<Map<string, DispatchLink[]>> {
   const out = new Map<string, DispatchLink[]>();
   if (!inquiryIds.length) return out;
-  const lines = await q.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId, title: inquiryLines.title }).from(inquiryLines).where(inArray(inquiryLines.inquiryId, inquiryIds));
+  const lines = await q.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId, title: inquiryLines.title, productId: inquiryLines.productId }).from(inquiryLines).where(inArray(inquiryLines.inquiryId, inquiryIds));
   if (!lines.length) return out;
   const lineIds = lines.map((l) => l.id);
   const lineOf = new Map(lines.map((l) => [l.id, l]));
   const allocations = await q.select({ id: importAllocations.id, itemId: importAllocations.itemId, orderLineId: importAllocations.orderLineId, currency: costPurchases.currency })
     .from(importAllocations).innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId)).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
     .where(and(inArray(importAllocations.orderLineId, lineIds), sql`${importAllocations.quantity} > 0`));
+  // Las compras también pueden estar asignadas a una venta vinculada al pedido.
+  // Resolver por pedido y producto evita atribuir la misma caja a otros clientes.
+  const sold = await q.select({ id: importAllocations.id, itemId: importAllocations.itemId, currency: costPurchases.currency,
+    inquiryId: inquirySales.inquiryId, productId: saleLines.productId })
+    .from(importAllocations).innerJoin(saleLines, eq(saleLines.id, importAllocations.saleLineId))
+    .innerJoin(sales, eq(sales.id, saleLines.saleId)).innerJoin(inquirySales, eq(inquirySales.saleId, sales.id))
+    .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
+    .innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
+    .where(and(inArray(inquirySales.inquiryId, inquiryIds), eq(inquirySales.active, true), eq(sales.status, "registrada"),
+      sql`${importAllocations.quantity} > 0`));
+  for (const sale of sold) {
+    const line = lines.find((l) => l.inquiryId === sale.inquiryId && l.productId === sale.productId);
+    if (line) allocations.push({ ...sale, orderLineId: line.id });
+  }
   const [parcels, legacy, transit] = await Promise.all([
     allocations.length ? q.select({ allocationId: importParcels.allocationId, quantity: importParcels.quantity, shipment: shipments }).from(importParcels)
       .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
@@ -77,7 +93,7 @@ export async function orderDispatchLinks(q: Q, inquiryIds: string[]): Promise<Ma
         link: {
           shipmentId: s.id, label: s.label, leg, origin: "", destination: leg === "miami" ? "Miami" : "Argentina",
           carrier: s.carrier, trackingNumber: s.trackingNumber, trackingUrl: trackingUrl(s.carrier, s.trackingNumber),
-          sentAt: s.sentAt, arrivedAt: leg === "miami" ? s.originReceivedAt : s.arrivedAt, createdAt: s.createdAt,
+          byWeight: false, transitAt: s.transitAt, sentAt: s.sentAt, arrivedAt: leg === "miami" ? s.originReceivedAt : s.arrivedAt, createdAt: s.createdAt,
           status: s.status, statusLabel: dispatchStatusLabel(leg, s.status), units: 0, lines: [],
         },
         origins: new Set(), byLine: new Map(),
@@ -96,9 +112,9 @@ export async function orderDispatchLinks(q: Q, inquiryIds: string[]): Promise<Ma
     add(line.inquiryId, p.shipment, line.id, p.quantity, viaMiami.has(a.id) ? "Miami" : ORIGIN_BY_CURRENCY[a.currency] ?? "Exterior");
   }
   for (const t of transit) {
-    if (!t.orderLineId || t.units <= 0 || t.allocationId === null) continue;
-    const line = lineOf.get(t.orderLineId);
+    if (t.units <= 0 || t.allocationId === null) continue;
     const a = allocation.get(t.allocationId);
+    const line = a?.orderLineId ? lineOf.get(a.orderLineId) : undefined;
     const s = shipmentOf.get(t.shipmentId);
     if (!line || !a || !s) continue;
     add(line.inquiryId, s, line.id, t.units, ORIGIN_BY_CURRENCY[a.currency] ?? "Japón");
@@ -108,9 +124,11 @@ export async function orderDispatchLinks(q: Q, inquiryIds: string[]): Promise<Ma
     if (line) add(line.inquiryId, r.shipment, line.id, r.quantity, "Exterior");
   }
 
+  const weights = await weightRates(q, [...new Set([...acc.values()].map((e) => e.link.shipmentId))]);
   for (const [k, entry] of acc) {
     const inquiryId = k.slice(0, k.indexOf("|"));
-    entry.link.origin = [...entry.origins].sort().join(" y ");
+    entry.link.byWeight = weights.has(entry.link.shipmentId);
+    entry.link.origin = entry.link.byWeight ? "Miami" : [...entry.origins].sort().join(" y ");
     entry.link.lines = [...entry.byLine].map(([lineId, quantity]) => ({ lineId, title: lineOf.get(lineId)?.title ?? `Artículo ${lineId}`, quantity }));
     const list = out.get(inquiryId) ?? [];
     list.push(entry.link);

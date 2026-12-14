@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { newKey } from "./admin-form";
 
 export type DispatchablePurchase = {
-  id: string; number?: number; supplier: string; reference: string | null; date: number; pending: number;
+  id: string; number?: number; purchaseName?: string; supplier: string; reference: string | null; date: number; pending: number;
+  wholesaleOrders: Array<{ id: string; name: string | null; date: number; items: Array<{ productId: string; title: string; quantity: number }> }>;
   items: Array<{ itemId: number; productId: string; title: string; quantity: number; pending: number; inMiami?: number; inTransitMiami?: number; inDispatches: Array<{ shipmentId: string; label: string; status: string; quantity: number; miami?: boolean }> }>;
 };
 const dateLabel = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
@@ -51,10 +53,10 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
     ...(labelMissing ? [`Escribí el nombre del ${noun} (al menos 2 letras).`] : []),
     ...invalid.map((item) => {
       const p = purchases.find((x) => x.items.includes(item))!;
-      return `«${item.title}» de ${p.reference ?? p.id}: escribiste ${qty[item.itemId]}, el máximo pendiente es ${item.pending}.`;
+      return `«${item.title}» de ${p.purchaseName ?? p.reference ?? p.id}: escribiste ${qty[item.itemId]}, el máximo pendiente es ${item.pending}.`;
     }),
   ];
-  const matching = purchases.filter((p) => `#${p.number ?? ""} ${p.supplier} ${p.reference ?? ""} ${p.id} ${p.items.map((i) => i.title).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const matching = purchases.filter((p) => `#${p.number ?? ""} ${p.purchaseName ?? ""} ${p.supplier} ${p.reference ?? ""} ${p.id} ${p.wholesaleOrders.map((o) => `${o.id} ${o.name ?? ""}`).join(" ")} ${p.items.map((i) => i.title).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   function startReview() {
     if (issues.length) {
@@ -121,7 +123,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
       <p className="text-xs text-ink/75">{miami
         ? "Desplegá cada compra y escribí cuántas unidades salen hacia Miami en este despacho. En Miami podés juntar varios envíos y compras hechas allá en un mismo despacho a Argentina."
         : "Desplegá cada compra y escribí cuántas unidades viajan a Argentina en este despacho. Lo que ya llegó a Miami sale primero; lo que todavía viaja a Miami no se puede despachar hasta que llegue. Las unidades apartadas para clientes conservan su vínculo."}</p>
-      {purchases.length > 4 && <label className="block text-sm">Buscar compras o productos
+      {purchases.length > 4 && <label className="block text-sm">Buscar por compra, producto, cliente o pedido
         <input className="block min-h-11 w-full rounded border border-ink/40 px-2" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>}
       <ul className="divide-y divide-ink/10 rounded-lg border border-ink/15">
@@ -131,8 +133,8 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
           return <li key={p.id} className="p-3" data-testid={`compra-${p.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button type="button" aria-expanded={expanded} aria-controls={`${prefix}-${p.id}`} onClick={() => setOpen((old) => expanded ? old.filter((x) => x !== p.id) : [...old, p.id])}
-                className="min-h-11 text-left text-sm" aria-label={`${expanded ? "Ocultar" : "Ver productos de"} ${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`}>
-                <span aria-hidden>{expanded ? "▾" : "▸"} </span><b>{p.number ? `#${p.number} · ` : ""}{p.supplier}{p.reference && ` · ${p.reference}`}</b>
+                className="min-h-11 text-left text-sm" aria-label={`${expanded ? "Ocultar" : "Ver productos de"} ${p.purchaseName ? p.purchaseName + " · " : ""}${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`}>
+                <span aria-hidden>{expanded ? "▾" : "▸"} </span><b>{p.number ? `#${p.number} · ` : ""}{p.purchaseName && `${p.purchaseName} · `}{p.supplier}{p.reference && ` · ${p.reference}`}</b>
                 <span className="block text-xs text-ink/75">{dateLabel.format(p.date)} · {p.id} · {p.pending} u. {miami ? "sin enviar" : "para despachar"}{selected > 0 && ` · ${selected} elegidas`}</span>
               </button>
               <div className="flex flex-wrap gap-2">
@@ -140,6 +142,23 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
                 {selected > 0 && <button type="button" onClick={() => clear(p)} className="min-h-11 px-2 text-sm underline">Limpiar</button>}
               </div>
             </div>
+            {p.wholesaleOrders.length > 0 ? (
+              <div className="mt-2 rounded-md border-l-2 border-emerald bg-emerald/5 px-3 py-2 text-xs">
+                <p className="font-semibold text-emerald">Pedidos mayoristas · Total asignado en esta compra</p>
+                <ul className="divide-y divide-emerald/15">
+                  {p.wholesaleOrders.map((order) => (
+                    <li key={order.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1.5">
+                      <Link href={`/admin/pedidos/${order.id}`} target="_blank" rel="noopener noreferrer" prefetch={false}
+                        className="break-words font-semibold text-emerald underline underline-offset-2" title="Abrir pedido en otra pestaña">
+                        {order.name && `${order.name} · `}{order.id} ↗
+                      </Link>
+                      <span className="text-ink/75">Pedido del {dateLabel.format(order.date)}</span>
+                      <span className="min-w-0 flex-[1_1_16rem] break-words">{order.items.map((i) => `${i.quantity} × ${i.title}`).join(" · ")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : <p className="mt-1 text-xs text-ink/65">Sin pedidos mayoristas asignados</p>}
             {expanded && <table id={`${prefix}-${p.id}`} className="mt-2 w-full text-sm">
               <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 font-semibold">Producto</th><th className="py-1 px-2 text-right font-semibold">Comprado</th><th className="py-1 pl-3 font-semibold">Ya en despachos</th><th className="py-1 text-right font-semibold">Pendiente</th><th className="py-1 text-right font-semibold">En este {miami ? "envío" : "despacho"}</th></tr></thead>
               <tbody className="divide-y divide-ink/10">
@@ -171,7 +190,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
         {chosen.length === 0 ? <p className="text-ink/75">Todavía no elegiste unidades.</p> : <>
           <p className="font-semibold">Resumen antes de guardar · {total} unidades de {grouped.length} {grouped.length === 1 ? "compra" : "compras"}</p>
           <ul className="mt-1 space-y-1" data-testid="resumen-despacho">
-            {grouped.map((rows) => <li key={rows[0].purchase.id}><b>{rows[0].purchase.number ? `#${rows[0].purchase.number} · ` : ""}{rows[0].purchase.reference ?? rows[0].purchase.supplier}</b> <span className="text-xs text-ink/70">{rows[0].purchase.id}</span>
+            {grouped.map((rows) => <li key={rows[0].purchase.id}><b>{rows[0].purchase.number ? `#${rows[0].purchase.number} · ` : ""}{rows[0].purchase.purchaseName ?? rows[0].purchase.reference ?? rows[0].purchase.supplier}</b> <span className="text-xs text-ink/70">{rows[0].purchase.id}</span>
               <ul className="ml-4 list-disc">{rows.map((r) => <li key={r.item.itemId}>{r.quantity} × {r.item.title}{r.quantity < r.item.pending ? ` (quedan ${r.item.pending - r.quantity} pendientes)` : ""}</li>)}</ul>
             </li>)}
           </ul>

@@ -37,7 +37,7 @@ export function ShipmentCostForm({ shipment: s, leg, suggest }: { shipment: Ship
   return <>
   {suggest && <p className="mb-2 rounded-md bg-gold/25 p-2 text-sm" data-testid="sugerencia-factura">Completamos envío e impuestos con los de la compra <b>{suggest.source}</b> (factura), con su cotización. Revisalos y tocá guardar.</p>}
   <AdminForm key={`${s.updatedAt}`} endpoint="/api/admin/envios" fixed={{ action: "costs", shipmentId: s.id }} fields={[
-    { name: "freightCurrency", label: leg === "miami" ? "Moneda del envío a Miami" : "Moneda del envío Miami → Argentina", type: "select", required: true, options: CURRENCIES, defaultValue: f.currency },
+    { name: "freightCurrency", label: leg === "miami" ? "Moneda del envío a Miami" : "Moneda del envío a Argentina", type: "select", required: true, options: CURRENCIES, defaultValue: f.currency },
     { name: "freightAmountMinor", label: "Costo del envío (en esa moneda)", type: "usd", placeholder: "0", defaultValue: amount(f.original), help: "Vacío = pendiente." },
     { name: "freightRateText", label: "Cotización del envío (pesos por 1 unidad de esa moneda)", defaultValue: rate(f.rate), help: "Para yenes escribí los pesos por yen (ej. 9,15). En dólares, si la dejás vacía se usa la cotización vigente de la tienda. En pesos no hace falta." },
     { name: "customsCurrency", label: leg === "miami" ? "Moneda de los impuestos del tramo a Miami" : "Moneda de impuestos y aduana", type: "select", required: true, options: CURRENCIES, defaultValue: customsCurrency },

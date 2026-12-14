@@ -1,3 +1,4 @@
+import { purchaseNames, savePurchaseName } from "@/features/importaciones/purchase-names";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -62,6 +63,7 @@ export const usesUsdCross = (currency: string) => currency === "RMB" || currency
 const PRICE_ORIG = z.number({ error: "Escribí el precio unitario." }).int("El precio debe estar en centavos enteros.").min(1, "El precio debe ser mayor que cero.").max(1_000_000_000_00);
 
 export const PurchaseSchema = z.object({
+  purchaseName: z.string().trim().max(90).optional(),
   supplier: z.string().trim().min(2, "Escribí el proveedor.").max(80),
   reference: z.string().trim().max(120).nullish().transform((v) => v || null),
   purchasedAt: z.number().int().positive().max(4_102_444_800_000),
@@ -168,6 +170,7 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
     } else {
       if (again) return { id, replayed: true };
       await tx.insert(costPurchases).values({ id, ...fields, managedImport: options.managedImport ?? false, createdAt: now, createdByEmail: actor.email });
+      if (v.purchaseName) await savePurchaseName(tx, id, v.purchaseName, actor.email);
       const created = await tx.insert(costPurchaseItems).values(v.items.map((i) => ({ purchaseId: id, ...i }))).returning({ id: costPurchaseItems.id, productId: costPurchaseItems.productId, quantity: costPurchaseItems.quantity });
       if (v.suggestions.length) await saveSuggestions(tx, id, created, v.suggestions, now);
     }
@@ -638,5 +641,6 @@ export async function listPurchases(db: Db, id?: string, opts: { archived?: bool
   const items = await db.select().from(costPurchaseItems).where(inArray(costPurchaseItems.purchaseId, ps.map((p) => p.id))).orderBy(costPurchaseItems.id);
   const exps = await db.select().from(costExpenses).where(inArray(costExpenses.purchaseId, ps.map((p) => p.id))).orderBy(costExpenses.id);
   const shares = exps.length ? await db.select().from(costExpenseShares).where(inArray(costExpenseShares.expenseId, exps.map((e) => e.id))) : [];
-  return ps.map((p) => ({ ...p, items: items.filter((i) => i.purchaseId === p.id), expenses: exps.filter((e) => e.purchaseId === p.id).map((e) => ({ ...e, shares: shares.filter((s) => s.expenseId === e.id) })) }));
+  const names = await purchaseNames(db, ps.map((p) => p.id));
+  return ps.map((p) => ({ ...p, purchaseName: names.get(p.id), items: items.filter((i) => i.purchaseId === p.id), expenses: exps.filter((e) => e.purchaseId === p.id).map((e) => ({ ...e, shares: shares.filter((s) => s.expenseId === e.id) })) }));
 }

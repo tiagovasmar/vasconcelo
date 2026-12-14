@@ -51,8 +51,8 @@ function Line({ item, line, priced, onNavigate }: { item: CartItem; line?: Serve
     line?.status === "price_changed" ? "Cambió el precio: confirmalo en el pedido." :
     line?.status === "retired" ? "Producto retirado de la tienda: quitalo para continuar." :
     line?.status === "unavailable" ? "Ya no está en el catálogo: quitalo para continuar." :
-    line?.status === "out_of_stock" ? "Sin stock por ahora: podés consultarlo por encargo en el pedido." :
-    pendiente ? "Precio por confirmar: podés consultarlo por encargo en el pedido." : "";
+    line?.status === "out_of_stock" ? "Sin stock por ahora. Quitalo del carrito para continuar." :
+    pendiente ? "Precio por confirmar. Quitalo del carrito para continuar." : "";
   const sinFoto = <span className="text-[.6rem] font-bold uppercase text-ink/75">{p ? kindLabel[p.kind] : "—"}</span>;
   return (
     <li className="py-4" data-testid={`drawer-linea-${item.productId}`}>

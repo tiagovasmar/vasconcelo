@@ -55,6 +55,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const [quote, setQuote] = useState<{ loading: boolean; date?: string; missing?: boolean } | null>(null);
   const crossQuotes = useRef<{ RMB?: number; JPY?: number }>({});
   const [quoteAttempt, setQuoteAttempt] = useState(draft ? 0 : 1);
+  const [purchaseName, setPurchaseName] = useState("");
   const [supplier, setSupplier] = useState(draft?.supplier ?? "");
   const [date, setDate] = useState(draft ? dateString(draft.purchasedAt) : todayYmd());
   const [currency, setCurrency] = useState(draft?.currency ?? "RMB");
@@ -217,7 +218,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
     }
     if (currency !== "ARS" && (rate10k === null || rate10k <= 0)) { setMsg({ ok: false, text: "Cargá la cotización usada (pesos por cada unidad de la moneda)." }); return; }
     const body = {
-      supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
+      ...(!draft && managed ? { purchaseName } : {}), supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
       rateNote: rateNote.trim() || (managed && autoRate && quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} BCE del ${quote.date} · dólar del panel` : null), reference, note,
       ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor } : {}),
       items: items.map((i) => ({ productId: i.productId, quantity: /^\d+$/.test(i.quantity.trim()) ? Number(i.quantity) : NaN, unitPriceOriginalMinor: readMoney(i.price) ?? NaN })),
@@ -314,6 +315,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
       </details>}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">
+          {managed && !draft && <label className={lbl}>Nombre de la compra (opcional)<input value={purchaseName} onChange={(e) => setPurchaseName(e.target.value)} maxLength={90} placeholder="Ej. Reposición diciembre" className={field} /></label>}
           <label htmlFor="c-prov" className={lbl}>Proveedor</label>
           <input id="c-prov" value={supplier} onChange={(e) => setSupplier(e.target.value)} list={supplierNames.length ? supplierList : undefined} className={field} />
           {supplierNames.length > 0 && <datalist id={supplierList}>{supplierNames.map((name) => <option key={name} value={name} />)}</datalist>}

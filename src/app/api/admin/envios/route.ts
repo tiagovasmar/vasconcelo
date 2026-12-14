@@ -1,3 +1,5 @@
+import { carrierStatus } from "@/features/importaciones/carrier-status";
+import { setDispatchHidden } from "@/features/importaciones/dispatch-visibility";
 import { addPurchasesToShipment, receiveGroupedDispatch, receiveShipment } from "@/features/importaciones/service";
 import { getDb } from "@/db/client";
 import { addLinesToShipment, createDispatchFromLines, receiveDispatchLines, setTransitParcel } from "@/features/importaciones/dispatch-lines";
@@ -13,8 +15,10 @@ export async function POST(req: Request) {
   return adminAction(req, "envios", async ({ user, body }) => {
     const b = (body ?? {}) as Record<string, unknown>;
     const db = getDb();
+    if (b.action === "carrier_status") return carrierStatus(db, String(b.shipmentId ?? ""), user.email);
+    if (b.action === "visibility") return setDispatchHidden(db, String(b.shipmentId ?? ""), b.hidden, user.email);
     if (b.action === "customs_payment") return updateShipmentCustomsPayment(db, String(b.shipmentId ?? ""), b);
-    if (b.action === "costs") return updateShipmentCosts(db, String(b.shipmentId ?? ""), b);
+    if (b.action === "costs") return updateShipmentCosts(db, String(b.shipmentId ?? ""), b, Date.now(), user.email);
     if (b.action === "availability") return scheduleShipmentStock(db, String(b.shipmentId ?? ""), b);
     const actor = { id: user.id, email: user.email };
     const out = await (async (): Promise<unknown> => {

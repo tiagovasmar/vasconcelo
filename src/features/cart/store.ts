@@ -1,5 +1,6 @@
 "use client";
 
+import { ENCARGOS_ACTIVOS } from "@/features/politicas/pausa-encargos";
 import { useSyncExternalStore } from "react";
 import { metaCartData, trackMeta } from "@/features/meta/client";
 import { paymentMethods } from "@/content/checkout-options";
@@ -52,6 +53,7 @@ function sanitizeItems(list: unknown): CartItem[] {
       const p = int(o?.priceMinor, 0, 1_000_000_000);
       if (typeof o?.productId === "string" && o.productId.length <= 80 && q !== null && p !== null && !seen.has(o.productId)) {
         seen.add(o.productId);
+        if (!ENCARGOS_ACTIVOS && o.mode === "encargo") continue;
         items.push({ productId: o.productId, quantity: q, priceMinor: p, mode: o.mode === "encargo" ? "encargo" : "buy", ...(typeof o.title === "string" && o.title ? { title: o.title.slice(0, 160) } : {}), ...(typeof o.imageSrc === "string" && o.imageSrc.startsWith("/") && o.imageSrc.length <= 300 ? { imageSrc: o.imageSrc } : {}) });
       }
     }

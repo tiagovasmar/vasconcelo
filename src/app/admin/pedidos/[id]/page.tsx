@@ -274,7 +274,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   })() : null;
   return (
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
-      <p className="text-sm"><Link href={review ? requestsHref + (track?.cancelledAt ? "?estado=rechazadas" : awaitingWhatsapp ? "?estado=whatsapp" : "") : kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos"} className="underline underline-offset-4">← {review ? "Solicitud de pedido" : kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
+      <p className="text-sm"><Link href={review ? requestsHref + (track?.cancelledAt ? "?estado=rechazadas" : awaitingWhatsapp ? "?estado=whatsapp" : "") : kind === "mayorista" ? "/admin/pedidos?tipo=mayorista" : "/admin/consultas"} className="underline underline-offset-4">← {review ? "Solicitud de pedido" : kind === "mayorista" ? "Pedidos mayoristas" : "Consultas"}</Link> · <Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">Ver la consulta original</Link></p>
       <p className="eyebrow mt-3 text-emerald">{review ? "Solicitud mayorista" : kindName[kind]} <span className="font-mono">{id}</span></p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{i.contactName ?? "Sin nombre"}</h1>
       <p className="mt-1 text-sm text-ink/75">{i.userId ? "Con cuenta" : "Invitado"} · {i.contactPhone ?? "sin teléfono"} · {when(i.createdAt)}</p>
@@ -308,8 +308,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <a className="underline" href="#productos">Productos</a>
           <a className="underline" href="#admin-pago">Pagos</a>
           <a className="underline" href="#entrega">Entregas</a>
-          <a className="underline" href="#despachos">Despachos ({dispatchLinks.length})</a>
-          <a className="underline" href="#admin-mayorista-guia">Seguimiento</a>
+          <a className="underline" href="#despachos">Seguimiento ({dispatchLinks.length})</a>
+          <a className="underline" href="#admin-mayorista-guia">Guía del cliente</a>
           <a className="underline" href="#admin-mayorista-costos">Costos y ganancia</a>
         </nav>
         <details className="mt-3">
@@ -322,16 +322,17 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       </section>}
       {!review && kind === "mayorista" && paymentSection}
       {!review && track && kind === "mayorista" && <section id="despachos" className={`${card} scroll-mt-8`} aria-labelledby="despachos-titulo" data-testid="seccion-despachos">
-        <h2 id="despachos-titulo" className={h2}>Despachos vinculados</h2>
+        <h2 id="despachos-titulo" className={h2}>Seguimiento · Despachos vinculados</h2>
         <p className="mt-1 text-xs text-ink/75">Seguimiento interno de la importación: sale de las compras asignadas a este pedido y de los despachos donde viajan esas unidades. Si cambiás el tracking en Despachos, se actualiza acá.</p>
         <AdminDispatchLinks links={dispatchLinks} />
+        <AdminWholesaleTracking id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber} />
       </section>}
       {assignmentView && <AdminOrderAssignments id={id} view={assignmentView} progress={items} conflicts={effective.conflicts} replaced={effective.replaced}
         manualCategories={[...new Set(wholesaleCosts.filter((c) => c.voidedAt === null).map((c) => c.category))]} chargedShippingMinor={kind === "mayorista" ? track?.shippingCostMinor ?? null : null} />}
       {!review && track && kind === "mayorista" && <AdminWholesaleOrder id={id} resultCosts={effective.costs}
         costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
         refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission}
-        logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics) : null} travel={travelState(items)} />}
+        logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics, dispatchLinks) : null} travel={travelState(items)} />}
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
         <h2 id="productos-mayoristas" className={h2}>{review ? "Productos solicitados" : "Productos del pedido"}</h2>
         {!review && <p className="mt-1 text-xs text-ink/75">Cada producto se marca solo con las unidades que le asignás desde compras (pueden venir de varias): ✅ comprado y tachado, 🟡 parcial, ⬜ sin comprar. Las notas son internas.</p>}
@@ -476,7 +477,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           {kind !== "mayorista" && paymentSection}
 
           <AdminOrderCustomer inquiry={i} track={track} payments={payments} refunded={paidRefunds} items={items} costs={wholesaleCosts} />
-          {kind === "mayorista" && <AdminWholesaleTracking id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber} />}
+
 
           {kind === "mayorista" && <AdminWholesaleAdditions endpoint={ep} version={track.updatedAt} blocked={additionBlock} agreedUsd={track.agreedUsdMinor} agreedArs={track.agreedMinor}
             needsRate={!i.fxRate10k && !(track.agreedMinor !== null && track.agreedUsdMinor)}

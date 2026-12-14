@@ -1,3 +1,5 @@
+import { DispatchTracking } from "@/components/admin-dispatch-tracking";
+import { hiddenDispatches } from "@/features/importaciones/dispatch-visibility";
 import Link from "next/link";
 import { desc, eq, inArray } from "drizzle-orm";
 import { AdminButton, AdminForm } from "@/components/admin-form";
@@ -58,7 +60,10 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     const mine = units.filter((u) => u.t.shipmentId === id);
     return legs.find((l) => l.id === id)?.status === "recibido_origen" && mine.length > 0 && mine.every((u) => u.t.forwarded >= u.t.quantity);
   };
-  const active = legs.filter((l) => !done(l.id));
+  const current = legs.filter((l) => !done(l.id));
+  const hiddenIds = await hiddenDispatches(db, current.map((s) => s.id));
+  const active = current.filter((s) => !hiddenIds.has(s.id));
+  const hidden = current.filter((s) => hiddenIds.has(s.id));
   const history = legs.filter((l) => done(l.id));
 
   function legCard(s: (typeof legs)[number]) {
@@ -102,18 +107,15 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
         {s.sentAt && <li>{MIAMI_LABEL.enviado_proveedor} · {when(s.sentAt)}</li>}
         {s.originReceivedAt && <li>{MIAMI_LABEL.recibido_origen} · {when(s.originReceivedAt)}</li>}
       </ul>
-      <AdminForm endpoint={EP} fixed={{ action: "metadata", shipmentId: s.id }} fields={[
-        { name: "carrier", label: "Transportista o casilla en Miami", defaultValue: s.carrier ?? "", maxLength: 80 },
-        { name: "trackingNumber", label: "Número de seguimiento", defaultValue: s.trackingNumber ?? "", maxLength: 100 },
-        { name: "internalNote", label: "Nota interna", type: "textarea", defaultValue: s.internalNote ?? "", maxLength: 500 },
-      ]} submit="Guardar datos del envío" />
+
     </div>;
     return <section key={s.id} id={s.id} className={card} data-testid="envio-miami">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-semibold">{s.label}</h3>
         <span className="rounded-full bg-gold/30 px-3 py-1 text-sm font-semibold ring-1 ring-gold" data-testid="envio-estado">{MIAMI_LABEL[s.status] ?? s.status}</span>
       </div>
-      <p className="mt-1 text-sm text-ink/75">{total} unidades{s.status === "recibido_origen" && <> · <b>{total - forwarded} esperando en Miami</b>{forwarded > 0 && ` · ${forwarded} ya despachadas a Argentina`}</>}{s.trackingNumber && <> · Seguimiento {s.trackingNumber}</>}</p>
+      <p className="mt-1 text-sm text-ink/75">{total} unidades{s.status === "recibido_origen" && <> · <b>{total - forwarded} esperando en Miami</b>{forwarded > 0 && ` · ${forwarded} ya despachadas a Argentina`}</>}</p>
+        <DispatchTracking shipment={s} hidden={done(s.id) ? undefined : hiddenIds.has(s.id)} />
       {s.status === "recibido_origen" && total > forwarded && <p className="mt-2 text-sm">
         <Link href="/admin/compras?vista=despachos#crear-despacho-compras" className="font-semibold underline">Armar un despacho a Argentina</Link> con lo que está en Miami (podés juntarlo con otros envíos y compras hechas en Miami).
       </p>}
@@ -126,7 +128,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
       <AdminTabs label={`Secciones de ${s.label}`} tabs={[
         { id: "contenido", label: "Contenido", content, badge: String(total) },
         { id: "costos", label: "Envío e impuestos", content: costs, badge: s.freightMinor === null ? "Pendiente" : undefined },
-        { id: "seguimiento", label: "Seguimiento", content: tracking },
+        { id: "seguimiento", label: "Fechas", content: tracking },
       ]} />
     </section>;
   }
@@ -141,9 +143,14 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     </section>
     <section className="mt-6" aria-labelledby="miami-activos">
       <h2 id="miami-activos" className="text-lg font-semibold">Envíos a Miami activos</h2>
-      {active.length ? active.map(legCard) : <p className="mt-2 text-sm text-ink/75">No hay envíos a Miami activos.</p>}
+      {active.length ? active.map(legCard) : <p className="mt-2 text-sm text-ink/75">No hay envíos a Miami activos visibles.</p>}
     </section>
-    {history.length > 0 && <details className={card}>
+    {hidden.length > 0 && <details className={card}>
+        <summary className="cursor-pointer font-semibold">Despachos ocultos ({hidden.length})</summary>
+        <p className="mt-2 text-sm">Siguen activos y conservan el seguimiento de cada pedido.</p>
+        {hidden.map(legCard)}
+      </details>}
+      {history.length > 0 && <details className={card}>
       <summary className="cursor-pointer font-semibold">Envíos a Miami ya despachados a Argentina ({history.length})</summary>
       {history.map(legCard)}
     </details>}

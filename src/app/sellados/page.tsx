@@ -182,7 +182,7 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
           {result.total === 0 && soloFiltroStock ? (
             <div className="mt-4 border border-dashed border-ink/40 bg-white/50 p-8 text-center sm:p-14" data-testid="sin-stock">
               <p className="display text-4xl normal-case sm:text-5xl">Todavía no hay productos con stock confirmado.</p>
-              <p className="mx-auto mt-3 max-w-md text-sm text-ink/70">Cuando la tienda cargue unidades disponibles van a aparecer acá. Mientras tanto podés recorrer el catálogo completo y consultar por encargo: no es una compra ni una reserva, la disponibilidad y la cotización se confirman por WhatsApp.</p>
+              <p className="mx-auto mt-3 max-w-md text-sm text-ink/70">Cuando la tienda cargue unidades disponibles van a aparecer acá. Mientras tanto podés recorrer el catálogo completo.</p>
               <Link href={catalogHref(game)} className="mt-6 inline-flex items-center gap-3 bg-gold px-6 py-3.5 font-bold hover:bg-ink hover:text-paper">
                 Ver todo el catálogo <ArrowIcon />
               </Link>

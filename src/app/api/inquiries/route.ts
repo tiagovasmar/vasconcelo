@@ -1,3 +1,4 @@
+import { encargoPausado } from "@/features/politicas/pausa-encargos";
 import { captureMetaAttribution } from "@/features/meta/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/client";
@@ -21,6 +22,7 @@ export async function POST(req: Request) {
     return errorJson(400, "invalid_input", "La solicitud no es válida.");
   }
 
+  if (encargoPausado(body)) return errorJson(400, "invalid_input", "Los encargos están pausados.");
   const jar = await cookies();
   const existing = jar.get(SESSION_COOKIE)?.value;
   const hadSession = Boolean(existing && /^[A-Za-z0-9_-]{20,64}$/.test(existing));

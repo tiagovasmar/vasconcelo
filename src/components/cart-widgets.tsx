@@ -8,6 +8,7 @@ import { cartActions, cartCount, cartDrawer, useCart, useCartDrawerOpen, useCart
 import { preloadCartDrawer } from "./cart-drawer";
 import { boxesAddable } from "@/features/promos/cupos";
 import { failureMessage, failureOf, failureOfStatus, isAbort, requestJson } from "@/lib/request";
+import { ENCARGOS_ACTIVOS } from "@/features/politicas/pausa-encargos";
 import { ENCARGO_EXPLICACION } from "@/features/politicas/encargos";
 import { encargo as encargoPolitica } from "@/content/politicas";
 import { ENCARGO_MAX } from "@/features/inquiries/pricing";
@@ -54,6 +55,7 @@ export function AddToCartIcon({ productId, title, imageSrc, priceMinor, max, sta
   const queued = useCartSelect((s) => s.items.find((i) => i.productId === productId)?.mode === "encargo");
   const atLimit = inCart >= max;
   if (state !== "available" || max === 0) {
+    if (!ENCARGOS_ACTIVOS) return null;
     // Sin precio o sin stock confirmado no se puede comprar, pero sí consultar por encargo (no reserva nada ni fija un precio).
     return (
       <button
@@ -236,6 +238,7 @@ export function AddToCartPanel({ productId, title, imageSrc, priceMinor, max, st
   const ctaLabel = hasAddons ? "Agregar caja y adicionales" : "Agregar al carrito";
 
   if (state === "pending" || state === "soldout" || max === 0) {
+    if (!ENCARGOS_ACTIVOS) return <p className="rounded-md bg-paper p-4 font-semibold">No disponible para comprar por ahora.</p>;
     return <EncargoPanel productId={productId} title={title} imageSrc={imageSrc} pending={state === "pending"} stockKnown={stockKnown} orderOnly={orderOnly} />;
   }
   return (

@@ -28,8 +28,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
     .format(new Date(`${month}-01T00:00:00Z`));
   const pending = [
     { icon: "wholesale", label: "Solicitud de pedido mayorista", n: null, action: "Revisar solicitudes", href: "/admin/mayoristas/solicitud-de-pedido" },
-    { icon: "receipt", label: "Comprobantes por revisar", n: receipt?.n ?? 0, action: "Revisar comprobantes", href: receipt ? `/admin/pedidos/${receipt.id}#comprobantes` : "/admin/pedidos?pendiente=comprobantes" },
-    { icon: "delivery", label: "Pedidos listos para entregar", n: ready?.n ?? 0, action: "Ver entrega", href: ready ? `/admin/pedidos/${ready.id}#entrega` : "/admin/pedidos?pendiente=retiro" },
+    { icon: "receipt", label: "Comprobantes por revisar", n: receipt?.n ?? 0, action: "Revisar comprobantes", href: receipt ? `/admin/pedidos/${receipt.id}#comprobantes` : "/admin/facturacion#comprobantes" },
+    { icon: "delivery", label: "Pedidos listos para entregar", n: ready?.n ?? 0, action: "Ver entrega", href: ready ? `/admin/pedidos/${ready.id}#entrega` : "/admin/consultas" },
     { icon: "truck", label: "Compras por recibir", n: purchase?.n ?? 0, action: "Ver recepción", href: purchase ? `/admin/compras/${purchase.id}#recepcion` : "/admin/compras" },
     { icon: "bell", label: "Avisos fallidos", n: failed?.n ?? 0, action: "Ver avisos", href: `/admin/avisos?estado=fallido${failed ? `#aviso-${failed.id}` : ""}` },
   ];
@@ -56,8 +56,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
               <span className="text-sm font-semibold">{item.label}</span>
               <span className="text-xs text-ink/75 group-hover:underline">{item.n === 0 ? "Ver sección" : item.action} ↗</span>
             </Link>
-            {(item.n ?? 0) > 1 && item.label === "Comprobantes por revisar" && <Link href="/admin/pedidos?pendiente=comprobantes" prefetch={false} className="mt-2 text-xs underline">Ver todos</Link>}
-            {(item.n ?? 0) > 1 && item.label === "Pedidos listos para entregar" && <Link href="/admin/pedidos?pendiente=retiro" prefetch={false} className="mt-2 text-xs underline">Ver todos</Link>}
+            {(item.n ?? 0) > 1 && item.label === "Comprobantes por revisar" && <Link href="/admin/facturacion#comprobantes" prefetch={false} className="mt-2 text-xs underline">Ver todos</Link>}
             {(item.n ?? 0) > 1 && item.label === "Compras por recibir" && <Link href="/admin/compras?recepcion=pendiente" prefetch={false} className="mt-2 text-xs underline">Ver todas</Link>}
           </article>
         ))}

@@ -1,3 +1,4 @@
+import { hiddenDispatches, setDispatchHidden } from "@/features/importaciones/dispatch-visibility";
 import fs from "node:fs";
 import path from "node:path";
 import { and, eq, sql } from "drizzle-orm";
@@ -178,9 +179,14 @@ describe("Seguimiento desde despachos (escenarios 6 a 9)", () => {
     expect(links.get(a.id)![0].trackingUrl).toBe("https://www.fedex.com/fedextrack/?trknbr=123456789");
     expect(links.get(b.id)![0].lines).toEqual([{ lineId: b.line(CAJA), title: expect.any(String), quantity: 2 }]);
 
+    await setDispatchHidden(db, d.id, true, actor.email);
+    expect(await hiddenDispatches(db, [d.id])).toEqual(new Set([d.id]));
     // 9. Corregir el tracking en Despachos: los tres pedidos lo ven sin copiar nada.
     await updateShipmentMetadata(db, d.id, { carrier: "DHL Express", trackingNumber: "JD0002" }, T + 3 * DAY);
     const again = await orderDispatchLinks(db, [a.id, b.id, c.id]);
+    await setDispatchHidden(db, d.id, false, actor.email);
+    expect((await hiddenDispatches(db, [d.id])).size).toBe(0);
+    expect(await orderDispatchLinks(db, [a.id, b.id, c.id])).toEqual(again);
     expect([...again.values()].map((l) => [l[0].carrier, l[0].trackingNumber, l[0].trackingUrl?.includes("dhl.com")])).toEqual([["DHL Express", "JD0002", true], ["DHL Express", "JD0002", true], ["DHL Express", "JD0002", true]]);
   });
 
@@ -345,3 +351,50 @@ describe("«Próximamente» de la tienda: solo lo que no es de nadie (correcció
   });
 });
 
+
+describe("Despacho por kilo y seguimiento externo", () => {
+  it("guarda el flete de Miami una vez, sin guía ni impuestos y con salida independiente", async () => {
+    const { shipments } = await import("@/db/schema");
+    const { weightRates } = await import("@/features/importaciones/weight-rates");
+    const o = await order("Envío por kilo", [{ productId: CAJA, quantity: 2 }], true);
+    const p = await purchase(rmb([{ productId: CAJA, quantity: 2, unitPriceOriginalMinor: 50_000 }]));
+    await assign(o, CAJA, p.item(), 2);
+    const d = await dispatch("Bolso 14", [{ itemId: p.item(), quantity: 2, expectedPending: 2 }], "argentina");
+    const input = { method: "miami_kg", kg: "2,500", price: "40", freightRateText: "1500" };
+    await updateShipmentCosts(db, d.id, input, T);
+    await updateShipmentCosts(db, d.id, input, T);
+    expect((await weightRates(db, [d.id])).get(d.id)).toEqual({ grams: 2500, cents: 4000 });
+    const [s] = await db.select().from(shipments).where(eq(shipments.id, d.id));
+    expect(s).toMatchObject({ freightMinor: 15000000, freightUsdMinor: 10000, customsMinor: 0, trackingNumber: null });
+    expect((await orderDispatchLinks(db, [o.id])).get(o.id)?.[0]).toMatchObject({ byWeight: true, origin: "Miami", transitAt: null });
+    await expect(updateShipmentMetadata(db, d.id, { carrier: "UPS", trackingNumber: "123456" })).rejects.toThrow();
+    await expect(updateShipmentCosts(db, d.id, { ...input, kg: "-1" })).rejects.toThrow();
+    await status(d.id, "en_transito", T + DAY);
+    expect((await orderDispatchLinks(db, [o.id])).get(o.id)?.[0].transitAt).toBe(T + DAY);
+  });
+
+  it("lee el estado y la fecha estimada sin modificar la recepción, y reutiliza la consulta", async () => {
+    const { carrierStatus, parseCarrierStatus } = await import("@/features/importaciones/carrier-status");
+    const { createShipment } = await import("@/features/pedidos/envios");
+    const { vi } = await import("vitest");
+    const d = await createShipment(db, { label: "FedEx prueba", carrier: "FedEx", trackingNumber: "12345678", idempotencyKey: key() }, actor);
+    expect(parseCarrierStatus({ tracking_status: { status: "PRE_TRANSIT" } }).label).toBe("Preimposición");
+    const remote = vi.fn(async () => Response.json({ tracking_status: { status: "TRANSIT" }, eta: "2026-12-19T00:00:00Z" }));
+    try {
+      vi.stubGlobal("fetch", remote);
+      vi.stubEnv("SHIPPO_API_TOKEN", "test");
+      vi.stubEnv("SHIPPO_TRACKING_ENABLED", "true");
+      for (let i = 0; i < 2; i++) expect(await carrierStatus(db, d.id, actor.email)).toEqual({ label: "En tránsito", eta: "2026-12-19" });
+      expect(remote).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+});
+
+it("el precio por kg no adelanta la salida del bolso de Miami", async () => {
+  const { logisticsLabel } = await import("@/features/pedidos/estado-mayorista");
+  const facts = { productPaid: true, freightLoaded: true, taxesPaid: false };
+  const leg = { leg: "argentina", byWeight: true, status: "preparando", transitAt: null };
+  expect(logisticsLabel(facts, [leg])).toBe("sin_despachar");
+  expect(logisticsLabel(facts, [{ ...leg, status: "en_transito", transitAt: T }])).toBe("en_camino");
+  expect(logisticsLabel(facts, [{ ...leg, status: "recibido_argentina" }])).toBe("proxima_entrega");
+});

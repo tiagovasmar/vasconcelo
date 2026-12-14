@@ -17,6 +17,7 @@ export type FormField = {
   options?: Array<{ value: string; label: string }>;
   required?: boolean;
   placeholder?: string;
+  suggestions?: string[];
   help?: string;
   defaultValue?: string | boolean;
   /** Solo se envía si tiene valor (campos opcionales). */
@@ -98,7 +99,8 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
                 <label htmlFor={id} className={lbl}>{f.label}{f.required ? " *" : ""}</label>
                 {t === "textarea" ? <textarea id={id} rows={3} maxLength={f.maxLength ?? 1000} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} placeholder={f.placeholder} className={`${field} py-2`} />
                   : t === "select" ? <select id={id} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} className={field}>{!f.required && <option value="">—</option>}{(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-                  : <input id={id} type={t === "date" ? "date" : "text"} inputMode={t === "int" ? "numeric" : t === "pesos" || t === "usd" ? "decimal" : undefined} maxLength={f.maxLength ?? 200} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} placeholder={f.placeholder ?? (t === "pesos" ? "$ 0" : t === "usd" ? "USD 0,00" : undefined)} className={field} />}
+                  : <input id={id} list={f.suggestions ? id + "-options" : undefined} type={t === "date" ? "date" : "text"} inputMode={t === "int" ? "numeric" : t === "pesos" || t === "usd" ? "decimal" : undefined} maxLength={f.maxLength ?? 200} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} placeholder={f.placeholder ?? (t === "pesos" ? "$ 0" : t === "usd" ? "USD 0,00" : undefined)} className={field} />}
+                {f.suggestions && <datalist id={id + "-options"}>{f.suggestions.map((v) => <option key={v} value={v} />)}</datalist>}
                 {f.help && <p className="mt-1 text-xs text-ink/75">{f.help}</p>}
               </>
             )}

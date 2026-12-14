@@ -18,7 +18,7 @@ export function StockBadge({ product, size = "card", className = "", catalogStat
   const status = {
     stock: { text: "En stock", tone: "ok" },
     proximamente: { text: "Próximamente", tone: "soon" },
-    encargo: { text: "Por encargo", tone: "order" },
+    encargo: { text: "Sin stock", tone: "bad" },
     pendiente: { text: "Disponibilidad a confirmar", tone: "pending" },
   } as const;
   const a = catalogStatus ? status[catalogStatus] : availabilityLabel(product);

@@ -39,8 +39,8 @@ export type AdminRow = {
 export const stateInfo: Record<RowState, { label: string; cls: string; help: string }> = {
   pending: { label: "Pendiente", cls: "bg-gold/30 text-ink ring-gold", help: "Falta precio o stock: se ve como «a confirmar» y no se compra." },
   available: { label: "Disponible", cls: "bg-emerald text-paper ring-emerald", help: "Tiene precio y stock: se puede comprar." },
-  soldout: { label: "Sin stock", cls: "bg-vermilion text-white ring-vermilion", help: "Stock 0: no se puede comprar; se puede consultar por encargo." },
-  order: { label: "Por encargo", cls: "bg-paper text-ink ring-ink/50", help: "No se vende de stock: se consulta y se cotiza con la tienda." },
+  soldout: { label: "Sin stock", cls: "bg-vermilion text-white ring-vermilion", help: "Sin unidades para vender." },
+  order: { label: "Encargos pausados", cls: "bg-paper text-ink ring-ink/50", help: "No se aceptan encargos nuevos." },
   hidden: { label: "Oculto", cls: "bg-ink text-paper ring-ink", help: "No aparece en la tienda." },
   draft: { label: "Borrador", cls: "bg-ink text-paper ring-gold", help: "Ficha creada pero no publicada: falta resolver un dato." },
   retired: { label: "Retirado", cls: "bg-ink/15 text-ink ring-ink/30", help: "Retirado por código: no se edita desde el panel." },

@@ -1,3 +1,7 @@
+import { DispatchTracking } from "@/components/admin-dispatch-tracking";
+import { hiddenDispatches } from "@/features/importaciones/dispatch-visibility";
+import { DispatchMethod } from "./dispatch-method";
+import { weightRates } from "@/features/importaciones/weight-rates";
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
@@ -27,6 +31,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
   const [shipments, lines, purchases, records, contents, splits] = await Promise.all([
     listShipments(db).then((all) => all.filter((x) => x.leg !== "miami")), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db),
   ]);
+  const weights = await weightRates(db, shipments.map((s) => s.id));
   const productById = new Map(catalog.products.map((product) => [product.id, product]));
   const costsByItem = new Map(records.flatMap((purchase) => {
     const base = purchase.items.map((item) => itemBaseCostMinor(purchase, item.unitPriceOriginalMinor, item.quantity));
@@ -40,9 +45,13 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
   const pendingReception = (id: string) => (rowsByShipment.get(id) ?? []).some((row) => row.accepted + row.missing + row.damaged < row.quantity);
   const history = shipments.filter((s) => s.status === "recibido_argentina" && !pendingReception(s.id));
   const historyIds = new Set(history.map((s) => s.id));
-  const active = shipments.filter((s) => !historyIds.has(s.id));
+  const current = shipments.filter((s) => !historyIds.has(s.id));
+  const hiddenIds = await hiddenDispatches(db, current.map((s) => s.id));
+  const active = current.filter((s) => !hiddenIds.has(s.id));
+  const hidden = current.filter((s) => hiddenIds.has(s.id));
 
   function shipmentCard(s: (typeof shipments)[number]) {
+    const weight = weights.get(s.id);
     const prep = s.status === "preparando";
     const hasItems = s.items.length > 0 || s.importedUnits > 0;
     const rows = rowsByShipment.get(s.id) ?? [];
@@ -77,9 +86,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
 
         <p className="mt-1 text-sm text-ink/75">
           {s.purchases.length > 0 && <>{s.purchases.length} {s.purchases.length === 1 ? "compra" : "compras"} · </>}
-          {s.importedUnits + s.items.reduce((qty, item) => qty + item.quantity, 0)} unidades
-          {s.trackingNumber && <> · Seguimiento {s.trackingNumber}</>}
-        </p>
+          {s.importedUnits + s.items.reduce((qty, item) => qty + item.quantity, 0)} unidades</p>
+        <DispatchTracking weight={weight} shipment={s} hidden={historyIds.has(s.id) ? undefined : hiddenIds.has(s.id)} />
         {pendingReception(s.id) && <div className="mt-4 rounded-lg bg-emerald/10 p-3">
           <AdminButton endpoint={EP} body={{ action: "receive_group", shipmentId: s.id }}
             label="Recibir despacho completo"
@@ -161,6 +169,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
               ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="font-semibold">{value}</dd></div>)}
             </dl>
             </>}
+          <DispatchMethod id={s.id} weight={weight} rate={s.freightUsdMinor !== null ? s.freightRate10k : null}>
             <div className="border-t border-ink/10 pt-3">
               <ShipmentCostForm shipment={s} leg="argentina" />
             </div>
@@ -170,9 +179,10 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
                 { name: "customsPaidAt", label: "Fecha de pago de impuestos de aduana", type: "date", defaultValue: s.customsPaidAt ? dateInput.format(s.customsPaidAt) : "", help: "Dejá la fecha vacía para quitarla. Cargá el importe en los costos del despacho." },
             ]} submit="Guardar fecha de pago" ok="Fecha de pago guardada." />
           </div>
+          </DispatchMethod>
           </div>
           </div> },
-          { id: "seguimiento", label: "Seguimiento y más", content: <div>
+          { id: "seguimiento", label: "Fechas y más", content: <div>
           <div className="mt-3 space-y-3">
             <p className="text-xs text-ink/75">{s.id}{s.supplier && <> · Proveedor {s.supplier}</>}</p>
             <ul className="space-y-1 text-sm">
@@ -187,14 +197,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
                 { name: "availableAt", label: "Disponible para comprar desde", type: "date", defaultValue: s.availableAt ? dateInput.format(s.availableAt) : "", help: "Se habilitan las unidades para reventa revisadas en buen estado. Sin fecha, se habilitan al confirmar la recepción." },
               ]} submit="Guardar disponibilidad" />
             </details>}
-            <div className="border-t border-ink/10 pt-3">
-              {(s.carrier || s.trackingNumber) && <p className="my-2 break-words">{s.carrier} {s.trackingNumber}</p>}
-              <AdminForm endpoint={EP} fixed={{ action: "metadata", shipmentId: s.id }} fields={[
-                { name: "carrier", label: "Transportista", defaultValue: s.carrier ?? "", maxLength: 80 },
-                { name: "trackingNumber", label: "Número de seguimiento", defaultValue: s.trackingNumber ?? "", maxLength: 100 },
-                { name: "internalNote", label: "Nota interna", type: "textarea", defaultValue: s.internalNote ?? "", maxLength: 500 },
-              ]} submit="Guardar datos del envío" />
-            </div>
+
 
             {hasItems && intermediateOptions.length > 0 && <div className="border-t border-ink/10 pt-3">
               <AdminForm endpoint={EP} fixed={{ action: "status", shipmentId: s.id }} fields={[
@@ -235,8 +238,13 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
 
       <section className="mt-6" aria-labelledby="despachos-activos">
         <h2 id="despachos-activos" className="text-lg font-semibold">Despachos activos</h2>
-        {active.length ? active.map(shipmentCard) : <p className="mt-2 text-sm text-ink/75">No hay despachos activos.</p>}
+        {active.length ? active.map(shipmentCard) : <p className="mt-2 text-sm text-ink/75">No hay despachos activos visibles.</p>}
       </section>
+      {hidden.length > 0 && <details className={card}>
+        <summary className="cursor-pointer font-semibold">Despachos ocultos ({hidden.length})</summary>
+        <p className="mt-2 text-sm">Siguen activos y conservan el seguimiento de cada pedido.</p>
+        {hidden.map(shipmentCard)}
+      </details>}
       {history.length > 0 && <details className={card}>
         <summary className="cursor-pointer font-semibold">Historial de despachos ({history.length})</summary>
         {history.map(shipmentCard)}

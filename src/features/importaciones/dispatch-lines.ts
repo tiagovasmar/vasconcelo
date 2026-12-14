@@ -1,12 +1,13 @@
+import { purchaseNames } from "./purchase-names";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, importTransitParcels, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
+import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, importTransitParcels, inquiries, inquirySales, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import { productTitles } from "./internal-articles";
 import type { Actor } from "@/features/catalog/overrides";
-import { isRecordArchived } from "@/features/admin/record-archives";
+import { isRecordArchived, recordArchiveFilter } from "@/features/admin/record-archives";
 import { createShipment, updateShipmentStatus } from "@/features/pedidos/envios";
 import { sha, trackLock } from "@/features/pedidos/service";
 import { mayPackOrderLine } from "@/features/pedidos/wholesale-line-checks";
@@ -119,7 +120,38 @@ export async function dispatchablePurchases(db: Db, leg: "argentina" | "miami" =
     entry.pending += pending;
     purchases.set(entry.id, entry);
   }
-  return [...purchases.values()].filter((p) => p.pending > 0 || (leg === "argentina" && p.items.some((i) => i.inTransitMiami > 0))).sort((a, b) => b.date - a.date || a.id.localeCompare(b.id));
+  const visible = [...purchases.values()].filter((p) => p.pending > 0 || (leg === "argentina" && p.items.some((i) => i.inTransitMiami > 0))).sort((a, b) => b.date - a.date || a.id.localeCompare(b.id));
+  // Asignaciones de la compra completa, independientes de los tramos y de la selección actual.
+  const ids = visible.map((p) => p.id);
+  const rows = ids.length ? await db.select({
+    purchaseId: costPurchaseItems.purchaseId, productId: costPurchaseItems.productId,
+    id: inquiries.id, name: inquiries.contactName, date: orderTracks.createdAt,
+    quantity: importAllocations.quantity,
+  }).from(importAllocations)
+    .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
+    .leftJoin(inquiryLines, eq(inquiryLines.id, importAllocations.orderLineId))
+    .leftJoin(saleLines, eq(saleLines.id, importAllocations.saleLineId))
+    .leftJoin(sales, and(eq(sales.id, saleLines.saleId), sql`${sales.status} <> 'anulada'`))
+    .leftJoin(inquirySales, and(eq(inquirySales.saleId, sales.id), eq(inquirySales.active, true)))
+    .innerJoin(inquiries, eq(inquiries.id, sql`coalesce(${inquiryLines.inquiryId}, ${inquirySales.inquiryId})`))
+    .innerJoin(orderTracks, eq(orderTracks.inquiryId, inquiries.id))
+    .where(and(inArray(costPurchaseItems.purchaseId, ids), eq(orderTracks.kind, "mayorista"),
+      sql`${importAllocations.quantity} > 0`, sql`${orderTracks.cancelledAt} is null`,
+      recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`)))
+    .orderBy(orderTracks.createdAt, inquiries.id, importAllocations.id) : [];
+  type Preview = { id: string; name: string | null; date: number; items: Array<{ productId: string; title: string; quantity: number }> };
+  const previews = new Map<string, Map<string, Preview>>();
+  for (const { purchaseId, id, name, date, productId, quantity } of rows) {
+    const orders = previews.get(purchaseId) ?? new Map<string, Preview>();
+    const order: Preview = orders.get(id) ?? { id, name, date, items: [] };
+    const item = order.items.find((i) => i.productId === productId);
+    if (item) item.quantity += quantity;
+    else order.items.push({ productId, title: titles.get(productId) ?? productId, quantity });
+    orders.set(id, order);
+    previews.set(purchaseId, orders);
+  }
+  const names = await purchaseNames(db, ids);
+  return visible.map((p) => ({ ...p, purchaseName: names.get(p.id), wholesaleOrders: Array.from(previews.get(p.id)?.values() ?? []) }));
 }
 
 async function mayTravel(tx: Tx, orderLineId: number) {

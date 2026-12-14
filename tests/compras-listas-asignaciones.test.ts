@@ -5,7 +5,8 @@ import { adminSettings, costPurchaseItems, importAllocations, importParcels, imp
 import { travelState } from "@/components/admin-order-assignments";
 import { operationalAlerts, PENDING_RULES, staleCostRows } from "@/features/admin/pendientes";
 import { loadOverrides } from "@/features/catalog/overrides";
-import { applyLineCost, createPurchase, profitReport } from "@/features/costos/service";
+import { renamePurchase } from "@/features/importaciones/purchase-names";
+import { applyLineCost, listPurchases, createPurchase, profitReport } from "@/features/costos/service";
 import { createDispatchFromLines, dispatchablePurchases, receiveDispatchLines } from "@/features/importaciones/dispatch-lines";
 import { assignPurchaseUnits, orderLinkedCosts, shipmentSplits, summarizeSplit, unassignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { deletePurchase, purchaseDependencies } from "@/features/importaciones/purchase-delete";
@@ -64,10 +65,40 @@ async function purchase(items: Array<{ productId: string; quantity: number; unit
   const rows = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id)).orderBy(costPurchaseItems.id);
   return { id, body: b, item: (i = 0) => rows[i].id };
 }
+it("el nombre de compra se refleja en los despachos y puede quitarse sin cambiar la referencia", async () => {
+  const { id } = await purchase([{ productId: CAJA, quantity: 2 }], { purchaseName: "  Enero  ", reference: "REF1" });
+  const [initial] = await listPurchases(db, id);
+  expect(initial.purchaseName).toBe("Enero");
+  await renamePurchase(db, { purchaseId: id, purchaseName: "Reposición" }, actor.email);
+  for (const leg of ["argentina", "miami"] as const) {
+    expect((await dispatchablePurchases(db, leg)).find((p) => p.id === id)).toMatchObject({ purchaseName: "Reposición", reference: "REF1" });
+  }
+  await renamePurchase(db, { purchaseId: id, purchaseName: null }, actor.email);
+  expect((await listPurchases(db, id))[0]).toEqual({ ...initial, purchaseName: undefined });
+});
+
 const assign = (inquiryId: string, orderLineId: number, itemId: number, quantity: number, idempotencyKey = key()) =>
   assignPurchaseUnits(db, { inquiryId, orderLineId, itemId, quantity, idempotencyKey }, actor, T);
 const allocationsOf = async (itemId: number) => db.select().from(importAllocations).where(eq(importAllocations.itemId, itemId)).orderBy(importAllocations.id);
 const stock = async (productId: string) => (await loadOverrides(db)).get(productId)?.stockQuantity ?? catalog.products.find((p) => p.id === productId)!.stockQuantity ?? 0;
+
+it("muestra los pedidos por compra, suma asignaciones repetidas y excluye unidades libres", async () => {
+  const a = await order("Ana Pérez", [{ productId: CAJA, quantity: 4 }]);
+  const b = await order("Juan López", [{ productId: CAJA, quantity: 1 }]);
+  const p = await purchase([{ productId: CAJA, quantity: 5 }]);
+  const other = await purchase([{ productId: CAJA, quantity: 1 }]);
+  await assign(a.id, a.line(CAJA), p.item(), 2);
+  await assign(a.id, a.line(CAJA), p.item(), 1);
+  await assign(b.id, b.line(CAJA), p.item(), 1);
+  for (const leg of ["argentina", "miami"] as const) {
+    const list = await dispatchablePurchases(db, leg);
+    const orders = list.find((x) => x.id === p.id)!.wholesaleOrders;
+    expect(orders).toHaveLength(2);
+    expect(orders.find((o) => o.id === a.id)).toMatchObject({ name: "Ana Pérez", date: T, items: [{ productId: CAJA, quantity: 3 }] });
+    expect(orders.find((o) => o.id === b.id)?.items).toMatchObject([{ quantity: 1 }]);
+    expect(list.find((x) => x.id === other.id)?.wholesaleOrders).toEqual([]);
+  }
+});
 
 describe("Bug A: cambiar la cantidad de una compra abierta con unidades asignadas", () => {
   it("6 cajas asignadas: sube a 7 conservando las 6 y deja 1 libre; bajar por debajo de lo comprometido explica qué está vinculado", async () => {
