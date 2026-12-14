@@ -346,7 +346,7 @@ async function voidOnce(db: Db, saleId: string, reason: string, actor: Actor, no
     if (s.status === "anulada") throw new SaleError(409, "already_voided", "Esa venta ya está anulada.");
     const lines = await tx.select().from(saleLines).where(eq(saleLines.saleId, saleId)).orderBy(saleLines.productId);
     if (s.stockFromImport) {
-      await tx.update(importAllocations).set({ destination: "reventa", saleLineId: null, visibility: "proximamente" })
+      await tx.update(importAllocations).set({ destination: "reventa", saleLineId: null, visibility: "privado" })
         .where(inArray(importAllocations.saleLineId, lines.map((line) => line.id)));
     }
     const stockLines = s.stockFromImport ? [] : lines;

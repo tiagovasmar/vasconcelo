@@ -2,10 +2,12 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { costPurchaseItems, inquiryLines } from "@/db/schema";
 import { createPurchase } from "@/features/costos/service";
+import { assignStockSource, stockSources } from "@/features/importaciones/stock-sources";
+import { assignOwnStock, createDispatchFromLines } from "@/features/importaciones/dispatch-lines";
 import { freeIncomingProducts } from "@/features/importaciones/free-incoming";
 import { assignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { deletePurchase } from "@/features/importaciones/purchase-delete";
-import { incomingProducts, saveDestination, setPublication } from "@/features/importaciones/service";
+import { createImportCustomerSale, incomingProducts, saveDestination, setPublication } from "@/features/importaciones/service";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
@@ -32,7 +34,66 @@ async function purchase(quantity: number) {
 }
 
 describe("«Próximamente» de la tienda: solo lo que no es de nadie", () => {
-  it("las unidades sin asignar no se publican solas (11/12/2026): solo lo marcado «Próximamente», menos lo que piden los pedidos abiertos", async () => {
+  it("prevende el despacho completo sin tocar lo que todavía no salió", async () => {
+    const p = await purchase(5);
+    await assignStockSource(db,{itemId:p.itemId,shipmentId:null,productId:CAJA,expected:0,free:5,target:5});
+    const sh = await createDispatchFromLines(db,{label:"Stock en viaje",idempotencyKey:key(),lines:[{itemId:p.itemId,quantity:2,expectedPending:5}]},actor,T);
+    const sell = (quantity:number, shipmentId:string|null, idempotencyKey=key()) => createImportCustomerSale(db,{
+      purchaseId:p.id, customerContact:"Prueba tienda",kind:shipmentId?"sale":"reservation",stockSource:{productId:CAJA,shipmentId},
+      items:[{itemId:p.itemId,quantity,unitPriceMinor:100000}],idempotencyKey},actor,T);
+    await expect(sell(3,sh.id)).rejects.toThrow();
+    const k=key();
+    await sell(2,sh.id,k);
+    await sell(2,sh.id,k);
+    expect((await freeIncomingProducts(db)).get(CAJA)?.quantity).toBe(3);
+    const row=(await stockSources(db)).find(r=>r.shipmentId===sh.id);
+    expect(row?.presales).toMatchObject([{units:2}]);
+    expect(row?.tracking).toMatchObject([{label:"Stock en viaje",units:2}]);
+    await sell(3,null);
+    expect((await freeIncomingProducts(db)).has(CAJA)).toBe(false);
+    expect((await stockSources(db)).find(r=>r.shipmentId===null)?.presales).toMatchObject([{units:3,reservation:true}]);
+  });
+
+  it("selecciona por producto entre compras existentes y mantiene el despacho parcial", async () => {
+    const a = await purchase(6);
+    const b = await purchase(4);
+    const sh = await createDispatchFromLines(db, { label: "Despacho mixto", idempotencyKey: key(), lines: [
+      { itemId: b.itemId, quantity: 4, expectedPending: 4 },
+    ] }, actor, T);
+    const view = async () => (await stockSources(db)).filter(r => r.productId === CAJA);
+    const set = (itemId: number, shipmentId: string | null, free: number, expected: number, target: number) =>
+      assignStockSource(db, { itemId, shipmentId, productId: CAJA, expected, free, target });
+    expect(await view()).toHaveLength(2);
+    await set(a.itemId, null, 6, 0, 3);
+    await expect(set(a.itemId, null, 6, 0, 3)).rejects.toMatchObject({ status: 409 });
+    await expect(set(b.itemId, sh.id, 4, 0, 5)).rejects.toMatchObject({ status: 409 });
+    await set(b.itemId, sh.id, 4, 0, 2);
+    expect((await freeIncomingProducts(db)).get(CAJA)?.quantity).toBe(5);
+    await set(b.itemId, sh.id, 2, 2, 0);
+    expect((await view()).find(r => r.itemId === b.itemId)).toMatchObject({ shipmentId: sh.id, stock: 0, free: 4 });
+    expect((await freeIncomingProducts(db)).get(CAJA)?.quantity).toBe(3);
+    await set(a.itemId, null, 3, 3, 0);
+    expect((await freeIncomingProducts(db)).has(CAJA)).toBe(false);
+  });
+  it("solo anuncia lo asignado a stock propio aunque todas las cajas se despachen juntas", async () => {
+    const p = await purchase(6);
+    const free = async () => (await freeIncomingProducts(db)).get(CAJA)?.quantity ?? 0;
+    const set = (stock: number, expected: number) => assignOwnStock(db, { purchaseId: p.id, lines: [
+      { itemId: p.itemId, productId: CAJA, stock, expected, expectedMax: 6 },
+    ] });
+    expect(await free()).toBe(0);
+    await set(4, 0);
+    expect(await free()).toBe(4);
+    await set(0, 4);
+    expect(await free()).toBe(0);
+    await set(3, 0);
+    await createDispatchFromLines(db, { label: "Compra mixta", idempotencyKey: key(), lines: [
+      { itemId: p.itemId, quantity: 6, expectedPending: 6 },
+    ] }, actor, T);
+    expect(await free()).toBe(3);
+  });
+
+  it("las unidades sin asignar no se publican solas (11/12/2026): solo stock propio, aunque otro pedido pida el mismo producto", async () => {
     const free = async () => (await freeIncomingProducts(db as never)).get(CAJA)?.quantity ?? 0;
     // Compra de 18 cajas sin destino (pueden ser para mayoristas): no aparecen en la tienda, el panel sí las ve.
     const p = await purchase(18);
@@ -45,17 +106,17 @@ describe("«Próximamente» de la tienda: solo lo que no es de nadie", () => {
     expect(await free()).toBe(0); // si las pasa a privado, desaparecen
     await setPublication(db as never, { allocationId: reventa.id, visibility: "proximamente" });
     expect(await free()).toBe(14);
-    // Pedidos que piden 15 con 3 vinculadas (de las 4 sin destino): las 12 que faltan se descuentan de lo publicado.
+    // Pedidos que piden 15 con 3 vinculadas (de las 4 sin destino): las 12 que faltan no se descuentan de otro lote.
     const a = await order("Pide diez (prueba)", 10);
     await order("Pide cinco (prueba)", 5);
     await assignPurchaseUnits(db, { inquiryId: a.id, orderLineId: a.lineId, itemId: p.itemId, quantity: 3, idempotencyKey: key() }, actor, T);
-    expect(await free()).toBe(2);
+    expect(await free()).toBe(14);
     expect((await incomingProducts(db as never)).get(CAJA)?.quantity).toBe(15); // 14 marcadas + 1 sin destino
     // Otra compra destinada a reventa suma; eliminada, deja de contar.
     const extra = await purchase(4);
     await saveDestination(db as never, { itemId: extra.itemId, quantity: 4, destination: "reventa" });
-    expect(await free()).toBe(6);
+    expect(await free()).toBe(18);
     await deletePurchase(db, { purchaseId: extra.id, mode: "eliminar" }, actor, T);
-    expect(await free()).toBe(2);
+    expect(await free()).toBe(14);
   });
 });

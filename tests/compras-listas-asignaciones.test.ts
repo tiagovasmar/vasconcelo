@@ -7,7 +7,7 @@ import { operationalAlerts, PENDING_RULES, staleCostRows } from "@/features/admi
 import { loadOverrides } from "@/features/catalog/overrides";
 import { renamePurchase } from "@/features/importaciones/purchase-names";
 import { applyLineCost, listPurchases, createPurchase, profitReport } from "@/features/costos/service";
-import { createDispatchFromLines, dispatchablePurchases, receiveDispatchLines } from "@/features/importaciones/dispatch-lines";
+import { assignOwnStock, stockAssignmentView, createDispatchFromLines, dispatchablePurchases, receiveDispatchLines } from "@/features/importaciones/dispatch-lines";
 import { assignPurchaseUnits, orderLinkedCosts, shipmentSplits, summarizeSplit, unassignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { deletePurchase, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { groupShoppingList, shoppingListOrders } from "@/features/importaciones/shopping-list";
@@ -80,6 +80,40 @@ it("el nombre de compra se refleja en los despachos y puede quitarse sin cambiar
 const assign = (inquiryId: string, orderLineId: number, itemId: number, quantity: number, idempotencyKey = key()) =>
   assignPurchaseUnits(db, { inquiryId, orderLineId, itemId, quantity, idempotencyKey }, actor, T);
 const allocationsOf = async (itemId: number) => db.select().from(importAllocations).where(eq(importAllocations.itemId, itemId)).orderBy(importAllocations.id);
+it("stock propio completo, reparto parcial y tope de unidades en despacho", async () => {
+  const before = await stock(CAJA);
+  const p = await purchase([{ productId: CAJA, quantity: 6 }], { ownStock: true });
+  const view = async () => (await stockAssignmentView(db, p.id))[0];
+  expect(await view()).toMatchObject({ stock: 6, max: 6, min: 0 });
+  expect(await stock(CAJA)).toBe(before);
+  const save = (qty: number, expected: number) => assignOwnStock(db, { purchaseId: p.id, lines: [
+    { itemId: p.item(), productId: CAJA, stock: qty, expected, expectedMax: 6 },
+  ] });
+  await save(3, 6);
+  await save(3, 6);
+  expect(await view()).toMatchObject({ stock: 3, max: 6 });
+  await createDispatchFromLines(db, { label: "Stock tienda", idempotencyKey: key(), lines: [
+    { itemId: p.item(), quantity: 2, expectedPending: 6 },
+  ] }, actor, T);
+  await expect(save(1, 3)).rejects.toMatchObject({ status: 409 });
+  await save(5, 3);
+  expect(await view()).toMatchObject({ stock: 5, min: 2 });
+  expect(await stock(CAJA)).toBe(before);
+});
+
+it("una compra mixta conserva las cajas previstas y asignadas al mayorista", async () => {
+  const o = await order("Pedido mixto", [{ productId: CAJA, quantity: 2 }]);
+  const p = await purchase([{ productId: CAJA, quantity: 5 }], { suggestions: [{ productId: CAJA, orderLineId: o.line(CAJA), quantity: 2 }] });
+  expect((await stockAssignmentView(db, p.id))[0]).toMatchObject({ suggested: 2, max: 3 });
+  const save = (qty: number) => assignOwnStock(db, { purchaseId: p.id, lines: [
+    { itemId: p.item(), productId: CAJA, stock: qty, expected: 0, expectedMax: 3 },
+  ] });
+  await expect(save(4)).rejects.toMatchObject({ status: 409 });
+  await save(3);
+  await assign(o.id, o.line(CAJA), p.item(), 2);
+  expect((await stockAssignmentView(db, p.id))[0]).toMatchObject({ stock: 3, other: 2, max: 3 });
+});
+
 const stock = async (productId: string) => (await loadOverrides(db)).get(productId)?.stockQuantity ?? catalog.products.find((p) => p.id === productId)!.stockQuantity ?? 0;
 
 it("muestra los pedidos por compra, suma asignaciones repetidas y excluye unidades libres", async () => {

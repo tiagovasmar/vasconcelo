@@ -8,7 +8,7 @@ import {
   customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions, importReservations, importTransitParcels, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
 } from "@/db/schema";
 import { catalog } from "@/content/catalog";
-import { existingInternalIds } from "@/features/importaciones/internal-articles";
+import { existingInternalIds, isInternalProduct } from "@/features/importaciones/internal-articles";
 import type { Actor } from "@/features/catalog/overrides";
 import { SaleError, type SaleErrorCode } from "@/features/sales/errors";
 import { RATE_SCALE } from "@/features/fx/convert";
@@ -63,6 +63,7 @@ export const usesUsdCross = (currency: string) => currency === "RMB" || currency
 const PRICE_ORIG = z.number({ error: "Escribí el precio unitario." }).int("El precio debe estar en centavos enteros.").min(1, "El precio debe ser mayor que cero.").max(1_000_000_000_00);
 
 export const PurchaseSchema = z.object({
+  ownStock: z.boolean().optional(),
   purchaseName: z.string().trim().max(90).optional(),
   supplier: z.string().trim().min(2, "Escribí el proveedor.").max(80),
   reference: z.string().trim().max(120).nullish().transform((v) => v || null),
@@ -172,6 +173,12 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
       await tx.insert(costPurchases).values({ id, ...fields, managedImport: options.managedImport ?? false, createdAt: now, createdByEmail: actor.email });
       if (v.purchaseName) await savePurchaseName(tx, id, v.purchaseName, actor.email);
       const created = await tx.insert(costPurchaseItems).values(v.items.map((i) => ({ purchaseId: id, ...i }))).returning({ id: costPurchaseItems.id, productId: costPurchaseItems.productId, quantity: costPurchaseItems.quantity });
+      if (v.ownStock) {
+        if (!options.managedImport || v.suggestions.length) return fail(400, "invalid_input", "Para una compra mixta asigná el stock desde el detalle.");
+        const own = created.filter((i) => !isInternalProduct(i.productId));
+        if (!own.length) return fail(400, "invalid_input", "Elegí productos del catálogo para stock propio.");
+        await tx.insert(importAllocations).values(own.map((i) => ({ itemId: i.id, destination: "reventa", quantity: i.quantity, visibility: "proximamente" })));
+      }
       if (v.suggestions.length) await saveSuggestions(tx, id, created, v.suggestions, now);
     }
     if (expenses.length) await tx.insert(costExpenses).values(expenses.map((e) => ({

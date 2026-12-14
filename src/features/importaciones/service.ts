@@ -137,6 +137,7 @@ export async function saveDestination(db: Db, body: unknown) {
 const CustomerSale = z.object({
   customerId: z.string().optional(), customer: CustomerInput.optional(),
   purchaseId: ref,
+  stockSource: z.object({ shipmentId: ref.nullable(), productId: ref }).optional(),
   kind: z.enum(["sale", "reservation"]).default("sale"),
   customerContact: z.string().trim().min(2, "Ingresá el nombre o contacto del cliente.").max(150),
   items: z.array(z.object({ itemId: id, quantity: qty.positive(), unitPriceMinor: z.number().int().positive().max(100_000_000_000) })).min(1).max(100),
@@ -148,8 +149,9 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
   const v = parse(CustomerSale, body);
   const selected = [...v.items].sort((a, b) => a.itemId - b.itemId);
   if (new Set(selected.map((line) => line.itemId)).size !== selected.length) return conflict("Cargá una sola línea por artículo de la compra.");
+  if (v.stockSource && selected.length !== 1) return conflict("Elegí un solo origen de stock por operación.");
   const amounts = saleAmountsInPesos(selected.map((line) => ({ ...line, discountMinor: 0 })), v.usdRate10k);
-  const contentHash = sha(JSON.stringify([v.purchaseId, v.customerContact, selected, ...(v.usdRate10k ? [v.usdRate10k] : []), ...(v.customerId || v.customer ? [{ customerId: v.customerId, customer: v.customer }] : []), ...(v.kind === "reservation" ? [v.kind] : [])]));
+  const contentHash = sha(JSON.stringify([v.purchaseId, v.customerContact, selected, ...(v.stockSource ? [v.stockSource] : []), ...(v.usdRate10k ? [v.usdRate10k] : []), ...(v.customerId || v.customer ? [{ customerId: v.customerId, customer: v.customer }] : []), ...(v.kind === "reservation" ? [v.kind] : [])]));
   const rate = v.usdRate10k ?? (await getEffectiveRate(db, now)).rate10k;
   return db.transaction(async (tx) => {
     await lockKey(tx, `sale:${v.idempotencyKey}`);
@@ -183,7 +185,14 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
       if (!product) return missing("Uno de los productos ya no figura en el catálogo.");
       const assigned = allocations.filter((a) => a.itemId === item.id);
       const relatedParcels = parcels.filter((parcel) => assigned.some((a) => a.id === parcel.allocationId));
-      const free = availableImportUnits(item.quantity, assigned, relatedParcels);
+      const scope = v.stockSource;
+      if (scope && scope.productId !== item.productId) return conflict("Cambió el producto de esta compra.");
+      const sources = assigned.filter(a => a.destination === "reventa" && (!scope || a.visibility === "proximamente"));
+      const inScope = (a: typeof assigned[number]) => relatedParcels.filter(r => r.allocationId === a.id && (!scope || scope.shipmentId === r.shipmentId));
+      const loose = (a: typeof assigned[number]) => scope?.shipmentId ? 0 :
+        a.quantity - relatedParcels.filter(r => r.allocationId === a.id).reduce((n,r) => n + r.quantity, 0);
+      const free = scope ? sources.reduce((n, a) => n + loose(a) + inScope(a).reduce((m,r) => m + pendingImportUnits(r), 0), 0)
+        : availableImportUnits(item.quantity, assigned, relatedParcels);
       if (line.quantity > free) return conflict(`Hay ${free} unidades entrantes de «${product.title}» libres para asignar.`);
       const [saleLine] = await tx.insert(saleLines).values({
         saleId, productId: product.id, sku: product.sku, title: product.title, language: product.language,
@@ -192,8 +201,8 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
       const [reserved] = await tx.insert(importAllocations).values({ itemId: item.id, destination: "vendido", saleLineId: saleLine.id, quantity: line.quantity }).returning();
       let remaining = line.quantity;
       const reservedByShipment = new Map<string, number>();
-      for (const source of assigned.filter((a) => a.destination === "reventa")) {
-        const sourceParcels = relatedParcels.filter((parcel) => parcel.allocationId === source.id);
+      for (const source of sources) {
+        const sourceParcels = inScope(source);
         const start = remaining;
         for (const parcel of sourceParcels) {
           const take = Math.min(remaining, pendingImportUnits(parcel));
@@ -202,9 +211,10 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
           reservedByShipment.set(parcel.shipmentId, (reservedByShipment.get(parcel.shipmentId) ?? 0) + take);
           remaining -= take;
         }
-        remaining -= Math.min(remaining, source.quantity - sourceParcels.reduce((sum, parcel) => sum + parcel.quantity, 0));
+        remaining -= Math.min(remaining, loose(source));
         if (remaining !== start) await tx.update(importAllocations).set({ quantity: source.quantity - (start - remaining) }).where(eq(importAllocations.id, source.id));
       }
+      if (scope && remaining) return conflict("Actualizá el stock antes de reservar.");
       if (reservedByShipment.size) await tx.insert(importParcels).values([...reservedByShipment].map(([shipmentId, quantity]) => ({ allocationId: reserved.id, shipmentId, quantity })));
     }
     return { id: saleId, replayed: false };
@@ -371,12 +381,12 @@ export async function addPurchasesToShipment(db: Db | Tx, body: unknown) {
     }
     for (const { row, unassigned } of plan) {
       if (!unassigned) continue;
-      const free = rows.find((r) => r.itemId === row.itemId && r.allocation?.destination === "reventa" && r.allocation.visibility === "proximamente")?.allocation;
+      const free = rows.find((r) => r.itemId === row.itemId && r.allocation?.destination === "reventa" && r.allocation.visibility === "privado")?.allocation;
       if (free) {
         await tx.update(importAllocations).set({ quantity: free.quantity + unassigned }).where(eq(importAllocations.id, free.id));
         quantities.set(free.id, (quantities.get(free.id) ?? 0) + unassigned);
       } else {
-        const [created] = await tx.insert(importAllocations).values({ itemId: row.itemId, destination: "reventa", quantity: unassigned, visibility: "proximamente" }).returning({ id: importAllocations.id });
+        const [created] = await tx.insert(importAllocations).values({ itemId: row.itemId, destination: "reventa", quantity: unassigned, visibility: "privado" }).returning({ id: importAllocations.id });
         quantities.set(created.id, unassigned);
       }
     }
@@ -644,7 +654,7 @@ export async function importProgress(db: Db) {
  * unidades existen (mismo criterio que el informe de gastos). Para la tienda, ver `freeIncomingProducts`.
  */
 /**
- * Lo que viene en compras vigentes. `includeUnassigned` (por defecto sí, para el panel) suma las unidades de compras en borrador que todavía no
+ * Lo que viene en compras vigentes. `includeUnassigned` (por defecto sí, para el total logístico, incluida reventa privada) suma las unidades de compras en borrador que todavía no
  * tienen destino. La tienda pública lo pasa en `false` (corrección del dueño, 11/12/2026): una unidad sin destino puede ser para mayoristas.
  */
 export async function incomingProducts(db: Db, productId?: string, now = Date.now(), { includeUnassigned = true }: { includeUnassigned?: boolean } = {}) {
@@ -665,7 +675,7 @@ export async function incomingProducts(db: Db, productId?: string, now = Date.no
   const rows = await db.select({ productId: costPurchaseItems.productId, quantity: remaining, traveling, availableAt })
     .from(importAllocations).innerJoin(costPurchaseItems, eq(importAllocations.itemId, costPurchaseItems.id))
     .innerJoin(costPurchases, eq(costPurchaseItems.purchaseId, costPurchases.id))
-    .where(and(eq(importAllocations.destination, "reventa"), or(eq(importAllocations.visibility, "proximamente"), eq(importAllocations.visibility, "preventa")),
+    .where(and(eq(importAllocations.destination, "reventa"), includeUnassigned ? undefined : inArray(importAllocations.visibility, ["proximamente", "preventa"]),
       or(sql`${costPurchases.orderedAt} is not null`, eq(costPurchases.managedImport, true)), notDeletedPurchase,
       productId ? eq(costPurchaseItems.productId, productId) : undefined));
   const unassigned = !includeUnassigned ? [] : await db.select({ productId: costPurchaseItems.productId,

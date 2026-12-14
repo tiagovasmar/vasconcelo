@@ -1,3 +1,5 @@
+import { StockAssignment } from "@/components/stock-assignment";
+import { stockAssignmentView } from "@/features/importaciones/dispatch-lines";
 import { expenseMoneyFields } from "@/components/expense-money-fields";
 import { preorderHours } from "@/features/importaciones/hold-state";
 import { senaFor } from "@/features/pedidos/etapas";
@@ -59,6 +61,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
   const distribution = p.managedImport ? await purchaseDistribution(db, p.id) : [];
   const holdHours = preorderHours();
   const draft = p.status === "borrador";
+  const stockRows = draft && p.managedImport && !archived ? (await stockAssignmentView(db, id)).map((r) => ({ ...r, title: title(r.productId) })) : [];
   const assignable = p.items.map((item) => ({ id: item.id, title: title(item.productId), available: availableImportUnits(item.quantity, allocations.filter((a) => a.itemId === item.id), parcels.map(({ parcel }) => parcel)) })).filter((item) => item.available > 0);
   const saleRate10k = p.managedImport && !archived && assignable.length > 0 ? (await currentRate(db)).rate10k : null;
   const base = p.items.map((i) => itemBaseCostMinor(p, i.unitPriceOriginalMinor, i.quantity));
@@ -91,6 +94,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">{archiveMode === "archivada" ? "Esta compra está archivada." : "Esta compra está eliminada."} Sus pagos, costos y stock siguen registrados.</p>}
         <div className="mt-3"><AdminPurchaseDelete purchaseId={id} archived={archived} mode={archiveMode} deps={deps} /></div>
       </header>
+      {draft && p.managedImport && !archived && <StockAssignment key={JSON.stringify(stockRows)} purchaseId={id} rows={stockRows} />}
       <AdminTabs label="Secciones de la compra" tabs={[
         ...(p.managedImport ? [{ id: "operar", label: "Despacho y stock", content: <div className="space-y-5">
       {p.managedImport && !archived && <section className={section} aria-labelledby="operar-compra" id="operaciones">
@@ -145,7 +149,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
           </div>
           <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 lg:grid-cols-7">
             {([
-              ["Pendiente de asignar", d.totals.unassigned], ["En despacho sin salir", d.totals.preparing], ["En tránsito", d.totals.traveling],
+              ["Sin despacho a Argentina", d.totals.unassigned], ["En despacho sin salir", d.totals.preparing], ["En tránsito", d.totals.traveling],
               ["Llegó, sin revisar", d.totals.arrivedPending], ["Recibidas buenas", d.totals.good], ["Dañadas", d.totals.damaged], ["Faltantes", d.totals.missing],
             ] as const).map(([label, value]) => <div key={label} className={`rounded-md p-2 ${value ? "bg-white" : "bg-white/50 text-ink/60"}`}><dt className="text-xs">{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}
           </dl>

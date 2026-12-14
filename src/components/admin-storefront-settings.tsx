@@ -153,7 +153,7 @@ export function AdminStorefrontSettings({ initial, version, options, bannerOptio
             <input type="checkbox" className="size-5" checked={config.upcomingEnabled} onChange={(event) => setConfig({ ...config, upcomingEnabled: event.target.checked })} />
             Mostrar «Próximamente» en la tienda
           </label>
-          <p className="text-sm text-ink/75">En modo automático, el producto aparece si tiene un ingreso publicado desde Compras. También podés mostrarlo u ocultarlo manualmente. Esto controla los anuncios de próximos ingresos. Las preventas se gestionan desde Compras.</p>
+          <p className="text-sm text-ink/75">Solo aparecen productos asignados a stock propio en Compras y pendientes de ingreso. Acá podés ocultarlos temporalmente.</p>
           <label htmlFor="upcoming-search" className="mt-4 block text-sm font-semibold">Buscar producto por nombre o SKU</label>
           <input id="upcoming-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} className="mt-1 min-h-11 w-full max-w-md rounded-md border border-ink/40 px-3" />
           <ul className="mt-3 max-h-96 divide-y divide-ink/10 overflow-y-auto rounded-lg border border-ink/15 px-3">
@@ -161,17 +161,16 @@ export function AdminStorefrontSettings({ initial, version, options, bannerOptio
               <label htmlFor={`upcoming-${id}`} className="min-w-0 text-sm font-semibold">
                 {title} <span className="block text-xs font-normal text-ink/75">{sku}</span>
               </label>
-              <select id={`upcoming-${id}`} className="min-h-11 w-full rounded-md border border-ink/35 bg-white px-2 sm:w-auto" value={config.products[id] ?? ""} onChange={(event) => {
+              <select id={`upcoming-${id}`} className="min-h-11 w-full rounded-md border border-ink/35 bg-white px-2 sm:w-auto" value={config.products[id] === "ocultar" ? "ocultar" : ""} onChange={(event) => {
                 const choice = event.target.value;
                 setConfig((current) => {
                   const products = { ...current.products };
-                  if (choice === "mostrar" || choice === "ocultar") products[id] = choice;
+                  if (choice === "ocultar") products[id] = choice;
                   else delete products[id];
                   return { ...current, products };
                 });
               }}>
                 <option value="">{automatic ? "Automático · visible" : "Automático · oculto"}</option>
-                <option value="mostrar">Mostrar</option>
                 <option value="ocultar">Ocultar</option>
               </select>
             </li>)}

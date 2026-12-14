@@ -8,7 +8,8 @@ import { commercialState } from "@/features/catalog/commercial";
 import { adminProducts } from "@/features/catalog/overrides";
 import { getLowStock, isLowStock } from "@/features/admin/settings";
 import { AdminLowStockSettings } from "@/components/admin-low-stock";
-import { incomingProducts, releaseDueImportStock } from "@/features/importaciones/service";
+import { freeIncomingProducts } from "@/features/importaciones/free-incoming";
+import { releaseDueImportStock } from "@/features/importaciones/service";
 import { currentRate } from "@/features/fx/service";
 import { hasAsset } from "@/components/slot";
 import { requireAdmin } from "@/server/admin";
@@ -33,7 +34,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
 
   const db = getDb();
   await releaseDueImportStock(db);
-  const incoming = await incomingProducts(db);
+  const incoming = await freeIncomingProducts(db);
   const fx = await currentRate(db);
   const low = await getLowStock(db);
   const inStock = (r: { stock: number | null; state: RowState }) => r.state !== "retired" && (r.stock ?? 0) > 0;

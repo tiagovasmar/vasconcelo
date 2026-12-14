@@ -195,7 +195,10 @@ describe("Compras e importaciones", () => {
     const [b] = await listPurchases(db, second.id);
     expect(a.items[0].totalCostMinor).toBe(24000);
     expect(b.items[0].totalCostMinor).toBe(36000);
-    expect((await spendingReport(db, {})).recordedCosts).toMatchObject([
+    const report = await spendingReport(db, {});
+    expect(report.purchaseDetails.find(d=>d.id===first.id)).toMatchObject({products:20000,shipping:2400,customs:1600,total:24000});
+    expect(report.purchaseDetails.find(d=>d.id===second.id)).toMatchObject({products:30000,shipping:3600,customs:2400,total:36000});
+    expect(report.recordedCosts).toMatchObject([
       { key: "products", total: 50000 }, { key: "shipping", total: 6000 }, { key: "customs", total: 4000 },
     ]);
     await expect(updateShipmentCosts(db, sh.id, { freightMinor: 1, customsMinor: 2 })).rejects.toThrow(/costos cerrados/);

@@ -1,3 +1,5 @@
+import { assignStockSource } from "@/features/importaciones/stock-sources";
+import { assignOwnStock } from "@/features/importaciones/dispatch-lines";
 import { renamePurchase } from "@/features/importaciones/purchase-names";
 import { releaseReservation } from "@/features/importaciones/preorders";
 import { getDb } from "@/db/client";
@@ -14,6 +16,8 @@ export async function POST(req: Request) {
     const b = (body ?? {}) as Record<string, unknown>;
     const db = getDb();
     switch (b.action) {
+      case "stock_source": return assignStockSource(db, b);
+      case "own_stock": return assignOwnStock(db, b);
       case "rename": return renamePurchase(db, b, user.email);
       case "create": return createPurchase(db, b, user, Date.now(), { managedImport: true });
       case "edit": return createPurchase(db, b, user, Date.now(), { editId: String(b.purchaseId ?? ""), managedImport: true });

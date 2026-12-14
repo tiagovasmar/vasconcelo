@@ -1,3 +1,7 @@
+import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
+import { currentRate } from "@/features/fx/service";
+import { StockSources } from "@/components/stock-sources";
+import { stockSources } from "@/features/importaciones/stock-sources";
 import { importProgress } from "@/features/importaciones/service";
 import { SHIPMENT_LABEL, SHIPMENT_STATUSES, shipmentRank } from "@/features/pedidos/etapas";
 import Link from "next/link";
@@ -25,6 +29,13 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   await requireAdmin("/admin/compras");
   const params = await searchParams;
   const get = (key: string) => typeof params[key] === "string" ? params[key] : "";
+  if (get("vista") === "stock") {
+    const sources = await stockSources(getDb());
+    const tracking: Record<number, React.ReactNode> = {};
+    for (const row of sources) if (row.tracking.length && !tracking[row.itemId])
+      tracking[row.itemId] = <AdminDispatchLinks compact links={row.tracking} />;
+    return <StockSources rows={sources} tracking={tracking} rate={(await currentRate(getDb())).rate10k} />;
+  }
   if (get("vista") === "lista") {
     const raw = params.pedido;
     const selected = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id));
@@ -62,8 +73,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       : [p.id, p.purchaseName, p.reference, p.supplier, ...p.items.map((i) => labels.get(i.productId))].some((v) => v?.toLowerCase().includes(q)))) &&
     (!supplier || p.supplier.toLowerCase().includes(supplier)) && (!from || dateOf(p.purchasedAt) >= from) && (!to || dateOf(p.purchasedAt) <= to) &&
     (!status || (status === p.stage || status === p.status)) && (!awaitingReceipt || p.awaitingReceipt));
-  const deps = await purchaseDependencies(db, purchases.map((p) => p.id));
   const unitSummary = await purchaseUnitSummary(db, purchases.map((p) => p.id));
+  const deps = await purchaseDependencies(db, purchases.map((p) => p.id));
   const galleries = await loadGalleries(db);
   const images = new Map(catalog.products.map((product) => [product.id, parseGallery(galleries.get(product.id))?.[0]?.src ?? product.images[0]?.src]));
   const modes = archived ? await purchaseArchiveModes(db, purchases.map((p) => p.id)) : new Map<string, string>();
@@ -105,6 +116,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
           {purchases.map((p) => <AdminPurchasePreview key={p.id} p={p} titles={labels} images={images} stage={stages[p.stage]} costsClosed={p.status === "confirmada"}
             units={unitSummary.get(p.id) ?? { units: p.total, customers: 0, stock: 0, personal: 0, unassigned: p.total, dispatched: 0 }}
             actions={<>
+              {p.managedImport && !archived && p.status === "borrador" && <Link href={`/admin/compras/${p.id}#stock-propio`} className="min-h-9 content-center text-sm font-semibold underline">Asignar stock</Link>}
               {p.managedImport && !archived && p.stage !== "finalizada" && <Link href={`/admin/compras/${p.id}#operaciones`} className="min-h-9 content-center text-sm font-semibold underline">Recibir o reservar</Link>}
               <AdminPurchaseDelete purchaseId={p.id} archived={archived} mode={modes.get(p.id)} deps={deps.get(p.id) ?? []} compact />
             </>} />)}

@@ -17,10 +17,5 @@ export async function publicUpcoming(productId?: string) {
   for (const [id, incoming] of await freeIncomingProducts(getDb(), productId)) {
     if (settings.products[id] !== "ocultar") result.set(id, { traveling: incoming.traveling > 0, fromPurchase: true, availableAt: incoming.availableAt });
   }
-  for (const [id, choice] of Object.entries(settings.products)) {
-    if (choice === "mostrar" && (!productId || id === productId) && !result.has(id)) {
-      result.set(id, { traveling: false, fromPurchase: false });
-    }
-  }
   return result;
 }

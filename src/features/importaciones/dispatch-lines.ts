@@ -3,9 +3,9 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, importTransitParcels, inquiries, inquirySales, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
+import { adminRecordArchives, importPurchaseSuggestions, costPurchaseItems, costPurchases, importAllocations, importDispatchOperations, importParcels, importReceipts, importTransitParcels, inquiries, inquirySales, inquiryLines, orderTracks, saleLines, sales, shipments } from "@/db/schema";
 import { catalog } from "@/content/catalog";
-import { productTitles } from "./internal-articles";
+import { isInternalProduct, productTitles } from "./internal-articles";
 import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived, recordArchiveFilter } from "@/features/admin/record-archives";
 import { createShipment, updateShipmentStatus } from "@/features/pedidos/envios";
@@ -39,7 +39,7 @@ const DESTINATION_ORDER: Record<string, number> = { vendido: 0, encargo: 1, reve
 type ItemState = Awaited<ReturnType<typeof itemStates>>[number];
 
 /** Estado por renglón de compra: unidades sin despacho (asignables) y su detalle. */
-async function itemStates(db: Db | Tx, itemIds?: number[], purchaseIds?: string[]) {
+export async function itemStates(db: Db | Tx, itemIds?: number[], purchaseIds?: string[]) {
   const rows = await db.select({ item: costPurchaseItems, purchase: costPurchases }).from(costPurchaseItems)
     .innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
     .where(and(eq(costPurchases.managedImport, true), itemIds ? inArray(costPurchaseItems.id, itemIds) : undefined, purchaseIds ? inArray(costPurchases.id, purchaseIds) : undefined))
@@ -163,7 +163,7 @@ async function mayTravel(tx: Tx, orderLineId: number) {
 
 /**
  * Suma cantidades elegidas por renglón a un despacho en preparación. Primero viajan las unidades ya apartadas para clientes (ventas y encargos listos),
- * después las de reventa y uso personal, y por último las que no tenían destino (quedan como reventa «Próximamente», igual que al sumar la compra entera).
+ * después las de reventa y uso personal, y por último las que no tenían destino (viajan como reventa privada hasta que el dueño las publique).
  */
 export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Actor, now = Date.now()) {
   const v = parse(z.object({ shipmentId: ref, operationKey: key, lines: LINES }), body);
@@ -220,13 +220,13 @@ export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Acto
       }
       if (remaining > 0 && s.unassigned > 0) {
         const units = Math.min(remaining, s.unassigned);
-        const freeAllocation = s.allocations.find((a) => a.destination === "reventa" && a.visibility === "proximamente");
+        const freeAllocation = s.allocations.find((a) => a.destination === "reventa" && a.visibility === "privado");
         let allocationId: number;
         if (freeAllocation) {
           await tx.update(importAllocations).set({ quantity: freeAllocation.quantity + units }).where(eq(importAllocations.id, freeAllocation.id));
           allocationId = freeAllocation.id;
         } else {
-          const [created] = await tx.insert(importAllocations).values({ itemId: s.item.id, destination: "reventa", quantity: units, visibility: "proximamente" }).returning({ id: importAllocations.id });
+          const [created] = await tx.insert(importAllocations).values({ itemId: s.item.id, destination: "reventa", quantity: units, visibility: "privado" }).returning({ id: importAllocations.id });
           allocationId = created.id;
         }
         await take(allocationId, units);
@@ -350,6 +350,63 @@ export async function receiveDispatchLines(db: Db, body: unknown, actor: Actor, 
 }
 
 /** Reparto de cada renglón de una compra entre despachos, con el estado de cada cantidad. */
+// La asignación a reventa identifica el destino. Solo la recepción libera stock físico.
+async function stockRows(db: Db | Tx, purchaseId: string, states: ItemState[]) {
+  const suggestions = await db.select().from(importPurchaseSuggestions).where(and(
+    eq(importPurchaseSuggestions.purchaseId, purchaseId), eq(importPurchaseSuggestions.status, "pendiente")));
+  return states.filter((s) => !isInternalProduct(s.item.productId)).map((s) => {
+    const own = s.allocations.filter((a) => a.destination === "reventa");
+    const privateRows = own.filter((a) => a.visibility === "privado").map((a) => ({
+      id: a.id, quantity: a.quantity - s.parcels.filter(({ parcel }) => parcel.allocationId === a.id)
+        .reduce((n, { parcel }) => n + parcel.releasedStock + parcel.damaged + parcel.missing, 0),
+    })).filter((a) => a.quantity > 0);
+    const stock = own.reduce((n, a) => n + a.quantity, 0);
+    const editable = own.find((a) => a.visibility === "proximamente");
+    const suggested = suggestions.filter((r) => r.itemId === s.item.id).reduce((n, r) => n + r.quantity, 0);
+    const min = stock - (editable ? Math.max(0, editable.quantity - s.shippedBy(editable.id)) : 0);
+    const max = stock + Math.max(0, s.unassigned - suggested);
+    return { itemId: s.item.id, productId: s.item.productId, purchased: s.item.quantity, stock, min, max,
+      privateRows, other: s.item.quantity - s.unassigned - stock, suggested: Math.min(suggested, Math.max(0, s.unassigned)), editable };
+  });
+}
+
+export async function stockAssignmentView(db: Db, purchaseId: string) {
+  const rows = await stockRows(db, purchaseId, await itemStates(db, undefined, [purchaseId]));
+  return rows.map(({ itemId, productId, purchased, stock, min, max, other, suggested, privateRows }) =>
+    ({ itemId, productId, purchased, stock, min, max, other, suggested, privateRows }));
+}
+
+export async function assignOwnStock(db: Db, body: unknown) {
+  const v = parse(z.object({ purchaseId: ref, lines: z.array(z.object({
+    itemId: z.number().int().positive(), productId: ref, stock: z.number().int().nonnegative(),
+    expected: z.number().int().nonnegative(), expectedMax: z.number().int().nonnegative(),
+  })).min(1).max(100) }), body);
+  if (new Set(v.lines.map((l) => l.itemId)).size !== v.lines.length) return conflict("Hay renglones repetidos.");
+  return db.transaction(async (tx) => {
+    await lockKey(tx, `cost-purchase:${v.purchaseId}`);
+    const states = await itemStates(tx, undefined, [v.purchaseId]);
+    if (states[0]?.purchase.status !== "borrador" || await isRecordArchived(tx, "purchase", v.purchaseId))
+      return conflict("La compra ya no está abierta.");
+    const rows = await stockRows(tx, v.purchaseId, states);
+    for (const line of v.lines) {
+      const row = rows.find((r) => r.itemId === line.itemId && r.productId === line.productId);
+      if (!row || line.stock < row.min || line.stock > row.max || row.max !== line.expectedMax)
+        return conflict("Cambió la disponibilidad. Actualizá la compra y revisá las cantidades.");
+      if (row.stock === line.stock) continue;
+      if (row.stock !== line.expected) return conflict("Cambió la asignación. Actualizá la compra.");
+      const quantity = (row.editable?.quantity ?? 0) + line.stock - row.stock;
+      if (!row.editable) {
+        await tx.insert(importAllocations).values({ itemId: row.itemId, destination: "reventa", visibility: "proximamente", quantity });
+      } else if (!quantity) {
+        await tx.delete(importAllocations).where(eq(importAllocations.id, row.editable.id));
+      } else {
+        await tx.update(importAllocations).set({ quantity }).where(eq(importAllocations.id, row.editable.id));
+      }
+    }
+    return { id: v.purchaseId };
+  });
+}
+
 export async function purchaseDistribution(db: Db, purchaseId: string) {
   const states = await itemStates(db, undefined, [purchaseId]);
   const saleIds = states.flatMap((s) => s.allocations.flatMap((a) => a.saleLineId ? [a.saleLineId] : []));

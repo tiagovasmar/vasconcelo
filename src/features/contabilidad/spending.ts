@@ -1,4 +1,7 @@
-import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { shipmentSplits } from "@/features/importaciones/order-assignments";
+import { purchaseNames } from "@/features/importaciones/purchase-names";
+import { purchaseTitle } from "@/features/importaciones/purchase-number";
+import { inArray, and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { accountingExpenses, adminRecordArchives, costExpenses, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importParcels, importTransitParcels, inquiries, shipmentItems, shipments, wholesaleOrderCosts } from "@/db/schema";
 import { divRound, itemBaseCostMinor } from "@/features/costos/service";
@@ -63,7 +66,7 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
   const deletedPurchase = sql`exists (select 1 from ${adminRecordArchives} where ${adminRecordArchives.kind} = 'purchase' and ${adminRecordArchives.recordId} = ${costPurchases.id}
     and ${adminRecordArchives.archivedAt} is not null and ${adminRecordArchives.mode} = 'eliminada')`;
   const purchasesInPeriod = and(
-    or(eq(costPurchases.status, "confirmada"), isNotNull(costPurchases.orderedAt), isNotNull(costPurchases.paidUsdMinor)),
+    or(eq(costPurchases.managedImport, true), eq(costPurchases.status, "confirmada"), isNotNull(costPurchases.orderedAt), isNotNull(costPurchases.paidUsdMinor)),
     accountingDateFilter(purchaseDay, period),
     sql`not ${deletedPurchase}`,
   );
@@ -87,6 +90,7 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
 
   const [orderDispatches, expenses, wholesaleCosts, purchaseItems, purchaseExtras] = await Promise.all([
     db.select({
+      id: shipments.id,
       freight: sql<number | null>`case when ${dispatchInPeriod} then ${shipments.freightMinor} end`.mapWith(Number),
       customs: sql<number | null>`case when ${customsInPeriod} then ${shipments.customsMinor} end`.mapWith(Number),
     }).from(shipments).where(and(
@@ -109,11 +113,11 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
       .innerJoin(inquiries, eq(inquiries.id, wholesaleOrderCosts.inquiryId))
       .where(and(isNull(wholesaleOrderCosts.voidedAt), accountingDateFilter(wholesaleDay, period))),
     db.select({
-      currency: costPurchases.currency, rateToArs10k: costPurchases.rateToArs10k,
+      purchaseId: costPurchases.id, currency: costPurchases.currency, rateToArs10k: costPurchases.rateToArs10k,
       quantity: costPurchaseItems.quantity, unitPrice: costPurchaseItems.unitPriceOriginalMinor,
     }).from(costPurchaseItems).innerJoin(costPurchases, eq(costPurchaseItems.purchaseId, costPurchases.id))
       .where(purchasesInPeriod),
-    db.select({ kind: costExpenses.kind, amount: costExpenses.amountMinor, certainty: costExpenses.certainty })
+    db.select({ purchaseId: costPurchases.id, kind: costExpenses.kind, amount: costExpenses.amountMinor, certainty: costExpenses.certainty })
       .from(costExpenses).innerJoin(costPurchases, eq(costExpenses.purchaseId, costPurchases.id))
       .where(and(purchasesInPeriod, sql`not ${coveredByDispatch}`)),
   ]);
@@ -144,24 +148,55 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
   const purchase = new Map<Category, number>();
   const estimated = new Map<Category, number>();
   let pendingPurchaseCosts = 0;
-  for (const item of purchaseItems) add(purchase, "products", itemBaseCostMinor(item, item.unitPrice, item.quantity));
+  const details = new Map<string, Map<Category, number>>();
+  function record(id: string, category: Category, amount: number) {
+    const entry = details.get(id) ?? new Map<Category, number>();
+    add(entry, category, amount);
+    details.set(id, entry);
+    add(purchase, category, amount);
+  }
+  for (const item of purchaseItems) record(item.purchaseId, "products", itemBaseCostMinor(item, item.unitPrice, item.quantity));
   for (const extra of purchaseExtras) {
     const category = categoryByKind[extra.kind] ?? "other";
     if (extra.amount === null) pendingPurchaseCosts++;
-    else add(extra.certainty === "estimado" ? estimated : purchase, category, extra.amount);
+    else if (extra.certainty === "estimado") add(estimated, category, extra.amount);
+    else record(extra.purchaseId, category, extra.amount);
   }
 
+  const splits = orderDispatches.length ? await shipmentSplits(db, orderDispatches.map(d => d.id)) : null;
   for (const dispatch of orderDispatches) {
-    if (dispatch.freight !== null) add(purchase, "shipping", dispatch.freight);
-    if (dispatch.customs !== null) add(purchase, "customs", dispatch.customs);
+    const rows = splits?.get(dispatch.id)?.rows ?? [];
+    for (const [key, field, total] of [["shipping", "freightMinor", dispatch.freight], ["customs", "customsMinor", dispatch.customs]] as const) {
+      if (total === null) continue;
+      let remainder = total;
+      for (const row of rows) {
+        if (!row.purchaseId || !row[field]) continue;
+        const part = row[field] ?? 0;
+        record(row.purchaseId, key, part);
+        remainder -= part;
+      }
+      if (remainder) record("", key, remainder);
+    }
   }
+  const ids = [...details.keys()].filter(Boolean);
+  const meta = ids.length ? await db.select({id: costPurchases.id, number: costPurchases.number, supplier: costPurchases.supplier,
+    reference: costPurchases.reference, date: costPurchases.purchasedAt, status: costPurchases.status})
+    .from(costPurchases).where(inArray(costPurchases.id, ids)) : [];
+  const names = await purchaseNames(db, ids);
+  const purchaseDetails = [...details].map(([id, costs]) => {
+    const p = meta.find(m => m.id === id);
+    const label = p ? [purchaseTitle(p), names.get(id)].filter(Boolean).join(" · ") : "Despachos sin compra vinculada";
+    const products = costs.get("products") ?? 0, shipping = costs.get("shipping") ?? 0, customs = costs.get("customs") ?? 0;
+    const total = [...costs.values()].reduce((a,b) => a+b, 0);
+    return {id, label, date: p?.date ?? 0, open: p?.status === "borrador", products, shipping, customs, other: total-products-shipping-customs, total};
+  }).sort((a,b) => b.date-a.date);
   for (const [category, amount] of purchase) add(recordedCosts, category, amount);
 
   return {
     paid: breakdown(paid), paidTotal: [...paid.values()].reduce((sum, value) => sum + value, 0),
     daily: [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([day, total]) => ({ day, total })),
     unconverted: breakdown(unconverted),
-    purchase: breakdown(purchase), estimated: breakdown(estimated), pendingPurchaseCosts,
+    purchaseDetails, purchase: breakdown(purchase), estimated: breakdown(estimated), pendingPurchaseCosts,
     recordedCosts: breakdown(recordedCosts),
   };
 }

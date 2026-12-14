@@ -297,7 +297,7 @@ export async function reconcileWholesaleCosts(db: Db, inquiryId: string, body: u
 
 /* ---------- Asignar y quitar unidades ---------- */
 
-async function lockPurchaseFor(tx: Tx, itemId: number) {
+export async function lockPurchaseFor(tx: Tx, itemId: number) {
   const [first] = await tx.select({ purchaseId: costPurchaseItems.purchaseId }).from(costPurchaseItems).where(eq(costPurchaseItems.id, itemId));
   if (!first) return missing("El renglón de compra no existe.");
   // Orden de candados del sistema: despachos → compra → compromisos → pedido.
@@ -443,9 +443,9 @@ export async function unassignPurchaseUnits(db: Db, body: unknown, actor: Actor,
     const movable = unshipped + parcels.reduce((n, r) => n + pendingOf(r.parcel), 0);
     if (v.quantity > movable) return conflict(`Se pueden quitar hasta ${movable} unidades: las demás ya se recibieron o revisaron para este pedido.`);
     const free = async () => {
-      const [existing] = await tx.select().from(importAllocations).where(and(eq(importAllocations.itemId, a.itemId), eq(importAllocations.destination, "reventa"))).orderBy(importAllocations.id).limit(1);
+      const [existing] = await tx.select().from(importAllocations).where(and(eq(importAllocations.itemId, a.itemId), eq(importAllocations.destination, "reventa"), eq(importAllocations.visibility, "privado"))).orderBy(importAllocations.id).limit(1);
       if (existing) return existing;
-      const [created] = await tx.insert(importAllocations).values({ itemId: a.itemId, destination: "reventa", quantity: 0, visibility: "proximamente" }).returning();
+      const [created] = await tx.insert(importAllocations).values({ itemId: a.itemId, destination: "reventa", quantity: 0, visibility: "privado" }).returning();
       return created;
     };
     let remaining = v.quantity;

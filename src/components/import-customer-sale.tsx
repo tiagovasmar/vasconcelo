@@ -10,7 +10,7 @@ import { formatRate, parseRateInput, parseUsdInput, toRate10k } from "@/features
 type Item = { id: number; title: string; available: number };
 const input = "block min-h-11 w-full rounded border border-ink/40 bg-white px-2";
 
-export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purchaseId: string; items: Item[]; defaultRate10k: number | null }) {
+export function ImportCustomerSale({ purchaseId, items, defaultRate10k, stockSource }: { stockSource?: { shipmentId: string | null; productId: string }; purchaseId: string; items: Item[]; defaultRate10k: number | null }) {
   const router = useRouter();
   const group = useId();
   const operation = useRef(newKey());
@@ -20,7 +20,7 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
   const [kind, setKind] = useState<"reservation" | "sale">("reservation");
   const [currency, setCurrency] = useState<"ARS" | "USD">("ARS");
   const [rateText, setRateText] = useState(defaultRate10k ? formatRate(defaultRate10k) : "");
-  const [selected, setSelected] = useState<Record<number, { quantity: string; price: string }>>({});
+  const [selected, setSelected] = useState<Record<number, { quantity: string; price: string }>>(stockSource && items.length ? { [items[0].id]: {quantity:"1", price:""} } : {});
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
@@ -36,7 +36,7 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
       itemId: item.id, quantity: Number(selected[item.id].quantity), unitPriceMinor: parsePrice(selected[item.id].price),
     }));
     const clientContact = contact.trim() || [customer.customer?.name, customer.customer?.phone].filter(Boolean).join(" · ");
-    const payload = { action: "customer_sale", purchaseId, kind, customerContact: clientContact, ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: lines, usdRate10k: usdRate10k ?? undefined };
+    const payload = { action: "customer_sale", purchaseId, stockSource, kind, customerContact: clientContact, ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: lines, usdRate10k: usdRate10k ?? undefined };
     const nextSignature = JSON.stringify(payload); if (signature.current !== nextSignature) { signature.current = nextSignature; operation.current = newKey(); }
     if (lines.some((line) => !line.unitPriceMinor)) {
       setError("Ingresá un precio por unidad en cada producto seleccionado.");
@@ -63,7 +63,7 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k }: { purc
   }
 
   return <details className="rounded-lg border border-ink/15 p-3">
-    <summary className="cursor-pointer font-semibold">Reservar o vender antes de que llegue</summary>
+    <summary className="cursor-pointer font-semibold">{stockSource ? "Prevender o reservar" : "Reservar o vender antes de que llegue"}</summary>
     <form className="mt-3 space-y-3" onSubmit={submit}>
       <p className="text-sm">Asigná las unidades al cliente con el precio acordado. Quedan apartadas de la mercadería libre y se gestionan desde Ventas.</p>
       <fieldset disabled={busy} className="space-y-3">

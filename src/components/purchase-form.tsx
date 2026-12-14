@@ -44,7 +44,7 @@ export type PurchasePrefill = {
   orders: string[];
 };
 
-export function PurchaseForm({ products, draft, managed = false, supplierNames = [], prefill }: { products: Opt[]; draft?: Draft; managed?: boolean; supplierNames?: string[]; prefill?: PurchasePrefill }) {
+export function PurchaseForm({ products, defaultStock = false, draft, managed = false, supplierNames = [], prefill }: { products: Opt[]; defaultStock?: boolean; draft?: Draft; managed?: boolean; supplierNames?: string[]; prefill?: PurchasePrefill }) {
   const router = useRouter();
   const supplierList = useId();
   const productList = useId();
@@ -55,6 +55,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
   const [quote, setQuote] = useState<{ loading: boolean; date?: string; missing?: boolean } | null>(null);
   const crossQuotes = useRef<{ RMB?: number; JPY?: number }>({});
   const [quoteAttempt, setQuoteAttempt] = useState(draft ? 0 : 1);
+  const [ownStock, setOwnStock] = useState(defaultStock);
   const [purchaseName, setPurchaseName] = useState("");
   const [supplier, setSupplier] = useState(draft?.supplier ?? "");
   const [date, setDate] = useState(draft ? dateString(draft.purchasedAt) : todayYmd());
@@ -218,7 +219,7 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
     }
     if (currency !== "ARS" && (rate10k === null || rate10k <= 0)) { setMsg({ ok: false, text: "Cargá la cotización usada (pesos por cada unidad de la moneda)." }); return; }
     const body = {
-      ...(!draft && managed ? { purchaseName } : {}), supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
+      ...(!draft && managed ? { purchaseName, ownStock } : {}), supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
       rateNote: rateNote.trim() || (managed && autoRate && quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} BCE del ${quote.date} · dólar del panel` : null), reference, note,
       ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor } : {}),
       items: items.map((i) => ({ productId: i.productId, quantity: /^\d+$/.test(i.quantity.trim()) ? Number(i.quantity) : NaN, unitPriceOriginalMinor: readMoney(i.price) ?? NaN })),
@@ -313,6 +314,10 @@ export function PurchaseForm({ products, draft, managed = false, supplierNames =
         <button type="button" onClick={() => void readList()} disabled={!listText.trim() || Boolean(reading)} className="mt-1 min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-paper disabled:opacity-50">Cargar productos de la lista</button>
         {listResult && <ListSummary result={listResult} items={items} currency={currency} onPick={(row, id) => setItem(row, { productId: id, search: undefined })} />}
       </details>}
+      {managed && !draft && !prefill && <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-emerald/10 p-3 text-sm">
+        <input type="checkbox" className="mt-0.5 size-5 accent-emerald" checked={ownStock} onChange={(e) => setOwnStock(e.target.checked)} />
+        <span><b>Todo para stock propio</b><span className="block mt-1">Asigna los productos del catálogo a Próximamente. Si también comprás para clientes, dejalo sin marcar y repartí las unidades al guardar.</span></span>
+      </label>}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">
           {managed && !draft && <label className={lbl}>Nombre de la compra (opcional)<input value={purchaseName} onChange={(e) => setPurchaseName(e.target.value)} maxLength={90} placeholder="Ej. Reposición diciembre" className={field} /></label>}
