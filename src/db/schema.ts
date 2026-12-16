@@ -498,3 +498,6 @@ export const inquirySales = pgTable(
 
 export * from "./schema-pedidos";
 export * from "./schema-operaciones";
+export * from "./schema-ia";
+export * from "./schema-compras-ia";
+export * from "./schema-singles";

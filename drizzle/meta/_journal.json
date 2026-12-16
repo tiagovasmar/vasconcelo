@@ -260,6 +260,27 @@
       "when": 1796949513994,
       "tag": "0036_conciliacion_ia",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797462756452,
+      "tag": "0037_ia_compartida",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797462757452,
+      "tag": "0038_compras_ia",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797462758452,
+      "tag": "0039_singles",
+      "breakpoints": true
     }
   ]
 }
