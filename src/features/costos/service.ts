@@ -1,3 +1,4 @@
+import { taobaoFee } from "@/lib/taobao-fee";
 import { purchaseNames, savePurchaseName } from "@/features/importaciones/purchase-names";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -75,6 +76,8 @@ export const PurchaseSchema = z.object({
   /** Unidades de la moneda original por USD × 10.000 (yuan o yen). */
   rmbPerUsd10k: z.number().int().min(MIN_QUOTE_RATE).max(1_000 * RATE_SCALE).nullish(),
   usdToArs10k: z.number().int().min(1).max(1_000_000 * RATE_SCALE).nullish(),
+  taobaoBps: z.number().int().min(1).max(10000).nullish(),
+  feeConfirmed: z.boolean().optional(),
   paidUsdMinor: z.number().int().positive().max(1_000_000_000_00).nullish(),
   note: z.string().trim().max(500).nullish().transform((v) => (v ? v : null)),
   items: z.array(z.object({ productId: z.string().min(1).max(80), quantity: z.number().int().min(1, "La cantidad mínima es 1.").max(1_000_000), unitPriceOriginalMinor: PRICE_ORIG })).min(1, "Agregá al menos un producto.").max(100),
@@ -129,6 +132,17 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
       manual = Object.fromEntries(keys.map((k, i) => [k, split[i]]));
     }
     expenses.push({ ...e, amountMinor: pesos, manual, originalMinor: e.amountMinor, manualOriginal: e.allocation === "manual" ? e.manual : null });
+  }
+  if (v.taobaoBps) {
+    if (!options.managedImport || v.currency !== "RMB" || paidUsdMinor !== null ||
+      v.expenses.some(e => /taobao/i.test(e.description ?? "") && e.kind === "otros"))
+      return fail(400, "invalid_input", "Usá solo una comisión de Taobao en compras en RMB, sin total pagado en USD.");
+    const original = v.items.reduce((s,i) => s + i.quantity * i.unitPriceOriginalMinor, 0);
+    if (!Number.isSafeInteger(original)) return fail(400, "invalid_input", "Revisá el total de la compra.");
+    const fee = taobaoFee(original, v.taobaoBps);
+    const pesos = divRound(BigInt(fee) * BigInt(v.rateToArs10k!), BigInt(RATE_SCALE));
+    expenses.push({kind:"comisiones_compra", description: `Taobao · ${v.taobaoBps / 100}%`, amountMinor:pesos,
+      currency:"RMB", originalMinor:fee, allocation:"valor", certainty:v.feeConfirmed ? "definitivo" : "estimado", manual:null});
   }
   if (paidUsdMinor !== null) {
     const { rmbPerUsd10k, usdToArs10k } = exchange;

@@ -179,7 +179,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             ["Mercadería", money(merchandise)],
-            ...["envio", "impuestos", "otros", ...(p.paidUsdMinor !== null ? ["comisiones_compra"] : [])].map((k) => {
+            ...["envio", "impuestos", "otros", ...(p.paidUsdMinor !== null || p.expenses.some(e => e.kind === "comisiones_compra") ? ["comisiones_compra"] : [])].map((k) => {
               const rows = p.expenses.filter((e) => e.kind === k);
               const known = rows.filter((e) => e.amountMinor !== null);
               return [expenseName(k), known.length ? money(known.reduce((n, e) => n + e.amountMinor!, 0)) + (rows.some((e) => e.certainty !== "definitivo") ? " · parcial/estimado" : "") : k === "comisiones_compra" ? money(0) : k === "otros" && !rows.length ? "Sin registrar" : "Pendiente"];

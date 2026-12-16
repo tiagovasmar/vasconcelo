@@ -1,5 +1,7 @@
 "use client";
 
+import { PurchasePhotos } from "./purchase-photos";
+import { savedTaobaoRate, taobaoFee } from "@/lib/taobao-fee";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatUSD } from "@/features/fx/convert";
@@ -7,7 +9,7 @@ import { quoteAmount, quoteDecimal, usdFromRmb } from "@/lib/taobao-quote";
 import { dateToMs, newKey, parseMoney, todayYmd } from "./admin-form";
 
 type Opt = { value: string; label: string };
-type ItemRow = { productId: string; search?: string; quantity: string; price: string; invoiceKey?: string };
+type ItemRow = { productId: string; search?: string; photoLabel?: string; quantity: string; price: string; invoiceKey?: string };
 type ExpRow = { kind: string; currency: string; amount: string; allocation: string; manual: string[]; certainty: string; description: string };
 type InvoiceLine = { name: string; key: string; quantity: number; unitMinor: number; totalMinor: number; productId: string | null; confidence: string };
 type Invoice = {
@@ -51,6 +53,11 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
   const [rmbRate, setRmbRate] = useState(rateText(draft?.rmbPerUsd10k));
   const [usdRate, setUsdRate] = useState(rateText(draft?.usdToArs10k ?? (draft?.currency === "USD" ? draft.rateToArs10k : null)));
   const [paidUsd, setPaidUsd] = useState(moneyText(draft?.paidUsdMinor ?? null));
+  const savedFee = draft?.expenses.find(x => x.kind === "comisiones_compra" && savedTaobaoRate(x.description));
+  const [taobao,setTaobao] = useState(!!savedFee);
+  const [feeRate,setFeeRate] = useState(savedTaobaoRate(savedFee?.description) ?? "3");
+  const [feeConfirmed,setFeeConfirmed] = useState(savedFee?.certainty === "definitivo");
+  const [photoNotice,setPhotoNotice] = useState("");
   const [autoRate, setAutoRate] = useState(!draft);
   const [quote, setQuote] = useState<{ loading: boolean; date?: string; missing?: boolean } | null>(null);
   const crossQuotes = useRef<{ RMB?: number; JPY?: number }>({});
@@ -125,6 +132,10 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
   const productUsd = currency === "USD" ? originalTotal : currency === "RMB" || currency === "JPY" ? rmbPerUsd10k && usdFromRmb(originalTotal, rmbPerUsd10k)
     : usdRateUsed && Math.round(originalTotal * 10_000 / usdRateUsed);
   const paidUsdMinor = readMoney(paidUsd);
+  const useFee = managed && currency === "RMB" && taobao && !paidUsd.trim();
+  const taobaoBps = useFee ? quoteDecimal(feeRate,2) : null;
+  const validFee = taobaoBps && taobaoBps <= 10000 && Number.isSafeInteger(originalTotal);
+  const fee = validFee ? taobaoFee(originalTotal,taobaoBps) : 0;
   /** Monedas para los gastos: pesos, dólares y la moneda de la compra. Se convierten con las cotizaciones de arriba. */
   const expenseCurrencies = ["ARS", "USD", ...(currency === "RMB" || currency === "JPY" ? [currency] : [])];
   const expenseRate = (cur: string) => cur === "ARS" ? 10_000 : cur === currency ? parseRate(appliedRate) : cur === "USD" ? usdRateUsed : null;
@@ -152,6 +163,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
       if (inv.issuedOn) setDate(inv.issuedOn);
       if (inv.reference) setReference(`Pedido ${inv.reference}`);
       const cur = ["RMB", "JPY", "USD", "ARS"].includes(inv.currency) ? inv.currency : "JPY";
+      setTaobao(false); setPhotoNotice(""); setPaidUsd("");
       setCurrency(cur);
       currencyRef.current = cur;
       setAutoRate(true);
@@ -209,7 +221,8 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || reading) return;
+    if (useFee && !validFee) { setMsg({ok:false,text:"Revisá la comisión de Taobao (más de 0 y hasta 100%)."}); return; }
     const purchasedAt = dateToMs(date);
     if (!supplier.trim() || purchasedAt === null) { setMsg({ ok: false, text: "Completá el proveedor y la fecha." }); return; }
     const rate10k = currency === "ARS" ? null : parseRate(appliedRate);
@@ -221,7 +234,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
     const body = {
       ...(!draft && managed ? { purchaseName, ownStock } : {}), supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
       rateNote: rateNote.trim() || (managed && autoRate && quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} BCE del ${quote.date} · dólar del panel` : null), reference, note,
-      ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor } : {}),
+      ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor, taobaoBps, feeConfirmed } : {}),
       items: items.map((i) => ({ productId: i.productId, quantity: /^\d+$/.test(i.quantity.trim()) ? Number(i.quantity) : NaN, unitPriceOriginalMinor: readMoney(i.price) ?? NaN })),
       expenses: exps.map((x) => ({ kind: x.kind, currency: x.currency, amountMinor: x.certainty === "pendiente" ? null : readMoney(x.amount) ?? NaN, description: x.description, certainty: x.certainty, allocation: x.allocation, manual: x.allocation === "manual" ? Object.fromEntries(x.manual.map((m, k) => [String(k), m.trim() ? readMoney(m) ?? NaN : 0])) : null })),
       ...(prefill && !draft ? { suggestions: prefill.suggestions } : {}),
@@ -268,7 +281,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
             form.append("purchaseId", data.id);
             await fetch("/api/admin/compras/adjuntos", { method: "POST", body: form }).catch(() => undefined);
           }
-          if (invoice || listResult) {
+          if (invoice || listResult || photoNotice) {
             // Factura o lista pegada: se recuerda qué producto eligió el dueño para cada nombre o código.
             const pairs = items.filter((it) => it.invoiceKey && it.productId).map((it) => ({ key: it.invoiceKey!, productId: it.productId }));
             if (pairs.length) await fetch("/api/admin/compras/factura", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairs }) }).catch(() => undefined);
@@ -292,6 +305,27 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         Borrador precargado desde la lista de compra ({prefill.orders.length} {prefill.orders.length === 1 ? "pedido" : "pedidos"}). Completá proveedor, moneda, cotización, precios y gastos.
         Podés sumar artículos para stock propio u otros pedidos. Al guardar, cada pedido muestra la asignación sugerida para que la revises y confirmes: guardar no marca nada como asignado.
       </p>}
+      {managed && !draft && !prefill && <PurchasePhotos disabled={busy || !!reading}
+        occupied={!!(supplier || reference || note || paidUsd || exps.length || items.some(i=>i.productId || i.search || i.price || i.quantity))}
+        onReading={setReading} onApply={r=>{
+          setInvoice(null); invoiceFile.current = null; setListResult(null); setMsg(null);
+          setSupplier(r.supplier); setDate(r.date ?? ""); setReference(r.reference);
+          setNote(r.references.length && !r.reference ? r.references.join(", ").slice(0,500) : "");
+          setCurrency(r.currency); currencyRef.current=r.currency; setAutoRate(true); setRate(""); setRateNote("");
+          setRmbRate(rateText(crossQuotes.current[r.currency as "RMB"|"JPY"]));
+          setPaidUsd(""); setExps([]); setTaobao(r.taobao && !r.feeIncluded); setFeeRate("3"); setFeeConfirmed(false);
+          setItems(r.lines.map((l,i)=>({
+            productId:r.matches[i].productId ?? "", invoiceKey:r.matches[i].key,
+            search:r.matches[i].productId ? undefined : l.name || l.original,
+            photoLabel:[l.reference,l.name,l.original].filter(Boolean).join(" · "),
+            quantity:l.quantity ? String(l.quantity) : "",price:moneyText(l.unitMinor)
+          })));
+          setRowErrors(Object.fromEntries(r.lines.flatMap((l,i)=>!r.matches[i].productId || l.uncertain ?
+            [[i, !r.matches[i].productId ? "elegí un producto o creá un artículo interno" : "verificá los datos leídos"]] : [])));
+          setPhotoNotice(["Revisá productos, cantidades y precios antes de guardar.", ...r.warnings,
+            r.duplicates.length ? "Posibles pedidos ya cargados: "+r.duplicates.join(", ") : ""].join(" "));
+        }} />}
+      {photoNotice && <p className="rounded-lg bg-gold/20 p-3 text-sm">{photoNotice}</p>}
       {managed && !draft && <div className="rounded-lg border-2 border-dashed border-emerald/50 bg-emerald/5 p-3" data-testid="importar-factura">
         <label htmlFor="c-factura" className="text-sm font-semibold">Cargar desde la factura de Samurai (PDF)</label>
         <p className="text-xs text-ink/75">Completa proveedor, fecha, número de pedido, productos, precios en yenes y los cargos de la factura. Revisá y tocá «Guardar compra». El PDF queda adjunto a la compra.</p>
@@ -329,6 +363,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         <div><label htmlFor="c-mon" className={lbl}>Moneda del precio original</label><select id="c-mon" value={currency} onChange={(e) => {
           const next = e.target.value;
           setCurrency(next);
+          setTaobao(false); setFeeConfirmed(false);
           currencyRef.current = next;
           if (!managed) return;
           setAutoRate(true);
@@ -363,6 +398,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         <datalist id={productList}>{productOptions.map((p) => <option key={p.value} value={p.label}>{p.value}</option>)}</datalist>
         {items.map((it, i) => (
           <div key={i} className={rowErrors[i] ? "rounded-lg border-2 border-vermilion bg-vermilion/5 p-2" : undefined} data-testid={rowErrors[i] ? "renglon-con-error" : undefined}>
+          {it.photoLabel && <p className="mb-1 break-words text-xs text-ink/75">Foto · {it.photoLabel}</p>}
           <div className="grid gap-2 sm:grid-cols-[3fr_1fr_1fr_auto]">
             <div><label htmlFor={`c-p-${i}`} className="sr-only">Producto {i + 1}</label><input id={`c-p-${i}`} type="search" list={productList} autoComplete="off" placeholder="Escribí un nombre o SKU" aria-invalid={rowErrors[i] ? true : undefined} aria-describedby={rowErrors[i] ? `c-err-${i}` : undefined} value={it.search ?? productOptions.find((p) => p.value === it.productId)?.label ?? ""} onChange={(e) => {
               const search = e.target.value;
@@ -389,6 +425,15 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
 
       {managed && <div className="space-y-2 rounded-lg bg-paper-2 p-3">
         <p className="text-sm">Mercadería <b>{currency === "ARS" ? new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(originalTotal / 100) : quoteAmount(originalTotal, currency === "RMB" || currency === "JPY" ? currency : "USD")}</b>{currency !== "USD" && productUsd !== null && ` · ${formatUSD(productUsd)}`}</p>
+        {currency === "RMB" && <div className="rounded-md bg-white p-3 text-sm">
+          <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={taobao} className="size-5 accent-emerald" onChange={e=>{setTaobao(e.target.checked);setFeeConfirmed(false);}}/>Aplicar comisión de Taobao</label>
+          {taobao && (useFee ? <>
+            <label className="flex items-center gap-2">Porcentaje (%)<input className={field+" max-w-24"} inputMode="decimal" value={feeRate} onChange={e=>{setFeeRate(e.target.value);setFeeConfirmed(false);}}/></label>
+            {validFee ? <p className="mt-2" aria-live="polite">Comisión {quoteAmount(fee,"RMB")} · <b>Con comisión {quoteAmount(originalTotal+fee,"RMB")}</b>{rmbPerUsd10k ? " · "+formatUSD(usdFromRmb(originalTotal+fee,rmbPerUsd10k)) : ""}</p> : <p>Ingresá un porcentaje válido.</p>}
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={feeConfirmed} onChange={e=>setFeeConfirmed(e.target.checked)} />Confirmar porcentaje definitivo</label>
+            <p className="text-xs">Se reparte por valor. Hasta confirmar el porcentaje queda como estimación.</p>
+          </> : <p>Usamos el total real en USD. El porcentaje de Taobao queda desactivado para evitar duplicarlo.</p>)}
+        </div>}
         <label className={lbl}>Total pagado al agente o plataforma (USD, opcional)<input inputMode="decimal" value={paidUsd} onChange={(e) => setPaidUsd(e.target.value)} className={field} /></label>
         <p className="text-xs text-ink/75">Incluí la mercadería y el cargo del agente o la plataforma. Cargá el envío internacional y la aduana por separado.</p>
         {paidUsdMinor !== null && productUsd !== null && paidUsdMinor >= productUsd && <p className="text-sm" aria-live="polite">Diferencia por comisiones <b>{formatUSD(paidUsdMinor - productUsd)}</b> · se reparte según el valor de cada artículo.</p>}
@@ -426,7 +471,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
       </details>
 
       <div>
-        <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald disabled:opacity-50">{busy ? "Guardando…" : "Guardar compra (borrador)"}</button>
+        <button type="submit" disabled={busy || !!reading} className="min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald disabled:opacity-50">{busy ? "Guardando…" : "Guardar compra (borrador)"}</button>
         {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-sm font-semibold ${msg.ok ? "text-emerald" : "text-vermilion"}`}>{msg.text}</p>}
       </div>
     </form>
