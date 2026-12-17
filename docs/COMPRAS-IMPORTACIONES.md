@@ -177,3 +177,20 @@ Rama `codex/compras-importaciones`, local, sin publicar. Requiere la migración 
 - El panel (`/admin/productos`) sigue viendo todo lo que viene, incluidas las unidades sin destino.
 - Con los datos reales del 11/12 (solo lectura), solo quedaría como candidata la caja china 30th (compras #3 y #4, destinadas a reventa). Hoy no aparece porque la cubren pedidos o porque está oculta.
 - Código: `incomingProducts(…, { includeUnassigned: false })` en `src/features/importaciones/free-incoming.ts`. Pruebas: `tests/proximamente-libres.test.ts`, `tests/pedidos-entrega-despachos.test.ts`.
+
+## Asignar compras a un pedido: recientes primero (16/12/2026)
+
+En el pedido (mayorista o encargo), «Asignar unidades de una compra» dejó de ser un desplegable con todas las compras. Ahora, por cada línea con unidades pendientes:
+
+- **Fecha efectiva de la compra:** la fecha real de compra al proveedor (`ordered_at`) si está cargada; si no, la fecha de la compra (`purchased_at`). Es la misma regla que ya usan los despachos y la contabilidad (`coalesce(ordered_at, purchased_at)`).
+- **Recientes:** se muestran solo las compras con unidades libres del MISMO producto de hasta **10 días** de antigüedad, contadas en **días calendario de Argentina** (America/Argentina/Buenos_Aires; la compra del 07/12 a las 00:01 tiene 10 días el 17/12 y entra; la del 06/12 a las 23:59 tiene 11 y no). Orden: la más reciente primero (a igual fecha, el número de compra más alto).
+- **Sin recientes:** se muestra igual la compra más reciente con unidades libres, con un aviso.
+- **Anteriores:** botón «Ver compras anteriores (N)» (N = compras compatibles que quedaron fuera); se vuelven a ocultar con «Mostrar solo compras recientes».
+- **Buscador:** recorre TODAS las compras compatibles con unidades libres, también las de más de 10 días: «#24» o «24» por número (el número exacto va primero; un número también encuentra nombres o referencias que lo contengan), o texto por nombre de la compra, proveedor, referencia o id interno, sin distinguir mayúsculas ni tildes.
+- **Tarjeta compacta:** número, proveedor y nombre personalizado (o referencia), fecha y antigüedad («Hoy», «Ayer», «Hace N días»), producto, disponibles de total, unidades ya en este pedido y asignadas a otros, costo unitario en la moneda de la compra (y el costo puesto en pesos si la compra está confirmada), estado del despacho y miniatura del catálogo. Cantidad con [−] [+] (botones de 44 px) y «Asignar».
+- **Propuesta:** si hay una única compra compatible, queda resaltada con la cantidad sugerida (lo que falta, sin superar lo disponible). No se asigna nada hasta tocar «Asignar».
+- **Asignaciones ya hechas:** se muestran siempre arriba (en tarjetas, sin tabla ancha), aunque sean de compras antiguas, con costo, viaje y «Quitar».
+
+Reglas que no cambiaron: el servidor (`assignPurchaseUnits`) sigue siendo la fuente de verdad de lo disponible y lo recalcula bajo los candados de la compra y de compromisos (`cost-purchase:…`, `import-commitments`), así dos pedidos a la vez no pueden tomar la misma unidad; exige el mismo producto; no supera lo que falta de la línea; se puede dividir una línea entre varias compras y asignar en partes. No se tocan registros históricos ni costos, seguimiento o logística. Sin migración.
+
+Código: reglas puras en `src/features/importaciones/assignment-candidates.ts` (ventana, orden, conteo, búsqueda, propuesta), datos en `orderAssignmentView` y pantalla en `src/components/admin-assignment-picker.tsx`. Pruebas: `tests/asignacion-compras-recientes.test.ts`. Vista ficticia: `PREVIEW_ASIGNACION=1` (escenario `scripts/dev-asignacion-escenario.ts`).
