@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import sharp from "sharp";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +96,23 @@ describe("planilla de singles: lectura y validación", () => {
     const parsed = await parseSinglesWorkbook(Buffer.from(csv), "x.csv");
     expect(parsed.rows.map((r) => r.state)).toEqual(["amarillo", "rojo"]);
     expect(parsed.rows[1].errors[0]).toMatch(/fila 2/);
+  });
+
+  it("lee planillas con XML prefijado y rutas absolutas (formato del OpenXML SDK, el que genera ChatGPT)", async () => {
+    const zip = await JSZip.loadAsync(await workbook([{ carta: "Mew ex", gradeadora: "PCG", nota: "9", precio_pagado: 49.8, precio_sugerido_usd: 15 }]));
+    const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    for (const name of Object.keys(zip.files)) {
+      if (zip.files[name].dir) continue;
+      let xml = await zip.files[name].async("string");
+      if (name.endsWith(".rels")) xml = xml.replace(/Target="(?!\/)([^"]+)"/g, (_m, t: string) => `Target="/${path.posix.normalize(path.posix.join(name.replace(/_rels\/[^/]+\.rels$/, ""), t))}"`);
+      else if (xml.includes(`xmlns="${NS}"`)) xml = "\uFEFF" + xml.replace(/<(\/?)(?=[A-Za-z])(?!\?)/g, "<$1x:").replace(`xmlns="${NS}"`, `xmlns:x="${NS}"`);
+      zip.file(name, xml);
+    }
+    const prefixed = Buffer.from(await zip.generateAsync({ type: "nodebuffer" }));
+    await expect(new ExcelJS.Workbook().xlsx.load(prefixed as unknown as ArrayBuffer)).rejects.toThrow();
+    const parsed = await parseSinglesWorkbook(prefixed, "Cartas_Taobao.xlsx");
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.rows[0]).toMatchObject({ cardName: "Mew ex", grader: "PCG", grade: "9", unitPriceMinor: 4980, suggestedUsdMinor: 1500 });
   });
 
   it("la plantilla tiene todas las columnas y se vuelve a leer sin errores", async () => {

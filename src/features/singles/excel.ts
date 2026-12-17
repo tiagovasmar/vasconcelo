@@ -1,4 +1,6 @@
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
+import path from "node:path";
 import { Readable } from "node:stream";
 import { GRADERS, SINGLE_LANGUAGES, certKey, type Grader, type SingleLanguage } from "./modelo";
 
@@ -164,6 +166,34 @@ function parseDate(raw: string): string | null {
   return null;
 }
 
+const SHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+/**
+ * Algunos generadores (OpenXML SDK, el que usan ChatGPT y otras herramientas) escriben el XML con prefijo (`<x:worksheet xmlns:x="…">`) y rutas
+ * absolutas en las relaciones (`/xl/worksheets/sheet1.xml`). Es un xlsx válido que Excel abre, pero ExcelJS solo entiende el XML sin prefijo:
+ * se pasa al formato habitual sin tocar los datos. Si el archivo no tiene prefijos ni rutas absolutas, se devuelve igual.
+ */
+export async function normalizeOpenXml(data: Buffer): Promise<Buffer> {
+  let zip: JSZip;
+  try { zip = await JSZip.loadAsync(data); } catch { return data; }
+  let changed = false;
+  for (const name of Object.keys(zip.files)) {
+    const entry = zip.files[name];
+    if (entry.dir || !/\.(xml|rels)$/i.test(name)) continue;
+    const xml = (await entry.async("string")).replace(/^\uFEFF/, "");
+    let out = xml;
+    const prefix = out.match(new RegExp(`xmlns:([A-Za-z_][\\w.-]*)="${SHEET_NS.replace(/[.]/g, "\\.")}"`))?.[1];
+    if (prefix) {
+      out = out.replace(new RegExp(`<(/?)${prefix}:`, "g"), "<$1").replace(`xmlns:${prefix}="${SHEET_NS}"`, `xmlns="${SHEET_NS}"`);
+    }
+    if (name.endsWith(".rels")) {
+      const base = name.replace(/_rels\/[^/]+\.rels$/, "");
+      out = out.replace(/Target="\/([^"]+)"/g, (_m, target: string) => `Target="${base ? path.posix.relative(base, target) : target}"`);
+    }
+    if (out !== xml) { zip.file(name, out); changed = true; }
+  }
+  return changed ? Buffer.from(await zip.generateAsync({ type: "nodebuffer" })) : data;
+}
+
 /** Lee la planilla (xlsx o csv). Toma la hoja «Cartas» o la primera con una columna «carta». Ignora filas vacías. */
 export async function parseSinglesWorkbook(data: Buffer, filename = ""): Promise<ExcelParse> {
   const wb = new ExcelJS.Workbook();
@@ -174,7 +204,7 @@ export async function parseSinglesWorkbook(data: Buffer, filename = ""): Promise
     const delimiter = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : firstLine.includes("\t") ? "\t" : ",";
     await wb.csv.read(Readable.from([text]), { parserOptions: { delimiter }, map: (v: string) => v });
   } else {
-    await wb.xlsx.load(data as unknown as ArrayBuffer);
+    await wb.xlsx.load((await normalizeOpenXml(data)) as unknown as ArrayBuffer);
   }
   const headerOf = (ws: ExcelJS.Worksheet) => {
     const r = ws.getRow(1);
