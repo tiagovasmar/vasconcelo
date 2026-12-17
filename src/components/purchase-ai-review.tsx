@@ -72,11 +72,11 @@ export function AiItemsTable({ rows, captures, products, productList, money, onC
     </div>}
     {error && <p role="alert" className="text-sm font-semibold text-vermilion">{error}</p>}
     <div className="overflow-x-auto rounded-lg border border-ink/15 bg-white">
-      <table className="w-full min-w-[340px] border-collapse text-sm">
-        <thead className="bg-paper-2 text-left text-[.7rem] uppercase tracking-wide text-ink/70">
+      <table className="block w-full border-collapse text-sm sm:table">
+        <thead className="hidden bg-paper-2 text-left sm:table-header-group text-[.7rem] uppercase tracking-wide text-ink/70">
           <tr><th className="w-12 p-1.5">Foto</th><th className="p-1.5">Producto</th><th className="w-14 p-1.5">Cant.</th><th className="w-24 p-1.5">Precio u.</th><th className="hidden w-24 p-1.5 text-right sm:table-cell">Subtotal</th><th className="w-14 p-1.5">Estado</th></tr>
         </thead>
-        <tbody className="divide-y divide-ink/10">
+        <tbody className="block divide-y divide-ink/10 sm:table-row-group">
           {rows.map((r, i) => {
             const ai = r.ai!;
             const l = ai.line;
@@ -84,9 +84,9 @@ export function AiItemsTable({ rows, captures, products, productList, money, onC
             const photo = l.photos[0];
             const unit = readMoney(r.price);
             const label = products.find((p) => p.value === r.productId)?.label;
-            return <tr key={`${l.id}-${i}`} className={st === "ignorado" ? "bg-paper-2/60 text-ink/55" : st === "rojo" ? "bg-vermilion/5" : undefined} data-testid="renglon-ia" data-estado={st}>
-              <td className="p-1.5 align-top"><Thumb capture={photo ? captures[photo.capture] : undefined} crop={photo} label={l.translatedName} /></td>
-              <td className="p-1.5 align-top">
+            return <tr key={`${l.id}-${i}`} className={`grid grid-cols-[3.5rem_1fr_1fr] sm:table-row ${st === "ignorado" ? "bg-paper-2/60 text-ink/55" : st === "rojo" ? "bg-vermilion/5" : ""}`} data-testid="renglon-ia" data-estado={st}>
+              <td className="row-span-2 p-1.5 align-top sm:w-12"><Thumb capture={photo ? captures[photo.capture] : undefined} crop={photo} label={l.translatedName} /></td>
+              <td className="col-span-2 p-1.5 align-top">
                 <label htmlFor={`ia-p-${i}`} className="sr-only">Producto del renglón {i + 1}</label>
                 <input id={`ia-p-${i}`} type="search" list={productList} autoComplete="off" disabled={!!ai.excluded} placeholder="Elegí producto o SKU"
                   value={r.search ?? label ?? ""} onChange={(e) => {
@@ -117,11 +117,11 @@ export function AiItemsTable({ rows, captures, products, productList, money, onC
                   </div>
                 </details>
               </td>
-              <td className="p-1.5 align-top"><label htmlFor={`ia-q-${i}`} className="sr-only">Cantidad del renglón {i + 1}</label><input id={`ia-q-${i}`} inputMode="numeric" disabled={!!ai.excluded} value={r.quantity} onChange={(e) => onChange(i, { quantity: e.target.value })} className={`${field} text-right tabular-nums`} /></td>
-              <td className="p-1.5 align-top"><label htmlFor={`ia-pr-${i}`} className="sr-only">Precio unitario del renglón {i + 1}</label><input id={`ia-pr-${i}`} inputMode="decimal" disabled={!!ai.excluded} value={r.price} onChange={(e) => onChange(i, { price: e.target.value })} className={`${field} text-right tabular-nums`} />
+              <td className="p-1.5 align-top sm:w-16"><label htmlFor={`ia-q-${i}`} className="block text-[.65rem] font-semibold text-ink/70 sm:sr-only">Cantidad<span className="sr-only"> del renglón {i + 1}</span></label><input id={`ia-q-${i}`} inputMode="numeric" disabled={!!ai.excluded} value={r.quantity} onChange={(e) => onChange(i, { quantity: e.target.value })} className={`${field} text-right tabular-nums`} /></td>
+              <td className="p-1.5 align-top sm:w-24"><label htmlFor={`ia-pr-${i}`} className="block text-[.65rem] font-semibold text-ink/70 sm:sr-only">Precio unitario<span className="sr-only"> del renglón {i + 1}</span></label><input id={`ia-pr-${i}`} inputMode="decimal" disabled={!!ai.excluded} value={r.price} onChange={(e) => onChange(i, { price: e.target.value })} className={`${field} text-right tabular-nums`} />
                 <span className="block text-right text-[.7rem] tabular-nums text-ink/70 sm:hidden">{unit !== null ? money(unit * qty(r.quantity)) : ""}</span></td>
               <td className="hidden p-1.5 text-right align-top tabular-nums sm:table-cell">{unit !== null && qty(r.quantity) ? money(unit * qty(r.quantity)) : "—"}</td>
-              <td className="p-1.5 align-top"><span className={`inline-flex items-center gap-1 text-xs font-semibold ${STATE[st].text}`}><span className={`size-2.5 shrink-0 rounded-full ${STATE[st].dot}`} />{STATE[st].label}</span></td>
+              <td className="col-span-2 col-start-2 px-1.5 pb-1.5 align-top sm:w-20 sm:p-1.5"><span className={`inline-flex items-center gap-1 text-xs font-semibold ${STATE[st].text}`}><span className={`size-2.5 shrink-0 rounded-full ${STATE[st].dot}`} />{STATE[st].label}</span></td>
             </tr>;
           })}
         </tbody>
