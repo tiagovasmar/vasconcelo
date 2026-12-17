@@ -1,5 +1,12 @@
 # Estado del proyecto
 
+> **17/12/2026 (6) — PUBLICADO en https://vasconcelo.shop (commit `e9c818a`, pedido del dueño «subilo»).** Incluye las entradas (3), (4) y (5): historias rápidas, recorte manual y con IA a pedido, fotos de proveedor autorizadas, margen del 57 %, collage para grupos, métricas, costos automáticos, presupuesto rápido, rentabilidad, franja «Hoy» y control físico.
+> - Respaldo previo verificado: `backups/tienda-20261217-155151` (base completa y 34 fotos).
+> - Migraciones `0042`–`0044` aplicadas con `npm run db:migrate`: 45 registradas. `store_metrics` e `inventory_counts` con RLS y sin permisos para `anon`/`authenticated`; 23 de 23 fotos de singles quedaron autorizadas. Antes y después: 31 ventas, 39 consultas y 21 compras.
+> - `main` avanzó de `fe0e8df` a `e9c818a` (avance rápido); también se subió la rama `feature/compras-ia-singles`.
+> - Verificado sin sesión: inicio, sellados, singles, mayorista directo, carrito, privacidad (con el texto nuevo de métricas) y `/api/health` dan 200; las páginas nuevas del panel redirigen a ingresar; `/api/metricas` rechaza pedidos sin origen (403).
+> - Pendiente: probar el recorte con IA real con 2 o 3 cartas y revisar el panel con la sesión del dueño. El reparto de impuestos por valor también cambia cómo se muestran los impuestos de despachos ya cargados en los pedidos; los costos ya congelados de compras confirmadas y ventas no cambian.
+
 > **17/12/2026 (5) — Métricas, costos automáticos, presupuesto rápido, rentabilidad, inicio y control físico. Solo local en `feature/compras-ia-singles`.** Lo empezó Codex y lo terminó Claude (corrección de 2 errores de ESLint y del texto final del presupuesto). Detalle en [PANEL-METRICAS-Y-OPERACIONES.md](PANEL-METRICAS-Y-OPERACIONES.md).
 > - Migraciones `0043_metricas_tienda` y `0044_conteo_fisico` **sin aplicar en Supabase** (se suman a `0042`).
 > - Verificado: `tsc`, `eslint`, `catalog:check` y `next build` completo sin errores. Vitest completo: 941 aprobadas y 1 omitida; dos archivos (`admin`, `consultas-ventas`) cortaron por tiempo al cerrar PostgreSQL descartable y repetidos solos dieron 64/64. Incluye la prueba del reparto (caja cara + dos sobres: envío por unidad, impuestos por valor).
