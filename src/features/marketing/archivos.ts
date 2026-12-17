@@ -20,6 +20,7 @@ function itemSlug(item: StoryItem | undefined): string {
 const LABELS: Record<StoryDesign["template"], string> = {
   premium: "", personaje: "", estado: "", adivina: "Cuanto-Vale", revela: "Precio",
   catalogo: "Singles-Disponibles", nuevos: "Nuevos-Ingresos", accesible: "Precio-Accesible", encuesta: "Encuesta", traigamos: "Que-Traemos", elegi: "Elegi-Una", cierre: "Cierre-Vasconcelo", precio: "Nuevo-Precio",
+  grilla: "Grilla-Singles", grupos: "Lista-Precios",
 };
 
 /**

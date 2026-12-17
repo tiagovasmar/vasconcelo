@@ -17,18 +17,21 @@ const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 const OverridesSchema = z.object({
   title: text(80), subtitle: text(160), eyebrow: text(60), cta: text(120), priceText: text(40),
-  priceScale: num(0.5, 1.8), bgMode: z.enum(["auto", "marca", "manual"]), bgColor: color,
-  cardScale: num(0.5, 1.4), cardX: num(-400, 400), cardY: num(-400, 400), cardTilt: num(-20, 20), shadow: num(0, 1),
+  priceScale: num(0.4, 2), bgMode: z.enum(["auto", "marca", "manual"]), bgColor: color,
+  cardScale: num(0.5, 1.6), cardX: num(-400, 400), cardY: num(-400, 400), cardTilt: num(-20, 20), shadow: num(0, 1),
   stamp: z.enum(["vendido", "reservado", "agotado"]).nullable(), variant: z.enum(["proximamente"]).nullable(),
   showLogo: z.boolean(), showWeb: z.boolean(), showGrade: z.boolean(), showSet: z.boolean(), showLanguage: z.boolean(), showPrice: z.boolean(), showInstagram: z.boolean(), followLine: z.boolean(),
+  showTitle: z.boolean(), showSubtitle: z.boolean(), showEyebrow: z.boolean(), showCta: z.boolean(), showName: z.boolean(),
+  titleScale: num(0.4, 2), nameScale: num(0.4, 2),
 }).partial().strict();
 
 const itemKey = z.string().regex(/^(single|producto|demo):[A-Za-z0-9_.:-]{1,120}$/);
-const StorySchema = z.object({ uid: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), template: z.enum(templateIds), itemKeys: z.array(itemKey).max(7), overrides: OverridesSchema }).strict();
+const StorySchema = z.object({ uid: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), template: z.enum(templateIds), itemKeys: z.array(itemKey).max(9), overrides: OverridesSchema }).strict();
 const SettingsSchema = z.object({
   priceMode: z.enum(["usd", "ars", "ambas", "ninguno"]), order: z.enum(["precio-asc", "precio-desc", "recientes", "personalizado", "destacados"]),
   noRepeat: z.boolean(), featuredKeys: z.array(itemKey).max(60), instagram: z.string().max(60), web: z.string().max(60),
   theme: z.enum(["proximos", "stock", "nuevos", "precios"]).nullable().optional(),
+  format: z.enum(["historia", "publicacion", "cuadrado"]).optional(),
 }).strict();
 const priceValue = z.number().int().positive().nullable();
 

@@ -17,7 +17,7 @@ const SETTINGS: CampaignSettings = { priceMode: "ambas", order: "personalizado",
 
 function exampleFor(t: TemplateId, items: StoryItem[]): StoryDesign {
   const k = (n: number) => items.slice(0, n).map((i) => i.key);
-  const keys: Record<TemplateId, string[]> = { premium: k(1), personaje: [items[0].key], catalogo: k(4), nuevos: k(5), accesible: [items[5].key, items[1].key, items[2].key], estado: [items[6].key], encuesta: [items[0].key, items[3].key], adivina: [items[2].key], revela: [items[2].key], traigamos: k(4), elegi: [items[1].key, items[2].key, items[5].key], cierre: k(3), precio: [items[1].key] };
+  const keys: Record<TemplateId, string[]> = { premium: k(1), personaje: [items[0].key], catalogo: k(4), nuevos: k(5), accesible: [items[5].key, items[1].key, items[2].key], estado: [items[6].key], encuesta: [items[0].key, items[3].key], adivina: [items[2].key], revela: [items[2].key], traigamos: k(4), elegi: [items[1].key, items[2].key, items[5].key], cierre: k(3), precio: [items[1].key], grilla: k(9), grupos: k(6) };
   return { uid: `ej-${t}`, template: t, itemKeys: keys[t], overrides: t === "estado" ? { stamp: "vendido" } : {} };
 }
 

@@ -83,7 +83,10 @@ export type NewsKind = "proximos" | "stock" | "nuevos" | "precios";
 
 export type TemplateId =
   | "premium" | "personaje" | "catalogo" | "nuevos" | "accesible" | "estado"
-  | "encuesta" | "adivina" | "revela" | "traigamos" | "elegi" | "cierre" | "precio";
+  | "encuesta" | "adivina" | "revela" | "traigamos" | "elegi" | "cierre" | "precio" | "grilla" | "grupos";
+
+/** Formato del PNG: historia 9:16 (1080 × 1920), publicación 4:5 (1080 × 1350) o cuadrado 1:1 (1080 × 1080). */
+export type StoryFormat = "historia" | "publicacion" | "cuadrado";
 
 export type PriceMode = "usd" | "ars" | "ambas" | "ninguno";
 export type OrderMode = "precio-asc" | "precio-desc" | "recientes" | "personalizado" | "destacados";
@@ -116,6 +119,16 @@ export type StoryOverrides = {
   showPrice?: boolean;
   showInstagram?: boolean;
   followLine?: boolean;
+  /** Ocultar textos (sin tener que escribir un punto en el título). */
+  showTitle?: boolean;
+  showSubtitle?: boolean;
+  showEyebrow?: boolean;
+  showCta?: boolean;
+  /** Nombre debajo de cada carta (catálogo, grillas, encuestas). */
+  showName?: boolean;
+  /** Tamaño del título y del nombre de las cartas (1 = automático). */
+  titleScale?: number;
+  nameScale?: number;
 };
 
 export type StoryDesign = {
@@ -134,6 +147,8 @@ export type CampaignSettings = {
   web: string;
   /** Historias rápidas: textos según la novedad (próximos ingresos, en stock, nuevos, precios). */
   theme?: NewsKind | null;
+  /** Formato de toda la campaña (sin dato = historia 9:16). */
+  format?: StoryFormat;
 };
 
 export type FxSnapshot = { rate10k: number | null; asOf: number | null; source: string; mode: "auto" | "manual" };

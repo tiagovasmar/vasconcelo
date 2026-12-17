@@ -6,9 +6,11 @@ import type { CampaignRecord } from "@/features/marketing/campanas";
 import { storyFileNames } from "@/features/marketing/archivos";
 import { resolvePalette, type Dominant } from "@/features/marketing/paleta";
 import { newStoryUid, planCampaign, sortItems, storiesForTemplate } from "@/features/marketing/plan";
-import { TEMPLATES, templateInfo } from "@/features/marketing/plantillas";
+import { FORMATS, formatOf, TEMPLATES, templateInfo } from "@/features/marketing/plantillas";
+import { photoFingerprint } from "@/features/marketing/huella";
+import type { StoryCrops } from "@/features/marketing/recortes";
 import { formatArsStory, formatUsdStory, snapshotOf, visualPriceEdits } from "@/features/marketing/precios";
-import type { CampaignSettings, FxSnapshot, NewsKind, OrderMode, PriceMode, PriceSnapshot, StoryDesign, StoryItem, StoryOverrides, TemplateId } from "@/features/marketing/tipos";
+import type { CampaignSettings, FxSnapshot, NewsKind, OrderMode, PriceMode, PriceSnapshot, StoryDesign, StoryFormat, StoryItem, StoryOverrides, TemplateId } from "@/features/marketing/tipos";
 import { downloadBlob, exportSvgElement, FONT_URLS, loadStoryFonts, measureText, pngSize, zipBlobs } from "./export";
 import { fileToDataUrl, preparePhoto, type PreparedPhoto } from "./foto";
 import { CropEditor, croppedDataUrl, type CropBox } from "@/components/crop-editor";
@@ -33,6 +35,8 @@ type Props = {
   cropAi?: boolean;
   /** Historias rápidas cargadas desde la URL (`?novedades=`). */
   news?: { kind: NewsKind; days: number; count: number; note: string | null } | null;
+  /** Recortes guardados por producto (se reaplican solos si la foto no cambió). */
+  savedCrops?: StoryCrops;
 };
 
 const NEWS_LINKS: Array<[NewsKind, string]> = [["proximos", "Próximos ingresos"], ["stock", "Nuevos en stock"], ["nuevos", "Nuevos productos"], ["precios", "Cambios de precio"]];
@@ -41,7 +45,9 @@ const NEWS_LINKS: Array<[NewsKind, string]> = [["proximos", "Próximos ingresos"
 type PhotoOverride = { src: string; base?: string; crop?: CropBox | null; rotation?: number };
 type PhotoState = (PreparedPhoto & { error?: undefined }) | { error: string };
 
-const defaultBg = (t: TemplateId) => (t === "personaje" ? "auto" : "marca");
+const defaultBg = (t: TemplateId) => (t === "personaje" ? "auto" : t === "grupos" ? "manual" : "marca");
+const defaultColor = (t: TemplateId) => (t === "grupos" ? "#e8e5db" : "#1f4fa0");
+const FORMAT_ORDER: StoryFormat[] = ["historia", "publicacion", "cuadrado"];
 const ORDER_LABEL: Record<OrderMode, string> = { "precio-asc": "Precio: menor a mayor", "precio-desc": "Precio: mayor a menor", recientes: "Más recientes", personalizado: "Personalizado", destacados: "Destacados primero" };
 const PRICE_LABEL: Record<PriceMode, string> = { usd: "Dólares", ars: "Pesos", ambas: "Dólares y pesos", ninguno: "Sin precio" };
 const STATUS_LABEL: Record<StoryItem["status"], string> = { disponible: "Disponible", proximamente: "Próximamente", reservado: "Reservado", vendido: "Vendido", agotado: "Agotado", "sin-confirmar": "Sin confirmar", borrador: "Borrador" };
@@ -84,6 +90,7 @@ export function StoryEditor(props: Props) {
   const [fontsOk, setFontsOk] = useState(false);
   const [loadedPhotos, setPhotos] = useState<Record<string, { src: string; photo: PhotoState }>>({});
   const [overridePhotos, setOverridePhotos] = useState<Record<string, PhotoOverride>>({});
+  const [crops, setCrops] = useState<StoryCrops>(props.savedCrops ?? {});
   const [guides, setGuides] = useState(true);
   const [collage, setCollage] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -146,8 +153,8 @@ export function StoryEditor(props: Props) {
   const resetDesign = () => setStories((all) => all.map((s, i) => (i === current ? { ...s, overrides: s.template === "estado" ? { stamp: s.overrides.stamp ?? "vendido" } : s.template === "nuevos" && s.overrides.variant ? { variant: s.overrides.variant } : {} } : s)));
   const applyToAll = () => {
     if (!story) return;
-    const { bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram } = story.overrides;
-    const shared = Object.fromEntries(Object.entries({ bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram }).filter(([, v]) => v !== undefined));
+    const { bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, titleScale, nameScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram, showTitle, showSubtitle, showEyebrow, showCta, showName } = story.overrides;
+    const shared = Object.fromEntries(Object.entries({ bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, titleScale, nameScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram, showTitle, showSubtitle, showEyebrow, showCta, showName }).filter(([, v]) => v !== undefined));
     setStories((all) => all.map((s) => ({ ...s, overrides: { ...s.overrides, ...shared } })));
     setMessage({ kind: "ok", text: "Ajustes visuales aplicados a todas las historias (títulos y precios propios de cada una se conservan)." });
   };
@@ -183,13 +190,48 @@ export function StoryEditor(props: Props) {
   /* -------------------------------------------------------------- recorte -------------------------------------------------------------- */
   const [cropKey, setCropKey] = useState<string | null>(null);
   const baseSrc = useCallback((i: StoryItem) => overridePhotos[i.key]?.base ?? overridePhotos[i.key]?.src ?? i.imageSrc, [overridePhotos]);
-  const applyCrop = async (i: StoryItem, base: string, crop: CropBox | null, rotation: number) => {
+  // Recortes guardados: si la foto del producto es la misma sobre la que se recortó, se vuelve a aplicar sola (sin IA ni créditos).
+  // Productos cuyo recorte guardado ya se aplicó (o que se descartó a mano): no se vuelven a restaurar.
+  const [restored] = useState(() => new Set<string>());
+  useEffect(() => {
+    for (const i of items) {
+      if (!i.imageSrc || restored.has(i.key) || overridePhotos[i.key]) continue;
+      const saved = crops[i.key];
+      if (!saved || saved.photo !== photoFingerprint(i.imageSrc)) continue;
+      restored.add(i.key);
+      const base = i.imageSrc;
+      croppedDataUrl(base, saved.crop, saved.rotation)
+        .then((src) => setOverridePhotos((o) => (o[i.key] ? o : { ...o, [i.key]: { src, base, crop: saved.crop, rotation: saved.rotation } })))
+        .catch(() => undefined);
+    }
+  }, [items, crops, overridePhotos, restored]);
+  /** Guarda (o borra) el recorte del producto en el servidor. Solo para la foto del producto: una foto subida a mano no se guarda. */
+  const persistCrop = async (i: StoryItem, entry: { crop: CropBox | null; rotation: number } | null): Promise<boolean> => {
+    if (!i.imageSrc) return false;
+    const payload = entry && (entry.crop || entry.rotation) ? { key: i.key, photo: photoFingerprint(i.imageSrc), crop: entry.crop, rotation: entry.rotation } : { key: i.key, remove: true };
+    if (!entry && !crops[i.key]) return true;
+    try {
+      const r = await fetch("/api/admin/marketing/recortes", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data?.error?.message ?? "No se pudo guardar el recorte.");
+      restored.add(i.key);
+      setCrops((all) => { const n = { ...all }; if (data.crop) n[i.key] = data.crop; else delete n[i.key]; return n; });
+      return true;
+    } catch (e) {
+      setMessage({ kind: "error", text: `El recorte se aplicó a estas historias, pero no se pudo guardar: ${(e as Error).message}` });
+      return false;
+    }
+  };
+  /** Aplica el recorte y, si es sobre la foto del producto, lo deja guardado. Devuelve si quedó guardado. */
+  const applyCrop = async (i: StoryItem, base: string, crop: CropBox | null, rotation: number): Promise<boolean> => {
+    const own = base === i.imageSrc;
     if (!crop && !rotation) {
-      setOverridePhotos((o) => { const n = { ...o }; if (base === i.imageSrc) delete n[i.key]; else n[i.key] = { src: base }; return n; });
-      return;
+      setOverridePhotos((o) => { const n = { ...o }; if (own) delete n[i.key]; else n[i.key] = { src: base }; return n; });
+      return own ? persistCrop(i, null) : false;
     }
     const src = await croppedDataUrl(base, crop, rotation);
     setOverridePhotos((o) => ({ ...o, [i.key]: { src, base, crop, rotation } }));
+    return own ? persistCrop(i, { crop, rotation }) : false;
   };
   const askAiCrop = async (i: StoryItem): Promise<{ crop: CropBox | null; rotation: number; note: string | null }> => {
     const base = baseSrc(i);
@@ -214,7 +256,7 @@ export function StoryEditor(props: Props) {
         const r = await askAiCrop(i);
         if (r.crop) { await applyCrop(i, baseSrc(i)!, r.crop, r.rotation); done++; } else missed++;
       }
-      setMessage({ kind: "ok", text: `Recortadas ${done} de ${withPhoto.length} fotos con IA${missed ? ` (${missed} sin producto claro: recortalas a mano)` : ""}. Solo cambian estas historias; para dejarlo en la ficha, recortá desde Singles.` });
+      setMessage({ kind: "ok", text: `Recortadas ${done} de ${withPhoto.length} fotos con IA${missed ? ` (${missed} sin producto claro: recortalas a mano)` : ""}. Quedan guardadas para las próximas historias de esos productos (la ficha de la tienda no cambia).` });
     } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
   };
 
@@ -279,6 +321,8 @@ export function StoryEditor(props: Props) {
   const edits = visualPriceEdits(stories, itemMap, settings.priceMode);
   const waiting = items.filter((i) => photoSrc(i) && !photos[i.key]).length;
 
+  const format: StoryFormat = settings.format ?? "historia";
+  const F = formatOf(format);
   const svgFor = (uid: string) => stripRef.current?.querySelector<SVGSVGElement>(`svg[data-export="${uid}"]`) ?? null;
 
   const preflight = (indexes: number[]): boolean => {
@@ -296,7 +340,7 @@ export function StoryEditor(props: Props) {
     if (!svg) throw new Error("La historia todavía no está lista.");
     const blob = await exportSvgElement(svg);
     const size = await pngSize(blob);
-    if (size.width !== 1080 || size.height !== 1920) throw new Error(`El PNG salió de ${size.width}×${size.height}.`);
+    if (size.width !== F.w || size.height !== F.h) throw new Error(`El PNG salió de ${size.width}×${size.height}.`);
     return blob;
   };
   const download = async (indexes: number[], asZip: boolean) => {
@@ -309,7 +353,7 @@ export function StoryEditor(props: Props) {
       if (asZip) downloadBlob(await zipBlobs(files), `${name.replace(/[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ _-]/g, "").trim().replace(/\s+/g, "-") || "Historias"}.zip`);
       else for (const f of files) downloadBlob(f.blob, f.name);
       record(asZip ? "zip" : "png", indexes, files.map((f) => f.name));
-      setMessage({ kind: "ok", text: `Descargadas ${files.length} historias (PNG 1080×1920).` });
+      setMessage({ kind: "ok", text: `Descargadas ${files.length} ${format === "historia" ? "historias" : "imágenes"} (PNG ${F.w}×${F.h}).` });
     } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
   };
   const share = async (indexes: number[]) => {
@@ -484,11 +528,11 @@ export function StoryEditor(props: Props) {
         <div className="flex flex-wrap gap-1.5">
           {(["auto", "marca", "manual"] as const).map((m) => <button key={m} type="button" onClick={() => patch({ bgMode: m })} aria-pressed={(o.bgMode ?? defaultBg(story.template)) === m} className={`min-h-9 rounded-full border px-3 text-xs font-semibold ${(o.bgMode ?? defaultBg(story.template)) === m ? "border-emerald bg-emerald text-paper" : "border-ink/25"}`}>{m === "auto" ? "Colores de la foto" : m === "marca" ? "Esmeralda Vasconcelo" : "Color propio"}</button>)}
         </div>
-        {(o.bgMode ?? defaultBg(story.template)) === "manual" && <label className="flex items-center gap-2 text-sm">Color <input type="color" value={o.bgColor ?? "#1f4fa0"} onChange={(e) => patch({ bgColor: e.target.value, bgMode: "manual" })} className="h-9 w-14 rounded border border-ink/30" /></label>}
+        {(o.bgMode ?? defaultBg(story.template)) === "manual" && <label className="flex items-center gap-2 text-sm">Color <input type="color" value={o.bgColor ?? defaultColor(story.template)} onChange={(e) => patch({ bgColor: e.target.value, bgMode: "manual" })} className="h-9 w-14 rounded border border-ink/30" /></label>}
       </fieldset>
       <fieldset className="space-y-1">
         <legend className="text-xs font-semibold">Carta</legend>
-        {range("Tamaño", "cardScale", 0.6, 1.3, 0.02, 1)}
+        {range(story.template === "catalogo" || story.template === "grilla" || story.template === "grupos" ? "Tamaño de las cartas" : "Tamaño", "cardScale", 0.6, 1.5, 0.02, 1)}
         {range("Posición horizontal", "cardX", -200, 200, 5, 0)}
         {range("Posición vertical", "cardY", -200, 200, 5, 0)}
         {range("Inclinación", "cardTilt", -15, 15, 0.5, story.template === "personaje" ? 5 : 0)}
@@ -501,12 +545,14 @@ export function StoryEditor(props: Props) {
         <label className="block text-xs">Subtítulo<input value={o.subtitle ?? ""} onChange={(e) => patch({ subtitle: e.target.value || undefined })} placeholder="Automático" maxLength={160} className={field} /></label>
         <label className="block text-xs">Etiqueta superior<input value={o.eyebrow ?? ""} onChange={(e) => patch({ eyebrow: e.target.value || undefined })} placeholder="NUEVO INGRESO" maxLength={60} className={field} /></label>
         <label className="block text-xs">Llamado a la acción<input value={o.cta ?? ""} onChange={(e) => patch({ cta: e.target.value || undefined })} placeholder="Automático" maxLength={120} className={field} /></label>
+        {range("Tamaño del título", "titleScale", 0.5, 1.6, 0.05, 1)}
+        {range("Tamaño del nombre de las cartas", "nameScale", 0.5, 1.8, 0.05, 1)}
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-xs font-semibold">Precio</legend>
         <label className="block text-xs">Precio a mano (solo visual)<input value={o.priceText ?? ""} onChange={(e) => patch({ priceText: e.target.value || undefined })} placeholder="Del catálogo" maxLength={40} className={field} /></label>
         {edits.includes(story.uid) && <p className="rounded-md bg-gold/25 p-2 text-xs font-semibold" role="status">Modificación visual: no coincide con el catálogo. La ficha no cambia; se pide confirmación al exportar.</p>}
-        {range("Tamaño del precio", "priceScale", 0.6, 1.6, 0.05, 1)}
+        {range("Tamaño del precio", "priceScale", 0.5, 1.8, 0.05, 1)}
       </fieldset>
       {(story.template === "estado" || story.template === "premium") && (
         <label className="block text-xs font-semibold">Sello<select value={o.stamp ?? ""} onChange={(e) => patch({ stamp: (e.target.value || null) as StoryOverrides["stamp"], ...(e.target.value ? {} : {}) })} className={field}><option value="">Sin sello</option><option value="vendido">Vendido</option><option value="reservado">Reservado</option><option value="agotado">Agotado</option></select></label>
@@ -514,7 +560,8 @@ export function StoryEditor(props: Props) {
       {story.template === "nuevos" && <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={o.variant === "proximamente"} onChange={(e) => patch({ variant: e.target.checked ? "proximamente" : null })} className="size-4 accent-emerald" />Variante «Próximamente» (en camino)</label>}
       <fieldset className="grid grid-cols-2 gap-x-2">
         <legend className="text-xs font-semibold">Mostrar</legend>
-        {check("Logo", "showLogo")}{check("Web", "showWeb")}{check("Calificación", "showGrade")}{check("Colección", "showSet")}{check("Idioma", "showLanguage")}{check("Precio", "showPrice", story.template !== "estado")}{check("Instagram", "showInstagram")}{story.template === "estado" && check("«Seguinos…»", "followLine")}
+        {check("Título", "showTitle", story.template !== "grupos")}{check("Subtítulo", "showSubtitle")}{check("Etiqueta superior", "showEyebrow")}{check("Llamado a la acción", "showCta", story.template !== "grupos")}
+        {check("Nombre de las cartas", "showName", story.template !== "grupos")}{check("Logo", "showLogo", story.template !== "grupos")}{check("Web", "showWeb")}{check("Calificación", "showGrade")}{check("Colección", "showSet")}{check("Idioma", "showLanguage")}{check("Precio", "showPrice", story.template !== "estado")}{check("Instagram", "showInstagram")}{story.template === "estado" && check("«Seguinos…»", "followLine")}
       </fieldset>
       {firstItem && (
         <fieldset className="space-y-1">
@@ -525,9 +572,10 @@ export function StoryEditor(props: Props) {
             {baseSrc(firstItem) && <button type="button" onClick={() => setCropKey(firstItem.key)} disabled={busy !== null} className={`${btnLine} min-h-9 px-3`} data-testid="historia-recorte-manual">Recortar a mano</button>}
           </div>
           <label className="block text-xs">Reemplazar solo para las historias<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => replacePhoto(firstItem.key, e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs" /></label>
+          {crops[firstItem.key] && overridePhotos[firstItem.key]?.base === firstItem.imageSrc && <p className="text-xs text-emerald" data-testid="recorte-guardado">Recorte guardado: se usa solo en las próximas historias.</p>}
           {overridePhotos[firstItem.key] && (
             <>
-              <button type="button" onClick={() => setOverridePhotos((x) => { const n = { ...x }; delete n[firstItem.key]; return n; })} className="text-xs underline">Volver a la foto original del producto</button>
+              <button type="button" onClick={() => { setOverridePhotos((x) => { const n = { ...x }; delete n[firstItem.key]; return n; }); restored.add(firstItem.key); void persistCrop(firstItem, null); }} className="text-xs underline">Volver a la foto original del producto</button>
             </>
           )}
         </fieldset>
@@ -562,7 +610,7 @@ export function StoryEditor(props: Props) {
         <div>
           <p className="eyebrow text-emerald">Marketing y contenido</p>
           <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Historias de Instagram</h1>
-          <p className="mt-1 max-w-2xl text-sm text-ink/75">Elegí productos, generá la campaña, revisá y descargá en PNG 1080×1920. Se publican a mano en Instagram: nada se publica solo.</p>
+          <p className="mt-1 max-w-2xl text-sm text-ink/75">Elegí productos, generá la campaña, revisá y descargá en PNG: historia (1080×1920), publicación (1080×1350) o cuadrado (1080×1080). Se publican a mano en Instagram: nada se publica solo.</p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-semibold">Nombre de la campaña<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={`${field} w-56`} /></label>
@@ -598,12 +646,20 @@ export function StoryEditor(props: Props) {
           {story ? (
             <div className="rounded-xl bg-ink p-3 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-paper">
-                <p className="text-sm"><span className="font-semibold">{templateInfo(story.template).name}</span> · <span className="font-mono text-xs text-paper/75">{fileNames[current]}</span></p>
-                <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} className="size-4 accent-gold" />Zonas seguras y stickers</label>
+                <p className="text-sm"><span className="font-semibold">{templateInfo(story.template).name}</span> · <span className="font-mono text-xs text-paper/75">{fileNames[current]}</span> · <span className="text-xs text-paper/75">{F.w}×{F.h}</span></p>
+                {format === "historia" && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} className="size-4 accent-gold" />Zonas seguras y stickers</label>}
+              </div>
+              <div className="mt-2 flex flex-wrap justify-center gap-1.5" role="group" aria-label="Formato">
+                {FORMAT_ORDER.map((f) => (
+                  <button key={f} type="button" onClick={() => setSettings((x) => ({ ...x, format: f }))} aria-pressed={format === f} data-testid={`formato-${f}`} title={`PNG de ${FORMATS[f].w}×${FORMATS[f].h}`}
+                    className={`min-h-9 rounded-full px-3 text-xs font-semibold ${format === f ? "bg-gold text-ink" : "bg-paper/10 text-paper hover:bg-paper/20"}`}>
+                    {FORMATS[f].name} {FORMATS[f].ratio}
+                  </button>
+                ))}
               </div>
               <div className="mt-3 flex items-center justify-center gap-2">
                 <button type="button" onClick={() => setCurrent((x) => Math.max(0, x - 1))} disabled={current === 0} aria-label="Historia anterior" className="hidden size-11 shrink-0 rounded-full bg-paper/10 text-paper disabled:opacity-30 sm:block">←</button>
-                <div className="relative w-full max-w-[min(100%,calc((100dvh-15rem)*0.5625))] overflow-hidden rounded-[1.4rem] shadow-2xl ring-1 ring-paper/20" style={{ aspectRatio: "9 / 16" }} data-testid="vista-historia">
+                <div className="relative w-full overflow-hidden rounded-[1.4rem] shadow-2xl ring-1 ring-paper/20" style={{ aspectRatio: `${F.w} / ${F.h}`, maxWidth: `min(100%, calc((100dvh - 17rem) * ${(F.w / F.h).toFixed(4)}))` }} data-testid="vista-historia">
                   {fontsOk ? renderStory(story, { guides, className: "absolute inset-0 h-full w-full" }) : <div className="grid h-full place-items-center text-sm text-paper/70">Cargando fuentes…</div>}
                 </div>
                 <button type="button" onClick={() => setCurrent((x) => Math.min(stories.length - 1, x + 1))} disabled={current >= stories.length - 1} aria-label="Historia siguiente" className="hidden size-11 shrink-0 rounded-full bg-paper/10 text-paper disabled:opacity-30 sm:block">→</button>
@@ -626,7 +682,7 @@ export function StoryEditor(props: Props) {
               <div ref={stripRef} className="mt-2 flex gap-3 overflow-x-auto pb-3" data-testid="secuencia">
                 {stories.map((s, index) => (
                   <div key={s.uid} className={`w-28 shrink-0 rounded-lg p-1 ${index === current ? "bg-emerald" : "bg-ink/5"}`}>
-                    <button type="button" onClick={() => setCurrent(index)} aria-label={`Ver historia ${index + 1}: ${fileNames[index]}`} aria-current={index === current} className="block w-full overflow-hidden rounded-md" style={{ aspectRatio: "9 / 16" }}>
+                    <button type="button" onClick={() => setCurrent(index)} aria-label={`Ver historia ${index + 1}: ${fileNames[index]}`} aria-current={index === current} className="block w-full overflow-hidden rounded-md" style={{ aspectRatio: `${F.w} / ${F.h}` }}>
                       {fontsOk && renderStory(s, { guides: false, exportId: true, className: "h-full w-full" })}
                     </button>
                     <div className={`mt-1 flex items-center justify-between text-[11px] ${index === current ? "text-paper" : ""}`}>
@@ -662,7 +718,13 @@ export function StoryEditor(props: Props) {
             initialRotation={ov?.rotation ?? 0}
             onCancel={() => setCropKey(null)}
             onAi={props.cropAi ? () => askAiCrop(it) : undefined}
-            onApply={async (crop, rotation) => { await applyCrop(it, baseSrc(it)!, crop, rotation); setCropKey(null); setMessage({ kind: "ok", text: "Recorte aplicado a estas historias (la ficha no cambia)." }); }}
+            onApply={async (crop, rotation) => {
+              const base = baseSrc(it)!;
+              const saved = await applyCrop(it, base, crop, rotation);
+              setCropKey(null);
+              if (saved || base === it.imageSrc) setMessage({ kind: "ok", text: crop || rotation ? "Recorte aplicado y guardado: las próximas historias de este producto ya salen recortadas (la ficha no cambia)." : "Se volvió a la foto completa." });
+              else setMessage({ kind: "ok", text: "Recorte aplicado a la foto reemplazada (las fotos subidas a mano no se guardan)." });
+            }}
           />
         );
       })()}

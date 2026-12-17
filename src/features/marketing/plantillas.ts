@@ -1,4 +1,12 @@
-import type { StoryItem, TemplateId } from "./tipos";
+import type { StoryFormat, StoryItem, TemplateId } from "./tipos";
+
+/** Tamaños de exportación. Todas miden 1080 de ancho; cambia el alto. */
+export const FORMATS: Record<StoryFormat, { w: number; h: number; name: string; ratio: string }> = {
+  historia: { w: 1080, h: 1920, name: "Historia", ratio: "9:16" },
+  publicacion: { w: 1080, h: 1350, name: "Publicación", ratio: "4:5" },
+  cuadrado: { w: 1080, h: 1080, name: "Cuadrado", ratio: "1:1" },
+};
+export const formatOf = (f: StoryFormat | null | undefined) => FORMATS[f ?? "historia"] ?? FORMATS.historia;
 
 /**
  * Registro de plantillas. El motor es genérico: cada plantilla declara cuántos productos usa y cómo se reparte una selección
@@ -20,6 +28,8 @@ export const TEMPLATES: readonly TemplateInfo[] = [
   { id: "premium", name: "Single Premium", description: "Una carta protagonista: nuevo ingreso, nombre, calificación, colección y precio.", group: "producto", min: 1, max: 1 },
   { id: "personaje", name: "Personaje destacado", description: "Fondo con los colores de la carta y el nombre del personaje gigante, como los banners del inicio.", group: "producto", min: 1, max: 1 },
   { id: "catalogo", name: "Catálogo 2×2", description: "Hasta 4 cartas por historia con foto, nombre, calificación y precio. La última se adapta a 1, 2 o 3.", group: "varias", min: 1, max: 4 },
+  { id: "grilla", name: "Grilla 3×3", description: "Hasta 9 cartas por imagen, en tres columnas, con nombre y precio. La última se adapta a lo que sobre.", group: "varias", min: 1, max: 9 },
+  { id: "grupos", name: "Lista para grupos", description: "Fichas blancas con la foto y el precio (como el collage para grupos de WhatsApp), hasta 9 por imagen.", group: "varias", min: 1, max: 9 },
   { id: "nuevos", name: "Nuevos ingresos", description: "De 3 a 7 cápsulas en abanico para abrir la secuencia (o «Próximamente» si están en camino).", group: "varias", min: 1, max: 7 },
   { id: "accesible", name: "Precio accesible", description: "«Gradeadas desde…»: el mínimo sale solo de las seleccionadas disponibles.", group: "varias", min: 1, max: 4 },
   { id: "precio", name: "Cambio de precio", description: "Un producto con su precio nuevo; si bajó, el anterior aparece tachado.", group: "producto", min: 1, max: 1 },
@@ -63,6 +73,7 @@ export function splitForTemplate(template: TemplateId, items: StoryItem[]): stri
   switch (template) {
     case "premium": case "personaje": case "estado": case "adivina": case "revela": case "precio": return keys.map((k) => [k]);
     case "catalogo": return catalogChunks(keys, 4);
+    case "grilla": case "grupos": return catalogChunks(keys, 9);
     case "nuevos": return balancedChunks(keys, 7, 3);
     case "accesible": return balancedChunks(keys, 4, 2);
     case "encuesta": return balancedChunks(keys, 2, 2);

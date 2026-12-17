@@ -2,10 +2,10 @@
 
 import { createZip } from "@/features/marketing/zip";
 export { pngSize } from "@/features/marketing/png";
-import { H, W } from "./story-svg";
+import { W } from "./story-svg";
 
 /**
- * Exportación a PNG 1080 × 1920 EN EL NAVEGADOR: se toma el MISMO SVG de la vista previa, se le sacan las guías, se incrustan las fuentes
+ * Exportación a PNG (1080 × 1920, 1080 × 1350 o 1080 × 1080 según el formato) EN EL NAVEGADOR: se toma el MISMO SVG de la vista previa, se le sacan las guías, se incrustan las fuentes
  * (Anton y Figtree, como data URI) y las fotos (data URI), y se dibuja en un canvas del tamaño exacto. No hay servidor de render ni IA:
  * funciona igual en Netlify. Generar historias no consume créditos de IA.
  */
@@ -60,11 +60,17 @@ export function measureText(text: string, family: "anton" | "figtree", size: num
 }
 
 /** SVG listo para rasterizar: sin guías, con fuentes y fotos incrustadas. */
+/** Alto del lienzo según el viewBox del SVG (el ancho siempre es 1080). */
+export function svgHeight(svg: SVGSVGElement): number {
+  const vb = svg.getAttribute("viewBox")?.split(/\s+/).map(Number);
+  return vb && vb.length === 4 && Number.isFinite(vb[3]) && vb[3] > 0 ? vb[3] : 1920;
+}
+
 export async function serializeStory(svg: SVGSVGElement): Promise<string> {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.querySelectorAll("[data-guia]").forEach((n) => n.remove());
   clone.setAttribute("width", String(W));
-  clone.setAttribute("height", String(H));
+  clone.setAttribute("height", String(svgHeight(svg)));
   clone.removeAttribute("class");
   clone.removeAttribute("style");
   for (const img of Array.from(clone.querySelectorAll("image"))) {
@@ -77,8 +83,8 @@ export async function serializeStory(svg: SVGSVGElement): Promise<string> {
   return text;
 }
 
-/** Dibuja el SVG en un canvas de 1080 × 1920 y devuelve el PNG. */
-export async function svgToPng(svgText: string): Promise<Blob> {
+/** Dibuja el SVG en un canvas de 1080 × alto y devuelve el PNG. */
+export async function svgToPng(svgText: string, H = 1920): Promise<Blob> {
   const img = new Image();
   img.decoding = "sync";
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
@@ -104,7 +110,7 @@ export async function svgToPng(svgText: string): Promise<Blob> {
 }
 
 export async function exportSvgElement(svg: SVGSVGElement): Promise<Blob> {
-  return svgToPng(await serializeStory(svg));
+  return svgToPng(await serializeStory(svg), svgHeight(svg));
 }
 
 export function downloadBlob(blob: Blob, name: string) {
