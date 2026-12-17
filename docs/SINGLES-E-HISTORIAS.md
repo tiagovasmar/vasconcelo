@@ -36,6 +36,25 @@ capturas de la compra → lectura con IA (solo al apretar «Analizar compra») �
 - **Fotos sin permiso:** si una historia usa una foto sin permiso de uso, la exportación definitiva se bloquea. Solo se baja con la marca «BORRADOR – FOTO NO AUTORIZADA».
 - **Publicación:** nada se publica solo en Instagram.
 
+## Cargar singles desde Excel (17/12/2026)
+
+Pedido del dueño: ChatGPT entra a la cuenta de Taobao, arma una planilla con nombre, gradeadora, nota, costo y demás, y al subirla al panel se carga todo. El dueño solo pone el precio y ve un **precio sugerido que viene en la planilla** (lo pone ChatGPT; la tienda no lo calcula).
+
+- **Dónde:** Productos y stock → Singles → «Cargar desde Excel» (`/admin/singles?vista=crear-excel`).
+- **Plantilla:** botón «Descargar plantilla (.xlsx)» (`GET /api/admin/singles/excel`), con la hoja «Cartas» y una hoja «Instrucciones». El botón «Copiar texto para ChatGPT» copia el pedido con las columnas exactas (`CHATGPT_PROMPT` en `src/features/singles/excel.ts`).
+- **Columnas:** pedido, tienda, fecha (AAAA-MM-DD), **carta\***, personaje, coleccion, codigo_coleccion, numero, rareza, idioma, gradeadora (PSA/BGS/CGC/PCG/TAG/otra/sin gradear), nota, etiqueta, certificacion, cantidad (1 por defecto), **precio_pagado\*** (unitario), moneda (RMB por defecto, JPY o USD), precio_sugerido_usd, foto_url, link_producto y notas. Se aceptan mayúsculas, acentos y sinónimos («Precio», «Costo», «Foto»…), `.xlsx` o `.csv` (coma o punto y coma), hasta 300 filas y 4 MB.
+- **Revisión (no escribe nada):** cada fila sale en verde (completa), amarillo (se importa con avisos: falta idioma, nota, sugerido o foto) o rojo (no se importa: falta carta o precio pagado, importe inválido, certificación repetida en el archivo o ya cargada en la tienda, o una certificación con cantidad mayor que 1).
+- **Importar:** reutiliza el camino de una compra cargada a mano, así el costo, la comisión y la trazabilidad funcionan igual:
+  - una compra por moneda (`createPurchase`, importación gestionada), con la comisión de Taobao de Configuración en las compras en RMB (queda «estimada», como en el formulario);
+  - cotización: yuan/yen contra el dólar de la referencia del BCE y dólar de la tienda (`src/features/fx/ecb.ts`, el mismo origen que el formulario de compras);
+  - un artículo interno «carta» por fila y un single por unidad (`createFromPurchase`);
+  - los datos de la fila con origen «proveedor» y el precio sugerido en `single_units.suggested_price_usd_minor` (migración `0041`). **El precio de venta queda vacío y nada se publica.**
+- **Fotos:** solo se descargan enlaces `https` de `*.alicdn.com`, `*.taobaocdn.com` o `*.tbcdn.cn` (también después de redirecciones), de hasta 8 MB y 10 s. Se guardan en el almacén privado como **referencia del proveedor**: no se publican sin que el dueño confirme el permiso o suba una foto propia. Si una falla, se avisa y se sube desde la ficha.
+- **Reimportar el mismo archivo no duplica.** La clave de la compra es el sha256 del archivo y cada unidad crea como mucho un single.
+- **Poner precios:** en la planilla de singles cada carta muestra «Sugerido USD X · Usar», y hay un botón masivo «Usar precio sugerido» para las seleccionadas. Ese botón solo completa los campos: se guarda con «Guardar borradores» o al publicar. La ficha de cada carta también muestra el sugerido.
+- **Pruebas:** `tests/singles-excel.test.ts` (9): lectura y validación, plantilla, importación con comisión y costo ligados a la compra, sugerido sin precio de venta, reimportación sin duplicar, duplicados contra la tienda y lista de hosts de fotos.
+- **Vista local** con datos ficticios: capturas en `.local/capturas-excel/`.
+
 ## Variables de entorno
 
 - `ANTHROPIC_API_KEY`: ya está en Netlify. Sin clave, la lectura queda desactivada.
@@ -50,8 +69,9 @@ capturas de la compra → lectura con IA (solo al apretar «Analizar compra») �
 | `0038_compras_ia` | `cost_purchase_item_media` |
 | `0039_singles` | `single_units`, `single_photos` |
 | `0040_marketing_historias` | `marketing_campaigns`, `marketing_exports` |
+| `0041_singles_precio_sugerido` | columna `suggested_price_usd_minor` en `single_units` |
 
-Todas las tablas son nuevas y tienen RLS. Aplicarlas requiere la autorización del dueño.
+Las tablas son nuevas y tienen RLS; la `0041` solo agrega una columna. Aplicarlas requiere la autorización del dueño.
 
 ## Prueba real con Anthropic (17/12/2026)
 

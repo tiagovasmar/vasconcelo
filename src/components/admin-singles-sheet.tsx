@@ -89,6 +89,13 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
     }
   }
 
+  /** Copia el precio sugerido (de la planilla importada) a las seleccionadas: solo completa los campos; se guarda con «Guardar borradores» o al publicar. */
+  function useSuggested() {
+    const targets = sel.filter((r) => r.suggestedPriceUsdMinor !== null && r.display !== "vendido");
+    setPrices((s) => ({ ...s, ...Object.fromEntries(targets.map((r) => [r.id, usdInputText(r.suggestedPriceUsdMinor)])) }));
+    setMsg({ ok: true, text: `Completaste ${targets.length} precio(s) con el sugerido. Revisalos y apretá «Guardar borradores» o publicá.` });
+  }
+
   const saveDrafts = () => run("guardar", async () => { const n = dirty.length; await savePrices(); return n ? `Guardaste ${n} precio(s). Nada se publicó.` : "No había cambios de precio."; });
   const act = (action: string, okText: string) => run(action, async () => {
     if (!(await savePrices())) throw new Error("Revisá los precios marcados.");
@@ -161,6 +168,9 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
           Todas
         </label>
         <button type="button" disabled={busy || !selected.size} onClick={() => analyze([...selected])} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>Analizar con IA</button>
+        {rows.some((r) => r.suggestedPriceUsdMinor !== null) && (
+          <button type="button" disabled={busy || !sel.some((r) => r.suggestedPriceUsdMinor !== null && r.display !== "vendido")} onClick={useSuggested} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>Usar precio sugerido</button>
+        )}
         <button type="button" disabled={busy || (!dirty.length && !invalid.length)} onClick={saveDrafts} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>Guardar borradores{dirty.length ? ` (${dirty.length})` : ""}</button>
         <button type="button" disabled={busy || !selected.size} onClick={() => act("publicar", "Publicadas")} className={`${btn} bg-emerald text-paper hover:bg-ink`}>Publicar seleccionadas</button>
         <button type="button" disabled={busy || !selected.size} onClick={() => act("excluir", "Excluidas")} className={`${btn} border border-ink/30 bg-white`}>Excluir</button>
@@ -219,6 +229,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
                       <span className="lg:hidden">Costo </span>{c !== null ? formatUSD(c) : "Pendiente"}
                       {r.cost.kind === "provisional" && <span className="ml-1 rounded bg-amber-100 px-1 text-[.65rem] font-semibold">Costo provisional</span>}
                     </span>
+                    <span className="flex flex-col gap-0.5">
                     <label className="flex items-center gap-1">
                       <span className="sr-only">Precio de venta en dólares de {r.title}</span>
                       <span className="text-xs text-ink/60">USD</span>
@@ -232,6 +243,13 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
                         className={`min-h-10 w-24 rounded-md border bg-white px-2 text-right text-base tabular-nums ${bad ? "border-red-600" : "border-ink/40"} focus:border-emerald focus:outline-none focus:ring-2 focus:ring-emerald/30`}
                       />
                     </label>
+                    {r.suggestedPriceUsdMinor !== null && r.display !== "vendido" && (
+                      <span className="text-xs text-ink/70" data-testid="singles-sugerido">
+                        Sugerido {formatUSD(r.suggestedPriceUsdMinor)}
+                        {p !== r.suggestedPriceUsdMinor && <> · <button type="button" className="min-h-6 font-semibold text-emerald underline underline-offset-2" onClick={() => setPrices((s) => ({ ...s, [r.id]: usdInputText(r.suggestedPriceUsdMinor) }))}>Usar</button></>}
+                      </span>
+                    )}
+                    </span>
                     <span className={`tabular-nums ${m && m.profit < 0 ? "text-red-700" : ""}`}>{m ? <>{pct(m.pct)} <span className="text-xs text-ink/60">({formatUSD(m.profit)})</span></> : "—"}</span>
                     <span><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.display]}`}>{r.displayLabel}</span></span>
                     <span className="flex flex-wrap gap-1">

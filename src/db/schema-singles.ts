@@ -58,6 +58,8 @@ export const singleUnits = pgTable("single_units", {
   slug: text("slug").notNull(),
   sku: text("sku").notNull(),
   priceUsdMinor: ms("price_usd_minor"),
+  /** Precio sugerido (centavos de USD) que trae la planilla de importación. Solo orienta: nunca se usa como precio de venta sin que el dueño lo elija. */
+  suggestedPriceUsdMinor: ms("suggested_price_usd_minor"),
   /** Solo singles creados desde fotos (sin compra): costo cargado a mano, en centavos de USD. */
   manualCostUsdMinor: ms("manual_cost_usd_minor"),
   /** Nota privada de reserva (comprador, contacto). */

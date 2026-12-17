@@ -288,6 +288,13 @@
       "when": 1797462759452,
       "tag": "0040_marketing_historias",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797489248415,
+      "tag": "0041_singles_precio_sugerido",
+      "breakpoints": true
     }
   ]
 }

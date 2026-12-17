@@ -128,3 +128,22 @@ export async function replaceItemPhoto(db: Db, input: { itemId: number; unitInde
     return { id: row.id, replayed: false, replaced: previous.length };
   });
 }
+
+/**
+ * Foto del anuncio del proveedor (importación desde planilla): la guarda como foto de referencia del ejemplar o del renglón, SIN marcarla como propia
+ * (no se puede publicar hasta que el dueño confirme el permiso). Idempotente por contenido y lugar.
+ */
+export async function saveSupplierPhoto(db: Db, input: { itemId: number; unitIndex: number | null; bytes: Buffer; aiData?: ItemMediaAiData | null }, actorEmail: string, now = Date.now()) {
+  const [item] = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.id, input.itemId));
+  if (!item) throw new SaleError(404, "not_found", "El renglón no existe.");
+  const photo = await storeImage(input.bytes, MAX_EDGE_PRODUCT * 2);
+  const place = and(eq(costPurchaseItemMedia.itemId, item.id), eq(costPurchaseItemMedia.role, "producto"),
+    input.unitIndex === null ? isNull(costPurchaseItemMedia.unitIndex) : eq(costPurchaseItemMedia.unitIndex, input.unitIndex));
+  const previous = await db.select().from(costPurchaseItemMedia).where(place);
+  const same = previous.find((p) => p.sha256 === photo.sha256);
+  if (same) return { id: same.id, replayed: true };
+  const [row] = await db.insert(costPurchaseItemMedia).values({ purchaseId: item.purchaseId, itemId: item.id, unitIndex: input.unitIndex, role: "producto",
+    storageKey: storageKeyFor(photo.sha256), sha256: photo.sha256, width: photo.width, height: photo.height, mime: "image/jpeg", crop: null,
+    source: "proveedor_referencia", aiData: input.aiData ?? null, createdAt: now, createdByEmail: actorEmail }).onConflictDoNothing().returning({ id: costPurchaseItemMedia.id });
+  return { id: row?.id ?? null, replayed: !row };
+}

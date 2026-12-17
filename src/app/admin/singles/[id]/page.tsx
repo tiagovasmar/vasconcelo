@@ -44,6 +44,7 @@ export default async function SingleAdmin({ params }: { params: Promise<{ id: st
         customTitle={s.row.customTitle ?? ""}
         customDescription={s.row.customDescription ?? ""}
         priceUsdMinor={s.row.priceUsdMinor}
+        suggestedPriceUsdMinor={s.row.suggestedPriceUsdMinor}
         manualCostUsdMinor={s.row.manualCostUsdMinor}
         reservedFor={s.row.reservedFor}
         received={s.row.receivedAt !== null}

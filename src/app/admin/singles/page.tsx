@@ -3,27 +3,31 @@ import { getDb } from "@/db/client";
 import { requireAdmin } from "@/server/admin";
 import { AdminSinglesSheet } from "@/components/admin-singles-sheet";
 import { AdminSinglesFromPhotos, AdminSinglesFromPurchase } from "@/components/admin-singles-create";
+import { AdminSinglesExcel } from "@/components/admin-singles-excel";
+import { CHATGPT_PROMPT } from "@/features/singles/excel";
 import { VIEW_LABEL, purchaseItemsForSingles, purchasesForSingles, singlesSheet, type SinglesView } from "@/features/singles/panel";
 import { recognizerStatus } from "@/features/singles/ia";
 
 export const dynamic = "force-dynamic";
 
 const VIEWS = Object.keys(VIEW_LABEL) as SinglesView[];
-type Tab = SinglesView | "crear-compras" | "crear-fotos";
+type Tab = SinglesView | "crear-compras" | "crear-fotos" | "crear-excel";
+const CREATE_TABS = ["crear-compras", "crear-fotos", "crear-excel"] as const;
+const isCreate = (t: string): t is (typeof CREATE_TABS)[number] => (CREATE_TABS as readonly string[]).includes(t);
 
 export default async function SinglesAdmin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin("/admin/singles");
   const sp = await searchParams;
   const raw = typeof sp.vista === "string" ? sp.vista : "todos";
-  const tab: Tab = raw === "crear-compras" || raw === "crear-fotos" ? raw : VIEWS.find((v) => v === raw) ?? "todos";
+  const tab: Tab = isCreate(raw) ? raw : VIEWS.find((v) => v === raw) ?? "todos";
   const compra = typeof sp.compra === "string" ? sp.compra.slice(0, 80) : "";
   const db = getDb();
   const ai = recognizerStatus();
-  const sheet = await singlesSheet(db, { view: tab === "crear-compras" || tab === "crear-fotos" ? "todos" : tab, purchaseId: compra || undefined });
-  const href = (v: Tab) => `/admin/singles?${new URLSearchParams({ ...(v !== "todos" ? { vista: v } : {}), ...(compra && v !== "crear-fotos" ? { compra } : {}) }).toString()}`;
+  const sheet = await singlesSheet(db, { view: isCreate(tab) ? "todos" : tab, purchaseId: compra || undefined });
+  const href = (v: Tab) => `/admin/singles?${new URLSearchParams({ ...(v !== "todos" ? { vista: v } : {}), ...(compra && v !== "crear-fotos" && v !== "crear-excel" ? { compra } : {}) }).toString()}`;
   const tabs: Array<[Tab, string, number | null]> = [
     ...VIEWS.filter((v) => v !== "excluidos" || sheet.counts.excluidos > 0).map((v): [Tab, string, number] => [v, VIEW_LABEL[v], sheet.counts[v]]),
-    ["crear-compras", "Crear desde compras", null], ["crear-fotos", "Crear desde fotografías", null],
+    ["crear-compras", "Crear desde compras", null], ["crear-fotos", "Crear desde fotografías", null], ["crear-excel", "Cargar desde Excel", null],
   ];
   const fromPurchase = tab === "crear-compras" && compra ? await purchaseItemsForSingles(db, compra) : null;
   const purchases = tab === "crear-compras" && !compra ? await purchasesForSingles(db) : [];
@@ -46,12 +50,14 @@ export default async function SinglesAdmin({ searchParams }: { searchParams: Pro
           </Link>
         ))}
       </nav>
-      {compra && tab !== "crear-fotos" && (
+      {compra && tab !== "crear-fotos" && tab !== "crear-excel" && (
         <p className="mt-2 text-sm">Mostrando solo la compra elegida. <Link href={`/admin/singles${tab !== "todos" ? `?vista=${tab}` : ""}`} className="font-semibold underline underline-offset-4">Ver todas</Link> · <Link href={`/admin/compras/${encodeURIComponent(compra)}`} className="font-semibold underline underline-offset-4">Ir a la compra</Link></p>
       )}
 
       <div className="mt-4">
-        {tab === "crear-fotos" ? (
+        {tab === "crear-excel" ? (
+          <AdminSinglesExcel prompt={CHATGPT_PROMPT} />
+        ) : tab === "crear-fotos" ? (
           <AdminSinglesFromPhotos aiConfigured={ai.configured} />
         ) : tab === "crear-compras" ? (
           fromPurchase ? (

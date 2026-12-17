@@ -1,0 +1,1 @@
+ALTER TABLE "single_units" ADD COLUMN "suggested_price_usd_minor" bigint;

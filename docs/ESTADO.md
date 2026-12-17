@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+> **17/12/2026 — Singles desde Excel con precio sugerido:** pestaña «Cargar desde Excel» en Singles (plantilla, texto para ChatGPT, revisión en verde, amarillo y rojo, e importación como compra con artículos internos y singles sin precio de venta). La planilla y la ficha muestran el sugerido con un botón «Usar». Migración `0041` **sin aplicar en Supabase**. Detalle en [SINGLES-E-HISTORIAS.md](SINGLES-E-HISTORIAS.md). Probado: `tsc`, `eslint`, vitest 103/103 (singles-excel, singles, compras-fotos, costos, esquema, yen/Miami, historias) y vista local con datos ficticios en escritorio y celular (`.local/capturas-excel/`). Sin push ni publicación.
+
 > **17/12/2026 — Pedidos mayoristas:** grupo plegable «En camino» arriba de la lista y marcos rojo/verde en «Compras asignadas» ([PEDIDOS.md](PEDIDOS.md), última sección). Probado: `tsc`, `eslint`, vitest 29/29 (estado-mayorista, entregas y despachos, plazo) y vista local con datos ficticios en escritorio y celular. Sin push ni publicación.
 
 > **17/12/2026 — Compras con IA, asignación a pedidos, singles e historias de Instagram (rama `feature/compras-ia-singles`; local, SIN push ni publicación).** Detalle en [SINGLES-E-HISTORIAS.md](SINGLES-E-HISTORIAS.md).

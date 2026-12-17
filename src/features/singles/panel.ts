@@ -17,7 +17,7 @@ import { recognizerStatus } from "./ia";
 export type SingleSheetRow = {
   id: string; productId: string; slug: string; title: string; gradeText: string | null; certNumber: string | null; grader: string | null;
   display: DisplayStatus; displayLabel: string; thumb: string | null; photoIsReference: boolean;
-  priceUsdMinor: number | null; cost: SingleCost; profitUsdMinor: number | null; marginPct: number | null;
+  priceUsdMinor: number | null; suggestedPriceUsdMinor: number | null; cost: SingleCost; profitUsdMinor: number | null; marginPct: number | null;
   errors: string[]; warnings: string[]; ready: boolean; aiStatus: string;
   purchase: { id: string; number: number } | null; unitIndex: number | null; reservedFor: string | null; createdAt: number;
 };
@@ -52,7 +52,7 @@ export function toRow(s: SingleState, cost: SingleCost, duplicateCert: boolean):
   return {
     id: s.row.id, productId: s.row.productId, slug: s.row.slug, title: titleOf(s), gradeText: gradeLabelText(cardDataOf(s.row)), certNumber: s.row.certNumber, grader: s.row.grader,
     display: s.display, displayLabel: DISPLAY_LABEL[s.display], thumb: thumbPhoto ? `/api/admin/singles/fotos?id=${thumbPhoto.id}&modo=vista` : null,
-    photoIsReference: thumbPhoto?.photoSource === "proveedor_referencia", priceUsdMinor: s.row.priceUsdMinor, cost, ...m,
+    photoIsReference: thumbPhoto?.photoSource === "proveedor_referencia", priceUsdMinor: s.row.priceUsdMinor, suggestedPriceUsdMinor: s.row.suggestedPriceUsdMinor ?? null, cost, ...m,
     errors: check.errors, warnings: check.warnings, ready: check.errors.length === 0 && s.display === "borrador", aiStatus: s.row.aiStatus,
     purchase: s.purchase ? { id: s.purchase.id, number: s.purchase.number } : null, unitIndex: s.row.unitIndex, reservedFor: s.row.reservedFor, createdAt: s.row.createdAt,
   };

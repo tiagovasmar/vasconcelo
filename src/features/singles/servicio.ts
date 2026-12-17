@@ -182,7 +182,7 @@ export async function duplicateCerts(q: Q, grader: string | null, cert: string |
 }
 
 /** Título/slug/SKU: se regeneran desde los datos confirmados mientras la carta nunca se publicó; después quedan fijos (no se rompen enlaces). */
-async function refreshIdentity(tx: Tx, id: string, now: number) {
+export async function refreshIdentity(tx: Tx, id: string, now: number) {
   const [r] = await tx.select().from(singleUnits).where(eq(singleUnits.id, id));
   if (!r || r.publishedAt) return;
   const meta = (r.fieldsMeta ?? {}) as Record<string, FieldMeta>;

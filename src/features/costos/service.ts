@@ -101,6 +101,8 @@ export const PurchaseSchema = z.object({
 
 export type PurchaseInput = z.input<typeof PurchaseSchema>;
 const purchaseId = (key: string) => `CO-${sha(key).slice(0, 10).toUpperCase()}`;
+/** Id de la compra que crea una clave de operación (las importaciones lo usan para reconocer lo que ya importaron). */
+export const purchaseIdForKey = purchaseId;
 
 /** Crea o edita el mismo borrador que usa Costos. Las líneas conservan su identidad una vez asignadas. */
 export async function createPurchase(db: Db, body: unknown, actor: Actor, now = Date.now(), options: { managedImport?: boolean; editId?: string } = {}): Promise<{ id: string; replayed: boolean }> {

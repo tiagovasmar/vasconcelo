@@ -24,7 +24,7 @@ const PAYMENTS: Array<[string, string]> = [["transferencia", "Transferencia"], [
 export function AdminSingleEditor(p: {
   id: string; title: string; display: string; displayLabel: string; status: string; source: string; aiStatus: string; aiNotes: string | null; aiConfigured: boolean;
   values: Record<string, string>; graderOther: string; meta: Record<string, FieldMeta | undefined>; customTitle: string; customDescription: string;
-  priceUsdMinor: number | null; manualCostUsdMinor: number | null; reservedFor: string | null; received: boolean; arrived: boolean;
+  priceUsdMinor: number | null; suggestedPriceUsdMinor?: number | null; manualCostUsdMinor: number | null; reservedFor: string | null; received: boolean; arrived: boolean;
   errors: string[]; warnings: string[]; photos: Photo[]; slug: string; sold: boolean;
 }) {
   const router = useRouter();
@@ -232,6 +232,12 @@ export function AdminSingleEditor(p: {
           <div>
             <label htmlFor="single-precio" className="text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Precio de venta (USD)</label>
             <input id="single-precio" inputMode="decimal" value={price} disabled={p.sold} onChange={(e) => setPrice(e.target.value)} className={`${input} border-ink/40`} />
+            {p.suggestedPriceUsdMinor != null && !p.sold && (
+              <p className="mt-1 text-xs text-ink/70" data-testid="single-sugerido">
+                Precio sugerido en la planilla: {formatUSD(p.suggestedPriceUsdMinor)}
+                {price !== usdInputText(p.suggestedPriceUsdMinor) && <> · <button type="button" className="font-semibold text-emerald underline underline-offset-2" onClick={() => setPrice(usdInputText(p.suggestedPriceUsdMinor!))}>Usar</button></>}
+              </p>
+            )}
           </div>
           {p.source === "fotos" && (
             <div>
