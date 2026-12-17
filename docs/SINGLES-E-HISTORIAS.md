@@ -42,6 +42,14 @@ En la ficha del single, elegí «Recortar a mano». Arrastrá el marco o sus bor
 
 En las historias, el recorte individual o en lote solo afecta las imágenes del editor. La ficha queda intacta. La IA se activa al pulsar el botón correspondiente. En la vista de prueba se usa un detector local de bordes.
 
+## Collage para grupos
+
+En Marketing → Historias, sumá productos o abrí una campaña y tocá **Collage para grupos**. No hace falta generar la secuencia de historias. El editor propone hasta nueve productos con foto y precio. Tildá los que quieras incluir y elegí dólares, pesos o ambos. Para cambiar el orden o recortar una imagen, volvé al editor y abrí el collage de nuevo.
+
+El PNG cuadrado de 1440 × 1440 contiene únicamente fotos y precios de venta de la campaña. Los importes escritos a mano en historias individuales no se trasladan. Revisá la vista previa, especialmente si elegiste productos reservados o próximos a ingresar, porque la imagen no indica disponibilidad. Si falta la foto o el importe en la moneda elegida, el editor lo indica. Con ambas monedas se muestran los importes disponibles.
+
+Usá **Descargar PNG** para adjuntarlo al chat. En navegadores compatibles, **Compartir** abre el menú del dispositivo para que elijas el destino. La aplicación no manda mensajes por su cuenta.
+
 ## Historias rápidas
 
 En Marketing → Historias, elegí 7, 15, 30 o 60 días (15 por defecto) y una opción.

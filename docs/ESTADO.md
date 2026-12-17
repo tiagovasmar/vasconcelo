@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+> **17/12/2026 (4) — Collage para grupos. Solo local.** En Historias se pueden elegir hasta nueve productos y exportar las fotos y los precios de venta en PNG cuadrado de 1440 × 1440. El menú Compartir depende del dispositivo. Se verificaron la descarga, la selección y el aviso de moneda sin precio en una vista descartable, con capturas de escritorio y celular. Pasaron 29 pruebas de marketing, TypeScript, ESLint y el build. Vitest informó demora al cerrar los servidores de prueba y terminó con código 0. Sin mensajes enviados, push ni migraciones en producción.
+
 > **17/12/2026 (3) — Historias rápidas, recorte y margen. Solo local en `feature/compras-ia-singles`.**
 > - Próximos ingresos, nuevos en stock, nuevos productos y cambios de precio. La plantilla «Cambio de precio» muestra las rebajas primero y tacha el importe anterior solo si bajó. Los singles no tienen historial de precios.
 > - Fotos de proveedores autorizadas y exportación sin marca. Recorte manual con giro y recorte con IA a pedido, individual o por lote. En historias los cambios no alteran la ficha. El sugerido de singles se calcula con el costo ÷ 0,43, redondeado hacia arriba al dólar entero.

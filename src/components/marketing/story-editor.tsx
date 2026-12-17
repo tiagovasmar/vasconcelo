@@ -12,6 +12,7 @@ import type { CampaignSettings, FxSnapshot, NewsKind, OrderMode, PriceMode, Pric
 import { downloadBlob, exportSvgElement, FONT_URLS, loadStoryFonts, measureText, pngSize, zipBlobs } from "./export";
 import { fileToDataUrl, preparePhoto, type PreparedPhoto } from "./foto";
 import { CropEditor, croppedDataUrl, type CropBox } from "@/components/crop-editor";
+import { GroupCollage } from "./group-collage";
 import { StorySvg, type PhotoInfo } from "./story-svg";
 
 /**
@@ -81,9 +82,10 @@ export function StoryEditor(props: Props) {
   const [name, setName] = useState(c?.name ?? `Historias ${new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit" }).format(new Date())}`);
   const [template, setTemplate] = useState<TemplateId>(() => (TEMPLATES.some((t) => t.id === props.initialTemplate) ? (props.initialTemplate as TemplateId) : "premium"));
   const [fontsOk, setFontsOk] = useState(false);
-  const [photos, setPhotos] = useState<Record<string, PhotoState>>({});
+  const [loadedPhotos, setPhotos] = useState<Record<string, { src: string; photo: PhotoState }>>({});
   const [overridePhotos, setOverridePhotos] = useState<Record<string, PhotoOverride>>({});
   const [guides, setGuides] = useState(true);
+  const [collage, setCollage] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "error" | "info"; text: string } | null>(null);
   const [search, setSearch] = useState("");
@@ -99,14 +101,24 @@ export function StoryEditor(props: Props) {
   useEffect(() => { loadStoryFonts().then(() => setFontsOk(true)).catch(() => setFontsOk(true)); }, []);
 
   const photoSrc = useCallback((i: StoryItem) => overridePhotos[i.key]?.src ?? i.imageSrc, [overridePhotos]);
-  const pending = useRef(new Set<string>());
+  const photos = useMemo(() => {
+    const current: Record<string, PhotoState> = {};
+    for (const i of items) {
+      const saved = loadedPhotos[i.key];
+      if (saved && saved.src === photoSrc(i)) current[i.key] = saved.photo;
+    }
+    return current;
+  }, [items, loadedPhotos, photoSrc]);
+  const pending = useRef(new Map<string, string>());
   useEffect(() => {
     for (const i of items) {
       const src = photoSrc(i);
-      const tag = `${i.key}|${src}`;
-      if (!src || pending.current.has(tag)) continue;
-      pending.current.add(tag);
-      preparePhoto(src).then((p) => setPhotos((all) => ({ ...all, [i.key]: p }))).catch((e: Error) => setPhotos((all) => ({ ...all, [i.key]: { error: e.message } })));
+      if (!src || pending.current.get(i.key) === src) continue;
+      pending.current.set(i.key, src);
+      const finish = (photo: PhotoState) => {
+        if (pending.current.get(i.key) === src) setPhotos(all => ({ ...all, [i.key]: { src, photo } }));
+      };
+      preparePhoto(src).then(finish).catch((e: Error) => finish({ error: e.message }));
     }
   }, [items, photoSrc]);
   const photoInfo = useMemo(() => {
@@ -545,6 +557,7 @@ export function StoryEditor(props: Props) {
 
   return (
     <div data-testid="generador-historias">
+      {collage && <GroupCollage items={items} photos={photoInfo} mode={settings.priceMode} close={() => setCollage(false)} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow text-emerald">Marketing y contenido</p>
@@ -553,6 +566,11 @@ export function StoryEditor(props: Props) {
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-semibold">Nombre de la campaña<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={`${field} w-56`} /></label>
+          <button type="button" className={btnGold} data-testid="collage-grupos" disabled={busy !== null || waiting > 0}
+            onClick={() => {
+              if (!items.length) { setMobilePanel("productos"); requestAnimationFrame(() => document.getElementById("h-productos")?.scrollIntoView({ block: "center" })); setMessage({ kind: "info", text: "Sumá productos para armar el collage." }); return; }
+              if (preflight([])) setCollage(true);
+            }}>{waiting ? "Cargando fotos…" : "Collage para grupos"}</button>
           <button type="button" onClick={save} disabled={busy !== null} className={btnMain} data-testid="guardar-campana">{busy === "guardar" ? "Guardando…" : "Guardar borrador"}</button>
           <button type="button" onClick={duplicate} disabled={busy !== null || !campaignId} className={btnLine}>Duplicar campaña</button>
         </div>
