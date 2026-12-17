@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+> **17/12/2026 (7) — PUBLICADO (commit `c9dd5ee`, pedido del dueño «subilo automático sin preguntar»): giros de 90° y ajuste fino de 0,1° en el recorte, y 2,5 % de margen en el recuadro de la IA.** Sin migraciones. Respaldo previo: `backups/tienda-20261217-194709` (34 fotos). Antes: prueba real del recorte con IA en 4 singles (4/4 encontradas, USD 0,0016 en total; ver SINGLES-E-HISTORIAS.md). Verificado: `tsc`, `eslint`, `next build`, 68 pruebas de recorte, singles e historias, y vista local en escritorio y celular. Después del despliegue, inicio, singles, sellados y `/api/health` dan 200. Pendiente: probarlo con la sesión del dueño.
+
 > **17/12/2026 (6) — PUBLICADO en https://vasconcelo.shop (commit `e9c818a`, pedido del dueño «subilo»).** Incluye las entradas (3), (4) y (5): historias rápidas, recorte manual y con IA a pedido, fotos de proveedor autorizadas, margen del 57 %, collage para grupos, métricas, costos automáticos, presupuesto rápido, rentabilidad, franja «Hoy» y control físico.
 > - Respaldo previo verificado: `backups/tienda-20261217-155151` (base completa y 34 fotos).
 > - Migraciones `0042`–`0044` aplicadas con `npm run db:migrate`: 45 registradas. `store_metrics` e `inventory_counts` con RLS y sin permisos para `anon`/`authenticated`; 23 de 23 fotos de singles quedaron autorizadas. Antes y después: 31 ventas, 39 consultas y 21 compras.
