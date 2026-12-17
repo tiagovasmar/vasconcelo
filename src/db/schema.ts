@@ -501,3 +501,4 @@ export * from "./schema-operaciones";
 export * from "./schema-ia";
 export * from "./schema-compras-ia";
 export * from "./schema-singles";
+export * from "./schema-marketing";

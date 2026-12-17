@@ -76,6 +76,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
           <Link href="/admin/singles" prefetch={false} data-testid="pestana-singles" className="inline-flex min-h-11 items-center rounded-full border border-ink/30 bg-white px-4 text-sm font-semibold hover:border-emerald">Singles (cartas individuales)</Link>
         <Link href="/admin/precios-mayoristas" prefetch={false} className="inline-flex min-h-11 items-center px-1 text-sm font-semibold underline underline-offset-4">Ir a precios mayoristas ↗</Link>
         </div>
+        {/* Acceso directo (A4, Marketing y contenido): generador de historias de Instagram. */}
+        <Link href="/admin/marketing/historias" prefetch={false} className="inline-flex min-h-11 items-center px-1 text-sm font-semibold underline underline-offset-4" data-testid="atajo-historias-lista">Historias de Instagram ↗</Link>
       </div>
       <form action="/admin/productos" role="search" className="mt-4 flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-64">

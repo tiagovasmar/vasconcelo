@@ -50,6 +50,8 @@ async function main() {
     if (process.env.PREVIEW_ASIGNACION === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-asignacion-escenario.ts"]);
     // PREVIEW_TARJETAS_IA=1: suma una tarjeta ficticia con una captura ya leída por el lector simulado (bandeja de propuestas).
     if (process.env.PREVIEW_TARJETAS_IA === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-tarjetas-ia-escenario.ts"]);
+    // PREVIEW_HISTORIAS=1: campaña ficticia de historias de Instagram (singles DEMO dibujados) y una descarga en el historial.
+    if (process.env.PREVIEW_HISTORIAS === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-historias-escenario.ts"]);
     // PREVIEW_PEDIDOS_DEV=1: misma base descartable, pero con `next dev` (recarga en caliente) para iterar sin compilar cada vez.
     if (process.env.PREVIEW_PEDIDOS_DEV === "1") {
       console.log(`Vista previa FICTICIA (desarrollo): http://localhost:${port}. Accesos solo en ${path.join(dir, "acceso.txt")}`);

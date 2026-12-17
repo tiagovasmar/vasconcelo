@@ -1,0 +1,565 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CampaignRecord } from "@/features/marketing/campanas";
+import { storyFileNames } from "@/features/marketing/archivos";
+import { isDraftStory, photoAuthorized } from "@/features/marketing/exportacion";
+import { resolvePalette, type Dominant } from "@/features/marketing/paleta";
+import { newStoryUid, planCampaign, sortItems, storiesForTemplate } from "@/features/marketing/plan";
+import { TEMPLATES, templateInfo } from "@/features/marketing/plantillas";
+import { formatArsStory, formatUsdStory, snapshotOf, visualPriceEdits } from "@/features/marketing/precios";
+import type { CampaignSettings, FxSnapshot, OrderMode, PriceMode, PriceSnapshot, StoryDesign, StoryItem, StoryOverrides, TemplateId } from "@/features/marketing/tipos";
+import { downloadBlob, exportSvgElement, FONT_URLS, loadStoryFonts, measureText, pngSize, zipBlobs } from "./export";
+import { fileToDataUrl, preparePhoto, type PreparedPhoto } from "./foto";
+import { StorySvg, type PhotoInfo } from "./story-svg";
+
+/**
+ * Editor de historias. Escritorio: productos a la izquierda, historia al centro, opciones a la derecha. Celular: la historia primero y los
+ * controles en paneles desplegables abajo, con botones grandes para descargar y avanzar. Nada de lo que se cambia acá toca la ficha ni los precios.
+ */
+type Props = {
+  initialItems: StoryItem[];
+  candidates: StoryItem[];
+  fx: FxSnapshot;
+  defaults: { instagram: string; web: string };
+  campaign: CampaignRecord | null;
+  stale: { fxChanged: boolean; changed: string[] } | null;
+  initialTemplate: string | null;
+  missing: number;
+  lab: boolean;
+};
+
+type PhotoOverride = { src: string; authorized: boolean };
+type PhotoState = (PreparedPhoto & { error?: undefined }) | { error: string };
+
+const defaultBg = (t: TemplateId) => (t === "personaje" ? "auto" : "marca");
+const ORDER_LABEL: Record<OrderMode, string> = { "precio-asc": "Precio: menor a mayor", "precio-desc": "Precio: mayor a menor", recientes: "Más recientes", personalizado: "Personalizado", destacados: "Destacados primero" };
+const PRICE_LABEL: Record<PriceMode, string> = { usd: "Dólares", ars: "Pesos", ambas: "Dólares y pesos", ninguno: "Sin precio" };
+const STATUS_LABEL: Record<StoryItem["status"], string> = { disponible: "Disponible", proximamente: "Próximamente", reservado: "Reservado", vendido: "Vendido", agotado: "Agotado", "sin-confirmar": "Sin confirmar", borrador: "Borrador" };
+const ACCESIBLE_TITLES = ["EMPEZÁ TU COLECCIÓN", "TU PRIMERA CARTA GRADEADA", "SINGLES PARA TODOS LOS PRESUPUESTOS"];
+
+const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
+const btnMain = `${btn} bg-emerald text-paper hover:bg-emerald-2`;
+const btnGold = `${btn} bg-gold text-ink hover:brightness-105`;
+const btnLine = `${btn} border border-ink/25 bg-white hover:border-emerald`;
+const field = "mt-1 min-h-10 w-full rounded-md border border-ink/30 bg-white px-2 text-sm";
+
+const stampFor = (i: StoryItem | undefined): StoryOverrides["stamp"] => (i?.status === "reservado" ? "reservado" : i?.status === "agotado" ? "agotado" : "vendido");
+
+function itemLine(i: StoryItem) {
+  return [i.gradeLabel, i.rarity, i.priceUsdMinor !== null ? formatUsdStory(i.priceUsdMinor) : i.priceArsMinor !== null ? formatArsStory(i.priceArsMinor) : "sin precio"].filter(Boolean).join(" · ");
+}
+
+export function StoryEditor(props: Props) {
+  const router = useRouter();
+  const c = props.campaign;
+  const [items, setItems] = useState<StoryItem[]>(props.initialItems);
+  const [pool, setPool] = useState<StoryItem[]>(props.candidates);
+  const [settings, setSettings] = useState<CampaignSettings>(c?.settings ?? { priceMode: "usd", order: "personalizado", noRepeat: true, featuredKeys: [], instagram: props.defaults.instagram, web: props.defaults.web });
+  // Primera vez con productos (desde Singles, Productos, Compras o una venta): la campaña (o la plantilla pedida) se arma sola.
+  const [stories, setStories] = useState<StoryDesign[]>(() => {
+    if (c) return c.stories;
+    if (!props.initialItems.length) return [];
+    const t = TEMPLATES.find((x) => x.id === props.initialTemplate)?.id;
+    if (t) return storiesForTemplate(t, props.initialItems).map((d) => (t === "estado" ? { ...d, overrides: { ...d.overrides, stamp: stampFor(props.initialItems.find((i) => i.key === d.itemKeys[0])) } } : d));
+    return planCampaign(props.initialItems, { order: "personalizado", noRepeat: true });
+  });
+  const [current, setCurrent] = useState(0);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [fx, setFx] = useState<FxSnapshot>(c ? { ...props.fx, rate10k: c.fx.rate10k, asOf: c.fx.asOf } : props.fx);
+  const [prices, setPrices] = useState<PriceSnapshot>(c?.prices ?? snapshotOf(props.initialItems));
+  const [stale, setStale] = useState(props.stale && (props.stale.fxChanged || props.stale.changed.length) ? props.stale : null);
+  const [campaignId, setCampaignId] = useState<string | null>(c?.id ?? null);
+  const [name, setName] = useState(c?.name ?? `Historias ${new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit" }).format(new Date())}`);
+  const [template, setTemplate] = useState<TemplateId>(() => (TEMPLATES.some((t) => t.id === props.initialTemplate) ? (props.initialTemplate as TemplateId) : "premium"));
+  const [fontsOk, setFontsOk] = useState(false);
+  const [photos, setPhotos] = useState<Record<string, PhotoState>>({});
+  const [overridePhotos, setOverridePhotos] = useState<Record<string, PhotoOverride>>({});
+  const [guides, setGuides] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ kind: "ok" | "error" | "info"; text: string } | null>(null);
+  const [search, setSearch] = useState("");
+  const [acceptStale, setAcceptStale] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<"productos" | "opciones" | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  const itemMap = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
+  const story = stories[Math.min(current, Math.max(0, stories.length - 1))];
+
+  /* -------------------------------------------------------------- fuentes y fotos -------------------------------------------------------------- */
+  useEffect(() => { loadStoryFonts().then(() => setFontsOk(true)).catch(() => setFontsOk(true)); }, []);
+
+  const photoSrc = useCallback((i: StoryItem) => overridePhotos[i.key]?.src ?? i.imageSrc, [overridePhotos]);
+  const pending = useRef(new Set<string>());
+  useEffect(() => {
+    for (const i of items) {
+      const src = photoSrc(i);
+      const tag = `${i.key}|${src}`;
+      if (!src || pending.current.has(tag)) continue;
+      pending.current.add(tag);
+      preparePhoto(src).then((p) => setPhotos((all) => ({ ...all, [i.key]: p }))).catch((e: Error) => setPhotos((all) => ({ ...all, [i.key]: { error: e.message } })));
+    }
+  }, [items, photoSrc]);
+  const photoInfo = useMemo(() => {
+    const out: Record<string, PhotoInfo | undefined> = {};
+    for (const [k, v] of Object.entries(photos)) if (!("error" in v && v.error)) out[k] = v as PreparedPhoto;
+    return out;
+  }, [photos]);
+  const authorized = useCallback((i: StoryItem) => photoAuthorized(i, overridePhotos), [overridePhotos]);
+  const isDraft = useCallback((s: StoryDesign) => isDraftStory(s, itemMap, overridePhotos), [itemMap, overridePhotos]);
+
+  /* -------------------------------------------------------------- generación -------------------------------------------------------------- */
+  const generateCampaign = useCallback((list = items, s = settings) => {
+    const plan = planCampaign(list, { order: s.order, noRepeat: s.noRepeat, featuredKeys: s.featuredKeys });
+    setStories(plan); setCurrent(0); setSelected(new Set());
+    setMessage({ kind: "ok", text: `Campaña generada: ${plan.length} historias con ${list.length} productos.` });
+  }, [items, settings]);
+  const applyTemplate = useCallback((t: TemplateId, list = items) => {
+    const sorted = sortItems(list, settings.order, settings.featuredKeys);
+    const out = storiesForTemplate(t, sorted).map((d) => (t === "estado" ? { ...d, overrides: { ...d.overrides, stamp: stampFor(itemMap.get(d.itemKeys[0])) } } : d));
+    setStories(out); setCurrent(0); setSelected(new Set());
+    setMessage({ kind: "ok", text: `${templateInfo(t).name}: ${out.length} ${out.length === 1 ? "historia" : "historias"}.` });
+  }, [items, settings.order, settings.featuredKeys, itemMap]);
+
+  /* -------------------------------------------------------------- edición -------------------------------------------------------------- */
+  const patch = (o: Partial<StoryOverrides>) => setStories((all) => all.map((s, i) => (i === current ? { ...s, overrides: { ...s.overrides, ...o } } : s)));
+  const setStoryTemplate = (t: TemplateId) => setStories((all) => all.map((s, i) => (i === current ? { ...s, template: t, itemKeys: s.itemKeys.slice(0, Math.max(templateInfo(t).max, 0)), overrides: t === "estado" ? { ...s.overrides, stamp: s.overrides.stamp ?? "vendido" } : s.overrides } : s)));
+  const resetDesign = () => setStories((all) => all.map((s, i) => (i === current ? { ...s, overrides: s.template === "estado" ? { stamp: s.overrides.stamp ?? "vendido" } : s.template === "nuevos" && s.overrides.variant ? { variant: s.overrides.variant } : {} } : s)));
+  const applyToAll = () => {
+    if (!story) return;
+    const { bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram } = story.overrides;
+    const shared = Object.fromEntries(Object.entries({ bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram }).filter(([, v]) => v !== undefined));
+    setStories((all) => all.map((s) => ({ ...s, overrides: { ...s.overrides, ...shared } })));
+    setMessage({ kind: "ok", text: "Ajustes visuales aplicados a todas las historias (títulos y precios propios de cada una se conservan)." });
+  };
+  const move = (from: number, to: number) => setStories((all) => {
+    if (to < 0 || to >= all.length) return all;
+    const next = [...all];
+    const [x] = next.splice(from, 1);
+    next.splice(to, 0, x);
+    return next;
+  });
+  const regenerate = (index: number) => setStories((all) => all.map((s, i) => (i === index ? { ...s, uid: newStoryUid(), overrides: s.template === "estado" ? { stamp: s.overrides.stamp ?? "vendido" } : {} } : s)));
+  const duplicateStory = (index: number) => setStories((all) => { const next = [...all]; next.splice(index + 1, 0, { ...all[index], uid: newStoryUid() }); return next; });
+  const removeStory = (index: number) => { setStories((all) => all.filter((_, i) => i !== index)); setCurrent((x) => Math.max(0, Math.min(x, stories.length - 2))); };
+
+  const addItem = (i: StoryItem) => { setItems((all) => [...all, i]); setPool((p) => p.filter((x) => x.key !== i.key)); setPrices((p) => ({ ...p, [i.key]: { usdMinor: i.priceUsdMinor, arsMinor: i.priceArsMinor } })); };
+  const removeItem = (key: string) => {
+    const it = itemMap.get(key);
+    setItems((all) => all.filter((x) => x.key !== key));
+    if (it) setPool((p) => [it, ...p]);
+    setStories((all) => all.map((s) => ({ ...s, itemKeys: s.itemKeys.filter((k) => k !== key) })).filter((s) => s.itemKeys.length || s.template === "cierre"));
+  };
+  const moveItem = (index: number, to: number) => setItems((all) => { if (to < 0 || to >= all.length) return all; const next = [...all]; const [x] = next.splice(index, 1); next.splice(to, 0, x); return next; });
+  const toggleFeatured = (key: string) => setSettings((s) => ({ ...s, featuredKeys: s.featuredKeys.includes(key) ? s.featuredKeys.filter((k) => k !== key) : [...s.featuredKeys, key] }));
+
+  const replacePhoto = async (key: string, file: File | null) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 15_000_000) { setMessage({ kind: "error", text: "Elegí una imagen PNG, JPG o WEBP de hasta 15 MB." }); return; }
+    const src = await fileToDataUrl(file);
+    setOverridePhotos((o) => ({ ...o, [key]: { src, authorized: false } }));
+    setMessage({ kind: "info", text: "Foto reemplazada SOLO para estas historias (no se sube ni cambia la ficha). Confirmá el permiso de uso para exportar la versión definitiva." });
+  };
+
+  /* -------------------------------------------------------------- precios -------------------------------------------------------------- */
+  const refreshPrices = async () => {
+    setBusy("precios");
+    try {
+      const r = await fetch(`/api/admin/marketing/precios?items=${encodeURIComponent(items.map((i) => i.key).join(","))}`, { cache: "no-store" });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data?.error?.message ?? "No se pudieron leer los precios.");
+      const fresh = new Map((data.items as StoryItem[]).map((i) => [i.key, i]));
+      const next = items.map((i) => fresh.get(i.key) ?? i);
+      setItems(next); setFx(data.fx); setPrices(snapshotOf(next)); setStale(null); setAcceptStale(false);
+      setMessage({ kind: "ok", text: "Precios y cotización actualizados con los valores vigentes del catálogo." });
+    } catch (e) {
+      setMessage({ kind: "error", text: (e as Error).message });
+    } finally { setBusy(null); }
+  };
+
+  /* -------------------------------------------------------------- guardar -------------------------------------------------------------- */
+  const payload = () => ({
+    name, template: (stories.length && stories.every((s) => s.template === stories[0].template) ? stories[0].template : "campana") as TemplateId | "campana",
+    items: items.map((i) => ({ source: i.source, id: i.id })), stories, settings: { ...settings, featuredKeys: settings.featuredKeys.filter((k) => itemMap.has(k)) },
+    fx: { rate10k: fx.rate10k, asOf: fx.asOf }, prices: Object.fromEntries(items.map((i) => [i.key, prices[i.key] ?? { usdMinor: i.priceUsdMinor, arsMinor: i.priceArsMinor }])),
+  });
+  const save = async () => {
+    if (!stories.length) { setMessage({ kind: "error", text: "Generá al menos una historia antes de guardar." }); return; }
+    setBusy("guardar");
+    try {
+      const r = await fetch(campaignId ? `/api/admin/marketing/campanas/${campaignId}` : "/api/admin/marketing/campanas", { method: campaignId ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload()) });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data?.error?.message ?? "No se pudo guardar.");
+      setCampaignId(data.campaign.id);
+      window.history.replaceState(null, "", `/admin/marketing/historias?campana=${data.campaign.id}`);
+      setMessage({ kind: "ok", text: "Campaña guardada como borrador (sin imágenes: solo productos, orden, plantillas, ajustes y precios usados)." });
+    } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+  const duplicate = async () => {
+    if (!campaignId) { setMessage({ kind: "info", text: "Guardá la campaña antes de duplicarla." }); return; }
+    setBusy("duplicar");
+    try {
+      const r = await fetch(`/api/admin/marketing/campanas/${campaignId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "duplicar" }) });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data?.error?.message ?? "No se pudo duplicar.");
+      router.push(`/admin/marketing/historias?campana=${data.campaign.id}`);
+      router.refresh();
+    } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); setBusy(null); }
+  };
+  const saveInstagram = async () => {
+    setBusy("instagram");
+    try {
+      const r = await fetch("/api/admin/marketing/ajustes", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ instagram: settings.instagram }) });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data?.error?.message ?? "No se pudo guardar.");
+      setSettings((s) => ({ ...s, instagram: data.instagram }));
+      setMessage({ kind: "ok", text: data.instagram ? `Usuario de Instagram guardado: @${data.instagram}.` : "Usuario de Instagram vacío: no se imprime en las historias." });
+    } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+
+  /* -------------------------------------------------------------- exportar -------------------------------------------------------------- */
+  const fileNames = useMemo(() => storyFileNames(stories, itemMap), [stories, itemMap]);
+  const drafts = stories.filter(isDraft).length;
+  const edits = visualPriceEdits(stories, itemMap, settings.priceMode);
+  const waiting = items.filter((i) => photoSrc(i) && !photos[i.key]).length;
+
+  const svgFor = (uid: string) => stripRef.current?.querySelector<SVGSVGElement>(`svg[data-export="${uid}"]`) ?? null;
+
+  const preflight = (indexes: number[]): boolean => {
+    if (stale && !acceptStale) { setMessage({ kind: "error", text: "Cambiaron precios o la cotización desde que armaste la campaña. Tocá «Actualizar precios» o confirmá que querés exportar con los guardados." }); return false; }
+    const chosen = indexes.map((i) => stories[i]);
+    if (chosen.some((s) => edits.includes(s.uid)) && !window.confirm("Hay precios escritos a mano que no coinciden con el catálogo (modificación visual). La ficha y el precio real NO cambian. ¿Exportar igual?")) return false;
+    return true;
+  };
+  const record = (kind: "zip" | "png" | "compartir", indexes: number[], names: string[]) => {
+    const chosen = indexes.map((i) => stories[i]);
+    fetch("/api/admin/marketing/exportaciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ campaignId, kind, fileNames: names, itemKeys: [...new Set(chosen.flatMap((s) => s.itemKeys))], templates: chosen.map((s) => s.template), final: !chosen.some(isDraft), visualPriceEdits: chosen.some((s) => edits.includes(s.uid)) }) }).catch(() => undefined);
+  };
+  const render = async (index: number) => {
+    const svg = svgFor(stories[index].uid);
+    if (!svg) throw new Error("La historia todavía no está lista.");
+    const blob = await exportSvgElement(svg);
+    const size = await pngSize(blob);
+    if (size.width !== 1080 || size.height !== 1920) throw new Error(`El PNG salió de ${size.width}×${size.height}.`);
+    return blob;
+  };
+  const download = async (indexes: number[], asZip: boolean) => {
+    if (!indexes.length || !preflight(indexes)) return;
+    if (waiting) { setMessage({ kind: "info", text: "Esperá a que terminen de prepararse las fotos." }); return; }
+    setBusy("exportar");
+    try {
+      const files: Array<{ name: string; blob: Blob }> = [];
+      for (const i of indexes) files.push({ name: fileNames[i], blob: await render(i) });
+      if (asZip) downloadBlob(await zipBlobs(files), `${name.replace(/[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ _-]/g, "").trim().replace(/\s+/g, "-") || "Historias"}.zip`);
+      else for (const f of files) downloadBlob(f.blob, f.name);
+      record(asZip ? "zip" : "png", indexes, files.map((f) => f.name));
+      const drafted = indexes.filter((i) => isDraft(stories[i])).length;
+      setMessage({ kind: drafted ? "info" : "ok", text: drafted ? `Descargadas ${files.length} (${drafted} como BORRADOR con marca de agua: usan fotos sin permiso de uso).` : `Descargadas ${files.length} historias (PNG 1080×1920).` });
+    } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+  const share = async (indexes: number[]) => {
+    if (!indexes.length || !preflight(indexes)) return;
+    setBusy("compartir");
+    try {
+      const files = [];
+      for (const i of indexes) files.push(new File([await render(i)], fileNames[i], { type: "image/png" }));
+      if (!navigator.canShare?.({ files })) throw new Error("Este navegador no permite compartir archivos. Usá «Descargar».");
+      await navigator.share({ files, title: name });
+      record("compartir", indexes, files.map((f) => f.name));
+    } catch (e) { if ((e as Error).name !== "AbortError") setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+
+  /* -------------------------------------------------------------- laboratorio (solo vista ficticia) -------------------------------------------------------------- */
+  const labState = useRef({ stories, items, photos });
+  useEffect(() => { labState.current = { stories, items, photos }; }, [stories, items, photos]);
+  useEffect(() => {
+    if (!props.lab) return;
+    Reflect.set(window, "__historiasLab", {
+      load: (data: { items: StoryItem[]; stories?: StoryDesign[]; settings?: Partial<CampaignSettings>; plan?: boolean }) => {
+        setItems(data.items); setPrices(snapshotOf(data.items)); setPhotos({}); pending.current.clear();
+        const s = { ...settings, ...(data.settings ?? {}) };
+        setSettings(s);
+        if (data.stories) { setStories(data.stories); setCurrent(0); }
+        else if (data.plan !== false) setStories(planCampaign(data.items, { order: s.order, noRepeat: s.noRepeat, featuredKeys: s.featuredKeys }));
+      },
+      count: () => labState.current.stories.length,
+      names: () => storyFileNames(labState.current.stories, new Map(labState.current.items.map((i) => [i.key, i]))),
+      stories: () => labState.current.stories,
+      ready: () => labState.current.items.every((i) => !i.imageSrc || labState.current.photos[i.key]),
+      select: (i: number) => setCurrent(i),
+      guides: (on: boolean) => setGuides(on),
+      png: async (i: number) => {
+        const s = labState.current.stories[i];
+        const svg = stripRef.current?.querySelector<SVGSVGElement>(`svg[data-export="${s.uid}"]`);
+        if (!svg) throw new Error("sin svg");
+        const blob = await exportSvgElement(svg);
+        const size = await pngSize(blob);
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        let bin = "";
+        for (let k = 0; k < buf.length; k += 0x8000) bin += String.fromCharCode(...buf.subarray(k, k + 0x8000));
+        return { base64: btoa(bin), ...size };
+      },
+    });
+    return () => { Reflect.deleteProperty(window, "__historiasLab"); };
+  }, [props.lab, settings]);
+
+  /* -------------------------------------------------------------- vista -------------------------------------------------------------- */
+  const paletteFor = (s: StoryDesign) => {
+    const first = itemMap.get(s.itemKeys[0] ?? "");
+    const ph = first ? photos[first.key] : undefined;
+    const dominant = ph && !("error" in ph && ph.error) ? ((ph as PreparedPhoto).dominant as Dominant | null) : null;
+    return resolvePalette({ mode: s.overrides.bgMode ?? defaultBg(s.template), color: s.overrides.bgColor, dominant, character: first?.characterName ?? first?.title });
+  };
+  const renderStory = (s: StoryDesign, opts: { guides: boolean; exportId?: boolean; className: string }) => (
+    <StorySvg
+      design={s} items={s.itemKeys.map((k) => itemMap.get(k)).filter((i): i is StoryItem => Boolean(i))} photos={photoInfo} settings={settings} palette={paletteFor(s)}
+      fonts={FONT_URLS} measure={fontsOk ? measureText : undefined} draft={isDraft(s)} guides={opts.guides} idPrefix={`s${s.uid}${opts.exportId ? "x" : "p"}`}
+      className={opts.className} title={fileNames[stories.indexOf(s)]} exportUid={opts.exportId ? s.uid : undefined}
+    />
+  );
+
+  const o = story?.overrides ?? {};
+  const firstItem = story ? itemMap.get(story.itemKeys[0] ?? "") : undefined;
+  const filteredPool = pool.filter((p) => !search || `${p.title} ${p.characterName ?? ""} ${p.setName ?? ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 40);
+  const check = (label: string, key: keyof StoryOverrides, def = true) => (
+    <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={o[key] === undefined ? def : Boolean(o[key])} onChange={(e) => patch({ [key]: e.target.checked })} className="size-4 accent-emerald" />{label}</label>
+  );
+  const range = (label: string, key: keyof StoryOverrides, min: number, max: number, step: number, def: number) => (
+    <label className="block text-sm">{label}: <span className="tabular-nums text-ink/70">{String(o[key] ?? def)}</span>
+      <input type="range" min={min} max={max} step={step} value={Number(o[key] ?? def)} onChange={(e) => patch({ [key]: Number(e.target.value) })} className="mt-1 w-full accent-emerald" />
+    </label>
+  );
+
+  const productsPanel = (
+    <section aria-labelledby="h-productos" className="rounded-xl border border-ink/15 bg-white p-3">
+      <h2 id="h-productos" className="font-semibold">Productos ({items.length})</h2>
+      <p className="mt-1 text-xs text-ink/70">Orden de la campaña. ★ = destacado (historia individual).</p>
+      <ul className="mt-2 max-h-[46vh] space-y-1 overflow-auto pr-1" data-testid="historias-productos">
+        {items.map((i, index) => (
+          <li key={i.key} className="flex items-center gap-2 rounded-md border border-ink/10 p-1.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {i.imageSrc ? <img src={photos[i.key] && !("error" in photos[i.key]) ? (photos[i.key] as PreparedPhoto).src : i.imageSrc} alt="" className="h-12 w-8 shrink-0 object-contain" /> : <span className="h-12 w-8 shrink-0 rounded bg-ink/10" />}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{i.characterName ?? i.title}</span>
+              <span className="block truncate text-xs text-ink/70">{itemLine(i)}{i.status !== "disponible" ? ` · ${STATUS_LABEL[i.status]}` : ""}</span>
+              {!authorized(i) && i.imageSrc && <span className="block text-[11px] font-semibold text-vermilion">Foto sin permiso: solo borrador</span>}
+            </span>
+            <span className="flex shrink-0 flex-col">
+              <button type="button" onClick={() => toggleFeatured(i.key)} aria-pressed={settings.featuredKeys.includes(i.key)} aria-label={`Destacar ${i.title}`} className={`size-7 rounded text-base ${settings.featuredKeys.includes(i.key) ? "text-gold" : "text-ink/30"}`}>★</button>
+              <button type="button" onClick={() => removeItem(i.key)} aria-label={`Quitar ${i.title}`} className="size-7 rounded text-ink/60 hover:text-vermilion">×</button>
+            </span>
+            <span className="flex shrink-0 flex-col">
+              <button type="button" onClick={() => moveItem(index, index - 1)} disabled={index === 0} aria-label="Subir" className="size-7 rounded text-xs text-ink/60 disabled:opacity-30">▲</button>
+              <button type="button" onClick={() => moveItem(index, index + 1)} disabled={index === items.length - 1} aria-label="Bajar" className="size-7 rounded text-xs text-ink/60 disabled:opacity-30">▼</button>
+            </span>
+          </li>
+        ))}
+        {!items.length && <li className="rounded-md bg-paper p-3 text-sm text-ink/75">Sumá productos desde la lista de abajo, o llegá acá desde Singles, Productos y stock, una compra o una venta.</li>}
+      </ul>
+      <details className="mt-3" open={!items.length}>
+        <summary className="min-h-10 cursor-pointer py-2 text-sm font-semibold">Agregar productos</summary>
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar…" aria-label="Buscar productos para agregar" className={field} />
+        <ul className="mt-2 max-h-64 space-y-1 overflow-auto">
+          {filteredPool.map((p) => (
+            <li key={p.key}><button type="button" onClick={() => addItem(p)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-paper">
+              <span className="min-w-0 truncate">{p.source === "demo" ? "DEMO · " : p.source === "single" ? "Single · " : `${p.kindLabel} · `}{p.characterName ?? p.title}</span><span aria-hidden="true">＋</span>
+            </button></li>
+          ))}
+          {!filteredPool.length && <li className="px-2 py-1 text-xs text-ink/70">No hay más productos para sumar.</li>}
+        </ul>
+      </details>
+    </section>
+  );
+
+  const generatePanel = (
+    <section aria-labelledby="h-generar" className="rounded-xl border border-emerald/30 bg-emerald/5 p-3">
+      <h2 id="h-generar" className="font-semibold">Generar</h2>
+      <button type="button" onClick={() => generateCampaign()} disabled={!items.length} className={`${btnGold} mt-2 w-full text-base`} data-testid="generar-campana">Generar campaña de historias</button>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className="text-xs font-semibold">Orden<select value={settings.order} onChange={(e) => setSettings({ ...settings, order: e.target.value as OrderMode })} className={field}>{Object.entries(ORDER_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <label className="text-xs font-semibold">Precio<select value={settings.priceMode} onChange={(e) => setSettings({ ...settings, priceMode: e.target.value as PriceMode })} className={field}>{Object.entries(PRICE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+      </div>
+      <label className="mt-2 flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={settings.noRepeat} onChange={(e) => setSettings({ ...settings, noRepeat: e.target.checked })} className="size-4 accent-emerald" />No repetir productos</label>
+      <div className="mt-3 border-t border-ink/10 pt-3">
+        <label className="text-xs font-semibold">Plantilla para toda la selección
+          <select value={template} onChange={(e) => setTemplate(e.target.value as TemplateId)} className={field}>{TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+        </label>
+        <p className="mt-1 text-xs text-ink/70">{templateInfo(template).description}</p>
+        <button type="button" onClick={() => applyTemplate(template)} disabled={!items.length && template !== "cierre"} className={`${btnLine} mt-2 w-full`}>Generar con esta plantilla</button>
+      </div>
+      <p className="mt-3 text-xs text-ink/70">Pesos con la cotización del panel {fx.rate10k ? `(${formatArsStory(fx.rate10k / 100)} por dólar)` : "(sin cotización utilizable: los pesos quedan sin mostrar)"}. Generar historias no usa IA ni consume créditos.</p>
+    </section>
+  );
+
+  const optionsPanel = story && (
+    <section aria-labelledby="h-opciones" className="space-y-3 rounded-xl border border-ink/15 bg-white p-3">
+      <h2 id="h-opciones" className="font-semibold">Historia {current + 1} de {stories.length}</h2>
+      <label className="block text-xs font-semibold">Plantilla<select value={story.template} onChange={(e) => setStoryTemplate(e.target.value as TemplateId)} className={field}>{TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-semibold">Fondo</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {(["auto", "marca", "manual"] as const).map((m) => <button key={m} type="button" onClick={() => patch({ bgMode: m })} aria-pressed={(o.bgMode ?? defaultBg(story.template)) === m} className={`min-h-9 rounded-full border px-3 text-xs font-semibold ${(o.bgMode ?? defaultBg(story.template)) === m ? "border-emerald bg-emerald text-paper" : "border-ink/25"}`}>{m === "auto" ? "Colores de la foto" : m === "marca" ? "Esmeralda Vasconcelo" : "Color propio"}</button>)}
+        </div>
+        {(o.bgMode ?? defaultBg(story.template)) === "manual" && <label className="flex items-center gap-2 text-sm">Color <input type="color" value={o.bgColor ?? "#1f4fa0"} onChange={(e) => patch({ bgColor: e.target.value, bgMode: "manual" })} className="h-9 w-14 rounded border border-ink/30" /></label>}
+      </fieldset>
+      <fieldset className="space-y-1">
+        <legend className="text-xs font-semibold">Carta</legend>
+        {range("Tamaño", "cardScale", 0.6, 1.3, 0.02, 1)}
+        {range("Posición horizontal", "cardX", -200, 200, 5, 0)}
+        {range("Posición vertical", "cardY", -200, 200, 5, 0)}
+        {range("Inclinación", "cardTilt", -15, 15, 0.5, story.template === "personaje" ? 5 : 0)}
+        {range("Sombra", "shadow", 0, 1, 0.05, 1)}
+      </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-semibold">Textos</legend>
+        <label className="block text-xs">Título<input value={o.title ?? ""} onChange={(e) => patch({ title: e.target.value || undefined })} placeholder="Automático" maxLength={80} className={field} /></label>
+        {story.template === "accesible" && <div className="flex flex-wrap gap-1">{ACCESIBLE_TITLES.map((t) => <button key={t} type="button" onClick={() => patch({ title: t })} className="rounded-full border border-ink/20 px-2 py-1 text-[11px]">{t}</button>)}<button type="button" onClick={() => patch({ title: undefined })} className="rounded-full border border-ink/20 px-2 py-1 text-[11px]">«DESDE» automático</button></div>}
+        <label className="block text-xs">Subtítulo<input value={o.subtitle ?? ""} onChange={(e) => patch({ subtitle: e.target.value || undefined })} placeholder="Automático" maxLength={160} className={field} /></label>
+        <label className="block text-xs">Etiqueta superior<input value={o.eyebrow ?? ""} onChange={(e) => patch({ eyebrow: e.target.value || undefined })} placeholder="NUEVO INGRESO" maxLength={60} className={field} /></label>
+        <label className="block text-xs">Llamado a la acción<input value={o.cta ?? ""} onChange={(e) => patch({ cta: e.target.value || undefined })} placeholder="Automático" maxLength={120} className={field} /></label>
+      </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-semibold">Precio</legend>
+        <label className="block text-xs">Precio a mano (solo visual)<input value={o.priceText ?? ""} onChange={(e) => patch({ priceText: e.target.value || undefined })} placeholder="Del catálogo" maxLength={40} className={field} /></label>
+        {edits.includes(story.uid) && <p className="rounded-md bg-gold/25 p-2 text-xs font-semibold" role="status">Modificación visual: no coincide con el catálogo. La ficha no cambia; se pide confirmación al exportar.</p>}
+        {range("Tamaño del precio", "priceScale", 0.6, 1.6, 0.05, 1)}
+      </fieldset>
+      {(story.template === "estado" || story.template === "premium") && (
+        <label className="block text-xs font-semibold">Sello<select value={o.stamp ?? ""} onChange={(e) => patch({ stamp: (e.target.value || null) as StoryOverrides["stamp"], ...(e.target.value ? {} : {}) })} className={field}><option value="">Sin sello</option><option value="vendido">Vendido</option><option value="reservado">Reservado</option><option value="agotado">Agotado</option></select></label>
+      )}
+      {story.template === "nuevos" && <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={o.variant === "proximamente"} onChange={(e) => patch({ variant: e.target.checked ? "proximamente" : null })} className="size-4 accent-emerald" />Variante «Próximamente» (en camino)</label>}
+      <fieldset className="grid grid-cols-2 gap-x-2">
+        <legend className="text-xs font-semibold">Mostrar</legend>
+        {check("Logo", "showLogo")}{check("Web", "showWeb")}{check("Calificación", "showGrade")}{check("Colección", "showSet")}{check("Idioma", "showLanguage")}{check("Precio", "showPrice", story.template !== "estado")}{check("Instagram", "showInstagram")}{story.template === "estado" && check("«Seguinos…»", "followLine")}
+      </fieldset>
+      {firstItem && (
+        <fieldset className="space-y-1">
+          <legend className="text-xs font-semibold">Foto de {firstItem.characterName ?? firstItem.title}</legend>
+          {photos[firstItem.key] && "note" in photos[firstItem.key] && <p className="text-xs text-ink/70">{(photos[firstItem.key] as PreparedPhoto).note}</p>}
+          <label className="block text-xs">Reemplazar solo para las historias<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => replacePhoto(firstItem.key, e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs" /></label>
+          {overridePhotos[firstItem.key] && (
+            <>
+              <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={overridePhotos[firstItem.key].authorized} onChange={(e) => setOverridePhotos((x) => ({ ...x, [firstItem.key]: { ...x[firstItem.key], authorized: e.target.checked } }))} className="size-4 accent-emerald" />Tengo permiso de uso comercial de esta foto</label>
+              <button type="button" onClick={() => setOverridePhotos((x) => { const n = { ...x }; delete n[firstItem.key]; return n; })} className="text-xs underline">Volver a la foto del producto</button>
+            </>
+          )}
+        </fieldset>
+      )}
+      <div className="flex flex-wrap gap-2 border-t border-ink/10 pt-3">
+        <button type="button" onClick={resetDesign} className={btnLine}>Restablecer diseño</button>
+        <button type="button" onClick={applyToAll} className={btnLine}>Aplicar ajustes a todas</button>
+      </div>
+      <fieldset className="space-y-2 border-t border-ink/10 pt-3">
+        <legend className="text-xs font-semibold">Campaña</legend>
+        <label className="block text-xs">Instagram (sin @)<input value={settings.instagram} onChange={(e) => setSettings({ ...settings, instagram: e.target.value.replace(/^@/, "") })} placeholder="Vacío = no se imprime" maxLength={30} className={field} /></label>
+        <button type="button" onClick={saveInstagram} disabled={busy !== null} className="text-xs font-semibold underline">Guardar como predeterminado</button>
+        <label className="block text-xs">Web<input value={settings.web} onChange={(e) => setSettings({ ...settings, web: e.target.value })} maxLength={60} className={field} /></label>
+      </fieldset>
+    </section>
+  );
+
+  const exportBar = (
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" onClick={() => download([current], false)} disabled={!story || busy !== null} className={`${btnMain} max-sm:flex-1 max-sm:min-h-12 max-sm:text-base`} data-testid="descargar-actual">Descargar PNG</button>
+      <button type="button" onClick={() => setCurrent((x) => Math.min(stories.length - 1, x + 1))} disabled={current >= stories.length - 1} className={`${btnLine} sm:hidden max-sm:flex-1 max-sm:min-h-12 max-sm:text-base`}>Siguiente →</button>
+      <button type="button" onClick={() => download(stories.map((_, i) => i), true)} disabled={!stories.length || busy !== null} className={btnGold} data-testid="descargar-todas">Descargar todas (ZIP)</button>
+      <button type="button" onClick={() => download([...selected].map((uid) => stories.findIndex((s) => s.uid === uid)).filter((i) => i >= 0).sort((a, b) => a - b), true)} disabled={!selected.size || busy !== null} className={btnLine}>Solo seleccionadas ({selected.size})</button>
+      <button type="button" onClick={() => share([current])} disabled={!story || busy !== null} className={btnLine}>Compartir</button>
+    </div>
+  );
+
+  return (
+    <div data-testid="generador-historias">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow text-emerald">Marketing y contenido</p>
+          <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Historias de Instagram</h1>
+          <p className="mt-1 max-w-2xl text-sm text-ink/75">Elegí productos, generá la campaña, revisá y descargá en PNG 1080×1920. Se publican a mano en Instagram: nada se publica solo.</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs font-semibold">Nombre de la campaña<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={`${field} w-56`} /></label>
+          <button type="button" onClick={save} disabled={busy !== null} className={btnMain} data-testid="guardar-campana">{busy === "guardar" ? "Guardando…" : "Guardar borrador"}</button>
+          <button type="button" onClick={duplicate} disabled={busy !== null || !campaignId} className={btnLine}>Duplicar campaña</button>
+        </div>
+      </div>
+
+      {props.missing > 0 && <p role="alert" className="mt-3 rounded-lg bg-vermilion/10 p-3 text-sm font-semibold text-vermilion">{props.missing} producto(s) de esta campaña ya no existen o no se pueden mostrar; se quitaron de las historias.</p>}
+      {stale && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-gold bg-gold/20 p-3 text-sm" data-testid="precios-desactualizados">
+          <p className="font-semibold">Cambiaron {stale.fxChanged ? "la cotización" : ""}{stale.fxChanged && stale.changed.length ? " y " : ""}{stale.changed.length ? `${stale.changed.length} precio(s)` : ""} desde que se armó la campaña.</p>
+          <button type="button" onClick={refreshPrices} disabled={busy !== null} className={btnMain}>Actualizar precios</button>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={acceptStale} onChange={(e) => setAcceptStale(e.target.checked)} className="size-4 accent-emerald" />Exportar con los precios guardados</label>
+        </div>
+      )}
+      {drafts > 0 && <p className="mt-3 rounded-lg border border-vermilion/40 bg-vermilion/10 p-3 text-sm" role="status" data-testid="aviso-fotos"><strong>Exportación definitiva bloqueada en {drafts} {drafts === 1 ? "historia" : "historias"}:</strong> usan fotos sin permiso de uso (referencias privadas de proveedor). Podés diseñarlas y revisarlas; se descargan con la marca «BORRADOR – FOTO NO AUTORIZADA». Para la versión definitiva, cargá una foto propia o confirmá el permiso.</p>}
+      {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-3 rounded-lg p-3 text-sm ${message.kind === "error" ? "bg-vermilion/10 font-semibold text-vermilion" : message.kind === "ok" ? "bg-emerald/10" : "bg-gold/20"}`}>{message.text}</p>}
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
+        <div className="order-2 space-y-4 lg:order-1">
+          {generatePanel}
+          <button type="button" onClick={() => setMobilePanel((x) => (x === "productos" ? null : "productos"))} aria-expanded={mobilePanel === "productos"} className={`${btnLine} w-full lg:hidden`}>Productos ({items.length}) {mobilePanel === "productos" ? "▲" : "▼"}</button>
+          <div className={mobilePanel === "productos" ? "" : "max-lg:hidden"}>{productsPanel}</div>
+        </div>
+
+        <div className="order-1 min-w-0 lg:order-2">
+          {story ? (
+            <div className="rounded-xl bg-ink p-3 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-paper">
+                <p className="text-sm"><span className="font-semibold">{templateInfo(story.template).name}</span> · <span className="font-mono text-xs text-paper/75">{fileNames[current]}</span></p>
+                <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} className="size-4 accent-gold" />Zonas seguras y stickers</label>
+              </div>
+              <div className="mt-3 flex items-center justify-center gap-2">
+                <button type="button" onClick={() => setCurrent((x) => Math.max(0, x - 1))} disabled={current === 0} aria-label="Historia anterior" className="hidden size-11 shrink-0 rounded-full bg-paper/10 text-paper disabled:opacity-30 sm:block">←</button>
+                <div className="relative w-full max-w-[min(100%,calc((100dvh-15rem)*0.5625))] overflow-hidden rounded-[1.4rem] shadow-2xl ring-1 ring-paper/20" style={{ aspectRatio: "9 / 16" }} data-testid="vista-historia">
+                  {fontsOk ? renderStory(story, { guides, className: "absolute inset-0 h-full w-full" }) : <div className="grid h-full place-items-center text-sm text-paper/70">Cargando fuentes…</div>}
+                </div>
+                <button type="button" onClick={() => setCurrent((x) => Math.min(stories.length - 1, x + 1))} disabled={current >= stories.length - 1} aria-label="Historia siguiente" className="hidden size-11 shrink-0 rounded-full bg-paper/10 text-paper disabled:opacity-30 sm:block">→</button>
+              </div>
+              {waiting > 0 && <p className="mt-2 text-center text-xs text-paper/75" role="status">Preparando {waiting} foto(s) en el navegador…</p>}
+              <div className="mt-3">{exportBar}</div>
+            </div>
+          ) : (
+            <div className="grid min-h-[50vh] place-items-center rounded-xl border border-dashed border-ink/30 bg-white p-6 text-center">
+              <div>
+                <p className="text-lg font-semibold">Todavía no hay historias</p>
+                <p className="mt-1 text-sm text-ink/70">Sumá productos y tocá «Generar campaña de historias» o elegí una plantilla.</p>
+              </div>
+            </div>
+          )}
+
+          {stories.length > 0 && (
+            <section aria-labelledby="h-secuencia" className="mt-4">
+              <h2 id="h-secuencia" className="text-sm font-semibold">Secuencia ({stories.length})</h2>
+              <div ref={stripRef} className="mt-2 flex gap-3 overflow-x-auto pb-3" data-testid="secuencia">
+                {stories.map((s, index) => (
+                  <div key={s.uid} className={`w-28 shrink-0 rounded-lg p-1 ${index === current ? "bg-emerald" : "bg-ink/5"}`}>
+                    <button type="button" onClick={() => setCurrent(index)} aria-label={`Ver historia ${index + 1}: ${fileNames[index]}`} aria-current={index === current} className="block w-full overflow-hidden rounded-md" style={{ aspectRatio: "9 / 16" }}>
+                      {fontsOk && renderStory(s, { guides: false, exportId: true, className: "h-full w-full" })}
+                    </button>
+                    <div className={`mt-1 flex items-center justify-between text-[11px] ${index === current ? "text-paper" : ""}`}>
+                      <label className="flex items-center gap-1"><input type="checkbox" checked={selected.has(s.uid)} onChange={(e) => setSelected((x) => { const n = new Set(x); if (e.target.checked) n.add(s.uid); else n.delete(s.uid); return n; })} className="size-3.5" aria-label={`Seleccionar historia ${index + 1}`} />{String(index + 1).padStart(2, "0")}</label>
+                      {isDraft(s) && <span className="rounded bg-vermilion px-1 text-[10px] font-bold text-white">BORR.</span>}
+                    </div>
+                    <div className={`mt-0.5 flex justify-between text-xs ${index === current ? "text-paper" : "text-ink/70"}`}>
+                      <button type="button" onClick={() => move(index, index - 1)} disabled={index === 0} aria-label={`Mover historia ${index + 1} antes`} className="size-7 disabled:opacity-30">◀</button>
+                      <button type="button" onClick={() => regenerate(index)} aria-label={`Regenerar historia ${index + 1}`} title="Regenerar (vuelve al diseño automático)" className="size-7">↻</button>
+                      <button type="button" onClick={() => duplicateStory(index)} aria-label={`Duplicar historia ${index + 1}`} className="size-7">⧉</button>
+                      <button type="button" onClick={() => removeStory(index)} aria-label={`Quitar historia ${index + 1}`} className="size-7">×</button>
+                      <button type="button" onClick={() => move(index, index + 1)} disabled={index === stories.length - 1} aria-label={`Mover historia ${index + 1} después`} className="size-7 disabled:opacity-30">▶</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <div className="order-3">
+          {story && <button type="button" onClick={() => setMobilePanel((x) => (x === "opciones" ? null : "opciones"))} aria-expanded={mobilePanel === "opciones"} className={`${btnLine} w-full lg:hidden`}>Opciones de la historia {mobilePanel === "opciones" ? "▲" : "▼"}</button>}
+          <div className={mobilePanel === "opciones" ? "mt-2" : "max-lg:hidden"}>{optionsPanel}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
