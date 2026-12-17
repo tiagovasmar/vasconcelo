@@ -35,6 +35,8 @@ export function aleatoriedad(p: Pick<Product, "kind">): string {
       return "La carta de ilustración especial es una de varias posibles, al azar; el marco y el sobre son fijos y las cartas del sobre son aleatorias.";
     case "accessory":
       return "Son protectores para cartas: no incluyen cartas y no hay nada aleatorio.";
+    case "single":
+      return "Es una carta individual: se vende exactamente el ejemplar de la ficha, sin nada aleatorio.";
   }
 }
 

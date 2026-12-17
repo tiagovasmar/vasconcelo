@@ -13,7 +13,7 @@ const LanguageSchema = z.enum(languages);
 const ProductLanguageSchema = z.enum([...languages, "na"]);
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "fecha AAAA-MM-DD");
-export const productKinds = ["booster", "pack", "box", "bundle", "kit", "special-box", "illustration-set", "accessory"] as const;
+export const productKinds = ["booster", "pack", "box", "bundle", "kit", "special-box", "illustration-set", "accessory", "single"] as const;
 export type ProductKind = (typeof productKinds)[number];
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "id en minúsculas, números y guiones");
 
@@ -237,5 +237,5 @@ export type Catalog = {
 };
 
 /** Valor del filtro `formato` en la URL para cada formato. */
-export const kindSlug = { booster: "sobre", pack: "pack", box: "caja", bundle: "bundle", kit: "kit", "special-box": "especial", "illustration-set": "ilustraciones", accessory: "accesorios" } as const satisfies Record<ProductKind, string>;
+export const kindSlug = { booster: "sobre", pack: "pack", box: "caja", bundle: "bundle", kit: "kit", "special-box": "especial", "illustration-set": "ilustraciones", accessory: "accesorios", single: "singles" } as const satisfies Record<ProductKind, string>;
 export type RarityReview = z.infer<typeof RarityReviewSchema>;

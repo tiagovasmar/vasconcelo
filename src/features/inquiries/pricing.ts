@@ -49,6 +49,8 @@ export function evaluateCart(items: CartItemInput[], products: Product[], combo:
     if (p?.retired) return { productId: p.id, requestedQuantity: it.quantity, status: "retired", maxQuantity: 0, product: p };
     if (!p || !p.active) return { productId: it.productId, requestedQuantity: it.quantity, status: "unavailable", maxQuantity: 0 };
     // Encargo: no se usa ningún precio ni stock del producto; el importe y la disponibilidad se cotizan con la tienda.
+    // Un single es un ejemplar único: no se encarga (si no está disponible, no hay otro igual que conseguir).
+    if (it.mode === "encargo" && p.kind === "single") return { productId: it.productId, requestedQuantity: it.quantity, status: "unavailable", maxQuantity: 0 };
     if (it.mode === "encargo") return { productId: p.id, requestedQuantity: it.quantity, status: "encargo", maxQuantity: ENCARGO_MAX, product: p };
     // Sin precio (o con cantidad desconocida) no hay importe confiable: pendiente. Con precio y sin stock: «sin stock» (más abajo).
     if (p.priceMinor === null || p.stockQuantity === null) return { productId: p.id, requestedQuantity: it.quantity, status: "pending_commercial", maxQuantity: 0, product: p };

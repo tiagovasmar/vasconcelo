@@ -5,7 +5,7 @@ import { publicUpcoming, upcomingArrivalLabel } from "@/features/importaciones/p
 import type { Metadata } from "next";
 import Link from "next/link";
 import { catalogHref, gameLabel } from "@/content/games";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CardGallery, type CardGroup } from "@/components/card-gallery";
 import { Pokemon151Comparison } from "@/components/pokemon-151-comparison";
 import { chinese151Cards, pokemon151Versions } from "@/content/real/pokemon-151-versions";
@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: "Producto no encontrado" };
 }
 
-const theWord = { booster: "del sobre", pack: "del pack", box: "de la caja", bundle: "del bundle", kit: "del kit", "special-box": "de la caja especial", "illustration-set": "del set", accessory: "del producto" } as const;
+const theWord = { booster: "del sobre", pack: "del pack", box: "de la caja", bundle: "del bundle", kit: "del kit", "special-box": "de la caja especial", "illustration-set": "del set", accessory: "del producto", single: "de la carta" } as const;
 const date = (iso: string) => new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z"));
 const detalles = "mt-3 border border-ink/25 bg-white/60";
 const resumenDetalles = "flex min-h-12 cursor-pointer items-center justify-between px-4 text-sm font-bold";
@@ -66,6 +66,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     product = (await listAllProducts()).find((p) => p.slug === slug && !p.retired);
     preview = Boolean(product);
   }
+  // Las cartas individuales tienen su ficha propia (zoom, certificación, sin garantías de caja). Los enlaces del carrito siguen funcionando.
+  const single = product?.kind === "single" ? product : !product ? (await listAllProducts()).find((x) => x.kind === "single" && x.slug === slug) : undefined;
+  if (single) redirect(`/singles/${single.slug}`);
   if (!product) {
     const retirado = getRetiredProductBySlug(slug);
     if (retirado) return <Retirado title={retirado.title} reason={retirado.retired!.reason} />;

@@ -118,6 +118,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             actions={<>
               {p.managedImport && !archived && p.status === "borrador" && <Link href={`/admin/compras/${p.id}#stock-propio`} className="min-h-9 content-center text-sm font-semibold underline">Asignar stock</Link>}
               {p.managedImport && !archived && p.stage !== "finalizada" && <Link href={`/admin/compras/${p.id}#operaciones`} className="min-h-9 content-center text-sm font-semibold underline">Recibir o reservar</Link>}
+              {!archived && <Link href={`/admin/singles?vista=crear-compras&compra=${encodeURIComponent(p.id)}`} prefetch={false} className="min-h-9 content-center text-sm font-semibold underline">Crear publicaciones con IA</Link>}
               <AdminPurchaseDelete purchaseId={p.id} archived={archived} mode={modes.get(p.id)} deps={deps.get(p.id) ?? []} compact />
             </>} />)}
         </ul>
