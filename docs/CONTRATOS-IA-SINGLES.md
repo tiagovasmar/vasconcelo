@@ -71,3 +71,10 @@ Solo con ediciones chicas (Edit), nunca reescribiendo el archivo:
 - `src/components/admin-order-assignments.tsx`, `src/features/importaciones/order-assignments.ts`: A2 exclusivo.
 - `src/components/purchase-form.tsx`, `purchase-photos.tsx`, `src/features/costos/service.ts`, `src/features/importaciones/fotos.ts`, `src/lib/taobao-fee.ts`, `src/app/api/admin/compras/fotos/*`: A1 exclusivo.
 - Configuración (porcentaje Taobao predeterminado): A1, en `admin_settings` con la clave `compras.taobao_fee_bps`.
+
+## 7. Agente 4 · Historias de Instagram (agregado el 16/12/2026)
+
+- Rama `feature/ia-historias`, worktree `../wt-ia-historias`. Código en `src/features/marketing/**`, `src/components/marketing/**`, `/admin/marketing/**`; tabla `marketing_campaigns` en `src/db/schema-marketing.ts`, migración `0040_marketing_historias`.
+- A3 expone `listSinglesForStories(db, ids?)` en `src/features/singles/para-historias.ts` con SOLO datos públicos (`StorySingle`: nombre, carta, número, colección, rareza, idioma, certificadora, grado, estado, `priceUsdMinor`, `imageSrc`, `imageIsSupplierReference`, `imageAuthorized`). Nunca costos, proveedor, referencias ni clientes.
+- A3 enlaza desde Singles a `/admin/marketing/historias?singles=id1,id2`; catálogo: `?productos=…`.
+- Render determinístico (SVG/canvas en el navegador), sin IA generativa: generar historias no consume créditos. Exportación definitiva solo con fotos autorizadas.
