@@ -1,6 +1,14 @@
 # Estado del proyecto
 
-> **17/12/2026 — Singles desde Excel con precio sugerido:** pestaña «Cargar desde Excel» en Singles (plantilla, texto para ChatGPT, revisión en verde, amarillo y rojo, e importación como compra con artículos internos y singles sin precio de venta). La planilla y la ficha muestran el sugerido con un botón «Usar». Migración `0041` **sin aplicar en Supabase**. Detalle en [SINGLES-E-HISTORIAS.md](SINGLES-E-HISTORIAS.md). Probado: `tsc`, `eslint`, vitest 103/103 (singles-excel, singles, compras-fotos, costos, esquema, yen/Miami, historias) y vista local con datos ficticios en escritorio y celular (`.local/capturas-excel/`). Sin push ni publicación.
+> **17/12/2026 (2) — PUBLICADO en https://vasconcelo.shop (commit `e2746cb`, pedido del dueño «Sí, publicá todo»): rama `feature/compras-ia-singles` completa.** Incluye compras con IA, asignación de compras a pedidos, singles (con la sección pública `/singles`), historias de Instagram, «En camino» y marcos rojo/verde en pedidos mayoristas, y la carga de singles desde Excel.
+> - Respaldo previo verificado: `backups/tienda-20261217-042510` (base completa y 34 fotos).
+> - Migraciones `0037`–`0041` aplicadas en Supabase con `npm run db:migrate`: quedan 42 registradas. Las 7 tablas nuevas tienen RLS y ningún permiso para `anon`; existe `single_units.suggested_price_usd_minor`. Antes y después: 31 ventas, 39 consultas y 20 compras.
+> - `main` avanzó de `e1b6950` a `e2746cb` (avance rápido). Netlify desplegó en unos 2 minutos.
+> - Antes de publicar: `next build` completo (con la base local encendida: el prerenderizado la necesita), `tsc`, `eslint` y la suite completa 1108/1108 y 1 omitida (7 archivos se cortaron por tiempo con el build en paralelo y repetidos dieron 183/183).
+> - Verificado sin sesión: inicio, sellados, mayorista directo, carrito, `/singles` y `/api/health` dan 200; `/admin/...` redirige a ingresar y la plantilla de Excel da 401.
+> - El Excel real del dueño (`Cartas_Taobao.xlsx`, 23 cartas) se probó solo en la vista local con base descartable: **no se cargó en producción**.
+
+> **17/12/2026 — Singles desde Excel con precio sugerido:** pestaña «Cargar desde Excel» en Singles (plantilla, texto para ChatGPT, revisión en verde, amarillo y rojo, e importación como compra con artículos internos y singles sin precio de venta). La planilla y la ficha muestran el sugerido con un botón «Usar». Migración `0041` aplicada en Supabase (ver entrada (2)). Detalle en [SINGLES-E-HISTORIAS.md](SINGLES-E-HISTORIAS.md). Probado: `tsc`, `eslint`, vitest 103/103 (singles-excel, singles, compras-fotos, costos, esquema, yen/Miami, historias) y vista local con datos ficticios en escritorio y celular (`.local/capturas-excel/`). Sin push ni publicación.
 
 > **17/12/2026 — Pedidos mayoristas:** grupo plegable «En camino» arriba de la lista y marcos rojo/verde en «Compras asignadas» ([PEDIDOS.md](PEDIDOS.md), última sección). Probado: `tsc`, `eslint`, vitest 29/29 (estado-mayorista, entregas y despachos, plazo) y vista local con datos ficticios en escritorio y celular. Sin push ni publicación.
 
