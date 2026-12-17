@@ -11,7 +11,7 @@ import { confirmPayment, uploadReceipt } from "@/features/pedidos/pagos";
 import { createShipment, createWholesaleDispatch, listShipments, setShipmentItem, shippableLines, updateShipmentCosts, updateShipmentCustomsPayment } from "@/features/pedidos/envios";
 import { spendingReport } from "@/features/contabilidad/spending";
 import { listWholesaleLineChecks, saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
-import { balanceTab, logisticsLabel, wholesaleOrderTotal } from "@/features/pedidos/estado-mayorista";
+import { balanceTab, logisticsLabel, travelingToArgentina, wholesaleOrderTotal } from "@/features/pedidos/estado-mayorista";
 import type { ReceiptStore } from "@/server/receipt-store";
 
 /** Pestañas por saldo del cliente y etiqueta de logística de los pedidos mayoristas, sobre PostgreSQL real. */
@@ -173,5 +173,21 @@ describe("etiqueta de logística", () => {
     const after = (await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, ref)))[0];
     expect(after.stage).toBe(before.stage);
     expect((await state(ref)).saldo).toBe("pendientes");
+  });
+});
+
+describe("travelingToArgentina (grupo «En camino» de la lista, 17/12/2026)", () => {
+  const trip = (o: Partial<{ leg: string; status: string; transitAt: number | null }>) => ({ leg: "argentina", status: "preparando", transitAt: null, ...o });
+  it("entra el pedido cuyo despacho a Argentina ya salió y no llegó", () => {
+    expect(travelingToArgentina([trip({ transitAt: 1 })])).toBe(true);
+    expect(travelingToArgentina([trip({ status: "en_transito" })])).toBe(true);
+    expect(travelingToArgentina([trip({}), trip({ status: "enviado_proveedor", transitAt: 5 })])).toBe(true);
+  });
+  it("no entran los que no salieron, los que llegaron ni el tramo a Miami", () => {
+    expect(travelingToArgentina([])).toBe(false);
+    expect(travelingToArgentina([trip({})])).toBe(false);
+    expect(travelingToArgentina([trip({ status: "recibido_argentina", transitAt: 1 })])).toBe(false);
+    expect(travelingToArgentina([trip({ status: "pendiente_revision", transitAt: 1 })])).toBe(false);
+    expect(travelingToArgentina([trip({ leg: "miami", status: "enviado_proveedor", transitAt: 1 })])).toBe(false);
   });
 });

@@ -192,3 +192,8 @@ Rama `feature/pedidos-entregas-y-pagos` (desde `origin/main`), local, sin push n
 - Para mayoristas, el formulario anterior «Registrar una entrega» queda oculto. Ese formulario exigía que las unidades hubieran llegado y el pago completo, y movía la etapa. Encargos y compras de stock lo conservan.
 
 Pruebas: `tests/pedidos-plazo-entregas.test.ts`. Capturas en `docs/capturas/pedidos-entregas-pagos/`.
+
+## Grupo «En camino» y marcos de asignación (17/12/2026)
+
+- **Lista mayorista:** los pedidos activos con un despacho del tramo a Argentina que ya salió (fecha de salida o estado «en tránsito») y todavía no llegó (ni «Recibido en Argentina» ni «En Argentina · por revisar») van al grupo **«En camino»**, arriba de todo. Es la misma condición con la que el despacho muestra «Salió hacia Argentina» (`travelingToArgentina` en `src/features/pedidos/estado-mayorista.ts`). El grupo arranca **plegado** y se despliega con su encabezado o con el enlace «En camino (N)». Solo ordena la lista: no cambia etapa, pagos, entrega ni stock. Con un filtro de saldo (`?saldo=activos`) no se separa.
+- **Compras asignadas (detalle del pedido):** cada producto lleva marco **rojo** si faltan unidades por asignar y **verde** si está completo.

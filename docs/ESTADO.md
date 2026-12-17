@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+> **17/12/2026 — Pedidos mayoristas:** grupo plegable «En camino» arriba de la lista y marcos rojo/verde en «Compras asignadas» ([PEDIDOS.md](PEDIDOS.md), última sección). Probado: `tsc`, `eslint`, vitest 29/29 (estado-mayorista, entregas y despachos, plazo) y vista local con datos ficticios en escritorio y celular. Sin push ni publicación.
+
 > **17/12/2026 — Compras con IA, asignación a pedidos, singles e historias de Instagram (rama `feature/compras-ia-singles`; local, SIN push ni publicación).** Detalle en [SINGLES-E-HISTORIAS.md](SINGLES-E-HISTORIAS.md).
 > - Lo integraron 4 agentes y Codex; la última tanda de correcciones está en el commit `4e603af`.
 > - Migraciones `0037`–`0040` **sin aplicar en Supabase**. Son tablas nuevas, con RLS.

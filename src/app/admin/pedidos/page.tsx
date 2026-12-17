@@ -16,10 +16,11 @@ import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
-import { fullyPaidAt, isFullyPaid, LOGISTICS_LABEL, preparedAndPaid, preparedAndPaidText, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
+import { fullyPaidAt, isFullyPaid, LOGISTICS_LABEL, preparedAndPaid, preparedAndPaidText, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, IN_TRANSIT_HINT, IN_TRANSIT_LABEL, travelingToArgentina, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
 import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
 import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
 import { AdminOrderPrepared } from "@/components/admin-order-prepared";
+import { AdminCollapsibleRows } from "@/components/admin-collapsible-rows";
 import { boughtProgress } from "@/features/pedidos/wholesale-line-checks";
 
 export const dynamic = "force-dynamic";
@@ -82,62 +83,19 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const lineChecks = await wholesaleLineOrderStatus(db, previewLines.map(line => ({ id: line.id, quantity: line.quantity })));
   const dispatches = await orderDispatchLinks(db, wholesaleIds);
   const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
+  // «En camino»: los activos cuyo despacho a Argentina ya salió y no llegó van a un grupo plegable arriba de todo (solo con la vista completa).
+  const inTransit = wholesaleList && !selectedBalance ? byBalance.activos.filter((r) => travelingToArgentina(dispatches.get(r.reference) ?? [])) : [];
+  if (inTransit.length) {
+    const moved = new Set(inTransit.map((r) => r.reference));
+    const active = groups.find((g) => g.balance === "activos");
+    if (active) active.rows = active.rows.filter((r) => !moved.has(r.reference));
+  }
   const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const allBalancesHref = () => {
     const params = new URLSearchParams({ tipo: "mayorista", ...(search ? { q: search } : {}), ...(stage ? { etapa: stage } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
     return `/admin/pedidos?${params}`;
   };
-  return (
-    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
-      <p className="eyebrow text-emerald">Panel del dueño</p>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos y encargos"}</h1>
-        {kind === "mayorista" && <div className="flex flex-wrap gap-2">
-          {!archived && <Link href="/admin/mayoristas/solicitud-de-pedido" className="inline-flex min-h-11 items-center rounded-md border border-emerald px-4 text-sm font-bold text-emerald">Solicitud de pedido</Link>}
-          <Link href="/admin/pedidos/nuevo-mayorista" className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-paper">Nuevo pedido mayorista</Link>
-          {!archived && <Link href="/admin/compras?vista=despachos&clientes=1#despacho-mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/30 px-4 text-sm font-semibold">Agrupar en un despacho</Link>}
-        </div>}
-      </div>
-      <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná los pedidos aprobados y los que cargaste manualmente." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al aprobar una solicitud mayorista o desde el detalle de cualquier consulta."}</p>
-      <p className="mt-3 text-sm"><Link href={archived ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos?tipo=mayorista&eliminados=1"} className="font-semibold underline">{archived ? "Volver a pedidos mayoristas" : "Ver pedidos mayoristas eliminados"}</Link></p>
-      {archived && <p className="mt-2 text-sm text-ink/75">Eliminados de la lista principal. Se conservan sus pagos, ventas y seguimiento. Podés restaurarlos.</p>}
-      {pending && <p className="mt-3 text-sm"><strong>{pending === "retiro" ? "Listos para retirar" : "Comprobantes por revisar"}</strong> · <Link href={kind ? `/admin/pedidos?tipo=${kind}` : "/admin/pedidos"} className="underline">Quitar filtro</Link></p>}
-      {kind === "mayorista" && (
-        <form className="mt-4 flex flex-wrap items-end gap-3" action="/admin/pedidos">
-          <input type="hidden" name="tipo" value="mayorista" />
-          {archived && <input type="hidden" name="eliminados" value="1" />}
-          {pending && <input type="hidden" name="pendiente" value={pending} />}
-          {selectedBalance && <input type="hidden" name="saldo" value={selectedBalance} />}
-          <label className="grid min-w-0 max-w-full gap-1 text-sm">Cliente, teléfono, referencia o guía
-            <input name="q" defaultValue={search} maxLength={100} className="min-h-11 min-w-0 rounded-md border border-ink/40 bg-white px-3" />
-          </label>
-          <button className="min-h-11 rounded-md bg-ink px-4 text-sm font-semibold text-paper">Filtrar</button>
-          {(search || stage) && <Link href={archived ? "/admin/pedidos?tipo=mayorista&eliminados=1" : "/admin/pedidos?tipo=mayorista"} className="self-center text-sm underline">Limpiar filtros</Link>}
-        </form>
-      )}
-      {wholesaleList && (selectedBalance || rowCount > 0) && (
-        <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Saldo del cliente">
-          {selectedBalance ? <Link href={allBalancesHref()} className="font-semibold underline">Ver activos y finalizados</Link>
-            : groups.map(({ balance: value }) => value && (
-              <a key={value} href={`#saldo-${value}`} data-testid={`saldo-${value}`} className="font-semibold underline">{SECTION_LABEL[value]} ({byBalance[value].length})</a>
-            ))}
-        </nav>
-      )}
-      <p role="status" className="mt-4 text-sm text-ink/70" data-testid="pedidos-cantidad">{rowCount} {rowCount === 1 ? "pedido" : "pedidos"}</p>
-      {rowCount === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">{search || stage || pending ? "No encontramos pedidos con esos filtros." : archived ? "No hay pedidos mayoristas eliminados." : kind === "mayorista" ? "Todavía no hay pedidos mayoristas. Podés cargar el primero con «Nuevo pedido mayorista»." : <>Todavía no hay pedidos con seguimiento. Abrí uno desde <Link href="/admin/consultas" className="underline">Consultas</Link>.</>}</p>
-      ) : (
-        <div className="mt-3 overflow-x-auto rounded-xl border border-ink/15 bg-white">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
-            {groups.map(({ balance, rows }) => <tbody key={balance ?? "todos"} aria-labelledby={balance ? `saldo-${balance}` : undefined}>
-              {balance && balance !== "activos" && <tr aria-hidden><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr>}
-              {balance && <tr><th scope="rowgroup" colSpan={6} id={`saldo-${balance}`} data-testid={`grupo-${balance}`} className={`scroll-mt-4 border-t-2 px-3 py-3 text-left font-semibold ${balance === "finalizados" ? "border-emerald bg-emerald/15 uppercase tracking-wide text-emerald" : balance === "cancelados" ? "border-vermilion/40 bg-vermilion/5" : "border-ink/25 bg-paper-2"}`}>
-                {SECTION_LABEL[balance]} ({rows.length})
-                <span className="ml-2 text-xs font-normal normal-case tracking-normal text-ink/75">{SECTION_HINT[balance]}</span>
-              </th></tr>}
-              {balance && rows.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-ink/70">No hay pedidos en este grupo.</td></tr>}
-              {rows.map((r) => {
+  const renderRow = (r: (typeof allRows)[number]) => {
                 const wholesale = r.kind === "mayorista";
                 const preview = linesByOrder.get(r.reference) ?? [];
                 const bought = boughtProgress(preview.flatMap(line => lineChecks.get(line.id) ?? []));
@@ -227,7 +185,61 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                   </td>
                 </tr>
                 );
-              })}
+  };
+  return (
+    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
+      <p className="eyebrow text-emerald">Panel del dueño</p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{kind === "mayorista" ? "Pedidos mayoristas" : "Pedidos y encargos"}</h1>
+        {kind === "mayorista" && <div className="flex flex-wrap gap-2">
+          {!archived && <Link href="/admin/mayoristas/solicitud-de-pedido" className="inline-flex min-h-11 items-center rounded-md border border-emerald px-4 text-sm font-bold text-emerald">Solicitud de pedido</Link>}
+          <Link href="/admin/pedidos/nuevo-mayorista" className="inline-flex min-h-11 items-center rounded-md bg-emerald px-4 text-sm font-semibold text-paper">Nuevo pedido mayorista</Link>
+          {!archived && <Link href="/admin/compras?vista=despachos&clientes=1#despacho-mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/30 px-4 text-sm font-semibold">Agrupar en un despacho</Link>}
+        </div>}
+      </div>
+      <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná los pedidos aprobados y los que cargaste manualmente." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al aprobar una solicitud mayorista o desde el detalle de cualquier consulta."}</p>
+      <p className="mt-3 text-sm"><Link href={archived ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos?tipo=mayorista&eliminados=1"} className="font-semibold underline">{archived ? "Volver a pedidos mayoristas" : "Ver pedidos mayoristas eliminados"}</Link></p>
+      {archived && <p className="mt-2 text-sm text-ink/75">Eliminados de la lista principal. Se conservan sus pagos, ventas y seguimiento. Podés restaurarlos.</p>}
+      {pending && <p className="mt-3 text-sm"><strong>{pending === "retiro" ? "Listos para retirar" : "Comprobantes por revisar"}</strong> · <Link href={kind ? `/admin/pedidos?tipo=${kind}` : "/admin/pedidos"} className="underline">Quitar filtro</Link></p>}
+      {kind === "mayorista" && (
+        <form className="mt-4 flex flex-wrap items-end gap-3" action="/admin/pedidos">
+          <input type="hidden" name="tipo" value="mayorista" />
+          {archived && <input type="hidden" name="eliminados" value="1" />}
+          {pending && <input type="hidden" name="pendiente" value={pending} />}
+          {selectedBalance && <input type="hidden" name="saldo" value={selectedBalance} />}
+          <label className="grid min-w-0 max-w-full gap-1 text-sm">Cliente, teléfono, referencia o guía
+            <input name="q" defaultValue={search} maxLength={100} className="min-h-11 min-w-0 rounded-md border border-ink/40 bg-white px-3" />
+          </label>
+          <button className="min-h-11 rounded-md bg-ink px-4 text-sm font-semibold text-paper">Filtrar</button>
+          {(search || stage) && <Link href={archived ? "/admin/pedidos?tipo=mayorista&eliminados=1" : "/admin/pedidos?tipo=mayorista"} className="self-center text-sm underline">Limpiar filtros</Link>}
+        </form>
+      )}
+      {wholesaleList && (selectedBalance || rowCount > 0) && (
+        <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Saldo del cliente">
+          {selectedBalance ? <Link href={allBalancesHref()} className="font-semibold underline">Ver activos y finalizados</Link>
+            : [...(inTransit.length ? [<a key="en_camino" href="#saldo-en_camino" data-testid="saldo-en_camino" className="font-semibold underline">{IN_TRANSIT_LABEL} ({inTransit.length})</a>] : []),
+              ...groups.map(({ balance: value }) => value && (
+              <a key={value} href={`#saldo-${value}`} data-testid={`saldo-${value}`} className="font-semibold underline">{SECTION_LABEL[value]} ({value === "activos" ? byBalance[value].length - inTransit.length : byBalance[value].length})</a>
+            ))]}
+        </nav>
+      )}
+      <p role="status" className="mt-4 text-sm text-ink/70" data-testid="pedidos-cantidad">{rowCount} {rowCount === 1 ? "pedido" : "pedidos"}</p>
+      {rowCount === 0 ? (
+        <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">{search || stage || pending ? "No encontramos pedidos con esos filtros." : archived ? "No hay pedidos mayoristas eliminados." : kind === "mayorista" ? "Todavía no hay pedidos mayoristas. Podés cargar el primero con «Nuevo pedido mayorista»." : <>Todavía no hay pedidos con seguimiento. Abrí uno desde <Link href="/admin/consultas" className="underline">Consultas</Link>.</>}</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-xl border border-ink/15 bg-white">
+          <table className="w-full min-w-[820px] text-sm">
+            <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
+            {inTransit.length > 0 && <AdminCollapsibleRows id="saldo-en_camino" testId="grupo-en_camino" title={IN_TRANSIT_LABEL} hint={IN_TRANSIT_HINT} count={inTransit.length} colSpan={6}
+              className="border-emerald/50 bg-emerald/10 text-emerald">{inTransit.map(renderRow)}</AdminCollapsibleRows>}
+            {groups.map(({ balance, rows }) => <tbody key={balance ?? "todos"} aria-labelledby={balance ? `saldo-${balance}` : undefined}>
+              {balance && (balance !== "activos" || inTransit.length > 0) && <tr aria-hidden><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr>}
+              {balance && <tr><th scope="rowgroup" colSpan={6} id={`saldo-${balance}`} data-testid={`grupo-${balance}`} className={`scroll-mt-4 border-t-2 px-3 py-3 text-left font-semibold ${balance === "finalizados" ? "border-emerald bg-emerald/15 uppercase tracking-wide text-emerald" : balance === "cancelados" ? "border-vermilion/40 bg-vermilion/5" : "border-ink/25 bg-paper-2"}`}>
+                {SECTION_LABEL[balance]} ({rows.length})
+                <span className="ml-2 text-xs font-normal normal-case tracking-normal text-ink/75">{SECTION_HINT[balance]}</span>
+              </th></tr>}
+              {balance && rows.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-ink/70">No hay pedidos en este grupo.</td></tr>}
+              {rows.map(renderRow)}
             </tbody>)}
           </table>
         </div>

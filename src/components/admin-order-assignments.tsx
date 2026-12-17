@@ -77,10 +77,11 @@ export function AdminOrderAssignments({ id, view, progress, conflicts, replaced,
       <div className="mt-4 space-y-4">
         {view.lines.map((line) => {
           const room = line.quantity - line.covered;
-          return <article key={line.lineId} className="rounded-lg border border-ink/15 p-3" data-testid="linea-asignacion">
+          // Marco rojo: todavía faltan unidades por asignar. Verde: la línea está cubierta por completo.
+          return <article key={line.lineId} className={`rounded-lg border-2 p-3 ${room > 0 ? "border-vermilion bg-vermilion/[0.03]" : "border-green-600 bg-green-50/60"}`} data-testid="linea-asignacion" data-estado={room > 0 ? "faltan" : "completa"}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="font-semibold">{line.title} <span className="font-mono text-xs font-normal text-ink/70">{line.sku}</span></h3>
-              <span className="text-sm">Pidió {line.quantity} · asignadas {line.covered}{room > 0 ? ` · faltan ${room}` : " · completa"}</span>
+              <span className="text-sm">Pidió {line.quantity} · asignadas {line.covered}{room > 0 ? <b className="text-vermilion"> · faltan {room}</b> : <b className="text-green-700"> · completa</b>}</span>
             </div>
             {line.manualCost !== null && <p className="mt-1 text-xs text-vermilion">Esta línea tiene un costo manual aplicado ({formatARS(line.manualCost)} por unidad): se conserva y no se suma al de las compras.</p>}
             {line.allocations.length > 0 && <ul className="mt-2 space-y-2" aria-label="Compras ya asignadas a esta línea">{line.allocations.map((a) => <li key={a.allocationId} className="rounded-lg bg-paper-2 p-2.5 text-sm" data-testid="asignacion">

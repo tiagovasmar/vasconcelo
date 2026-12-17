@@ -82,6 +82,18 @@ export function logisticsLabel(f: LogisticsFacts, trips: ReadonlyArray<{ byWeigh
   return "sin_pedir";
 }
 
+/**
+ * «En camino» de la lista mayorista (17/12/2026): pedidos con al menos un despacho del tramo a Argentina que ya salió (fecha de salida o estado
+ * «en tránsito») y todavía no llegó (ni «Recibido en Argentina» ni «En Argentina · por revisar»). Es la misma condición con la que la tarjeta del
+ * despacho muestra «Salió hacia Argentina». Solo ordena la lista: no cambia etapas, pagos ni entregas.
+ */
+export function travelingToArgentina(trips: ReadonlyArray<{ leg: string; status: string; transitAt: number | null }>): boolean {
+  return trips.some((t) => t.leg === "argentina" && t.status !== "recibido_argentina" && t.status !== "pendiente_revision"
+    && (t.transitAt !== null || t.status === "en_transito"));
+}
+export const IN_TRANSIT_LABEL = "En camino";
+export const IN_TRANSIT_HINT = "Salieron hacia Argentina y todavía no llegaron";
+
 export const NO_LOGISTICS: LogisticsFacts = { productPaid: false, freightLoaded: false, taxesPaid: false };
 
 /* ---------- «Preparado y pagado en N días» (11/12/2026) ---------- */
