@@ -1,5 +1,19 @@
 # Estado del proyecto
 
+> **17/12/2026 — Compras con IA, asignación a pedidos, singles e historias de Instagram (rama `feature/compras-ia-singles`; local, SIN push ni publicación).** Detalle en [SINGLES-E-HISTORIAS.md](SINGLES-E-HISTORIAS.md).
+> - Lo integraron 4 agentes y Codex; la última tanda de correcciones está en el commit `4e603af`.
+> - Migraciones `0037`–`0040` **sin aplicar en Supabase**. Son tablas nuevas, con RLS.
+> - Pruebas en verde:
+>   - `tsc` y `eslint` sin errores;
+>   - módulos nuevos 80/80: compras-fotos, singles, historias, asignación y esquema;
+>   - regresión de ventas, catálogo, costos, importaciones, promociones y mayorista directo: 140/140;
+>   - `drizzle-kit generate` no encuentra diferencias con las instantáneas.
+>   - La suite completa de Codex dio 888 bien y 3 fallas en historias; las corrigió después (60/60) y acá se repitieron (80/80). `next build` completo.
+> - Vista local: http://localhost:3187, con base descartable y lectura con IA **simulada**. Credenciales en `.local/preview-pedidos-3187/acceso.txt`.
+> - Capturas y ejemplos de historias en la carpeta `outputs` de la sesión de Codex del 16/12 (`Capturas/`, `Ejemplos.jpg`, `Campana.jpg`, zips).
+> - **Pendiente:** la prueba real de reconocimiento con Anthropic sobre las 19 cartas privadas (no hay clave local). La revisión visual a ciegas identificó las 19, pero confundió Mewtwo FUR y SAR.
+> - Las carpetas `wt-ia-*` conservan copias del trabajo de cada agente; ya está integrado y no se borraron.
+
 > **12/12/2026 (2) — URGENTE: mayoristas con la pestaña vieja no podían enviar el pedido.** El servidor exigía «¿Ya compraste?» y el formulario de antes del 06/12 no lo manda. Ahora es opcional en el servidor; ver [MAYORISTA-DIRECTO.md](MAYORISTA-DIRECTO.md), última sección. Publicado a pedido del dueño («arreglá ese error urgente»).
 
 > **12/12/2026 — PUBLICADO en https://vasconcelo.shop (commit `29c5541`, pedido del dueño «subí todo lo hecho hasta ahora»): rama `feature/pedidos-entregas-y-pagos`.**
