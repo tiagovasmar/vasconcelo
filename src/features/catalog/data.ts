@@ -11,6 +11,7 @@ import { isInStock } from "./commercial";
 import { isListedProduct } from "./visibility";
 import { applyOverrides, loadGalleries, loadOverrides } from "./overrides";
 import { releaseDueImportStock } from "@/features/importaciones/service";
+import { loadSingleProducts } from "@/features/singles/productos";
 
 /**
  * Acceso a datos del catálogo. Los productos salen del catálogo por código con los valores comerciales administrados desde
@@ -23,13 +24,24 @@ async function loadAllProducts(fx: EffectiveRate | undefined, db: Db, perRequest
   if (perRequest) {
     const data = await pageDataOncePerRequest();
     const rate = await rateOncePerRequest();
-    return applyOverrides(catalog.products, data.overrides, rate, data.galleries);
+    return withSingles(applyOverrides(catalog.products, data.overrides, rate, data.galleries), await singlesOncePerRequest(), data.overrides, rate);
   }
   await releaseDueImportStock(db);
   // Si la cotización venció, este pedido la renueva (con tiempo máximo corto); si falla, usa la guardada.
-  const [rate, overrides, galleries] = await Promise.all([fx ? Promise.resolve(fx) : currentRate(db), loadOverrides(db), loadGalleries(db)]);
-  return applyOverrides(catalog.products, overrides, rate, galleries);
+  const [rate, overrides, galleries, singles] = await Promise.all([fx ? Promise.resolve(fx) : currentRate(db), loadOverrides(db), loadGalleries(db), loadSingleProducts(db)]);
+  return withSingles(applyOverrides(catalog.products, overrides, rate, galleries), singles.products, overrides, rate);
 }
+
+/**
+ * Singles (cartas individuales, `kind: "single"`): se suman a la lista con los MISMOS valores del panel (precio USD → pesos, stock 0/1). Su `active` no lo decide
+ * la visibilidad del panel sino su estado (publicado y ya en Argentina): un single próximamente, reservado o vendido existe para el carrito y las ventas, pero no se compra.
+ */
+function withSingles(base: Product[], singles: Product[], overrides: Parameters<typeof applyOverrides>[1], rate: EffectiveRate | null): Product[] {
+  if (!singles.length) return base;
+  const applied = applyOverrides(singles, overrides, rate);
+  return [...base, ...applied.map((p, i) => ({ ...p, active: singles[i].active && p.active }))];
+}
+const singlesOncePerRequest = cache(async () => (await loadSingleProducts(getDb())).products);
 
 /**
  * Una página llama varias veces a las funciones de abajo (destacados, en stock, colecciones…): cada una armaba el catálogo completo con 3 consultas
@@ -41,8 +53,9 @@ export async function listAllProducts(fx?: EffectiveRate, db?: Db): Promise<Prod
   if (!fx && !db) return productsOncePerRequest();
   return loadAllProducts(fx, db ?? getDb());
 }
+/** Productos listables del catálogo de sellados. Los singles tienen su propia sección (/singles) y no entran en listados, destacados, búsqueda ni mayorista. */
 export async function listProducts(db?: Db): Promise<Product[]> {
-  return (await listAllProducts(undefined, db)).filter(isListedProduct);
+  return (await listAllProducts(undefined, db)).filter((p) => isListedProduct(p) && p.kind !== "single");
 }
 export async function getProductBySlug(slug: string): Promise<Product | undefined> {
   // Un adicional conserva su ficha directa para los enlaces del carrito; no se lista públicamente.

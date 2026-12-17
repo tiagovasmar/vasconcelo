@@ -34,7 +34,8 @@ export const PAGE_SIZE = 12;
 export type RawParams = Record<string, string | string[] | undefined>;
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
-const kinds = productKinds;
+// Los singles tienen su propia sección (/singles): no son un formato del catálogo de sellados.
+const kinds = productKinds.filter((k) => k !== "single");
 const langs = languages;
 /** Alias legibles en la URL (los enlaces del inicio usan sobre/pack/caja). */
 const kindAlias: Record<string, Product["kind"]> = { sobre: "booster", pack: "pack", caja: "box", bundle: "bundle", kit: "kit", especial: "special-box", ilustraciones: "illustration-set", accesorios: "accessory", accesorio: "accessory", accessory: "accessory", booster: "booster", box: "box", "special-box": "special-box", "illustration-set": "illustration-set" };

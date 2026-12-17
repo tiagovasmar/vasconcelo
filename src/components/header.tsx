@@ -11,6 +11,7 @@ const nav = [
   { href: "/", label: "Inicio" },
   { href: "/sellados", label: "Explorar" },
   { href: "/sellados?juego=todos&disp=stock", label: "En stock" },
+  { href: "/singles", label: "Singles" },
   { href: "/expansiones", label: "Expansiones" },
   { href: "/como-comprar", label: "Cómo comprar" },
   // Compras por mayor: lleva a la landing mayorista directa (pedido del dueño, 10/12/2026).

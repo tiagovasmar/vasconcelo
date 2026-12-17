@@ -1,0 +1,82 @@
+import Link from "next/link";
+import { getDb } from "@/db/client";
+import { requireAdmin } from "@/server/admin";
+import { AdminSinglesSheet } from "@/components/admin-singles-sheet";
+import { AdminSinglesFromPhotos, AdminSinglesFromPurchase } from "@/components/admin-singles-create";
+import { VIEW_LABEL, purchaseItemsForSingles, purchasesForSingles, singlesSheet, type SinglesView } from "@/features/singles/panel";
+import { recognizerStatus } from "@/features/singles/ia";
+
+export const dynamic = "force-dynamic";
+
+const VIEWS = Object.keys(VIEW_LABEL) as SinglesView[];
+type Tab = SinglesView | "crear-compras" | "crear-fotos";
+
+export default async function SinglesAdmin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin("/admin/singles");
+  const sp = await searchParams;
+  const raw = typeof sp.vista === "string" ? sp.vista : "todos";
+  const tab: Tab = raw === "crear-compras" || raw === "crear-fotos" ? raw : VIEWS.find((v) => v === raw) ?? "todos";
+  const compra = typeof sp.compra === "string" ? sp.compra.slice(0, 80) : "";
+  const db = getDb();
+  const ai = recognizerStatus();
+  const sheet = await singlesSheet(db, { view: tab === "crear-compras" || tab === "crear-fotos" ? "todos" : tab, purchaseId: compra || undefined });
+  const href = (v: Tab) => `/admin/singles?${new URLSearchParams({ ...(v !== "todos" ? { vista: v } : {}), ...(compra && v !== "crear-fotos" ? { compra } : {}) }).toString()}`;
+  const tabs: Array<[Tab, string, number | null]> = [
+    ...VIEWS.filter((v) => v !== "excluidos" || sheet.counts.excluidos > 0).map((v): [Tab, string, number] => [v, VIEW_LABEL[v], sheet.counts[v]]),
+    ["crear-compras", "Crear desde compras", null], ["crear-fotos", "Crear desde fotografías", null],
+  ];
+  const fromPurchase = tab === "crear-compras" && compra ? await purchaseItemsForSingles(db, compra) : null;
+  const purchases = tab === "crear-compras" && !compra ? await purchasesForSingles(db) : [];
+
+  return (
+    <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
+      <p className="eyebrow text-emerald">Productos y stock</p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Singles</h1>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <Link href="/admin/productos" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Precios y stock</Link>
+          <Link href="/singles" prefetch={false} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Ver en la tienda ↗</Link>
+        </div>
+      </div>
+      <p className="mt-1 max-w-3xl text-sm text-ink/70">Cada carta es un ejemplar único con su foto, certificación, costo, precio y estado. Comprar una carta no la pone a la venta: se publica desde acá. Costos y márgenes solo se ven en el panel.</p>
+      <nav aria-label="Vistas de singles" className="mt-4 flex gap-2 overflow-x-auto pb-1">
+        {tabs.map(([v, label, n]) => (
+          <Link key={v} href={href(v)} aria-current={v === tab ? "page" : undefined} className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${v === tab ? "border-emerald bg-emerald text-paper" : "border-ink/30 bg-white hover:border-emerald"}`}>
+            {label}{n !== null ? <> · <span data-testid={`singles-cuenta-${v}`}>{n}</span></> : null}
+          </Link>
+        ))}
+      </nav>
+      {compra && tab !== "crear-fotos" && (
+        <p className="mt-2 text-sm">Mostrando solo la compra elegida. <Link href={`/admin/singles${tab !== "todos" ? `?vista=${tab}` : ""}`} className="font-semibold underline underline-offset-4">Ver todas</Link> · <Link href={`/admin/compras/${encodeURIComponent(compra)}`} className="font-semibold underline underline-offset-4">Ir a la compra</Link></p>
+      )}
+
+      <div className="mt-4">
+        {tab === "crear-fotos" ? (
+          <AdminSinglesFromPhotos aiConfigured={ai.configured} />
+        ) : tab === "crear-compras" ? (
+          fromPurchase ? (
+            <>
+              <h2 className="text-lg font-semibold">Compra #{fromPurchase.purchase.number} · {fromPurchase.purchase.supplier}</h2>
+              {fromPurchase.warnings.map((w) => <p key={w} className="mt-1 rounded-md bg-amber-100 px-3 py-2 text-sm">{w}</p>)}
+              <div className="mt-2"><AdminSinglesFromPurchase purchaseId={fromPurchase.purchase.id} items={fromPurchase.items} aiConfigured={ai.configured} /></div>
+            </>
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2" data-testid="singles-compras">
+              {purchases.length === 0 && <li className="rounded-xl border border-dashed border-ink/40 p-6 text-center text-ink/70">No hay compras registradas.</li>}
+              {purchases.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/admin/singles?vista=crear-compras&compra=${encodeURIComponent(p.id)}`} className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-ink/15 bg-white px-4 py-3 hover:border-emerald">
+                    <span className="min-w-0"><b>#{p.number}</b> · <span className="truncate">{p.reference || p.supplier}</span></span>
+                    <span className="shrink-0 text-xs text-ink/60">{p.singles ? `${p.singles} cartas creadas` : "Sin cartas"}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
+          <AdminSinglesSheet rows={sheet.rows} aiConfigured={ai.configured} aiSimulated={ai.simulated} />
+        )}
+      </div>
+    </div>
+  );
+}

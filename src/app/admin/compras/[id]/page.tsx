@@ -97,7 +97,11 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         <p className="mt-1 text-sm text-ink/75">{reconciled === totalUnits ? `Recepción revisada y finalizada · ${date(history.reduce((n, h) => Math.max(n, h.occurredAt), 0))}` : p.orderedAt ? `Comprado al proveedor · ${date(p.orderedAt)}` : "Compra registrada"}</p>
         {p.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{p.note}</p>}
         {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">{archiveMode === "archivada" ? "Esta compra está archivada." : "Esta compra está eliminada."} Sus pagos, costos y stock siguen registrados.</p>}
-        <div className="mt-3"><AdminPurchaseDelete purchaseId={id} archived={archived} mode={archiveMode} deps={deps} /></div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <AdminPurchaseDelete purchaseId={id} archived={archived} mode={archiveMode} deps={deps} />
+          {/* Singles (Agente 3): crea un borrador por unidad de carta con sus fotos y datos de esta compra. */}
+          {!archived && <Link href={`/admin/singles?vista=crear-compras&compra=${encodeURIComponent(id)}`} prefetch={false} data-testid="crear-singles" className="inline-flex min-h-11 items-center rounded-lg border border-ink/30 bg-white px-4 text-sm font-semibold hover:border-emerald">Crear publicaciones con IA</Link>}
+        </div>
       </header>
       {draft && p.managedImport && !archived && <StockAssignment key={JSON.stringify(stockRows)} purchaseId={id} rows={stockRows} />}
       <AdminTabs label="Secciones de la compra" tabs={[

@@ -22,6 +22,8 @@ import { currentRate } from "@/features/fx/service";
 import { snapshotSaleCosts } from "@/features/costos/service";
 import { usdToArsExactMinor, type EffectiveRate } from "@/features/fx/convert";
 import { releaseDueImportStock } from "@/features/importaciones/service";
+import { isSingleProductId, loadSingleProducts } from "@/features/singles/productos";
+import { snapshotSingleSaleCosts } from "@/features/singles/costos";
 
 /**
  * Ventas manuales (incluidas las hechas fuera de la web) y movimientos de stock.
@@ -131,6 +133,21 @@ const productOf = (id: string): Product => {
   return p;
 };
 
+/**
+ * Resuelve productos del catálogo por código y singles (cartas individuales, `single-<id>`) en una sola pasada. Un single en borrador o excluido sin venta no es
+ * un producto de la tienda: no se puede vender. Las entradas y ajustes manuales siguen usando `productOf` (un single no admite stock distinto de 0/1).
+ */
+async function productsOf(q: Db | Tx, ids: string[]): Promise<Map<string, Product>> {
+  const singleIds = ids.filter(isSingleProductId);
+  const singles = singleIds.length ? new Map((await loadSingleProducts(q, singleIds)).products.map((p) => [p.id, p])) : new Map<string, Product>();
+  return new Map(ids.map((id) => {
+    if (!isSingleProductId(id)) return [id, productOf(id)];
+    const p = singles.get(id);
+    if (!p) throw new SaleError(404, "not_found", "Esa carta individual no está publicada ni reservada: no se puede vender.");
+    return [id, p];
+  }));
+}
+
 /** Vista previa SIN escribir nada: qué stock hay ahora y cómo quedaría. El servidor es la autoridad; el navegador solo la muestra. */
 export async function previewSale(db: Db, body: unknown): Promise<SalePreview> {
   const input = parse(body);
@@ -143,8 +160,9 @@ export async function previewSale(db: Db, body: unknown): Promise<SalePreview> {
     if (active) throw new SaleError(409, "already_converted", `Esta consulta ya tiene una venta vigente (${active.saleId}).`, { saleId: active.saleId });
   }
   const rows = new Map((await db.select().from(productOverrides).where(inArray(productOverrides.productId, input.items.map((i) => i.productId)))).map((r) => [r.productId, r]));
+  const resolved = await productsOf(db, input.items.map((i) => i.productId));
   const lines = amounts.items.map((it): PreviewLine => {
-    const p = productOf(it.productId);
+    const p = resolved.get(it.productId)!;
     const row = rows.get(p.id);
     const stockNow = row ? row.stockQuantity : defaultStock(p);
     const orderOnly = row ? row.orderOnly : Boolean(p.orderOnly);
@@ -200,7 +218,8 @@ export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { f
   // Referencia de catálogo (solo informativa): precio vigente en pesos y en dólares al momento de vender.
   const fx = ctx.fx ?? (await currentRate(db));
   const current = new Map((ctx.products ?? (await listAllProducts(fx, db))).map((p) => [p.id, p]));
-  const catalogProducts = input.items.map((i) => productOf(i.productId));
+  const resolved = await productsOf(db, input.items.map((i) => i.productId));
+  const catalogProducts = input.items.map((i) => resolved.get(i.productId)!);
   const now = ctx.now ?? Date.now();
   const id = newSaleId();
   const ordered = [...input.items].sort((a, b) => a.productId.localeCompare(b.productId));
@@ -246,7 +265,10 @@ export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { f
           baseCurrency: (live?.priceUsdMinor ?? null) !== null ? "USD" : "ARS", packSize: p.packSize ?? null,
           discountKind: it.discountMinor === 0 ? null : (() => { const q = inquiryLinesByProduct.get(p.id); return q && q.comboDiscountMinor + q.transferDiscountMinor + q.promotionDiscountMinor === it.discountMinor ? discountKindOf(q) : "manual"; })() });
       }
-      if (!input.scheduledFor) await snapshotSaleCosts(tx, id, now, fx.rate10k);
+      if (!input.scheduledFor) {
+        await snapshotSaleCosts(tx, id, now, fx.rate10k);
+        await snapshotSingleSaleCosts(tx, id, now);
+      }
       if (inquiry) {
         if (customer && !inquiry.customerId) await tx.update(inquiries).set({ customerId: customer.id }).where(eq(inquiries.id, inquiry.id));
         await attachSale(tx, { inquiry, saleId: id, kind: "convertida", totalMinor: total, actor, now });
@@ -296,6 +318,7 @@ export async function completeScheduledSale(db: Db, saleId: string, body: unknow
     const receivedMinor = sale.fxRate10k && receivedUsdMinor !== null ? usdToArsExactMinor(receivedUsdMinor, sale.fxRate10k) : received ?? null;
     await tx.update(sales).set({ status: "registrada", soldOn, paymentMethod, receivedMinor, receivedUsdMinor, installments: installments ?? null }).where(eq(sales.id, sale.id));
     await snapshotSaleCosts(tx, sale.id, now, sale.fxRate10k);
+    await snapshotSingleSaleCosts(tx, sale.id, now);
     const [origin] = await tx.select({ inquiryId: inquirySales.inquiryId }).from(inquirySales).where(and(eq(inquirySales.saleId, sale.id), eq(inquirySales.active, true)));
     if (origin) await queueMetaPurchase(tx, origin.inquiryId, sale.totalUsdMinor ?? sale.totalMinor, sale.totalUsdMinor !== null ? "USD" : "ARS", soldAt, now);
     return { replayed: false };
@@ -352,8 +375,9 @@ async function voidOnce(db: Db, saleId: string, reason: string, actor: Actor, no
     const stockLines = s.stockFromImport ? [] : lines;
     for (const l of stockLines) await lockKey(tx, `override:${l.productId}`);
     const rows = new Map((await tx.select().from(productOverrides).where(inArray(productOverrides.productId, stockLines.map((l) => l.productId)))).map((r) => [r.productId, r]));
+    const singles = new Map((await loadSingleProducts(tx, stockLines.map((l) => l.productId).filter(isSingleProductId))).products.map((p) => [p.id, p]));
     for (const l of stockLines) {
-      const p = catalog.products.find((x) => x.id === l.productId);
+      const p = isSingleProductId(l.productId) ? singles.get(l.productId) : catalog.products.find((x) => x.id === l.productId);
       if (!p) throw new SaleError(404, "not_found", `El producto ${l.sku} ya no está en el catálogo.`);
       const row = rows.get(p.id);
       const stock = row ? row.stockQuantity : defaultStock(p);

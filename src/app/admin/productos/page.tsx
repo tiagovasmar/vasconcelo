@@ -72,7 +72,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
       <p className="eyebrow text-emerald">Productos</p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Precios y stock</h1>
+        <div className="flex flex-wrap gap-3">
+          <Link href="/admin/singles" prefetch={false} data-testid="pestana-singles" className="inline-flex min-h-11 items-center rounded-full border border-ink/30 bg-white px-4 text-sm font-semibold hover:border-emerald">Singles (cartas individuales)</Link>
         <Link href="/admin/precios-mayoristas" prefetch={false} className="inline-flex min-h-11 items-center px-1 text-sm font-semibold underline underline-offset-4">Ir a precios mayoristas ↗</Link>
+        </div>
       </div>
       <form action="/admin/productos" role="search" className="mt-4 flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-64">
