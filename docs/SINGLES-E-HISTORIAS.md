@@ -124,3 +124,11 @@ La clave la guardó el dueño en `.local/anthropic.key` (Git la ignora). Las pru
 
 - Una carta: unos USD 0,001. Una compra de 2 a 5 capturas: unos USD 0,004 a 0,01.
 - Las historias no consumen IA.
+
+## Prueba real del recorte con IA (17/12/2026)
+
+Cuatro fotos de proveedor de singles de producción (Jirachi ex, N's Reshiram, Maushold y Riolu, todas en cápsula PCG), con Claude Haiku 5.5 y la clave de `.local/anthropic.key`. Se leyeron las fotos del almacén privado sin escribir nada en la base, en el almacén ni en las fichas. El script es `.local/recorte-ia-real/probar.mts` y la comparación quedó en `.local/recorte-ia-real/comparacion.jpg`; ambos son privados.
+
+- 4 de 4 cápsulas encontradas, derechas (giro 0) y con la etiqueta completa. Tardó entre 1,9 y 3,8 s por foto.
+- Consumo: 13.940 tokens de entrada y 318 de salida, unos USD 0,0016 en total (menos de medio centavo por foto).
+- Límite: en 2 de las 4 fotos (Reshiram y Maushold) el borde inferior del plástico quedó apenas recortado. Se corrige con el recorte manual antes de aplicar.
