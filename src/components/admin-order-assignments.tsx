@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
+import { AdminAssignmentPicker } from "@/components/admin-assignment-picker";
 import type { orderAssignmentView } from "@/features/importaciones/order-assignments";
 import { SHIPMENT_LABEL, type ShipmentStatus } from "@/features/pedidos/etapas";
 import { MIAMI_LABEL } from "@/features/importaciones/tracking";
@@ -21,6 +22,7 @@ function totalSoFar(rows: Allocation[], field: "freightMinor" | "customsMinor") 
   if (!known.length) return null;
   return <span className="block text-xs font-normal text-ink/70">{formatARS(known.reduce((n, t) => n + t[field]!, 0))} por {known.reduce((n, t) => n + t.quantity, 0)} u. que viajaron</span>;
 }
+const manualConfirm = "Este pedido tiene un costo manual de Producto. Se va a asignar la compra pero no se suman los dos: el margen sigue usando el manual hasta que reconcilies. ¿Asignar?";
 const CATEGORY_LABEL: Record<string, string> = { mercaderia: "Producto", envio: "Envío", aduana: "Aduana" };
 
 /** Estado logístico del pedido según las unidades: «En camino parcial» cuando viajó solo una parte. */
@@ -81,35 +83,32 @@ export function AdminOrderAssignments({ id, view, progress, conflicts, replaced,
               <span className="text-sm">Pidió {line.quantity} · asignadas {line.covered}{room > 0 ? ` · faltan ${room}` : " · completa"}</span>
             </div>
             {line.manualCost !== null && <p className="mt-1 text-xs text-vermilion">Esta línea tiene un costo manual aplicado ({formatARS(line.manualCost)} por unidad): se conserva y no se suma al de las compras.</p>}
-            {line.allocations.length > 0 && <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[760px] text-sm [&_td]:px-1.5 [&_th]:px-1.5">
-              <thead><tr className="text-left text-xs text-ink/70"><th className="py-1">Compra</th><th className="text-right">Cant.</th><th className="text-right">Mercadería</th><th className="text-right">Envío</th><th className="text-right">Impuestos</th><th className="pl-3">Viaje</th><th /></tr></thead>
-              <tbody className="divide-y divide-ink/10">{line.allocations.map((a) => <tr key={a.allocationId} className="align-top" data-testid="asignacion">
-                <td className="py-1.5"><Link href={`/admin/compras/${a.purchaseId}`} className="font-semibold underline">{a.purchaseLabel}</Link><span className="block font-mono text-xs text-ink/70">{a.purchaseId}</span></td>
-                <td className="text-right tabular-nums">{a.quantity}</td>
-                <td className="text-right tabular-nums">{money(a.merchMinor)}{a.merchMinor !== null && <span className="block text-xs text-ink/70">{formatARS(Math.round(a.merchMinor / a.quantity))} c/u</span>}</td>
-                <td className="text-right tabular-nums">{money(a.freightMinor)}{a.freightMinor === null && soFar(a, "freightMinor")}</td>
-                <td className="text-right tabular-nums">{money(a.customsMinor)}{a.customsMinor === null && soFar(a, "customsMinor")}</td>
-                <td className="pl-3 text-xs">{a.travel.map((t) => <span key={t.shipmentId} className="block"><Link href={`/admin/compras?vista=${t.miami ? "miami" : "despachos"}#${t.shipmentId}`} className="underline">{t.label}</Link> · {t.quantity} u. · {(t.miami ? MIAMI_LABEL[t.status] : SHIPMENT_LABEL[t.status as ShipmentStatus]) ?? t.status}</span>)}{a.unshipped > 0 && <span className="block">{a.unshipped} u. sin despachar</span>}</td>
-                <td className="pl-2"><details><summary className="cursor-pointer text-xs underline">Quitar</summary>
-                  <AdminForm endpoint={ep} compact fixed={{ action: "unassign_purchase", allocationId: a.allocationId }} fields={[{ name: "quantity", label: "Unidades a devolver a la compra", type: "int", required: true, defaultValue: String(a.quantity) }]}
-                    submit="Quitar asignación" ok="Las unidades volvieron a la compra." confirmText="Las unidades vuelven a la compra como stock propio o sin destino. ¿Continuar?" />
-                </details></td>
-              </tr>)}</tbody>
-            </table></div>}
+            {line.allocations.length > 0 && <ul className="mt-2 space-y-2" aria-label="Compras ya asignadas a esta línea">{line.allocations.map((a) => <li key={a.allocationId} className="rounded-lg bg-paper-2 p-2.5 text-sm" data-testid="asignacion">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <Link href={`/admin/compras/${a.purchaseId}`} className="font-semibold underline">{a.purchaseLabel}</Link>
+                <span className="font-semibold tabular-nums">{a.quantity} u.</span>
+              </div>
+              <dl className="mt-1 grid grid-cols-3 gap-2 text-xs">
+                <div><dt className="text-ink/70">Mercadería</dt><dd className="tabular-nums">{money(a.merchMinor)}{a.merchMinor !== null && <span className="block text-ink/70">{formatARS(Math.round(a.merchMinor / a.quantity))} c/u</span>}</dd></div>
+                <div><dt className="text-ink/70">Envío</dt><dd className="tabular-nums">{money(a.freightMinor)}{a.freightMinor === null && soFar(a, "freightMinor")}</dd></div>
+                <div><dt className="text-ink/70">Impuestos</dt><dd className="tabular-nums">{money(a.customsMinor)}{a.customsMinor === null && soFar(a, "customsMinor")}</dd></div>
+              </dl>
+              <p className="mt-1 text-xs">{a.travel.map((t) => <span key={t.shipmentId} className="block"><Link href={`/admin/compras?vista=${t.miami ? "miami" : "despachos"}#${t.shipmentId}`} className="underline">{t.label}</Link> · {t.quantity} u. · {(t.miami ? MIAMI_LABEL[t.status] : SHIPMENT_LABEL[t.status as ShipmentStatus]) ?? t.status}</span>)}{a.unshipped > 0 && <span className="block">{a.unshipped} u. sin despachar</span>}</p>
+              <details className="mt-1"><summary className="inline-flex min-h-11 cursor-pointer items-center text-xs underline">Quitar</summary>
+                <AdminForm endpoint={ep} compact fixed={{ action: "unassign_purchase", allocationId: a.allocationId }} fields={[{ name: "quantity", label: "Unidades a devolver a la compra", type: "int", required: true, defaultValue: String(a.quantity) }]}
+                  submit="Quitar asignación" ok="Las unidades volvieron a la compra." confirmText="Las unidades vuelven a la compra como stock propio o sin destino. ¿Continuar?" />
+              </details>
+            </li>)}</ul>}
             {line.suggestions.map((s) => <div key={s.id} className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-emerald/10 p-2.5 text-sm" data-testid="sugerencia">
               <span>Desde la lista de compra: <b>{s.quantity} u.</b> de <Link href={`/admin/compras/${s.purchaseId}`} className="underline">{s.purchaseLabel}</Link>. Revisala y confirmala.</span>
               {room > 0 && <AdminButton endpoint={ep} body={{ action: "assign_purchase", orderLineId: line.lineId, itemId: s.itemId, quantity: Math.min(s.quantity, room) }} label={`Confirmar ${Math.min(s.quantity, room)} u.`} ok="Asignación confirmada."
-                confirmText={hasManualProduct ? "Este pedido tiene un costo manual de Producto. Se va a asignar la compra pero no se suman los dos: el margen sigue usando el manual hasta que reconcilies. ¿Asignar?" : undefined} />}
+                confirmText={hasManualProduct ? manualConfirm : undefined} />}
               <AdminButton endpoint={ep} body={{ action: "dismiss_suggestion", suggestionId: s.id }} label="Descartar sugerencia" ok="Sugerencia descartada." />
             </div>)}
-            {room > 0 && (line.candidates.length > 0 ? <details className="mt-2" open={line.allocations.length === 0 && line.suggestions.length === 0 || undefined}>
-              <summary className="cursor-pointer text-sm font-semibold">Asignar unidades de una compra</summary>
-              <AdminForm endpoint={ep} compact fixed={{ action: "assign_purchase", orderLineId: line.lineId }} fields={[
-                { name: "itemId", label: "Compra y renglón", type: "select", required: true, options: line.candidates.map((c) => ({ value: String(c.itemId), label: `${c.label} · ${c.free} libres de ${c.quantity}` })) },
-                { name: "quantity", label: `Unidades para este cliente (faltan ${room})`, type: "int", required: true, defaultValue: String(Math.min(room, line.candidates[0].free)) },
-              ]} submit="Asignar" ok="Unidades asignadas."
-                confirmText={hasManualProduct ? "Este pedido tiene un costo manual de Producto. Se va a asignar la compra pero no se suman los dos: el margen sigue usando el manual hasta que reconcilies. ¿Asignar?" : undefined} />
-            </details> : <p className="mt-2 text-xs text-ink/75">No hay compras con unidades libres de este producto. <Link href={`/admin/compras?vista=lista&pedido=${encodeURIComponent(id)}`} className="underline">Armá la lista de compra</Link>.</p>)}
+            {room > 0 && (line.candidates.length > 0
+              ? <AdminAssignmentPicker endpoint={ep} lineId={line.lineId} lineTitle={line.title} room={room} candidates={line.candidates} recentIds={line.recentIds}
+                olderCount={line.olderCount} fallback={line.fallback} proposal={line.proposal} now={view.now} confirmText={hasManualProduct ? manualConfirm : undefined} />
+              : <p className="mt-2 text-xs text-ink/75">No hay compras con unidades libres de este producto. <Link href={`/admin/compras?vista=lista&pedido=${encodeURIComponent(id)}`} className="underline">Armá la lista de compra</Link>.</p>)}
           </article>;
         })}
       </div>

@@ -13,6 +13,10 @@ import { allocateProportional, divRound, expenseShares, itemBaseCostMinor } from
 import { trackLock } from "@/features/pedidos/service";
 import { transitShares } from "./tracking";
 import { purchaseTitle } from "./purchase-number";
+import { purchaseNames } from "./purchase-names";
+import { byRecency, compatibleCandidates, effectivePurchaseDate, singleProposal, splitByRecency } from "./assignment-candidates";
+import { SHIPMENT_LABEL, type ShipmentStatus } from "@/features/pedidos/etapas";
+import { MIAMI_LABEL } from "./tracking";
 import { SaleError } from "@/features/sales/errors";
 
 /**
@@ -490,7 +494,7 @@ export async function dismissSuggestion(db: Db, body: unknown, now = Date.now())
 /* ---------- Vista del pedido ---------- */
 
 /** Lo que necesita el pedido para asignar: por línea, asignaciones con su compra y costo, sugerencias de la lista y renglones de compra con unidades libres. */
-export async function orderAssignmentView(db: Db, inquiryId: string) {
+export async function orderAssignmentView(db: Db, inquiryId: string, now = Date.now()) {
   const lines = await db.select().from(inquiryLines).where(and(eq(inquiryLines.inquiryId, inquiryId), inArray(inquiryLines.fulfillment, ["encargo", "mayorista"]))).orderBy(inquiryLines.id);
   if (!lines.length) return null;
   const productIds = [...new Set(lines.map((l) => l.productId))];
@@ -505,27 +509,56 @@ export async function orderAssignmentView(db: Db, inquiryId: string) {
   ]);
   const itemIds = candidateItems.map((r) => r.item.id);
   const allocs = itemIds.length ? await db.select().from(importAllocations).where(inArray(importAllocations.itemId, itemIds)) : [];
-  const parcels = allocs.length ? await db.select().from(importParcels).where(inArray(importParcels.allocationId, allocs.map((a) => a.id))) : [];
+  const [parcels, names] = await Promise.all([
+    allocs.length ? db.select({ parcel: importParcels, shipment: { id: shipments.id, label: shipments.label, status: shipments.status, leg: shipments.leg } })
+      .from(importParcels).innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
+      .where(inArray(importParcels.allocationId, allocs.map((a) => a.id))) : [],
+    purchaseNames(db, [...new Set(candidateItems.map((r) => r.p.id))]),
+  ]);
   const candidates = candidateItems.map(({ item, p }) => {
     const own = allocs.filter((a) => a.itemId === item.id);
-    const shipped = (id: number) => parcels.filter((x) => x.allocationId === id).reduce((n, x) => n + x.quantity, 0);
+    const ownParcels = parcels.filter((x) => own.some((a) => a.id === x.parcel.allocationId));
+    const shipped = (id: number) => ownParcels.filter((x) => x.parcel.allocationId === id).reduce((n, x) => n + x.parcel.quantity, 0);
     const unassigned = p.status === "borrador" ? item.quantity - own.reduce((n, a) => n + a.quantity, 0) : 0;
     const free = own.filter((a) => a.destination === "reventa" && a.visibility !== "preventa");
     const freeUnits = unassigned + free.reduce((n, a) => n + Math.max(0, a.quantity - shipped(a.id)), 0)
-      + parcels.filter((x) => free.some((a) => a.id === x.allocationId)).reduce((n, x) => n + pendingOf(x), 0);
-    return { itemId: item.id, productId: item.productId, purchaseId: p.id, label: `${purchaseTitle(p)} · ${p.id}`, number: p.number, quantity: item.quantity, free: freeUnits };
-  }).filter((c) => c.free > 0);
+      + ownParcels.filter((x) => free.some((a) => a.id === x.parcel.allocationId)).reduce((n, x) => n + pendingOf(x.parcel), 0);
+    const shipmentsOf = [...new Map(ownParcels.filter((x) => x.parcel.quantity > 0).map((x) => [x.shipment.id, x.shipment])).values()];
+    return {
+      itemId: item.id, productId: item.productId, purchaseId: p.id, label: `${purchaseTitle(p)} · ${p.id}`, number: p.number, quantity: item.quantity, free: freeUnits,
+      supplier: p.supplier, reference: p.reference, name: names.get(p.id) ?? null, effectiveAt: effectivePurchaseDate(p),
+      currency: p.currency, unitPriceOriginalMinor: item.unitPriceOriginalMinor, finalUnitCostMinor: item.finalUnitCostMinor,
+      /** Unidades del renglón ya asignadas a pedidos o ventas (de cualquier cliente). */
+      assigned: own.filter((a) => a.orderLineId !== null || a.saleLineId !== null).reduce((n, a) => n + a.quantity, 0),
+      assignedByLine: Object.fromEntries(own.filter((a) => a.orderLineId !== null).map((a) => [a.orderLineId!, a.quantity])) as Record<number, number>,
+      shipping: shipmentsOf.length
+        ? shipmentsOf.map((s) => `${s.label} · ${(s.leg === "miami" ? MIAMI_LABEL[s.status] : SHIPMENT_LABEL[s.status as ShipmentStatus]) ?? s.status}`).join(" / ")
+        : "Sin despachar",
+      image: catalog.products.find((x) => x.id === item.productId)?.images[0]?.src ?? null,
+    };
+  });
   const costs = linked.get(inquiryId)!;
   const covered = new Map<number, number>();
   for (const l of lines) covered.set(l.id, await lineCovered(db, l));
   return {
     costs,
-    lines: lines.map((l) => ({
-      lineId: l.id, productId: l.productId, title: l.title, sku: l.sku, quantity: l.quantity, covered: covered.get(l.id) ?? 0,
-      allocations: costs.rows.filter((r) => r.lineId === l.id),
-      suggestions: suggestions.filter((x) => x.s.orderLineId === l.id).map((x) => ({ id: x.s.id, itemId: x.s.itemId, purchaseId: x.p.id, purchaseLabel: purchaseTitle(x.p), quantity: x.s.quantity })),
-      candidates: candidates.filter((c) => c.productId === l.productId),
-      manualCost: manualApplied.find((c) => c.refId === l.id)?.unitCostMinor ?? null,
-    })),
+    now,
+    lines: lines.map((l) => {
+      const own = compatibleCandidates(candidates, l.productId);
+      const room = l.quantity - (covered.get(l.id) ?? 0);
+      const view = splitByRecency(own, now);
+      return {
+        lineId: l.id, productId: l.productId, title: l.title, sku: l.sku, quantity: l.quantity, covered: covered.get(l.id) ?? 0,
+        allocations: costs.rows.filter((r) => r.lineId === l.id),
+        suggestions: suggestions.filter((x) => x.s.orderLineId === l.id).map((x) => ({ id: x.s.id, itemId: x.s.itemId, purchaseId: x.p.id, purchaseLabel: purchaseTitle(x.p), quantity: x.s.quantity })),
+        /** Todas las compras compatibles con unidades libres, de la más reciente a la más antigua (el buscador recorre todas). */
+        candidates: own.filter((c) => c.free > 0).sort(byRecency).map((c) => ({ ...c, assignedHere: c.assignedByLine[l.id] ?? 0 })),
+        recentIds: view.recent.map((c) => c.itemId),
+        olderCount: view.olderCount,
+        fallback: view.fallback,
+        proposal: singleProposal(own, room),
+        manualCost: manualApplied.find((c) => c.refId === l.id)?.unitCostMinor ?? null,
+      };
+    }),
   };
 }

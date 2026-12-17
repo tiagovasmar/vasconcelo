@@ -46,12 +46,15 @@ async function main() {
     await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-pedidos.ts"]);
     // PREVIEW_COMPRAS_ESCENARIO=1: suma el escenario ficticio de Compras (lista de compra, asignaciones, despacho de 14 u., avisos de costo).
     if (process.env.PREVIEW_COMPRAS_ESCENARIO === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-compras-escenario.ts"]);
+    // PREVIEW_ASIGNACION=1: suma el escenario ficticio de asignación de compras (recientes, anteriores, asignación antigua, otro producto).
+    if (process.env.PREVIEW_ASIGNACION === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-asignacion-escenario.ts"]);
     // PREVIEW_TARJETAS_IA=1: suma una tarjeta ficticia con una captura ya leída por el lector simulado (bandeja de propuestas).
     if (process.env.PREVIEW_TARJETAS_IA === "1") await run(["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "scripts/dev-tarjetas-ia-escenario.ts"]);
     // PREVIEW_PEDIDOS_DEV=1: misma base descartable, pero con `next dev` (recarga en caliente) para iterar sin compilar cada vez.
     if (process.env.PREVIEW_PEDIDOS_DEV === "1") {
       console.log(`Vista previa FICTICIA (desarrollo): http://localhost:${port}. Accesos solo en ${path.join(dir, "acceso.txt")}`);
-      await run(["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", String(port)]);
+      // PREVIEW_PEDIDOS_WEBPACK=1: en un worktree con node_modules enlazado, Turbopack no encuentra `next` fuera de la carpeta; webpack sí.
+      await run(["node_modules/next/dist/bin/next", "dev", ...(process.env.PREVIEW_PEDIDOS_WEBPACK === "1" ? ["--webpack"] : []), "-H", "127.0.0.1", "-p", String(port)]);
       return;
     }
     await run(["node_modules/next/dist/bin/next", "build"]);
