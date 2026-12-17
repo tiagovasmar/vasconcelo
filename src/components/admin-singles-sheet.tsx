@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { formatUSD, parseUsdInput, usdInputText } from "@/features/fx/convert";
+import { MISSING_PRICE } from "@/features/singles/revision";
 import type { SingleSheetRow } from "@/features/singles/panel";
 
 /**
@@ -36,8 +37,14 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
   const [rowErr, setRowErr] = useState<Record<string, string>>({});
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const visible = useMemo(() => rows.filter((r) => !onlyErrors || r.errors.length || rowErr[r.id]), [rows, onlyErrors, rowErr]);
   const priceOf = (r: SingleSheetRow) => (r.id in prices ? parseUsdInput(prices[r.id]) : r.priceUsdMinor);
+  const errorsOf = (r: SingleSheetRow) => {
+    if (!(r.id in prices)) return r.errors;
+    const errors = r.errors.filter(e => e !== MISSING_PRICE);
+    if (priceOf(r) === null) errors.unshift(prices[r.id].trim() ? "Precio inválido." : MISSING_PRICE);
+    return errors;
+  };
+  const visible = rows.filter(r => !onlyErrors || errorsOf(r).length || rowErr[r.id]);
   const dirty = rows.filter((r) => r.id in prices && parseUsdInput(prices[r.id]) !== r.priceUsdMinor && (prices[r.id].trim() === "" || parseUsdInput(prices[r.id]) !== null));
   const invalid = rows.filter((r) => r.id in prices && prices[r.id].trim() !== "" && parseUsdInput(prices[r.id]) === null);
 
@@ -52,8 +59,8 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
       if (p !== null && c !== null) { profit += p - c; withBoth++; revenueBoth += p; }
     }
     return { cost, revenue, profit, margin: revenueBoth ? (profit / revenueBoth) * 100 : null, withBoth,
-      ready: rows.filter((r) => r.display === "borrador" && r.errors.length === 0 && priceOf(r) !== null).length,
-      review: rows.filter((r) => r.display === "borrador" && r.errors.length > 0).length,
+      ready: rows.filter((r) => r.display === "borrador" && errorsOf(r).length === 0 && priceOf(r) !== null).length,
+      review: rows.filter((r) => r.display === "borrador" && errorsOf(r).length > 0).length,
       provisional: sel.filter((r) => r.cost.kind !== "definitivo").length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, prices, rows]);
@@ -185,6 +192,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
               const c = r.cost.finalUsdMinor;
               const m = p !== null && c !== null ? { profit: p - c, pct: ((p - c) / p) * 100 } : null;
               const err = rowErr[r.id];
+              const errors = errorsOf(r);
               const bad = r.id in prices && prices[r.id].trim() !== "" && parseUsdInput(prices[r.id]) === null;
               return (
                 <li key={r.id} data-testid="singles-fila" className="grid grid-cols-[2rem_4rem_minmax(0,1fr)] gap-x-2 gap-y-1 border-b border-ink/10 px-3 py-2 last:border-0 lg:grid-cols-[2rem_4rem_minmax(0,2.4fr)_6rem_7rem_8rem_6rem_7rem_4.5rem] lg:items-center">
@@ -202,8 +210,8 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
                       {r.photoIsReference && " · foto de referencia"}
                       {r.reservedFor && ` · reservada: ${r.reservedFor}`}
                     </p>
-                    {(r.errors.length > 0 || err) && <p className="mt-0.5 text-xs text-red-700">{err ?? r.errors[0]}{!err && r.errors.length > 1 ? ` (+${r.errors.length - 1})` : ""}</p>}
-                    {!r.errors.length && !err && r.warnings.length > 0 && <p className="mt-0.5 truncate text-xs text-amber-800" title={r.warnings.join(" ")}>{r.warnings[0]}</p>}
+                    {(errors.length > 0 || err) && <p className="mt-0.5 text-xs text-red-700">{err ?? errors[0]}{!err && errors.length > 1 ? ` (+${errors.length - 1})` : ""}</p>}
+                    {!errors.length && !err && r.warnings.length > 0 && <p className="mt-0.5 truncate text-xs text-amber-800" title={r.warnings.join(" ")}>{r.warnings[0]}</p>}
                   </div>
                   <div className="col-start-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm lg:contents">
                     <span className="font-semibold lg:font-normal">{r.gradeText ?? "—"}</span>
@@ -226,7 +234,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
                     </label>
                     <span className={`tabular-nums ${m && m.profit < 0 ? "text-red-700" : ""}`}>{m ? <>{pct(m.pct)} <span className="text-xs text-ink/60">({formatUSD(m.profit)})</span></> : "—"}</span>
                     <span><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.display]}`}>{r.displayLabel}</span></span>
-                    <span className="flex gap-1">
+                    <span className="flex flex-wrap gap-1">
                       {r.display !== "vendido" && (
                         <button type="button" disabled={busy} onClick={() => analyze([r.id], r.aiStatus === "analizado")} title={r.aiStatus === "analizado" ? "Volver a identificar con IA" : "Identificar con IA"} className="min-h-10 rounded-md border border-ink/20 px-2 text-xs hover:border-emerald disabled:opacity-50">
                           {r.aiStatus === "analizado" ? "Reintentar" : "IA"}

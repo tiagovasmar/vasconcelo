@@ -5,7 +5,7 @@ import type { EffectiveRate } from "@/features/fx/convert";
 import { simulatedAiAllowed } from "@/features/ia/modelo";
 import { demoSingles } from "./demo";
 import { publicStoryItem, storyItemFromProduct, storyItemFromSingle } from "./privacidad";
-import type { StoryItem, StorySingle, StorySourceKind } from "./tipos";
+import type { StoryItem, StorySourceKind } from "./tipos";
 
 /**
  * Fuentes de productos para las historias. Cada una devuelve `StoryItem` ya filtrados por privacidad. Para sumar otra (mayorista, preventas…)
@@ -17,25 +17,26 @@ export interface StorySource {
   list(db: Db, fx: EffectiveRate, ids?: string[]): Promise<StoryItem[]>;
 }
 
-type SinglesModule = {
-  listSinglesForStories: (db: Db, ids?: string[]) => Promise<StorySingle[]>;
-  /** Opcional (extensión sugerida a A3): singles de una compra, para «Historias de esta compra». */
-  listSinglesForPurchase?: (db: Db, purchaseId: string) => Promise<StorySingle[]>;
-};
+import { listSinglesForPurchase, listSinglesForStories } from "@/features/singles/para-historias";
+import { singlePhotos } from "@/db/schema";
+import { asc, inArray } from "drizzle-orm";
 
-/**
- * INTEGRACIÓN (Agente 3, singles): `src/features/singles/para-historias.ts` expone `listSinglesForStories(db, ids?)`. En esta rama todavía no existe,
- * así que se intenta cargar y, si falta, la fuente devuelve vacío (el resto del generador funciona igual). Al integrar las ramas no hace falta
- * tocar nada: el `require` encuentra el módulo. Si se prefiere, se puede reemplazar por `import { listSinglesForStories } from "@/features/singles/para-historias"`.
- */
-function loadSinglesModule(): SinglesModule | null {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require("@/features/singles/para-historias") as Partial<SinglesModule>;
-    return typeof mod?.listSinglesForStories === "function" ? (mod as SinglesModule) : null;
-  } catch {
-    return null;
+// Solo en el editor autenticado. La lista pública nunca lleva originales ni rutas privadas.
+async function editorItems(db: Db, rows: Awaited<ReturnType<typeof listSinglesForStories>>, fx: EffectiveRate) {
+  const items = rows.map((s) => storyItemFromSingle(s, fx.rate10k)).filter((i): i is StoryItem => Boolean(i)).map(publicStoryItem);
+  const missing = items.filter(i => !i.imageSrc).map(i => i.id);
+  if (missing.length) {
+    const previews = await db.select({ id: singlePhotos.id, singleId: singlePhotos.singleId, source: singlePhotos.photoSource })
+      .from(singlePhotos).where(inArray(singlePhotos.singleId, missing)).orderBy(asc(singlePhotos.position), asc(singlePhotos.id));
+    for (const item of items) {
+      const photo = previews.find(p => p.singleId === item.id);
+      if (!photo) continue;
+      item.imageSrc = `/api/admin/singles/fotos?id=${photo.id}&modo=vista`;
+      item.imageAuthorized = false;
+      item.imageIsSupplierReference = photo.source === "proveedor_referencia";
+    }
   }
+  return items;
 }
 
 const byIds = (items: StoryItem[], ids?: string[]) => (ids ? ids.map((id) => items.find((i) => i.id === id)).filter((i): i is StoryItem => Boolean(i)) : items);
@@ -43,28 +44,18 @@ const byIds = (items: StoryItem[], ids?: string[]) => (ids ? ids.map((id) => ite
 export const singlesSource: StorySource = {
   kind: "single",
   async list(db, fx, ids) {
-    const mod = loadSinglesModule();
-    if (!mod) return [];
-    const rows = await mod.listSinglesForStories(db, ids);
-    return byIds(rows.map((s) => storyItemFromSingle(s, fx.rate10k)).filter((i): i is StoryItem => Boolean(i)).map(publicStoryItem), ids);
+    return byIds(await editorItems(db, await listSinglesForStories(db, ids), fx), ids);
   },
 };
 
-/**
- * Singles de una compra. INTEGRACIÓN: si A3 exporta `listSinglesForPurchase(db, purchaseId)` se usa; si no, vacío (el acceso de la compra
- * igual trae los productos de catálogo de esa compra por `?productos=`).
- */
 export async function singlesForPurchase(db: Db, fx: EffectiveRate, purchaseId: string): Promise<StoryItem[]> {
-  const mod = loadSinglesModule();
-  if (!mod?.listSinglesForPurchase) return [];
-  const rows = await mod.listSinglesForPurchase(db, purchaseId);
-  return rows.map((s) => storyItemFromSingle(s, fx.rate10k)).filter((i): i is StoryItem => Boolean(i)).map(publicStoryItem);
+  return editorItems(db, await listSinglesForPurchase(db, purchaseId), fx);
 }
 
 export const catalogSource: StorySource = {
   kind: "producto",
   async list(db, fx, ids) {
-    const products = await listAllProducts(fx, db);
+    const products = (await listAllProducts(fx, db)).filter(p => p.kind !== "single");
     // Sin ids (selector): solo lo publicado y no retirado; con ids explícitos se respeta el pedido (p. ej. «VENDIDO» de un producto ya sin stock).
     const pool = ids ? products.filter((p) => !p.retired && !p.addonOnly) : products.filter((p) => p.active && !p.retired && !p.addonOnly);
     return byIds(pool.map(storyItemFromProduct).map(publicStoryItem), ids);
@@ -94,8 +85,9 @@ export function parseIdList(value: string | string[] | undefined, max = 60): str
 
 /** Productos pedidos en la URL, en el orden pedido. */
 export async function loadRequestedItems(db: Db, fx: EffectiveRate, req: { singles: string[]; productos: string[]; demo: string[] }): Promise<StoryItem[]> {
+  const singles = [...new Set([...req.singles, ...req.productos.filter(id => id.startsWith("single-")).map(id => id.slice(7))])];
   const [s, p, d] = await Promise.all([
-    req.singles.length ? singlesSource.list(db, fx, req.singles) : [],
+    singles.length ? singlesSource.list(db, fx, singles) : [],
     req.productos.length ? catalogSource.list(db, fx, req.productos) : [],
     req.demo.length ? demoSource.list(db, fx, req.demo) : [],
   ]);

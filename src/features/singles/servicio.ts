@@ -104,6 +104,7 @@ export async function analyzeSingle(db: Db, id: string, actor: Actor, opts: { fo
   const recognizer = getRecognizer();
   if (!recognizer) fail(503, "Falta configurar ANTHROPIC_API_KEY: el reconocimiento con IA está desactivado. Podés completar los datos a mano.");
   const s = await one(db, id);
+  if (s.display === "vendido") fail(409, "La carta ya se vendió: sus datos quedan como se vendieron.");
   const photo = s.photos.find((p) => p.view === "frente") ?? s.photos[0];
   if (!photo) fail(409, "Esta carta no tiene foto: subí una para analizarla.");
   const bytes = await photoBytes(photo);
@@ -145,9 +146,8 @@ export async function analyzeSingle(db: Db, id: string, actor: Actor, opts: { fo
     // El recuadro de la IA solo se usa si el dueño no fijó uno; una foto de proveedor con aspecto de catálogo queda marcada como referencia.
     await tx.update(singlePhotos).set({
       sha256: image.sha256, width: image.originalWidth, height: image.originalHeight, lowResolution,
-      ...(photo.crop ? {} : { crop, rotation: applied.rotation }),
+      ...(photo.crop || photo.publicSrc ? {} : { crop, rotation: applied.rotation }),
       ...(photo.photoSource === "foto_propia" || !output.looks_like_supplier_reference ? {} : { photoSource: "proveedor_referencia" }),
-      publicSrc: null,
     }).where(eq(singlePhotos.id, photo.id));
     await refreshIdentity(tx, id, now);
   });
@@ -315,10 +315,11 @@ export async function applyAction(db: Db, body: unknown, actor: Actor, now = Dat
   for (const s of states) {
     try {
       if (s.display === "vendido" && !["recibida", "no_recibida"].includes(v.action)) fail(409, "Ya se vendió: anulá la venta si hace falta cambiarla.");
-      if (v.action === "publicar" || v.action === "reservar") {
+      if (v.action === "publicar" || v.action === "reservar" || v.action === "liberar") {
+        if (v.action === "liberar" && s.row.status !== "reservado") fail(409, "No está reservada.");
         const dup = await duplicateCerts(db, s.row.grader, s.row.certNumber, s.row.id);
         const check = readiness(s, costs.get(s.row.id), { duplicateCert: dup.length > 0 });
-        if (v.action === "publicar" && check.errors.length) fail(409, check.errors.join(" "));
+        if (v.action !== "reservar" && check.errors.length) fail(409, check.errors.join(" "));
         if (v.action === "reservar" && s.row.status === "excluido") fail(409, "Está excluida: volvé a incluirla primero.");
         if (s.row.priceUsdMinor === null) fail(409, "Falta el precio de venta.");
         await ensurePublicPhotos(db, s, actor);

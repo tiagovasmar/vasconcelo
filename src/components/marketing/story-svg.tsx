@@ -303,7 +303,7 @@ function Price({ id, x, y, item, mode, priceText, scale = 1, align = "middle", s
 function Footer({ y, settings, o, m, cta }: { y: number; settings: CampaignSettings; o: StoryDesign["overrides"]; m: Measure; cta?: string }) {
   const web = o.showWeb === false ? "" : settings.web;
   const ig = o.showInstagram === false || !settings.instagram ? "" : `@${settings.instagram.replace(/^@/, "")}`;
-  const text = cta ?? (web ? `Disponible en ${web}` : "");
+  const text = cta ?? (web ? `Más información en ${web}` : "");
   return (
     <g>
       {text && <text x={540} y={y} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={fit(m, text, "figtree", 36, 940, 22, 700)} fill={BRAND.paper}>{text}</text>}
@@ -380,10 +380,10 @@ function Premium(c: Ctx) {
   const o = c.o;
   const name = o.title || displayName(item);
   const t = titleLayout(c.m, name, 170, 960, 1);
-  const eyebrow = o.eyebrow ?? (item?.status === "proximamente" ? "PRÓXIMAMENTE" : "NUEVO INGRESO");
+  const eyebrow = o.eyebrow ?? (c.design.template === "estado" ? "SINGLE DESTACADO" : item?.status === "proximamente" ? "PRÓXIMAMENTE" : "NUEVO INGRESO");
   const scale = o.cardScale ?? 1;
-  const capH = 820 * scale;
-  const capCy = 990 + (o.cardY ?? 0);
+  const capH = 710 * scale;
+  const capCy = 950 + (o.cardY ?? 0);
   const setLine = [show(o, "showSet") ? item?.setName : null, show(o, "showLanguage") ? item?.language : null].filter(Boolean).join(" · ");
   const hasPrice = show(o, "showPrice", c.design.template !== "estado") && item && priceLines(item, c.settings.priceMode, o.priceText).main;
   return (
@@ -391,15 +391,15 @@ function Premium(c: Ctx) {
       <Backdrop p={c.palette} id={c.id} focus={{ x: 540 + (o.cardX ?? 0), y: capCy }} />
       <TopBrand o={o} />
       <Pill x={540} y={346} text={eyebrow} m={c.m} size={28} />
-      <text x={540} y={430 + t.size * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} filter={`url(#${c.id}-tshadow)`} letterSpacing="2">{t.lines[0]}</text>
+      <text x={540} y={416 + t.size * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} filter={`url(#${c.id}-tshadow)`} letterSpacing="2">{t.lines[0]}</text>
       {item && <Capsule id={c.id} photo={photo} cx={540 + (o.cardX ?? 0)} cy={capCy} maxH={capH} maxW={640 * scale} tilt={o.cardTilt ?? 0} shadow={o.shadow ?? 1} />}
-      {item && c.design.template === "estado" && o.stamp && <Stamp cx={540 + (o.cardX ?? 0)} cy={capCy + capH * 0.18} kind={o.stamp} />}
-      {item && <Chips id={c.id} cx={540} y={1418} item={item} show={{ grade: show(o, "showGrade"), rarity: true, language: false }} m={c.m} size={32} />}
-      {hasPrice ? <Price id={c.id} x={540} y={1588} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={112} m={c.m} /> : setLine ? <text x={540} y={1560} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={34} fill={BRAND.paper} fillOpacity=".85">{setLine}</text> : null}
-      {hasPrice && setLine && <text x={540} y={1622} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={26} fill={BRAND.paper} fillOpacity=".7">{setLine}</text>}
+      {item && o.stamp && <Stamp cx={540 + (o.cardX ?? 0)} cy={capCy + capH * 0.18} kind={o.stamp} />}
+      {item && <Chips id={c.id} cx={540} y={1320} item={item} show={{ grade: show(o, "showGrade"), rarity: true, language: false }} m={c.m} size={32} />}
+      {hasPrice ? <Price id={c.id} x={540} y={1488} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={112} m={c.m} /> : setLine ? <text x={540} y={1480} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={34} fill={BRAND.paper} fillOpacity=".85">{setLine}</text> : null}
+      {hasPrice && setLine && <text x={540} y={1525} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={26} fill={BRAND.paper} fillOpacity=".7">{setLine}</text>}
       {c.design.template === "estado" && show(o, "followLine", true)
-        ? <Footer y={1680} settings={c.settings} o={o} m={c.m} cta={o.cta ?? "Seguinos para enterarte de los próximos ingresos"} />
-        : <Footer y={1680} settings={c.settings} o={o} m={c.m} cta={o.cta} />}
+        ? <Footer y={1568} settings={c.settings} o={o} m={c.m} cta={o.cta ?? "Seguinos para enterarte de los próximos ingresos"} />
+        : <Footer y={1568} settings={c.settings} o={o} m={c.m} cta={o.cta} />}
     </g>
   );
 }
@@ -410,8 +410,8 @@ function Personaje(c: Ctx) {
   const o = c.o;
   const ghost = displayName(item);
   const scale = o.cardScale ?? 1;
-  const capH = 900 * scale;
-  const cx = 540 + (o.cardX ?? 0), cy = 930 + (o.cardY ?? 0);
+  const capH = 850 * scale;
+  const cx = 540 + (o.cardX ?? 0), cy = 835 + (o.cardY ?? 0);
   const name = o.title || ghost;
   const nameSize = fit(c.m, name, "anton", 150, 940, 60);
   const ghostSize = fit(c.m, ghost, "anton", 420, 1500, 160);
@@ -423,11 +423,11 @@ function Personaje(c: Ctx) {
       <polygon points={`${cx - box.w * 1.1},${cy - box.h * 0.75} ${cx - box.w * 0.2},${cy - box.h * 0.75} ${cx + box.w * 0.35},${cy + box.h * 0.75} ${cx - box.w * 0.55},${cy + box.h * 0.75}`} fill={`url(#${c.id}-side)`} opacity=".8" />
       <TopBrand o={o} />
       {item && <Capsule id={c.id} photo={photo} cx={cx} cy={cy} maxH={capH} maxW={680 * scale} tilt={o.cardTilt ?? 5} shadow={o.shadow ?? 1} />}
-      <Pill x={540} y={1400} text={o.eyebrow ?? (item?.status === "proximamente" ? "PRÓXIMAMENTE" : "PERSONAJE DESTACADO")} m={c.m} size={26} />
-      <text x={540} y={1470 + nameSize * 0.82} textAnchor="middle" fontFamily={ANTON} fontSize={nameSize} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{name}</text>
-      {item && <Chips id={c.id} cx={540} y={1490 + nameSize * 0.86} item={item} show={{ grade: show(o, "showGrade"), rarity: true, language: false }} m={c.m} size={26} />}
+      <Pill x={540} y={1276} text={o.eyebrow ?? (item?.status === "proximamente" ? "PRÓXIMAMENTE" : "PERSONAJE DESTACADO")} m={c.m} size={26} />
+      <text x={540} y={1346 + nameSize * 0.82} textAnchor="middle" fontFamily={ANTON} fontSize={nameSize} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{name}</text>
+      {item && <Chips id={c.id} cx={540} y={1366 + nameSize * 0.86} item={item} show={{ grade: show(o, "showGrade"), rarity: true, language: false }} m={c.m} size={26} />}
       {item && show(o, "showPrice") && <Price id={c.id} x={1010} y={326} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={84} align="end" m={c.m} />}
-      <Footer y={1690} settings={c.settings} o={o} m={c.m} cta={o.cta} />
+      <Footer y={1568} settings={c.settings} o={o} m={c.m} cta={o.cta} />
     </g>
   );
 }
@@ -450,8 +450,8 @@ function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, n
           <text x={cx - box.w / 2 + 6} y={top + capH / 2 - box.h / 2 + 26} textAnchor="middle" fontFamily={ANTON} fontSize="58" fill={BRAND.ink}>{number}</text>
         </g>
       )}
-      {(item.status === "reservado" || item.status === "vendido" || item.status === "agotado") && (
-        <Pill x={cx} y={capBottom - 70} text={up(item.status)} m={c.m} size={22} fill={item.status === "reservado" ? BRAND.gold : "#d23a22"} color={item.status === "reservado" ? BRAND.ink : "#fff"} />
+      {(item.status === "proximamente" || item.status === "reservado" || item.status === "vendido" || item.status === "agotado") && (
+        <Pill x={cx} y={capBottom - 70} text={item.status === "proximamente" ? "EN CAMINO" : up(item.status)} m={c.m} size={22} fill={item.status === "reservado" ? BRAND.gold : "#d23a22"} color={item.status === "reservado" ? BRAND.ink : "#fff"} />
       )}
       <text x={cx} y={capBottom + 22 + ns * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={ns} fill={BRAND.paper} letterSpacing="1">{name}</text>
       {(grade || price) && (() => {
@@ -475,9 +475,10 @@ function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, n
 function Catalogo(c: Ctx) {
   const n = c.items.length;
   const o = c.o;
-  const title = o.title ?? "SINGLES DISPONIBLES";
+  const available = c.items.every(i => i.status === "disponible");
+  const title = o.title ?? (available ? "SINGLES DISPONIBLES" : c.items.every(i => i.status === "proximamente") ? "PRÓXIMAMENTE" : "SELECCIÓN DE SINGLES");
   const t = titleLayout(c.m, title, 124, 960, 1);
-  const cta = o.cta ?? (c.settings.web ? `Comprá directamente en ${c.settings.web}` : "Escribinos por privado");
+  const cta = o.cta ?? (available && c.settings.web ? `Comprá directamente en ${c.settings.web}` : "Escribinos por privado");
   return (
     <g>
       <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: 1000 }} />
@@ -485,7 +486,7 @@ function Catalogo(c: Ctx) {
       <text x={540} y={352 + t.size * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{t.lines[0]}</text>
       {o.subtitle && <text x={540} y={520} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={32} fill={BRAND.gold}>{o.subtitle}</text>}
       {n >= 4 && c.items.slice(0, 4).map((it, i) => (
-        <Cell key={it.key} c={c} item={it} cx={i % 2 ? 790 : 290} top={i < 2 ? 520 : 1050} capH={400} capW={300} nameSize={46} />
+        <Cell key={it.key} c={c} item={it} cx={i % 2 ? 790 : 290} top={i < 2 ? (o.subtitle ? 548 : 520) : 1050} capH={o.subtitle ? 352 : 378} capW={300} nameSize={46} />
       ))}
       {n === 3 && c.items.map((it, i) => (
         <Cell key={it.key} c={c} item={it} cx={[190, 540, 890][i]} top={i === 1 ? 560 : 660} capH={600} capW={330} nameSize={46} />
@@ -494,7 +495,7 @@ function Catalogo(c: Ctx) {
         <Cell key={it.key} c={c} item={it} cx={i ? 800 : 280} top={i ? 620 : 560} capH={760} capW={460} nameSize={60} />
       ))}
       {n === 1 && <Cell c={c} item={c.items[0]} cx={540} top={540} capH={860} capW={560} nameSize={84} />}
-      <Footer y={1606} settings={c.settings} o={{ ...o, showInstagram: false }} m={c.m} cta={cta} />
+      <Footer y={1608} settings={c.settings} o={{ ...o, showInstagram: false }} m={c.m} cta={cta} />
     </g>
   );
 }
@@ -503,7 +504,7 @@ function Catalogo(c: Ctx) {
 function Fan({ c, items, cy, baseH }: { c: Ctx; items: StoryItem[]; cy: number; baseH: number }) {
   const n = items.length;
   const mid = (n - 1) / 2;
-  const spread = n <= 3 ? 300 : n <= 5 ? 190 : 140;
+  const spread = n <= 3 ? 280 : n <= 5 ? 150 : 104;
   const order = items.map((it, i) => ({ it, i, d: Math.abs(i - mid) })).sort((a, b) => b.d - a.d);
   return (
     <g>
@@ -561,7 +562,7 @@ function Accesible(c: Ctx) {
       {n === 3 && c.items.map((it, i) => <Cell key={it.key} c={c} item={it} cx={[190, 540, 890][i]} top={top + (i === 1 ? 20 : 80)} capH={Math.min(620, 1440 - top - 80)} capW={320} nameSize={44} />)}
       {n === 2 && c.items.map((it, i) => <Cell key={it.key} c={c} item={it} cx={i ? 790 : 290} top={top + 30} capH={Math.min(720, 1420 - top)} capW={440} nameSize={54} />)}
       {n === 1 && <Cell c={c} item={c.items[0]} cx={540} top={top + 20} capH={Math.min(820, 1400 - top)} capW={520} nameSize={70} />}
-      <Footer y={1606} settings={c.settings} o={{ ...o, showInstagram: false }} m={c.m} cta={o.cta ?? (c.settings.web ? `Elegí la tuya en ${c.settings.web}` : undefined)} />
+      <Footer y={1608} settings={c.settings} o={{ ...o, showInstagram: false }} m={c.m} cta={o.cta ?? (c.settings.web ? `Elegí la tuya en ${c.settings.web}` : undefined)} />
     </g>
   );
 }
@@ -598,7 +599,7 @@ function Adivina(c: Ctx, reveal: boolean) {
   const title = o.title ?? (reveal ? "¿ACERTASTE?" : "¿CUÁNTO CREÉS QUE VALE?");
   const t = titleLayout(c.m, title, 140, 980, 2);
   const capTop = 360 + t.lines.length * t.size * 0.92 + 30;
-  const capH = Math.min(reveal ? 760 : 820, 1330 - capTop);
+  const capH = Math.min(reveal ? 690 : 820, (reveal ? 1240 : 1330) - capTop);
   const lines = item ? priceLines(item, c.settings.priceMode === "ninguno" ? "usd" : c.settings.priceMode, o.priceText) : null;
   return (
     <g>
@@ -609,12 +610,12 @@ function Adivina(c: Ctx, reveal: boolean) {
       {item && <text x={540} y={capTop + capH + 70} textAnchor="middle" fontFamily={ANTON} fontSize={fit(c.m, `${displayName(item)}${item.gradeLabel ? ` · ${up(item.gradeLabel)}` : ""}`, "anton", 64, 940)} fill={BRAND.paper} letterSpacing="1">{`${displayName(item)}${item.gradeLabel && show(o, "showGrade") ? ` · ${up(item.gradeLabel)}` : ""}`}</text>}
       {!reveal && <StickerSlot x={250} y={1420} w={580} h={190} label="Espacio para el sticker de pregunta" guides={c.guides} />}
       {reveal && (
-        <g transform={`rotate(-4 540 1480)`}>
+        <g transform={`translate(0 -90) rotate(-4 540 1480)`}>
           <rect x={240} y={1410} width={600} height={170} rx={20} fill={`url(#${c.id}-lime)`} stroke={BRAND.ink} strokeWidth="6" />
           <text x={540} y={1530} textAnchor="middle" fontFamily={ANTON} fontSize={lines?.main ? fit(c.m, lines.main, "anton", 120, 540) : 60} fill={BRAND.ink}>{lines?.main ?? "PRECIO A CONFIRMAR"}</text>
         </g>
       )}
-      {reveal && <Footer y={1680} settings={c.settings} o={o} m={c.m} cta={o.cta} />}
+      {reveal && <Footer y={1568} settings={c.settings} o={o} m={c.m} cta={o.cta} />}
     </g>
   );
 }

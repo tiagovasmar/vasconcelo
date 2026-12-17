@@ -2,7 +2,7 @@
 
 import { PurchasePhotos, type AiCapture } from "./purchase-photos";
 import { AiItemsTable, AiReviewSummary, type AiInfo, type AiIntent, type DuplicateHit, type OrderCheck } from "./purchase-ai-review";
-import { distributeToTotal, groupKey, type PhotoReview } from "@/features/importaciones/fotos";
+import { distributeToTotal, photosForSplit, groupKey, type PhotoReview } from "@/features/importaciones/fotos";
 import { savedTaobaoRate, taobaoFee } from "@/lib/taobao-fee";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -292,8 +292,14 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
     items.forEach((it, i) => {
       const k = c.rows.indexOf(i);
       if (k < 0) { next.push(it); return; }
-      out.filter((o) => o.source === k).forEach((o, j) => next.push({ ...it, quantity: String(o.quantity), price: moneyText(o.unitMinor),
-        ai: it.ai && { ...it.ai, split: j > 0 || it.ai.split, line: j > 0 ? { ...it.ai.line, photos: [] } : it.ai.line } }));
+      let offset = 0;
+      out.filter((o) => o.source === k).forEach((o, j) => {
+        const ai = it.ai;
+        const line = ai && { ...ai.line, photos: photosForSplit(ai.line, src[k].quantity, offset, o.quantity) };
+        next.push({ ...it, quantity: String(o.quantity), price: moneyText(o.unitMinor),
+          ai: ai && line ? { ...ai, split: j > 0 || ai.split, line } : undefined });
+        offset += o.quantity;
+      });
     });
     setItems(next); setRowErrors({}); setMsg(null);
     setAiNotice(`Descuento de ${money(c.diffMinor)} repartido por valor en ${c.label}: los productos suman exactamente ${money(c.netMinor)}.${next.length > items.length ? " Se partió un renglón para no perder un centavo." : ""}`);
@@ -337,7 +343,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
     const l = it.ai!.line;
     const q = /^\d+$/.test(it.quantity.trim()) ? Number(it.quantity) : 0;
     const perUnit = l.kind === "carta_gradeada" && (l.photos.length === q || q === 1);
-    return (perUnit ? l.photos : l.photos.slice(0, 1)).flatMap((p, k) => p.capture === capture ? [{ crop: { x: p.x, y: p.y, w: p.w, h: p.h }, unitIndex: perUnit ? k + 1 : null }] : []);
+    return (perUnit ? l.photos : l.photos.slice(0, 1)).flatMap((p, k) => p.capture === capture ? [{ crop: { x: p.x, y: p.y, w: p.w, h: p.h }, unitIndex: perUnit ? Math.min(q, k + 1) : null }] : []);
   };
   /** Guarda las capturas (privadas) y los recortes de cada renglón, una captura por pedido HTTP. Devuelve cuántas fallaron. */
   async function uploadAiMedia(purchaseId: string, rows: ItemRow[]) {

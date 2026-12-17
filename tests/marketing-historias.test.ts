@@ -37,7 +37,7 @@ describe("plan de campaña", () => {
       const covered = coveredKeys(plan);
       expect(new Set(covered).size, `n=${n}`).toBe(covered.length);
       expect([...covered].sort(), `n=${n}`).toEqual(items.map((i) => i.key).sort());
-      for (const s of plan.filter((x) => x.template === "catalogo")) expect(s.itemKeys.length).toBeGreaterThanOrEqual(1), expect(s.itemKeys.length).toBeLessThanOrEqual(4);
+      for (const s of plan.filter((x) => x.template === "catalogo")) { expect(s.itemKeys.length).toBeGreaterThanOrEqual(1); expect(s.itemKeys.length).toBeLessThanOrEqual(4); }
       expect(plan.at(-1)!.template).toBe("cierre");
       if (n >= 3) expect(plan[0].template).toBe("nuevos");
       expect(plan.filter((s) => s.template === "nuevos").every((s) => s.itemKeys.length >= 3 && s.itemKeys.length <= 7)).toBe(true);
@@ -132,8 +132,9 @@ describe("privacidad: al navegador solo llegan datos públicos", () => {
     expect(Object.keys(out).sort()).toEqual([...STORY_ITEM_KEYS].sort());
     const text = JSON.stringify(out);
     expect(text).not.toMatch(/123456|Proveedor X|Ana|comp-1|nota|300/);
-    expect(Object.keys(out).filter((k) => PRIVATE.test(k))).toEqual([]);
-    expect(out).toMatchObject({ language: "Chino simplificado", priceArsMinor: 8_350_000, status: "disponible", href: "/productos/single-u1" });
+    expect(typeof out.imageIsSupplierReference).toBe("boolean");
+    expect(Object.keys(out).filter((k) => k !== "imageIsSupplierReference" && PRIVATE.test(k))).toEqual([]);
+    expect(out).toMatchObject({ language: "Chino simplificado", priceArsMinor: 8_350_000, status: "disponible", href: "/singles/single-u1" });
   });
   it("las referencias de proveedor nunca cuentan como autorizadas; los excluidos no se usan; las URLs privadas se descartan", () => {
     const base = { id: "u2", productId: "p", slug: "s", title: "X", characterName: null, cardName: null, cardNumber: null, setName: null, setCode: null, rarity: null, language: null, franchise: null, grader: null, grade: null, gradeLabel: null, priceUsdMinor: null, createdAt: null } as const;
@@ -144,9 +145,11 @@ describe("privacidad: al navegador solo llegan datos públicos", () => {
   });
   it("un producto del catálogo no expone SKU ni datos internos", () => {
     for (const p of catalog.products.slice(0, 20)) {
-      const out = publicStoryItem(storyItemFromProduct(p));
+      // En la demo la ruta pública ya contiene el SKU. Cambiar solo el dato interno no debe cambiar la salida.
+      const out = publicStoryItem(storyItemFromProduct({ ...p, sku: "SKU-INTERNO-PRIVADO" }));
+      expect(out).toEqual(publicStoryItem(storyItemFromProduct(p)));
       expect(Object.keys(out).sort()).toEqual([...STORY_ITEM_KEYS].sort());
-      expect(JSON.stringify(out)).not.toContain(p.sku);
+      expect(JSON.stringify(out)).not.toContain("SKU-INTERNO-PRIVADO");
     }
   });
 });
@@ -328,7 +331,8 @@ describe("permisos de las rutas de marketing", () => {
     const data = await res.json();
     expect(data.items).toHaveLength(1);
     expect(Object.keys(data.items[0]).sort()).toEqual([...STORY_ITEM_KEYS].sort());
-    expect(JSON.stringify(data)).not.toContain(p.sku);
+    expect(data.items[0].imageSrc).toBe(p.images[0].src);
+    expect(JSON.stringify({ ...data, items: [{ ...data.items[0], imageSrc: null }] })).not.toContain(p.sku);
   });
   it("exportaciones y ajustes también exigen al dueño", async () => {
     const exp = await import("@/app/api/admin/marketing/exportaciones/route");

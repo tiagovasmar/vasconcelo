@@ -36,6 +36,11 @@ import { analyzeSingle, applyAction, createFromPhoto, createFromPurchase, update
 import { loadSingleStates } from "@/features/singles/estado";
 import { singleCosts } from "@/features/singles/costos";
 import { singleToProduct, toPublicSingle } from "@/features/singles/productos";
+import { saveCaptureMedia } from "@/features/importaciones/item-media";
+import { currentRate } from "@/features/fx/service";
+import { loadRequestedItems, singlesForPurchase } from "@/features/marketing/fuentes";
+import { finalExportBlock } from "@/features/marketing/exportacion";
+import { storiesForTemplate } from "@/features/marketing/plan";
 import { listSinglesForStories } from "@/features/singles/para-historias";
 import { singlesSheet } from "@/features/singles/panel";
 import { applyReading, anthropicRecognizer, setRecognizerForTests, simulatedRecognizer, RecognizerError, type SingleReading } from "@/features/singles/ia";
@@ -238,6 +243,28 @@ describe("singles: estados, stock 1 y ventas", () => {
     await applyAction(db, { ids: [a], action: "recibida" }, actor);
     expect((await loadSingleStates(db, { ids: [a] }))[0].display).toBe("publicado");
   });
+});
+
+it("compra → recorte único → single → historia sin filtrar la captura ni eludir el permiso vía catálogo", async () => {
+  const { purchaseId } = await cardPurchase({ quantity: 1 });
+  await saveCaptureMedia(db, purchaseId, await plate("PRIVADO"), {
+    items: [{ position: 0, photos: [{ crop: { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, unitIndex: 1 }] }],
+  }, actor.email);
+  const { created: [id] } = await createFromPurchase(db, { purchaseId }, actor);
+  const [st] = await loadSingleStates(db, { ids: [id] });
+  expect(st.photos).toHaveLength(1);
+  expect(st.photos[0].crop).toBeNull();
+  expect((await listSinglesForStories(db, [id]))[0].imageSrc).toBeNull();
+  const fx = await currentRate(db);
+  const drafts = await singlesForPurchase(db, fx, purchaseId);
+  expect(drafts[0].imageSrc).toMatch(/^\/api\/admin\/singles\/fotos\?id=\d+&modo=vista$/);
+  expect(JSON.stringify(drafts)).not.toContain(st.photos[0].privateKey);
+  await ready(id);
+  await applyAction(db, { ids: [id], action: "publicar" }, actor);
+  const items = await loadRequestedItems(db, fx, { singles: [id], productos: [st.row.productId], demo: [] });
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ source: "single", priceUsdMinor: 6500, imageAuthorized: false, imageIsSupplierReference: true });
+  expect(finalExportBlock(storiesForTemplate("premium", items), new Map([[items[0].key, items[0]]]))).toBeTruthy();
 });
 
 describe("singles: costos reales (solo panel)", () => {

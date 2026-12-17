@@ -37,7 +37,15 @@ export type StorySingle = {
 
 /** Singles para historias (todos, o los ids pedidos, en ese orden). */
 export async function listSinglesForStories(db: Db, ids?: string[]): Promise<StorySingle[]> {
-  const states = await loadSingleStates(db, ids ? { ids } : {});
+  return storyRows(await loadSingleStates(db, { ids }), ids);
+}
+
+export async function listSinglesForPurchase(db: Db, purchaseId: string) {
+  if (!purchaseId) return [];
+  return storyRows(await loadSingleStates(db, { purchaseId }));
+}
+
+function storyRows(states: Awaited<ReturnType<typeof loadSingleStates>>, ids?: string[]): StorySingle[] {
   const order = ids ? new Map(ids.map((id, k) => [id, k])) : null;
   if (order) states.sort((a, b) => (order.get(a.row.id) ?? 0) - (order.get(b.row.id) ?? 0));
   return states.map((s) => {

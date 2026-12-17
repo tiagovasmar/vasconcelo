@@ -248,7 +248,7 @@ export function AdminSingleEditor(p: {
             <textarea id="single-desc" value={customDescription} maxLength={1200} rows={3} onChange={(e) => setCustomDescription(e.target.value)} className={`${input} border-ink/40 py-2`} />
           </div>
         </div>
-        <button type="button" disabled={busy} onClick={() => { try { save(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } }} className={`${btn} mt-3 bg-ink text-paper hover:bg-emerald`}>Guardar datos</button>
+        <button type="button" disabled={busy} onClick={() => void save()} className={`${btn} mt-3 bg-ink text-paper hover:bg-emerald`}>Guardar datos</button>
       </section>
 
       {active && !p.sold && (

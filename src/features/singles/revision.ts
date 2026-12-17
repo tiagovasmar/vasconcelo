@@ -2,6 +2,8 @@ import { CRITICAL_FIELDS, FIELD_LABEL, isDoubtful } from "./modelo";
 import type { SingleState } from "./estado";
 import type { SingleCost } from "./costos";
 
+export const MISSING_PRICE = "Falta el precio de venta.";
+
 /**
  * Qué le falta a un single para publicarse (errores) y qué conviene revisar (avisos). La usa la planilla, la ficha y el servidor al publicar:
  * nada se publica con errores. Los avisos no bloquean (costo provisional, foto de referencia, baja resolución).
@@ -10,7 +12,7 @@ export function readiness(s: SingleState, cost: SingleCost | undefined, extra: {
   const r = s.row;
   const errors: string[] = [];
   const warnings: string[] = [];
-  if (r.priceUsdMinor === null) errors.push("Falta el precio de venta.");
+  if (r.priceUsdMinor === null) errors.push(MISSING_PRICE);
   if (!r.cardName && !r.characterName) errors.push("Falta el nombre de la carta.");
   if (!r.grader) errors.push("Falta la certificadora (o «Sin gradear»).");
   else if (r.grader !== "sin_gradear" && !r.grade) errors.push("Falta la calificación.");

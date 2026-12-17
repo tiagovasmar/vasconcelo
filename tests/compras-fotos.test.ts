@@ -4,7 +4,7 @@ import { costExpenses, costPurchaseItems } from "@/db/schema";
 import { spendingReport } from "@/features/contabilidad/spending";
 import { confirmPurchase, createPurchase } from "@/features/costos/service";
 import {
-  cleanReference, decideCurrency, distributeToTotal, groupKey, mergeBatches, normalizeBatch, orderNetMerchandise, photoMinor, rowState, type PhotoOutput,
+  cleanReference, decideCurrency, distributeToTotal, photosForSplit, groupKey, mergeBatches, normalizeBatch, orderNetMerchandise, photoMinor, rowState, type PhotoOutput,
 } from "@/features/importaciones/fotos";
 import { simulatedPhotoOutput } from "@/features/importaciones/fotos-ia";
 import { savedTaobaoRate, taobaoFee } from "@/lib/taobao-fee";
@@ -124,6 +124,13 @@ describe("lectura de capturas: normalización", () => {
 });
 
 describe("reparto exacto de un descuento general", () => {
+  it("conserva los recortes por ejemplar al separar el ajuste de centavos", () => {
+    const photos = [0, 1, 2].map((capture) => ({ capture, x: 0, y: 0, w: 1, h: 1 }));
+    const line = { kind: "carta_gradeada" as const, photos };
+    expect(photosForSplit(line, 3, 0, 2)).toEqual(photos.slice(0, 2));
+    expect(photosForSplit(line, 3, 2, 1)).toEqual([photos[2]]);
+    expect(photosForSplit({ ...line, photos: [photos[0]] }, 3, 2, 1)).toEqual([photos[0]]);
+  });
   const total = (rows: Array<{ quantity: number; unitMinor: number }>) => rows.reduce((n, r) => n + r.quantity * r.unitMinor, 0);
   it("deja la suma EXACTA en lo pagado, en proporción al valor", () => {
     const rows = [{ quantity: 10, unitMinor: 880 }, { quantity: 1, unitMinor: 118900 }];

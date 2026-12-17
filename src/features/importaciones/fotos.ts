@@ -274,6 +274,14 @@ export function mergeBatches(parts: Array<{ batch: BatchReview; matches: LineMat
   };
 }
 
+/** Al partir un renglón por centavos, cada ejemplar conserva su recorte en el orden original. */
+export function photosForSplit(line: Pick<ReviewLine, "kind" | "photos">, total: number, start: number, quantity: number) {
+  if (quantity === total) return line.photos;
+  if (line.kind === "carta_gradeada" && line.photos.length === total) return line.photos.slice(start, start + quantity);
+  // La referencia compartida corresponde al renglón completo, incluso después del reparto.
+  return line.photos.slice(0, 1);
+}
+
 /**
  * Lleva la suma de los renglones a `target` (centavos) repartiendo la diferencia en proporción al valor, sin perder ni sobrar un centavo.
  * Primero ajusta el precio unitario de cada renglón; si sobra algún centavo que no se puede expresar con precios enteros, separa unidades de un

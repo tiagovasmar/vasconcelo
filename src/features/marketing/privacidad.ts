@@ -54,7 +54,7 @@ export function storyItemFromSingle(s: StorySingle, rate10k: number | null): Sto
     imageIsSupplierReference: Boolean(s.imageIsSupplierReference),
     imageAuthorized: Boolean(s.imageAuthorized) && !s.imageIsSupplierReference,
     createdAt: time(s.createdAt),
-    href: str(s.slug, 120) ? `/productos/${str(s.slug, 120)}` : null,
+    href: str(s.slug, 120) ? `/singles/${str(s.slug, 120)}` : null,
   };
 }
 

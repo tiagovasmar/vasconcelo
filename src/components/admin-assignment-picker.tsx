@@ -68,7 +68,9 @@ function PurchaseCard({ c, endpoint, lineId, lineTitle, room, now, confirmText, 
 }) {
   const router = useRouter();
   const max = Math.min(room, c.free);
-  const [qty, setQty] = useState(proposed ?? suggestedQuantity(room, c.free));
+  // Al asignar desde otra compra, router.refresh() conserva el estado local aunque falten menos unidades.
+  const [chosenQty, setQty] = useState<number | null>(null);
+  const qty = Math.min(max, chosenQty ?? proposed ?? suggestedQuantity(room, c.free));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const key = useRef(newKey());
@@ -110,9 +112,9 @@ function PurchaseCard({ c, endpoint, lineId, lineTitle, room, now, confirmText, 
       {proposed && <p className="mt-2 text-xs font-semibold text-emerald">Propuesta: es la única compra con unidades libres. Revisá la cantidad y tocá «Asignar».</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <div className="inline-flex items-center rounded-lg border border-ink/30" role="group" aria-label="Unidades a asignar">
-          <button type="button" className={btn} onClick={() => setQty((n) => Math.max(1, n - 1))} disabled={qty <= 1 || busy} aria-label="Una unidad menos">−</button>
+          <button type="button" className={btn} onClick={() => setQty(Math.max(1, qty - 1))} disabled={qty <= 1 || busy} aria-label="Una unidad menos">−</button>
           <span className="min-w-8 text-center font-semibold tabular-nums" aria-live="polite" data-testid="cantidad">{qty}</span>
-          <button type="button" className={btn} onClick={() => setQty((n) => Math.min(max, n + 1))} disabled={qty >= max || busy} aria-label="Una unidad más">+</button>
+          <button type="button" className={btn} onClick={() => setQty(Math.min(max, qty + 1))} disabled={qty >= max || busy} aria-label="Una unidad más">+</button>
         </div>
         <button type="button" onClick={assign} disabled={busy || max < 1} className="min-h-11 flex-1 rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald disabled:opacity-50 sm:flex-none" data-testid="asignar">
           {busy ? "Asignando…" : "Asignar"}
