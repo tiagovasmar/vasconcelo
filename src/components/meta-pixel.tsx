@@ -1,5 +1,7 @@
 "use client";
 
+import { preference } from "@/features/metricas/client";
+import { section } from "@/features/metricas/model";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { chooseMeta, configureMeta, META_CHANGE, metaChoice, pauseMeta, startMeta, trackMeta } from "@/features/meta/client";
@@ -9,8 +11,10 @@ export function MetaPixel() {
   const path = usePathname() ?? "";
   const params = useSearchParams();
   const search = params.get("q") ?? "";
+  const [loaded, setLoaded] = useState(false);
   const [config, setConfig] = useState<MetaConfig>(DEFAULT_META_CONFIG);
   const [choice, setChoice] = useState<ReturnType<typeof metaChoice>>(null);
+  const [stats, setStats] = useState<string | null>("loading");
   const [preferences, setPreferences] = useState(false);
   const lastPage = useRef("");
   const publicPage = publicMetaLocation(path, params.toString());
@@ -18,12 +22,17 @@ export function MetaPixel() {
     if (!publicPage) return;
     configureMeta(DEFAULT_META_CONFIG);
     const ctl = new AbortController();
-    void fetch("/api/meta/config", { cache: "no-store", signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(5000)]) }).then((r) => r.ok ? r.json() : DEFAULT_META_CONFIG).then((value: MetaConfig) => { configureMeta(value); setConfig(value); }).catch(() => {});
+    void fetch("/api/meta/config", { cache: "no-store", signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(5000)]) }).then((r) => r.ok ? r.json() : DEFAULT_META_CONFIG).then((value: MetaConfig) => { configureMeta(value); setConfig(value); }).catch(() => {}).finally(() => { if (!ctl.signal.aborted) setLoaded(true); });
     return () => ctl.abort();
   }, [publicPage]);
   useEffect(() => {
     const refresh = () => { const value = metaChoice(); setChoice(value); if (value === "denied" && document.cookie.includes("vas-meta-consent=granted")) chooseMeta("denied"); };
-    refresh(); window.addEventListener(META_CHANGE, refresh); window.addEventListener("storage", refresh);
+    const readStats = () => {
+      try {
+        setStats(navigator.doNotTrack === "1" || (navigator as Navigator & {globalPrivacyControl?: boolean}).globalPrivacyControl ? "blocked" : localStorage.getItem(preference));
+      } catch { setStats("blocked"); }
+    };
+    readStats(); refresh(); window.addEventListener(META_CHANGE, refresh); window.addEventListener("storage", refresh);
     return () => { window.removeEventListener(META_CHANGE, refresh); window.removeEventListener("storage", refresh); };
   }, []);
   useEffect(() => {
@@ -48,13 +57,39 @@ export function MetaPixel() {
     document.addEventListener("click", click);
     return () => document.removeEventListener("click", click);
   }, [publicPage]);
-  if (!publicPage || !config.enabled || !config.pixelId) return null;
-  const select = (value: "granted" | "denied") => { chooseMeta(value); setChoice(metaChoice()); setPreferences(false); };
+  const ads = Boolean(publicPage && config.enabled && config.pixelId);
+  const measure = Boolean(section(path) && stats !== "blocked" && stats !== "loading");
+  if ((!ads && !measure) || (publicPage && !loaded)) return null;
+  const select = (allowStats: boolean, allowAds: boolean) => {
+    if (measure && (preferences || stats === null)) {
+      const value = allowStats ? "yes" : "no";
+      try {
+        localStorage.setItem(preference, value);
+        if (!allowStats) localStorage.removeItem("vas-metricas-dia");
+      } catch { /* El navegador bloqueó el almacenamiento. */ }
+      setStats(value);
+      window.dispatchEvent(new Event(preference));
+    }
+    if (ads && (preferences || choice === null)) {
+      chooseMeta(allowAds ? "granted" : "denied");
+      setChoice(metaChoice());
+    }
+    setPreferences(false);
+  };
+  const askAds = ads && (preferences || choice === null);
+  const askStats = measure && (preferences || stats === null);
   return <>
-    <button type="button" onClick={() => setPreferences(true)} className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-2 z-40 rounded-full border border-ink/30 bg-white px-3 py-2 text-xs text-ink shadow-sm lg:bottom-2" aria-label="Preferencias de cookies de publicidad">Cookies</button>
-    {(choice === null || preferences) && <section aria-label="Cookies de publicidad" className="fixed inset-x-3 bottom-4 z-[80] mx-auto max-w-xl rounded-xl border border-ink/20 bg-white p-4 text-ink shadow-xl" data-testid="meta-consent">
-      <h2 className="font-bold">¿Aceptás las cookies de publicidad?</h2>
-      <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => select("denied")} className="min-h-11 rounded border border-ink/40 px-4 font-semibold">Rechazar</button><button type="button" onClick={() => select("granted")} className="min-h-11 rounded bg-emerald px-4 font-semibold text-white">Aceptar</button>{preferences && <button type="button" onClick={() => setPreferences(false)} className="min-h-11 px-3 underline">Cerrar</button>}</div>
+    <button type="button" onClick={() => setPreferences(true)} className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-2 z-40 rounded-full border border-ink/30 bg-white px-3 py-2 text-xs text-ink shadow-sm lg:bottom-2" aria-label="Preferencias de cookies y métricas">Cookies</button>
+    {(askAds || askStats) && <section aria-label="Preferencias de privacidad" className="fixed inset-x-3 bottom-4 z-[80] mx-auto max-w-xl rounded-xl border border-ink/20 bg-white p-4 text-ink shadow-xl" data-testid="meta-consent">
+      <h2 className="font-bold">Preferencias de privacidad</h2>
+      {askStats && <p className="text-sm">¿Nos permitís medir qué productos mirás y agregás al carrito? Usamos un identificador aleatorio que cambia cada día.</p>}
+      {askAds && <p className="text-sm">¿Aceptás las cookies de publicidad de Meta?</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={() => select(false, false)} className="min-h-11 rounded border border-ink/40 px-4 font-semibold">Rechazar</button>
+        {askStats && askAds && <button type="button" onClick={() => select(true, false)} className="min-h-11 rounded border px-3">Solo métricas</button>}
+        <button type="button" onClick={() => select(true, true)} className="min-h-11 rounded bg-emerald px-4 font-semibold text-white">Aceptar</button>
+        {preferences && <button type="button" onClick={() => setPreferences(false)} className="min-h-11 px-3 underline">Cerrar</button>}
+      </div>
     </section>}
   </>;
 }

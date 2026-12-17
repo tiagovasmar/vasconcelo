@@ -87,6 +87,12 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
   const transitItems = transit.length ? await q.select().from(costPurchaseItems).where(inArray(costPurchaseItems.id, [...new Set(transit.map((r) => r.itemId))])) : [];
   const transitLines = transit.some((r) => r.orderLineId) ? await q.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId }).from(inquiryLines).where(inArray(inquiryLines.id, transit.flatMap((r) => r.orderLineId ? [r.orderLineId] : []))) : [];
   const transitSales = transit.some((r) => r.saleLineId) ? await q.select({ id: saleLines.id, saleId: saleLines.saleId }).from(saleLines).where(inArray(saleLines.id, transit.flatMap((r) => r.saleLineId ? [r.saleLineId] : []))) : [];
+  const itemIds = [...new Set([...parcels.map(r => r.allocation.itemId), ...transit.map(r => r.itemId)])];
+  const costs = itemIds.length ? await q.select({ id: costPurchaseItems.id, price: costPurchaseItems.unitPriceOriginalMinor,
+    currency: costPurchases.currency, rateToArs10k: costPurchases.rateToArs10k })
+    .from(costPurchaseItems).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
+    .where(inArray(costPurchaseItems.id, itemIds)) : [];
+  const values = new Map(costs.map(c => [c.id, c]));
   for (const s of list) {
     const rows: SplitUnit[] = [
       ...parcels.filter((r) => r.parcel.shipmentId === s.id).map((r): SplitUnit => ({
@@ -114,7 +120,13 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
     const units = rows.reduce((n, r) => n + r.quantity, 0);
     const weights = rows.map((r) => r.quantity);
     if (units > 0 && s.freightMinor !== null) allocateProportional(s.freightMinor, weights).forEach((share, i) => { rows[i].freightMinor = share; });
-    if (units > 0 && s.customsMinor !== null) allocateProportional(s.customsMinor, weights).forEach((share, i) => { rows[i].customsMinor = share; });
+    // Los despachos heredados pueden incluir líneas sin compra asociada. No mezclar pesos con cantidades.
+    const bases = rows.map(row => {
+      const c = row.itemId === null ? null : values.get(row.itemId);
+      return c ? itemBaseCostMinor(c, c.price, row.quantity) : null;
+    });
+    const taxWeights = bases.every((v): v is number => v !== null) && bases.some(v => v > 0) ? bases : weights;
+    if (units > 0 && s.customsMinor !== null) allocateProportional(s.customsMinor, taxWeights).forEach((share, i) => { rows[i].customsMinor = share; });
     const sum = (f: (r: SplitUnit) => number | null) => rows.reduce((n, r) => n + (f(r) ?? 0), 0);
     out.set(s.id, {
       shipmentId: s.id, label: s.label, status: s.status, units, leg: s.leg, freightMinor: s.freightMinor, freightUsdMinor: s.freightUsdMinor, customsMinor: s.customsMinor, rows,

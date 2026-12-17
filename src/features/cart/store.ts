@@ -1,5 +1,6 @@
 "use client";
 
+import { metric } from "@/features/metricas/client";
 import { ENCARGOS_ACTIVOS } from "@/features/politicas/pausa-encargos";
 import { useSyncExternalStore } from "react";
 import { metaCartData, trackMeta } from "@/features/meta/client";
@@ -194,6 +195,7 @@ export const cartActions = {
     // Se abre el panel lateral solo si realmente se sumó algo (si ya estaba en el máximo no pasó nada nuevo).
     if (nextQty - base > 0) {
       cartDrawer.open();
+      if (mode === "buy") metric("add", productId, nextQty - base);
       if (mode === "buy") trackMeta("AddToCart", metaCartData([{ productId, quantity: nextQty - base, priceMinor }]));
     }
     return { quantity: nextQty, clamped: base + q > max };
@@ -207,6 +209,7 @@ export const cartActions = {
     const q = Math.min(max, Math.max(1, Math.floor(quantity)));
     const item: CartItem = { productId, quantity: q, priceMinor, mode: "buy", title: title.slice(0, 160), ...(imageSrc && imageSrc.startsWith("/") && imageSrc.length <= 300 ? { imageSrc } : {}) };
     commit({ ...state, stash: state.stash ?? state.items, items: [item], idem: null });
+    metric("add", productId, q);
     trackMeta("AddToCart", metaCartData([{ productId, quantity: q, priceMinor }]));
   },
   /** Sale de «Comprar ya» y vuelve al carrito guardado, sumando el producto elegido. */

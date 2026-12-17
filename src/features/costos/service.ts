@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
-  customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions, importReservations, importTransitParcels, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
+  singleUnits, customerCreditEntries, saleCollectionPlans, salePayments, orderLosses, appliedCosts, costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions, importReservations, importTransitParcels, inquiries, inquiryLines, inquirySales, orderPayments, orderRefunds, orderTracks, saleCommissions, saleLines, sales, shipments, wholesaleOrderCosts,
 } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import { existingInternalIds, isInternalProduct } from "@/features/importaciones/internal-articles";
@@ -89,10 +89,10 @@ export const PurchaseSchema = z.object({
     /** Importe en la moneda del gasto (centavos de esa moneda). */
     amountMinor: z.number().int().min(0).max(1_000_000_000_00).nullable(),
     certainty: z.enum(["pendiente", "estimado", "definitivo"]).default("definitivo"),
-    allocation: z.enum(["unidades", "valor", "manual"], { error: "Elegí la regla de reparto del gasto." }),
+    allocation: z.enum(["unidades", "valor", "manual"], { error: "Elegí la regla de reparto del gasto." }).optional(),
     /** Solo manual: centavos por posición de artículo (0-based). */
     manual: z.record(z.string(), z.number().int().min(0)).nullish().transform((v) => v ?? null),
-  })).max(20).default([]),
+  }).transform(e=>({...e, allocation:e.allocation ?? (e.kind==="impuestos"?"valor" as const:"unidades" as const)}))).max(20).default([]),
   /** Lista de compra: para qué líneas de pedido se pensó cada producto. Es una sugerencia que se revisa en el pedido; no asigna unidades. */
   suggestions: z.array(z.object({ productId: z.string().min(1).max(80), orderLineId: z.number().int().positive(), quantity: z.number().int().min(1).max(1_000_000) })).max(300).default([]),
   idempotencyKey: KEY,
@@ -363,40 +363,24 @@ async function dispatchedCosts(tx: Tx, itemIds: number[]) {
   const own = await tx.selectDistinct({ shipment: importParcels.shipmentId }).from(importParcels)
     .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId)).where(inArray(importAllocations.itemId, itemIds));
   if (!own.length) return null;
-  const rows = await tx.select({ shipment: shipments, itemId: importAllocations.itemId, quantity: importParcels.quantity })
-    .from(importParcels).innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
-    .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
-    .where(inArray(importParcels.shipmentId, own.map((row) => row.shipment))).orderBy(importParcels.id);
-  if (!rows.some(({ shipment }) => shipment.freightMinor !== null || shipment.customsMinor !== null)) return null;
-  const byItem = new Map<number, { quantity: number; amount: number }>();
-  for (const { shipment: shipmentId } of own) {
-    const parcels = rows.filter((row) => row.shipment.id === shipmentId);
-    const shipment = parcels[0].shipment;
-    if (shipment.status === "preparando" || shipment.freightMinor === null || shipment.customsMinor === null) {
-      return fail(409, "order_rule", "Registrá el despacho y sus importes definitivos de envío y aduana antes de cerrar la compra.");
-    }
-    const shares = allocateProportional(shipment.freightMinor + shipment.customsMinor, parcels.map((row) => row.quantity));
-    parcels.forEach(({ itemId, quantity }, index) => {
-      if (!itemIdsInPurchase.has(itemId)) return;
-      const current = byItem.get(itemId) ?? { quantity: 0, amount: 0 };
-      byItem.set(itemId, { quantity: current.quantity + quantity, amount: current.amount + shares[index] });
-    });
-  }
-  // Tramos Japón → Miami: su envío e impuestos se reparten por unidad entre los renglones que viajaron (las unidades no suman: ya cuentan en el despacho final).
   const legs = await tx.selectDistinct({ shipment: importTransitParcels.shipmentId }).from(importTransitParcels).where(inArray(importTransitParcels.itemId, itemIds));
-  if (legs.length) {
-    const legRows = await tx.select({ shipment: shipments, itemId: importTransitParcels.itemId, quantity: importTransitParcels.quantity }).from(importTransitParcels)
-      .innerJoin(shipments, eq(shipments.id, importTransitParcels.shipmentId)).where(inArray(importTransitParcels.shipmentId, legs.map((l) => l.shipment))).orderBy(importTransitParcels.id);
-    for (const { shipment: legId } of legs) {
-      const units = legRows.filter((r) => r.shipment.id === legId);
-      const leg = units[0].shipment;
-      if (leg.status === "preparando" || leg.freightMinor === null) return fail(409, "order_rule", `Registrá la salida y el envío del tramo a Miami «${leg.label}» antes de cerrar la compra (los impuestos pueden ser cero).`);
-      const shares = allocateProportional(leg.freightMinor + (leg.customsMinor ?? 0), units.map((r) => r.quantity));
-      units.forEach(({ itemId }, index) => {
-        if (!itemIdsInPurchase.has(itemId)) return;
-        const current = byItem.get(itemId) ?? { quantity: 0, amount: 0 };
-        byItem.set(itemId, { quantity: current.quantity, amount: current.amount + shares[index] });
-      });
+  // El cierre y el resultado del pedido usan exactamente los mismos centavos, incluso entre compras y monedas distintas.
+  const { shipmentSplits } = await import("@/features/importaciones/order-assignments");
+  const splits = await shipmentSplits(tx, [...own, ...legs].map(r => r.shipment));
+  if (!own.some(r => {
+    const s = splits.get(r.shipment);
+    return s && (s.freightMinor !== null || s.customsMinor !== null);
+  })) return null;
+  const byItem = new Map<number, { quantity: number; amount: number }>();
+  for (const s of splits.values()) {
+    if (s.status === "preparando" || s.freightMinor === null || (s.leg !== "miami" && s.customsMinor === null))
+      return fail(409, "order_rule", "Registrá el despacho y sus importes definitivos de envío y aduana antes de cerrar la compra.");
+    for (const row of s.rows) {
+      if (row.itemId === null || !itemIdsInPurchase.has(row.itemId)) continue;
+      const current = byItem.get(row.itemId) ?? { quantity: 0, amount: 0 };
+      if (s.leg !== "miami") current.quantity += row.quantity;
+      current.amount += (row.freightMinor ?? 0) + (row.customsMinor ?? 0);
+      byItem.set(row.itemId, current);
     }
   }
   return byItem;
@@ -439,6 +423,23 @@ export async function confirmPurchase(db: Db, id: string, actor: Actor, now = Da
         finalUnitCostMinor: divRound(BigInt(total), BigInt(i.quantity)), commercialQuantity, commercialCostMinor }).where(eq(costPurchaseItems.id, i.id));
     }
     await tx.update(costPurchases).set({ status: "confirmada", confirmedAt: now }).where(eq(costPurchases.id, id));
+    // Completar únicamente ventas asignadas a esta compra. Nunca pisar el costo histórico.
+    const linked = [...new Set(destinations.flatMap(d => d.saleLineId ? [d.saleLineId] : []))];
+    if (linked.length) {
+      const lines = await tx.select({id:saleLines.id,productId:saleLines.productId}).from(saleLines)
+        .innerJoin(sales,eq(saleLines.saleId,sales.id)).where(and(inArray(saleLines.id,linked),eq(sales.status,"registrada")));
+      const costs = await averageCosts(tx,lines.map(l=>l.productId));
+      for (const l of lines) {
+        const cost=costs.get(l.productId);
+        if (cost !== undefined) await tx.insert(appliedCosts).values({refKind:"sale_line",refId:l.id,unitCostMinor:cost,basis:"promedio_compras",createdAt:now}).onConflictDoNothing();
+      }
+    }
+    const soldSingles=await tx.selectDistinct({saleId:saleLines.saleId}).from(singleUnits)
+      .innerJoin(saleLines,eq(singleUnits.productId,saleLines.productId)).where(eq(singleUnits.purchaseId,id));
+    if (soldSingles.length) {
+      const {snapshotSingleSaleCosts}=await import("@/features/singles/costos");
+      for (const line of soldSingles) await snapshotSingleSaleCosts(tx,line.saleId,now);
+    }
     return { changed: true };
   });
 }

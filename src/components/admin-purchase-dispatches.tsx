@@ -269,7 +269,7 @@ export function SplitTable({ split }: { split: ShipmentSplit }) {
     </table>
   </div>;
   return <div className="space-y-3" data-testid="reparto-despacho">
-    <p className="text-xs text-ink/75">Cada gasto se reparte entre las {split.units} unidades que viajan en este despacho (stock propio y unidades de pedidos). Cada pedido toma la parte de sus unidades.</p>
+    <p className="text-xs text-ink/75">El envío se reparte entre las {split.units} unidades. Cada caja, sobre o single cuenta como una unidad. Los impuestos se reparten según el valor de la mercadería en pesos. Los despachos antiguos sin costos de compra usan unidades si falta una base comparable.</p>
     {table("Por destino", byOwner, "reparto-por-destino")}
     {table("Por producto", byProduct, "reparto-por-producto")}
     <p className="text-xs" data-testid="reparto-verificacion">

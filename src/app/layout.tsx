@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
+import { StoreMetrics } from "@/components/store-metrics";
 import { MetaPixel } from "@/components/meta-pixel";
 import localFont from "next/font/local";
 import "./globals.css";
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <HydrationMarker />
         <StorefrontVisit />
+        <StoreMetrics />
         <Suspense fallback={null}><MetaPixel /></Suspense>
         <AccountProvider>
           <SiteChrome header={<Header />} footer={<Footer />} cart={<CartDrawer />}>

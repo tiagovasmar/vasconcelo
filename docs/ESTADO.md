@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+> **17/12/2026 (5) — Métricas, costos automáticos, presupuesto rápido, rentabilidad, inicio y control físico. Solo local en `feature/compras-ia-singles`.** Lo empezó Codex y lo terminó Claude (corrección de 2 errores de ESLint y del texto final del presupuesto). Detalle en [PANEL-METRICAS-Y-OPERACIONES.md](PANEL-METRICAS-Y-OPERACIONES.md).
+> - Migraciones `0043_metricas_tienda` y `0044_conteo_fisico` **sin aplicar en Supabase** (se suman a `0042`).
+> - Verificado: `tsc`, `eslint`, `catalog:check` y `next build` completo sin errores. Vitest completo: 941 aprobadas y 1 omitida; dos archivos (`admin`, `consultas-ventas`) cortaron por tiempo al cerrar PostgreSQL descartable y repetidos solos dieron 64/64. Incluye la prueba del reparto (caja cara + dos sobres: envío por unidad, impuestos por valor).
+> - Capturas de la vista descartable (escritorio y celular): `.local/ops-shots/` (privadas, no se commitean).
+> - Para publicar (requiere autorización): respaldo, `npm run db:migrate` (0042–0044), push a `main` y verificación del sitio.
+
 > **17/12/2026 (4) — Collage para grupos. Solo local.** En Historias se pueden elegir hasta nueve productos y exportar las fotos y los precios de venta en PNG cuadrado de 1440 × 1440. El menú Compartir depende del dispositivo. Se verificaron la descarga, la selección y el aviso de moneda sin precio en una vista descartable, con capturas de escritorio y celular. Pasaron 29 pruebas de marketing, TypeScript, ESLint y el build. Vitest informó demora al cerrar los servidores de prueba y terminó con código 0. Sin mensajes enviados, push ni migraciones en producción.
 
 > **17/12/2026 (3) — Historias rápidas, recorte y margen. Solo local en `feature/compras-ia-singles`.**

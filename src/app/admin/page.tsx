@@ -1,3 +1,5 @@
+import { formatARS } from "@/lib/format";
+import { localDay } from "@/features/metricas/model";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminAccountingSummary } from "@/components/admin-accounting-summary";
@@ -12,6 +14,10 @@ import { adminHref, adminSections } from "@/features/admin/navigation";
 
 export const dynamic = "force-dynamic";
 
+function todayKey() {
+  return localDay(Date.now());
+}
+
 export default async function AdminHome({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const legacy = new URLSearchParams();
@@ -24,6 +30,10 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const { month, period } = currentAccountingMonth();
   const [attention, report, alerts] = await Promise.all([adminAttention(db), profitReport(db, period), operationalAlerts(db)]);
   const { receipt, ready, purchase, failed } = attention;
+  const today = todayKey();
+  const todayRows = report.rows.filter(r => r.day === today);
+  const todaySales = todayRows.filter(r=>r.kind==="venta");
+  const pendingCosts = report.totals.pendingCostRows;
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${month}-01T00:00:00Z`));
   const pending = [
@@ -38,6 +48,20 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       <p className="eyebrow text-emerald">Centro de operaciones</p>
       <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-4xl">Qué necesita atención</h1>
       <p className="mt-2 text-sm text-ink/75">Accesos directos para resolver los pendientes de la tienda.</p>
+      <section className="mt-4 rounded-2xl bg-emerald p-4 text-white sm:p-5">
+        <h2 className="font-bold">Hoy · {today.split("-").reverse().join("/")}</h2>
+        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[
+            ["Ventas de hoy",String(todaySales.length),"/admin/ventas/todas"],
+            ["Importe de ventas",formatARS(todaySales.reduce((n,r)=>n+r.revenueMinor,0)),"/admin/ventas/todas"],
+            ["Ganancia con costo conocido",formatARS(todayRows.reduce((n,r)=>n+(r.costPending?0:r.profitMinor??0),0)),"/admin/costos"],
+            ["Sin costo este mes",String(pendingCosts),"/admin/costos"],
+          ].map(([label,value,href])=><Link key={label} prefetch={false} href={href} className="flex flex-col"><b className="text-xl tabular-nums sm:text-2xl">{value}</b><span className="text-xs text-white/85">{label} ↗</span></Link>)}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-white/20 pt-3">
+          {[["Presupuesto rápido","ventas/presupuesto"],["Rentabilidad","productos/rentabilidad"],["Control físico","productos/control"],["Métricas","marketing/metricas"],["Historias y collages","marketing/historias"]].map(([title,url])=><Link prefetch={false} key={url} href={"/admin/"+url} className="rounded-lg bg-white px-3 py-3 text-sm font-semibold text-emerald">{title}</Link>)}
+        </div>
+      </section>
       {alerts.length > 0 && <section className="mt-5 grid gap-2" aria-labelledby="h-colgado" data-testid="avisos-pendientes">
         <h2 id="h-colgado" className="text-sm font-bold uppercase tracking-wide text-ink/70">Se está quedando colgado</h2>
         {alerts.map((a) => <article key={a.id} data-testid={`aviso-${a.id}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 sm:p-4 ${a.tone === "alerta" ? "border-vermilion/40 bg-vermilion/5" : "border-gold bg-gold/15"}`}>

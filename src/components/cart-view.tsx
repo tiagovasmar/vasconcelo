@@ -1,5 +1,6 @@
 "use client";
 
+import { enabled, metric } from "@/features/metricas/client";
 import Link from "next/link";
 import { META_CHANGE, metaCartData, trackMeta } from "@/features/meta/client";
 import { useRouter } from "next/navigation";
@@ -69,6 +70,19 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
   const notices = validation.notices;
   const [attempted, setAttempted] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const measured = useRef(new Set<string>());
+  useEffect(() => {
+    const measure = () => {
+      if (!enabled()) return;
+      for (const item of cart.items) if (item.mode === "buy" && !measured.current.has(item.productId)) {
+        measured.current.add(item.productId);
+        metric("checkout", item.productId, item.quantity);
+      }
+    };
+    measure();
+    window.addEventListener("vas-metricas-v1",measure);
+    return () => window.removeEventListener("vas-metricas-v1",measure);
+  }, [cart.items]);
   const checkoutEvent = useRef<string | null>(null);
   useEffect(() => {
     checkoutEvent.current ??= crypto.randomUUID();
@@ -291,6 +305,7 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
       });
       const data = res.data;
       if (res.ok && data?.reference) {
+        for (const i of cart.items) if (i.mode === "buy") metric("submit", i.productId, i.quantity);
         trackMeta("Lead", { ...metaCartData(cart.items.filter((i) => i.mode === "buy")), ...(sp ? { value: sp.totalMinor / 100 } : {}) }, `lead:${data.reference}`, true);
         // «Comprar ya»: lo comprado no vuelve al carrito; reaparece el carrito que había antes.
         if (cart.stash) cartActions.finishBuyNow();

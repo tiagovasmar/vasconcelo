@@ -205,3 +205,10 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - El panel calcula el sugerido a partir del costo dividido por 0,43 y redondea hacia arriba al dólar entero para lograr un margen del 57 % sobre la venta. El dueño elige el precio de venta.
 - Ofrecer recorte manual y recorte con IA solo a pedido del administrador. Preservar el original privado. Los ajustes de la historia quedan en el editor.
 - Ofrecer historias rápidas de próximos ingresos, nuevos en stock, nuevos productos y cambios de precio. La descarga no publica en Instagram.
+
+## Cambios de alcance del dueño (17/12/2026, métricas, costos y panel)
+
+- Métricas propias de la tienda (`/admin/marketing/metricas`): solo con consentimiento, identificador diario sin vínculo con cuentas, depuración a 90 días, nada se envía a Meta. Las ventas de todos los canales no se atribuyen a visitas web.
+- Costos automáticos por despacho: **envío por unidad** (cada unidad cuenta como una caja, también sobres y singles) e **impuestos según el valor de compra**; el mismo reparto al cerrar la compra y en el pedido. Al confirmar, se completa el costo de ventas asignadas sin pisar un costo histórico.
+- Presupuesto rápido con alias en pesos `vasconcelotiago`, en dólares `vasconcelotiagousd` y titular Tiago Vasconcelo Marostica; se copia, no se envía, no registra venta ni reserva stock.
+- Precios y rentabilidad (simular no cambia precios), franja «Hoy» en el inicio, control físico (el conteo no corrige el stock solo). Migraciones `0043` y `0044` sin aplicar en Supabase. Ver `docs/PANEL-METRICAS-Y-OPERACIONES.md`.

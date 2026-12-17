@@ -113,7 +113,7 @@ export function AdminOrderAssignments({ id, view, progress, conflicts, replaced,
           </article>;
         })}
       </div>
-      <p className="mt-3 text-xs text-ink/70">Cálculo: mercadería = precio de compra × cotización de esa compra + su parte de los gastos de la compra, por cada unidad asignada. Envío e impuestos = la parte de cada despacho según las unidades que efectivamente viajaron (si falta el importe, figura Pendiente). Los costos manuales anteriores siguen consultables en «Costos y resultado del pedido».</p>
+      <p className="mt-3 text-xs text-ink/70">Cálculo: mercadería = precio de compra × cotización de esa compra + su parte de los gastos de la compra, por cada unidad asignada. Envío por cantidad de unidades e impuestos por valor de compra en pesos (si falta el importe, figura Pendiente). Los costos manuales anteriores siguen consultables en «Costos y resultado del pedido».</p>
     </section>
   );
 }

@@ -357,3 +357,18 @@ describe("Aviso de costo pendiente", () => {
     expect((await operationalAlerts(db, T)).some((x) => x.id === "costo-pendiente")).toBe(false);
   });
 });
+
+it("envío por unidad e impuestos por valor, con el mismo reparto al cerrar y promediar", async () => {
+  const p=await purchase([{productId:CAJA,quantity:1,unitPriceOriginalMinor:80000},{productId:SOBRE,quantity:2,unitPriceOriginalMinor:10000}]);
+  const sh=await createDispatchFromLines(db,{label:"Reparto por valor",idempotencyKey:key(),lines:[{itemId:p.item(0),quantity:1,expectedPending:1},{itemId:p.item(1),quantity:2,expectedPending:2}]},actor,T);
+  await updateShipmentCosts(db,sh.id,{freightMinor:3000,customsMinor:5000},T);
+  const split=(await shipmentSplits(db,[sh.id])).get(sh.id)!;
+  expect(split.rows.find(r=>r.productId===CAJA)).toMatchObject({freightMinor:1000,customsMinor:4000});
+  expect(split.rows.find(r=>r.productId===SOBRE)).toMatchObject({freightMinor:2000,customsMinor:1000});
+  await updateShipmentStatus(db,sh.id,{status:"enviado_proveedor",occurredAt:T,idempotencyKey:key()},actor,T);
+  const {confirmPurchase,averageCosts}=await import("@/features/costos/service");
+  await confirmPurchase(db,p.id,actor,T);
+  const averages=await averageCosts(db,[CAJA,SOBRE]);
+  expect(averages.get(CAJA)).toBe(85000);
+  expect(averages.get(SOBRE)).toBe(11500);
+});

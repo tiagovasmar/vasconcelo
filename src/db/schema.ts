@@ -502,3 +502,28 @@ export * from "./schema-ia";
 export * from "./schema-compras-ia";
 export * from "./schema-singles";
 export * from "./schema-marketing";
+
+/** Interacciones públicas con consentimiento. Sin datos de contacto, búsquedas ni URL. */
+export const storeMetrics = pgTable("store_metrics", {
+  id: text("id").primaryKey(),
+  visitor: text("visitor").notNull(),
+  kind: text("kind").notNull(),
+  productId: text("product_id").notNull(),
+  source: text("source").notNull(),
+  quantity: integer("quantity").notNull(),
+  createdAt: ms("created_at").notNull(),
+}, t => [
+  index("store_metrics_created_idx").on(t.createdAt),
+  index("store_metrics_product_idx").on(t.productId, t.createdAt),
+  check("store_metrics_kind", sql`${t.kind} in ('page','impression','click','view','add','checkout','submit')`),
+]).enableRLS();
+
+/** Conteos físicos privados. Nunca acreditan mercadería ni corrigen stock automáticamente. */
+export const inventoryCounts = pgTable("inventory_counts", {
+  id: text("id").primaryKey(),
+  productId: text("product_id").notNull(),
+  location: text("location").notNull(),
+  expected: integer("expected"),
+  counted: integer("counted").notNull(),
+  createdAt: ms("created_at").notNull(),
+}, t => [index("inventory_counts_latest").on(t.productId, t.createdAt)]).enableRLS();

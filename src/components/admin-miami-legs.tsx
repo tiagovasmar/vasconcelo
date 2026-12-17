@@ -136,7 +136,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
   return <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
     <p className="eyebrow text-emerald">Panel del dueño</p>
     <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Compras e importaciones</h1>
-    <p className="mt-2 text-sm text-ink/75">Primer tramo cuando la compra pasa por Miami: el envío del proveedor a tu casilla en Miami. El envío (en yenes o dólares) y los impuestos de este tramo se reparten entre las unidades que viajan. Cuando llegan, las sumás a un despacho a Argentina.</p>
+    <p className="mt-2 text-sm text-ink/75">Primer tramo cuando la compra pasa por Miami: el envío del proveedor a tu casilla en Miami. El envío se reparte por unidad y los impuestos según el valor de compra de cada renglón. Cuando llegan, las sumás a un despacho a Argentina.</p>
     <section className={card} aria-label="Nuevo envío a Miami">
       <h2 className="text-lg font-semibold">Armar un despacho a Miami</h2>
       {purchases.length > 0 ? <DispatchLinesBuilder key={selectedPurchase ?? ""} purchases={purchases} initialPurchaseId={selectedPurchase} leg="miami" /> : <p className="text-sm text-ink/75">No hay compras con unidades sin enviar.</p>}

@@ -302,6 +302,20 @@
       "when": 1797492848415,
       "tag": "0042_fotos_proveedor_autorizadas",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797500096973,
+      "tag": "0043_metricas_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797500289775,
+      "tag": "0044_conteo_fisico",
+      "breakpoints": true
     }
   ]
 }

@@ -32,7 +32,7 @@ const dateString = (ms: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: 
 const readMoney = (value: string) => /[-−]/.test(value) ? null : parseMoney(value);
 const moneyText = (minor: number | null) => minor === null ? "" : String(minor / 100).replace(".", ",");
 const rateText = (rate: number | null | undefined) => rate ? String(rate / 10_000).replace(".", ",") : "";
-const emptyExpense = (currency = "ARS", kind = "envio", certainty = "definitivo"): ExpRow => ({ kind, currency, amount: "", allocation: "unidades", manual: [], certainty, description: "" });
+const emptyExpense = (currency = "ARS", kind = "envio", certainty = "definitivo"): ExpRow => ({ kind, currency, amount: "", allocation: kind === "impuestos" ? "valor" : "unidades", manual: [], certainty, description: "" });
 const CURRENCY_LABEL: Record<string, string> = { ARS: "Pesos (ARS)", USD: "Dólares (USD)", JPY: "Yenes (JPY)", RMB: "Yuanes (RMB)" };
 const pesosText = (minor: number) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(minor / 100);
 const yuan = (minor: number) => `¥${new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)}`;
@@ -647,7 +647,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         {exps.map((x, i) => (
           <div key={i} className="rounded-lg bg-paper-2 p-3">
             <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end">
-              <div><label htmlFor={`g-k-${i}`} className={lbl}>Tipo</label><select id={`g-k-${i}`} value={x.kind} onChange={(e) => setExp(i, { kind: e.target.value })} className={field}><option value="envio">Envío</option><option value="impuestos">Aduana e impuestos</option><option value="otros">Otros (comisiones, cargos)</option></select></div>
+              <div><label htmlFor={`g-k-${i}`} className={lbl}>Tipo</label><select id={`g-k-${i}`} value={x.kind} onChange={(e) => setExp(i, { kind: e.target.value, allocation: e.target.value === "impuestos" ? "valor" : "unidades" })} className={field}><option value="envio">Envío</option><option value="impuestos">Aduana e impuestos</option><option value="otros">Otros (comisiones, cargos)</option></select></div>
               <div><label htmlFor={`g-c-${i}`} className={lbl}>Moneda</label><select id={`g-c-${i}`} value={x.currency} onChange={(e) => setExp(i, { currency: e.target.value })} className={field}>
                 {[...new Set([...expenseCurrencies, x.currency])].map((c) => <option key={c} value={c}>{CURRENCY_LABEL[c] ?? c}</option>)}
               </select></div>
