@@ -6,6 +6,8 @@ import { ageLabel, formatRate, MANUAL_REVIEW_AGE_MS, usdInputText } from "@/feat
 import { autoRefreshEnabled, currentRate, getFxRow, listFxLog } from "@/features/fx/service";
 import { requireAdmin } from "@/server/admin";
 import { nowMs } from "@/lib/time";
+import { AdminTaobaoFee } from "@/components/admin-taobao-fee";
+import { getTaobaoFeeBps } from "@/features/importaciones/taobao-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,7 @@ export default async function Cotizacion() {
   const fx = await currentRate(db, now);
   const row = await getFxRow(db, now);
   const fxLog = await listFxLog(db, 30);
+  const taobaoFee = await getTaobaoFeeBps(db);
   const products = (await adminProducts(db, catalog.products.filter((p) => !p.retired), fx)).filter((a) => a.product.priceUsdMinor).map((a) => ({ id: a.product.id, title: a.product.title, usdMinor: a.product.priceUsdMinor!, arsMinor: a.product.priceMinor }));
   const LOG: Record<string, (r: (typeof fxLog)[number]) => string> = {
     auto_rate: (r) => `Cotización automática: ${rateText(r.rate10k)}${r.detail ? ` · ${r.detail}` : ""}`,
@@ -57,6 +60,7 @@ export default async function Cotizacion() {
         La cotización se actualiza sola cada 15 minutos y se comparte entre todos los visitantes. Si el proveedor falla se conserva la última válida; pasadas 24 horas sin una consulta exitosa los precios en pesos quedan pendientes.
       </p>
       <div className="mt-6"><AdminFxPanel data={data} /></div>
+      <div className="mt-6"><AdminTaobaoFee bps={taobaoFee.bps} custom={taobaoFee.custom} updatedBy={taobaoFee.updatedByEmail} /></div>
     </div>
   );
 }

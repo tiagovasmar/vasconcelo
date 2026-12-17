@@ -28,6 +28,9 @@ import { eq, inArray } from "drizzle-orm";
 import { importTransitParcels, shipments as shipmentsTable } from "@/db/schema";
 import { MIAMI_LABEL } from "@/features/importaciones/tracking";
 import { AdminTabs } from "@/components/admin-tabs";
+import { PurchaseItemMedia } from "@/components/purchase-item-media";
+import { listItemMedia } from "@/features/importaciones/item-media";
+import { bpsText, getTaobaoFeeBps } from "@/features/importaciones/taobao-settings";
 
 const EP = "/api/admin/compras";
 const dispatches = "/admin/compras?vista=despachos";
@@ -76,6 +79,8 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
   const preparing = shipments.filter((s) => s.status === "preparando");
   const dispatchGroups = [...Map.groupBy(parcels.filter(({ parcel }) => parcel.quantity > 0), ({ shipment }) => shipment.id).values()];
   const paid = payments.reduce((n, { expense }) => n + expense.amountMinor, 0);
+  const media = await listItemMedia(db, p.id);
+  const taobaoDefault = draft ? bpsText((await getTaobaoFeeBps(db)).bps) : undefined;
   return (
     <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-8 sm:px-8">
       <header>
@@ -196,8 +201,14 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
 
       {draft && <details className={section}>
         <summary className="cursor-pointer text-lg font-semibold">{p.managedImport ? "Editar compra y quitar productos" : "Continuar borrador de Costos como importación"}</summary>
-        <PurchaseForm managed draft={p} products={products} />
+        <PurchaseForm managed draft={p} products={products} taobaoDefault={taobaoDefault} />
       </details>}
+
+      <section className={section} aria-labelledby="fotos-compra" id="fotos">
+        <h2 id="fotos-compra" className="text-lg font-semibold">Fotos de los productos</h2>
+        <p className="text-sm text-ink/75">Privadas: recortes de las capturas del proveedor (solo referencia) o fotos propias. Las capturas completas nunca se publican.</p>
+        <PurchaseItemMedia rows={p.items.map((i) => ({ id: i.id, title: title(i.productId), quantity: i.quantity, media: media.filter((m) => m.itemId === i.id).map((m) => ({ id: m.id, role: m.role, unitIndex: m.unitIndex, source: m.source })) }))} />
+      </section>
 
       <section className={section}>
         <h2 className="text-lg font-semibold">Costos y reparto</h2>
