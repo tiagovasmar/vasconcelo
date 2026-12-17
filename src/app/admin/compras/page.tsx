@@ -21,6 +21,7 @@ import { purchaseArchiveModes, purchaseDependencies } from "@/features/importaci
 import { AdminPurchaseDispatches } from "@/components/admin-purchase-dispatches";
 import { AdminMiamiLegs } from "@/components/admin-miami-legs";
 import { AdminShoppingList } from "@/components/admin-shopping-list";
+import { bpsText, getTaobaoFeeBps } from "@/features/importaciones/taobao-settings";
 
 const field = "w-full min-w-0 rounded-lg border border-ink/40 bg-white p-2.5";
 const dateOf = (date: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(date);
@@ -83,13 +84,14 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
+        <Link href="/admin/compras?nueva=1#cargar-con-ia" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-emerald px-5 text-sm font-bold text-paper" data-testid="boton-cargar-con-ia">Cargar compra con IA</Link>
         <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Cada compra puede ir primero a Miami («Despacho a Miami») o directo a Argentina («Despacho a Argentina»); en el despacho a Argentina podés juntar varias compras y lo que llegó a Miami.</p>
       </header>
       <details open={get("nueva") === "1" || undefined} className="rounded-xl border border-ink/20 bg-white p-4">
         <summary className="cursor-pointer font-semibold">+ Registrar compra</summary>
         <div className="mt-4">
           <Link href="/admin/proveedores" className="mb-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Ver proveedores guardados</Link>
-          <PurchaseForm products={await purchaseProductOptions(db)} supplierNames={supplierNames} managed />
+          <PurchaseForm products={await purchaseProductOptions(db)} supplierNames={supplierNames} managed taobaoDefault={bpsText((await getTaobaoFeeBps(db)).bps)} />
         </div>
       </details>
       <section className="rounded-xl border border-ink/20 bg-white p-4">

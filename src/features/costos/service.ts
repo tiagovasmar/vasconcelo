@@ -133,15 +133,18 @@ export async function createPurchase(db: Db, body: unknown, actor: Actor, now = 
     }
     expenses.push({ ...e, amountMinor: pesos, manual, originalMinor: e.amountMinor, manualOriginal: e.allocation === "manual" ? e.manual : null });
   }
+  // Comisión de Taobao: UNA sola fila (se borra y se vuelve a calcular en cada edición), sobre la mercadería neta (los precios ya llevan los descuentos),
+  // repartida por valor. No convive con el total pagado en USD (esa diferencia ya es la comisión real) ni con un cargo de la plataforma leído de la captura.
   if (v.taobaoBps) {
-    if (!options.managedImport || v.currency !== "RMB" || paidUsdMinor !== null ||
-      v.expenses.some(e => /taobao/i.test(e.description ?? "") && e.kind === "otros"))
+    if (!options.managedImport || v.currency !== "RMB" || paidUsdMinor !== null)
       return fail(400, "invalid_input", "Usá solo una comisión de Taobao en compras en RMB, sin total pagado en USD.");
-    const original = v.items.reduce((s,i) => s + i.quantity * i.unitPriceOriginalMinor, 0);
-    if (!Number.isSafeInteger(original)) return fail(400, "invalid_input", "Revisá el total de la compra.");
-    const fee = taobaoFee(original, v.taobaoBps);
+    if (v.expenses.some(e => e.kind === "otros" && /taobao|comisi[oó]n de la plataforma/i.test(e.description ?? "")))
+      return fail(400, "invalid_input", "La comisión ya está cargada como gasto de la compra: desactivá «Aplicar comisión de Taobao» para no contarla dos veces.");
+    const original = v.items.reduce((s,i) => s + BigInt(i.quantity) * BigInt(i.unitPriceOriginalMinor), 0n);
+    if (original > BigInt(Number.MAX_SAFE_INTEGER)) return fail(400, "invalid_input", "Revisá el total de la compra.");
+    const fee = taobaoFee(Number(original), v.taobaoBps);
     const pesos = divRound(BigInt(fee) * BigInt(v.rateToArs10k!), BigInt(RATE_SCALE));
-    expenses.push({kind:"comisiones_compra", description: `Taobao · ${v.taobaoBps / 100}%`, amountMinor:pesos,
+    if (fee > 0) expenses.push({kind:"comisiones_compra", description: `Taobao · ${v.taobaoBps / 100}%`, amountMinor:pesos,
       currency:"RMB", originalMinor:fee, allocation:"valor", certainty:v.feeConfirmed ? "definitivo" : "estimado", manual:null});
   }
   if (paidUsdMinor !== null) {

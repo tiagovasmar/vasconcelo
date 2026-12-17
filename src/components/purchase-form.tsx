@@ -1,6 +1,8 @@
 "use client";
 
-import { PurchasePhotos } from "./purchase-photos";
+import { PurchasePhotos, type AiCapture } from "./purchase-photos";
+import { AiItemsTable, AiReviewSummary, type AiInfo, type AiIntent, type DuplicateHit, type OrderCheck } from "./purchase-ai-review";
+import { distributeToTotal, groupKey, type PhotoReview } from "@/features/importaciones/fotos";
 import { savedTaobaoRate, taobaoFee } from "@/lib/taobao-fee";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -9,8 +11,9 @@ import { quoteAmount, quoteDecimal, usdFromRmb } from "@/lib/taobao-quote";
 import { dateToMs, newKey, parseMoney, todayYmd } from "./admin-form";
 
 type Opt = { value: string; label: string };
-type ItemRow = { productId: string; search?: string; photoLabel?: string; quantity: string; price: string; invoiceKey?: string };
-type ExpRow = { kind: string; currency: string; amount: string; allocation: string; manual: string[]; certainty: string; description: string };
+type ItemRow = { productId: string; search?: string; quantity: string; price: string; invoiceKey?: string; ai?: AiInfo };
+/** `group`: pedido al que pertenece el gasto leído de una captura (para «separar una compra por pedido»). */
+type ExpRow = { kind: string; currency: string; amount: string; allocation: string; manual: string[]; certainty: string; description: string; group?: string };
 type InvoiceLine = { name: string; key: string; quantity: number; unitMinor: number; totalMinor: number; productId: string | null; confidence: string };
 type Invoice = {
   reference: string | null; issuedOn: string | null; currency: string; supplier: string; duplicate: string | null; warnings: string[];
@@ -32,6 +35,7 @@ const rateText = (rate: number | null | undefined) => rate ? String(rate / 10_00
 const emptyExpense = (currency = "ARS", kind = "envio", certainty = "definitivo"): ExpRow => ({ kind, currency, amount: "", allocation: "unidades", manual: [], certainty, description: "" });
 const CURRENCY_LABEL: Record<string, string> = { ARS: "Pesos (ARS)", USD: "Dólares (USD)", JPY: "Yenes (JPY)", RMB: "Yuanes (RMB)" };
 const pesosText = (minor: number) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(minor / 100);
+const yuan = (minor: number) => `¥${new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)}`;
 
 const field = "block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/30";
 const lbl = "block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70";
@@ -46,7 +50,7 @@ export type PurchasePrefill = {
   orders: string[];
 };
 
-export function PurchaseForm({ products, defaultStock = false, draft, managed = false, supplierNames = [], prefill }: { products: Opt[]; defaultStock?: boolean; draft?: Draft; managed?: boolean; supplierNames?: string[]; prefill?: PurchasePrefill }) {
+export function PurchaseForm({ products, defaultStock = false, draft, managed = false, supplierNames = [], prefill, taobaoDefault = "3" }: { products: Opt[]; defaultStock?: boolean; draft?: Draft; managed?: boolean; supplierNames?: string[]; prefill?: PurchasePrefill; taobaoDefault?: string }) {
   const router = useRouter();
   const supplierList = useId();
   const productList = useId();
@@ -55,9 +59,15 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
   const [paidUsd, setPaidUsd] = useState(moneyText(draft?.paidUsdMinor ?? null));
   const savedFee = draft?.expenses.find(x => x.kind === "comisiones_compra" && savedTaobaoRate(x.description));
   const [taobao,setTaobao] = useState(!!savedFee);
-  const [feeRate,setFeeRate] = useState(savedTaobaoRate(savedFee?.description) ?? "3");
+  const [feeRate,setFeeRate] = useState(savedTaobaoRate(savedFee?.description)?.replace(".", ",") ?? taobaoDefault);
   const [feeConfirmed,setFeeConfirmed] = useState(savedFee?.certainty === "definitivo");
-  const [photoNotice,setPhotoNotice] = useState("");
+  /** Compra leída con IA: revisión, capturas (en el navegador hasta guardar), posibles duplicadas y cómo agrupar los pedidos. */
+  const [aiReview, setAiReview] = useState<PhotoReview | null>(null);
+  const [aiCaptures, setAiCaptures] = useState<AiCapture[]>([]);
+  const [aiDuplicates, setAiDuplicates] = useState<DuplicateHit[]>([]);
+  const [grouping, setGrouping] = useState<"una" | "separar">("una");
+  const [aiNotice, setAiNotice] = useState("");
+  const [created, setCreated] = useState<Array<{ id: string; label: string }>>([]);
   const [autoRate, setAutoRate] = useState(!draft);
   const [quote, setQuote] = useState<{ loading: boolean; date?: string; missing?: boolean } | null>(null);
   const crossQuotes = useRef<{ RMB?: number; JPY?: number }>({});
@@ -127,7 +137,8 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
   const usdToArs10k = parseRate(usdRate);
   const automaticRate = currency === "USD" ? usdRate : rmbPerUsd10k && usdToArs10k ? rateText(Math.round(usdToArs10k * 10_000 / rmbPerUsd10k)) : "";
   const appliedRate = managed && autoRate ? automaticRate : rate;
-  const originalTotal = items.reduce((sum, item) => sum + (readMoney(item.price) ?? 0) * (/^\d+$/.test(item.quantity.trim()) ? Number(item.quantity) : 0), 0);
+  const originalTotal = items.reduce((sum, item) => sum + (item.ai?.excluded ? 0 : (readMoney(item.price) ?? 0) * (/^\d+$/.test(item.quantity.trim()) ? Number(item.quantity) : 0)), 0);
+  const aiMode = items.some((i) => i.ai);
   const usdRateUsed = currency === "USD" ? parseRate(appliedRate) : usdToArs10k;
   const productUsd = currency === "USD" ? originalTotal : currency === "RMB" || currency === "JPY" ? rmbPerUsd10k && usdFromRmb(originalTotal, rmbPerUsd10k)
     : usdRateUsed && Math.round(originalTotal * 10_000 / usdRateUsed);
@@ -163,7 +174,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
       if (inv.issuedOn) setDate(inv.issuedOn);
       if (inv.reference) setReference(`Pedido ${inv.reference}`);
       const cur = ["RMB", "JPY", "USD", "ARS"].includes(inv.currency) ? inv.currency : "JPY";
-      setTaobao(false); setPhotoNotice(""); setPaidUsd("");
+      setTaobao(false); setAiReview(null); setAiNotice(""); setPaidUsd("");
       setCurrency(cur);
       currencyRef.current = cur;
       setAutoRate(true);
@@ -209,7 +220,8 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         return { productId: l.productId ?? "", search: l.productId ? undefined : (l.code ?? l.raw), quantity: String(l.quantity), price: moneyText(unit), invoiceKey: l.key };
       });
       // Si el formulario no tiene productos todavía, la lista los reemplaza; si ya hay, se agregan al final.
-      const blank = items.every((it) => !it.productId && !it.price.trim() && !(it.search ?? "").trim());
+      const blank = aiMode || items.every((it) => !it.productId && !it.price.trim() && !(it.search ?? "").trim());
+      if (aiMode) { setAiReview(null); setAiNotice(""); setExps((a) => a.filter((x) => !x.group)); }
       const start = blank ? 0 : items.length;
       setItems(blank ? rows : [...items, ...rows]);
       setListResult({ lines, start, notes });
@@ -217,6 +229,130 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
       setReading(null);
       setMsg({ ok: false, text: "No hay conexión. Volvé a intentar." });
     }
+  }
+
+  /** Renglón agregado a mano dentro de la tabla de IA (sin captura). */
+  const manualAiRow = (): ItemRow => ({ productId: "", quantity: "", price: "", ai: { reviewed: true, excluded: null, intent: null, matchConfidence: null, line: {
+    id: `manual-${Date.now()}`, captures: [], photos: [], originalName: "", translatedName: "Agregado a mano", code: null, language: null, game: "otro", kind: "otro", boxSize: null, variant: null, packsPerBox: null,
+    grade: null, grader: null, certNumber: null, reference: null, store: null, quantity: null, unitMinor: null, listMinor: null, lineTotalMinor: null, confidence: "alta", notes: [], excluded: null, memoryKey: "" } } });
+  const money = (minor: number) => currency === "ARS" ? pesosText(minor) : quoteAmount(minor, currency === "RMB" || currency === "JPY" ? currency : "USD");
+
+  /** Pasa la lectura de las capturas al formulario: proveedor, fecha, pedidos, moneda, renglones y cargos del vendedor. No guarda nada. */
+  function applyAi(r: PhotoReview, caps: AiCapture[]) {
+    setInvoice(null); invoiceFile.current = null; setListResult(null); setMsg(null); setCreated([]); setAiNotice("");
+    setAiReview(r); setAiCaptures(caps); setGrouping("una"); setAiDuplicates([]);
+    const cur = r.currency === "unknown" ? currency : r.currency;
+    if (r.supplier) setSupplier(r.supplier);
+    if (r.date) setDate(r.date);
+    const refs = [...new Set(r.lines.filter((l) => !l.excluded).map((l) => l.reference).filter(Boolean))] as string[];
+    const refText = refs.join(", ");
+    setReference(refText.length <= 120 ? refText : "");
+    setNote(refText.length > 120 ? `Pedidos: ${refText}`.slice(0, 500) : "");
+    setCurrency(cur); currencyRef.current = cur; setAutoRate(true); setRate(""); setRateNote("");
+    if (cur === "RMB" || cur === "JPY") setRmbRate(rateText(crossQuotes.current[cur]));
+    setPaidUsd(""); setTaobao(r.taobao && !r.feeIncluded); setFeeRate(taobaoDefault); setFeeConfirmed(false);
+    const rows: ExpRow[] = [];
+    for (const o of r.orders) {
+      if (o.status === "cancelado" || o.status === "reembolsado") continue;
+      const group = groupKey({ reference: o.reference, store: o.store });
+      const tag = o.reference ? `pedido …${o.reference.slice(-6)}` : o.store ?? "captura";
+      const charge = (amount: number | null, description: string) => { if (amount) rows.push({ ...emptyExpense(cur, "otros"), amount: moneyText(amount), allocation: "valor", description: `${description} · ${tag}`.slice(0, 120), group }); };
+      charge(o.shippingMinor, "Envío del vendedor");
+      charge(o.feesMinor, "Comisión de la plataforma (incluida en la captura)");
+      charge(o.taxesMinor, "Impuestos cobrados por el vendedor");
+    }
+    setExps(rows); setExpOpen(rows.length > 0);
+    setItems(r.lines.map((l, i) => ({
+      productId: r.matches[i]?.productId ?? "", search: r.matches[i]?.productId ? undefined : (l.translatedName || l.originalName),
+      quantity: l.quantity ? String(l.quantity) : "", price: moneyText(l.unitMinor), invoiceKey: l.memoryKey || undefined,
+      ai: { line: l, matchConfidence: r.matches[i]?.confidence ?? null, reviewed: false, excluded: l.excluded, intent: null },
+    })));
+    setRowErrors({});
+    if (r.currency === "unknown") setMsg({ ok: false, text: "No se pudo saber la moneda (¿yen o yuan?). Elegila arriba antes de guardar." });
+    const total = r.lines.reduce((n, l) => n + (!l.excluded && l.quantity && l.unitMinor ? l.quantity * l.unitMinor : 0), 0);
+    void fetch("/api/admin/compras/fotos/duplicados", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      supplier: r.supplier, date: r.date, currency: r.currency === "unknown" ? null : r.currency, totalMinor: total || null, references: refs.filter((x) => /^[A-Za-z0-9-]{4,60}$/.test(x)).slice(0, 50),
+    }) }).then((res) => res.ok ? res.json() : null).then((d) => { if (d?.duplicates) setAiDuplicates(d.duplicates); }).catch(() => undefined);
+  }
+
+  const setAiRow = (i: number, patch: Partial<ItemRow>, ai?: Partial<AiInfo>) => {
+    setItems((a) => a.map((x, k) => (k === i ? { ...x, ...patch, ...(ai && x.ai ? { ai: { ...x.ai, ...ai } } : {}) } : x)));
+    setRowErrors((errors) => { if (!(i in errors)) return errors; const next = { ...errors }; delete next[i]; return next; });
+  };
+
+  /** Descuento general del pedido: baja los precios en proporción al valor y la suma queda EXACTA en lo pagado (puede partir un renglón por un centavo). */
+  function distribute(c: OrderCheck) {
+    if (c.netMinor === null || c.diffMinor === null || c.diffMinor <= 0) return;
+    if (exps.some((x) => x.allocation === "manual")) { setMsg({ ok: false, text: "Hay gastos con reparto manual: pasalos a «por valor» o «por unidades» antes de repartir el descuento." }); return; }
+    const src = c.rows.map((i) => ({ quantity: /^\d+$/.test(items[i].quantity.trim()) ? Number(items[i].quantity) : 0, unitMinor: readMoney(items[i].price) ?? 0 }));
+    if (src.some((x) => x.quantity < 1 || x.unitMinor < 1)) { setMsg({ ok: false, text: "Completá la cantidad y el precio de los renglones del pedido antes de repartir." }); return; }
+    let out: ReturnType<typeof distributeToTotal>;
+    try { out = distributeToTotal(src, c.netMinor); } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "No se pudo repartir." }); return; }
+    const next: ItemRow[] = [];
+    items.forEach((it, i) => {
+      const k = c.rows.indexOf(i);
+      if (k < 0) { next.push(it); return; }
+      out.filter((o) => o.source === k).forEach((o, j) => next.push({ ...it, quantity: String(o.quantity), price: moneyText(o.unitMinor),
+        ai: it.ai && { ...it.ai, split: j > 0 || it.ai.split, line: j > 0 ? { ...it.ai.line, photos: [] } : it.ai.line } }));
+    });
+    setItems(next); setRowErrors({}); setMsg(null);
+    setAiNotice(`Descuento de ${money(c.diffMinor)} repartido por valor en ${c.label}: los productos suman exactamente ${money(c.netMinor)}.${next.length > items.length ? " Se partió un renglón para no perder un centavo." : ""}`);
+  }
+
+  function addCharge(c: OrderCheck) {
+    if (c.diffMinor === null || c.diffMinor >= 0) return;
+    setExps((a) => [...a, { ...emptyExpense(currency, "otros"), amount: moneyText(-c.diffMinor!), allocation: "valor", description: `Diferencia con lo pagado · ${c.label}`.slice(0, 120), group: c.key }]);
+    setExpOpen(true);
+    setAiNotice(`Se agregó ${money(-c.diffMinor)} como gasto «Otros» de ${c.label}.${taobao ? " Si esa diferencia es la comisión de la plataforma, desactivá «Aplicar comisión de Taobao» para no contarla dos veces." : ""}`);
+  }
+
+  /** Crea artículos internos para los renglones sin producto: interno, «pendiente de producto de tienda» o carta marcada para singles. */
+  async function createArticles(list: number[], intent: Exclude<AiIntent, null>): Promise<string | null> {
+    for (const i of list) {
+      const l = items[i]?.ai?.line;
+      if (!l) continue;
+      const category = intent === "single" || l.kind === "carta" || l.kind === "carta_gradeada" ? "carta" : l.kind === "accesorio" ? "accesorio" : "otro";
+      const note = intent === "single" ? "[single] Creado desde una compra con IA para publicar como single." : intent === "tienda_pendiente" ? "[pendiente-producto-tienda] Falta darlo de alta en el catálogo de la tienda." : undefined;
+      try {
+        const res = await fetch("/api/admin/compras", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "internal_article", title: (items[i].search?.trim() || l.translatedName || l.originalName).slice(0, 120), category, code: l.code ?? undefined, note }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return data?.error?.message ?? "No se pudo crear el artículo.";
+        const a = data.article as { id: string; title: string; category: string; code: string | null };
+        const option = { value: a.id, label: `${a.title} · interno (${a.category === "carta" ? "Carta individual" : a.category === "accesorio" ? "Accesorio" : "Otro artículo"})${a.code ? ` · ${a.code}` : ""}` };
+        setProductOptions((o) => o.some((x) => x.value === option.value) ? o : [...o, option]);
+        setAiRow(i, { productId: a.id, search: undefined }, { intent, reviewed: true, matchConfidence: null });
+      } catch { return "No hay conexión. Volvé a intentar."; }
+    }
+    return null;
+  }
+
+  /** Lo que la IA leyó del renglón (va a `ai_data` de sus fotos; lo usan los singles). Sin datos personales. */
+  const aiDataOf = (it: ItemRow) => {
+    const l = it.ai!.line;
+    return { originalName: l.originalName, translatedName: l.translatedName, code: l.code, variant: l.variant, language: l.language, game: l.game, kind: l.kind, boxSize: l.boxSize,
+      grade: l.grade, grader: l.grader, certNumber: l.certNumber, reference: l.reference, store: l.store, unitPriceOriginalMinor: readMoney(it.price), currency, intent: it.ai!.intent };
+  };
+  /** Cartas gradeadas: una foto por ejemplar (unidad 1…n) cuando hay tantas fotos como unidades; si no, la foto es del renglón. */
+  const photosOf = (it: ItemRow, capture: number) => {
+    const l = it.ai!.line;
+    const q = /^\d+$/.test(it.quantity.trim()) ? Number(it.quantity) : 0;
+    const perUnit = l.kind === "carta_gradeada" && (l.photos.length === q || q === 1);
+    return (perUnit ? l.photos : l.photos.slice(0, 1)).flatMap((p, k) => p.capture === capture ? [{ crop: { x: p.x, y: p.y, w: p.w, h: p.h }, unitIndex: perUnit ? k + 1 : null }] : []);
+  };
+  /** Guarda las capturas (privadas) y los recortes de cada renglón, una captura por pedido HTTP. Devuelve cuántas fallaron. */
+  async function uploadAiMedia(purchaseId: string, rows: ItemRow[]) {
+    let failed = 0;
+    for (const [c, cap] of aiCaptures.entries()) {
+      const entries = rows.flatMap((it, position) => it.ai && it.ai.line.captures.includes(c) ? [{ position, photos: photosOf(it, c), aiData: aiDataOf(it) }] : []);
+      if (!entries.length) continue;
+      const form = new FormData();
+      form.append("file", cap.blob, "captura.jpg");
+      form.append("purchaseId", purchaseId);
+      form.append("manifest", JSON.stringify({ items: entries }));
+      const ok = await fetch("/api/admin/compras/fotos/guardar", { method: "POST", body: form }).then((r) => r.ok).catch(() => false);
+      if (!ok) failed++;
+    }
+    return failed;
   }
 
   async function submit(e: React.FormEvent) {
@@ -231,33 +367,41 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
       return;
     }
     if (currency !== "ARS" && (rate10k === null || rate10k <= 0)) { setMsg({ ok: false, text: "Cargá la cotización usada (pesos por cada unidad de la moneda)." }); return; }
-    const body = {
-      ...(!draft && managed ? { purchaseName, ownStock } : {}), supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
-      rateNote: rateNote.trim() || (managed && autoRate && quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} BCE del ${quote.date} · dólar del panel` : null), reference, note,
-      ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor, taobaoBps, feeConfirmed } : {}),
-      items: items.map((i) => ({ productId: i.productId, quantity: /^\d+$/.test(i.quantity.trim()) ? Number(i.quantity) : NaN, unitPriceOriginalMinor: readMoney(i.price) ?? NaN })),
-      expenses: exps.map((x) => ({ kind: x.kind, currency: x.currency, amountMinor: x.certainty === "pendiente" ? null : readMoney(x.amount) ?? NaN, description: x.description, certainty: x.certainty, allocation: x.allocation, manual: x.allocation === "manual" ? Object.fromEntries(x.manual.map((m, k) => [String(k), m.trim() ? readMoney(m) ?? NaN : 0])) : null })),
-      ...(prefill && !draft ? { suggestions: prefill.suggestions } : {}),
-      idempotencyKey: key.current,
-    };
+    // Los renglones ignorados (cancelados, recomendados, repetidos o descartados a mano) no se guardan. `kept[k]` = posición en el formulario.
+    const kept = items.flatMap((it, i) => it.ai?.excluded ? [] : [i]);
+    if (!kept.length) { setMsg({ ok: false, text: "No quedó ningún renglón para guardar: incluí al menos uno." }); return; }
+    const itemBody = (i: number) => ({ productId: items[i].productId, quantity: /^\d+$/.test(items[i].quantity.trim()) ? Number(items[i].quantity) : NaN, unitPriceOriginalMinor: readMoney(items[i].price) ?? NaN });
     const problems: Record<number, string> = {};
-    body.items.forEach((it, k) => {
+    kept.forEach((i) => {
+      const it = itemBody(i);
       const missing = [
-        !it.productId && (items[k].search?.trim() ? "el producto no está en el catálogo: elegí uno existente o creá un artículo interno" : "falta elegir el producto"),
+        !it.productId && (items[i].search?.trim() ? "el producto no está en el catálogo: elegí uno existente o creá un artículo interno" : "falta elegir el producto"),
         (!Number.isInteger(it.quantity) || it.quantity < 1) && "falta la cantidad (número entero, mínimo 1)",
         !Number.isFinite(it.unitPriceOriginalMinor) && "falta el precio unitario",
       ].filter(Boolean);
-      if (missing.length) problems[k] = missing.join(" · ");
+      if (missing.length) problems[i] = missing.join(" · ");
     });
     if (Object.keys(problems).length) {
       setRowErrors(problems);
       const first = Number(Object.keys(problems)[0]);
       setMsg({ ok: false, text: `Revisá ${Object.keys(problems).length === 1 ? "el renglón marcado" : `los ${Object.keys(problems).length} renglones marcados`} en rojo. Renglón ${first + 1}${items[first].search ? ` («${items[first].search}»)` : ""}: ${problems[first]}. El resto de los datos se conserva.` });
-      document.getElementById(`c-p-${first}`)?.focus();
+      document.getElementById(aiMode ? `ia-p-${first}` : `c-p-${first}`)?.focus();
       return;
     }
     setRowErrors({});
-    if (body.expenses.some((x) => x.certainty !== "pendiente" && (!Number.isFinite(x.amountMinor) || Object.values(x.manual ?? {}).some((m) => !Number.isFinite(m))))) { setMsg({ ok: false, text: "Revisá el importe de los gastos." }); return; }
+    const expBody = (x: ExpRow, rows: number[]) => ({ kind: x.kind, currency: x.currency, amountMinor: x.certainty === "pendiente" ? null : readMoney(x.amount) ?? NaN, description: x.description, certainty: x.certainty, allocation: x.allocation, manual: x.allocation === "manual" ? Object.fromEntries(rows.map((i, k) => [String(k), (x.manual[i] ?? "").trim() ? readMoney(x.manual[i]) ?? NaN : 0])) : null });
+    const bodyFor = (rows: number[], expRows: ExpRow[], extra: Record<string, unknown>) => ({
+      ...(!draft && managed ? { purchaseName, ownStock } : {}), supplier: supplier.trim(), purchasedAt, currency, rateToArs10k: rate10k,
+      rateNote: rateNote.trim() || (managed && autoRate && quote?.date && (currency === "RMB" || currency === "JPY") ? `USD/${currency} BCE del ${quote.date} · dólar del panel` : null), reference, note,
+      ...(managed ? { rmbPerUsd10k, usdToArs10k: usdRateUsed, paidUsdMinor, taobaoBps, feeConfirmed } : {}),
+      items: rows.map(itemBody), expenses: expRows.map((x) => expBody(x, rows)),
+      ...(prefill && !draft ? { suggestions: prefill.suggestions } : {}),
+      idempotencyKey: key.current, ...extra,
+    });
+    if (exps.some((x) => x.certainty !== "pendiente" && (!Number.isFinite(readMoney(x.amount) ?? NaN) || (x.allocation === "manual" && kept.some((i) => (x.manual[i] ?? "").trim() && readMoney(x.manual[i]) === null))))) { setMsg({ ok: false, text: "Revisá el importe de los gastos." }); return; }
+    const groups = aiMode && grouping === "separar" ? [...new Set(kept.map((i) => groupKey(items[i].ai!.line)))] : [];
+    if (groups.length > 1) return submitSeparate(groups, kept, bodyFor);
+    const body = bodyFor(kept, exps, {});
     setBusy(true);
     setMsg(null);
     try {
@@ -265,14 +409,13 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const rows = (data?.error?.details as { rows?: number[] } | undefined)?.rows;
-        if (Array.isArray(rows)) setRowErrors(Object.fromEntries(rows.map((r) => [r, "este producto no está en el catálogo: elegí uno existente o creá un artículo interno"])));
+        if (Array.isArray(rows)) setRowErrors(Object.fromEntries(rows.map((r) => [kept[r] ?? r, "este producto no está en el catálogo: elegí uno existente o creá un artículo interno"])));
         setMsg({ ok: false, text: data?.error?.message ?? "No se pudo guardar la compra." });
         return;
       }
       setMsg({ ok: true, text: data.replayed ? "Esa compra ya estaba cargada." : "Compra guardada en borrador. Revisala y confirmala para calcular los costos." });
-      key.current = newKey();
       if (managed) {
-        if (draft) router.refresh();
+        if (draft) { key.current = newKey(); router.refresh(); }
         else {
           // Factura importada: queda adjunta (privada) a la compra y se recuerda qué producto corresponde a cada nombre. Si falla, la compra ya está guardada.
           if (invoice && invoiceFile.current && !data.replayed) {
@@ -281,19 +424,70 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
             form.append("purchaseId", data.id);
             await fetch("/api/admin/compras/adjuntos", { method: "POST", body: form }).catch(() => undefined);
           }
-          if (invoice || listResult || photoNotice) {
-            // Factura o lista pegada: se recuerda qué producto eligió el dueño para cada nombre o código.
-            const pairs = items.filter((it) => it.invoiceKey && it.productId).map((it) => ({ key: it.invoiceKey!, productId: it.productId }));
-            if (pairs.length) await fetch("/api/admin/compras/factura", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairs }) }).catch(() => undefined);
-          }
+          const failed = aiMode ? await uploadAiMedia(data.id, kept.map((i) => items[i])) : 0;
+          await rememberPairs(kept);
+          key.current = newKey();
+          if (failed) { setMsg({ ok: true, text: `Compra guardada. ${failed === 1 ? "Una captura no se pudo guardar" : `${failed} capturas no se pudieron guardar`}: agregá las fotos desde el detalle.` }); setCreated([{ id: data.id, label: "Ver la compra" }]); return; }
           router.push(`/admin/compras/${data.id}`);
         }
         return;
       }
+      key.current = newKey();
       setSupplier(""); setItems([{ productId: "", quantity: "", price: "" }]); setExps([]); setRate(""); setRateNote("");
       router.refresh();
     } catch {
       setMsg({ ok: false, text: "No hay conexión. No se guardó nada: lo que cargaste sigue acá, reintentá." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Factura, lista pegada o capturas: se recuerda qué producto eligió el dueño para cada nombre o código (la próxima vez se propone solo). */
+  async function rememberPairs(rows: number[]) {
+    if (!invoice && !listResult && !aiMode) return;
+    const pairs = rows.map((i) => items[i]).filter((it) => it.invoiceKey && it.productId).map((it) => ({ key: it.invoiceKey!, productId: it.productId }));
+    if (pairs.length) await fetch("/api/admin/compras/factura", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairs: pairs.slice(0, 100) }) }).catch(() => undefined);
+  }
+
+  /**
+   * «Separar una compra por proveedor o número de pedido»: crea una compra por pedido, en orden, cada una con su referencia, sus renglones y sus cargos.
+   * Idempotente: cada compra usa la clave base + su número; si algo falla a la mitad, reintentar no duplica las que ya se crearon.
+   */
+  async function submitSeparate(groups: string[], kept: number[], bodyFor: (rows: number[], expRows: ExpRow[], extra: Record<string, unknown>) => Record<string, unknown>) {
+    if (exps.some((x) => !x.group)) { setMsg({ ok: false, text: "Al separar por pedido, los gastos agregados a mano se cargan después en cada compra. Quitalos o registrá todo como una sola compra." }); return; }
+    if (paidUsd.trim()) { setMsg({ ok: false, text: "El total pagado en USD es de toda la compra: para separar por pedido, cargalo después en cada una o registrá una sola compra." }); return; }
+    setBusy(true); setMsg(null);
+    const done: Array<{ id: string; label: string }> = [];
+    let failedMedia = 0;
+    try {
+      for (const [n, g] of groups.entries()) {
+        const rows = kept.filter((i) => groupKey(items[i].ai!.line) === g);
+        const first = items[rows[0]].ai!.line;
+        const store = (first.store ?? "").trim();
+        const body = bodyFor(rows, exps.filter((x) => x.group === g), {
+          supplier: (store.length >= 2 ? store : supplier.trim()).slice(0, 80), reference: first.reference ?? null, note: note || null,
+          idempotencyKey: `${key.current}-p${n + 1}`, ...(purchaseName.trim() ? { purchaseName: `${purchaseName.trim()} (${n + 1}/${groups.length})`.slice(0, 90) } : {}),
+        });
+        const res = await fetch("/api/admin/compras", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "create", ...body }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const bad = (data?.error?.details as { rows?: number[] } | undefined)?.rows;
+          if (Array.isArray(bad)) setRowErrors(Object.fromEntries(bad.map((r) => [rows[r] ?? r, "este producto no está en el catálogo: elegí uno existente o creá un artículo interno"])));
+          setCreated(done);
+          setMsg({ ok: false, text: `${done.length ? `Se guardaron ${done.length} de ${groups.length} compras. ` : ""}${first.reference ? `Pedido ${first.reference}` : "Una compra"}: ${data?.error?.message ?? "no se pudo guardar"}. Corregí y volvé a tocar «Guardar»: las ya guardadas no se duplican.` });
+          return;
+        }
+        done.push({ id: data.id, label: first.reference ? `Pedido ${first.reference}` : store || `Compra ${n + 1}` });
+        if (!data.replayed) failedMedia += await uploadAiMedia(data.id, rows.map((i) => items[i]));
+      }
+      await rememberPairs(kept);
+      key.current = newKey();
+      setCreated(done);
+      setMsg({ ok: true, text: `Se registraron ${done.length} compras en borrador, una por pedido.${failedMedia ? ` ${failedMedia} capturas no se pudieron guardar: agregá las fotos desde cada compra.` : ""}` });
+      router.refresh();
+    } catch {
+      setCreated(done);
+      setMsg({ ok: false, text: `No hay conexión. ${done.length ? `Se guardaron ${done.length} de ${groups.length} compras; ` : ""}reintentá: las ya guardadas no se duplican.` });
     } finally {
       setBusy(false);
     }
@@ -306,26 +500,12 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         Podés sumar artículos para stock propio u otros pedidos. Al guardar, cada pedido muestra la asignación sugerida para que la revises y confirmes: guardar no marca nada como asignado.
       </p>}
       {managed && !draft && !prefill && <PurchasePhotos disabled={busy || !!reading}
-        occupied={!!(supplier || reference || note || paidUsd || exps.length || items.some(i=>i.productId || i.search || i.price || i.quantity))}
-        onReading={setReading} onApply={r=>{
-          setInvoice(null); invoiceFile.current = null; setListResult(null); setMsg(null);
-          setSupplier(r.supplier); setDate(r.date ?? ""); setReference(r.reference);
-          setNote(r.references.length && !r.reference ? r.references.join(", ").slice(0,500) : "");
-          setCurrency(r.currency); currencyRef.current=r.currency; setAutoRate(true); setRate(""); setRateNote("");
-          setRmbRate(rateText(crossQuotes.current[r.currency as "RMB"|"JPY"]));
-          setPaidUsd(""); setExps([]); setTaobao(r.taobao && !r.feeIncluded); setFeeRate("3"); setFeeConfirmed(false);
-          setItems(r.lines.map((l,i)=>({
-            productId:r.matches[i].productId ?? "", invoiceKey:r.matches[i].key,
-            search:r.matches[i].productId ? undefined : l.name || l.original,
-            photoLabel:[l.reference,l.name,l.original].filter(Boolean).join(" · "),
-            quantity:l.quantity ? String(l.quantity) : "",price:moneyText(l.unitMinor)
-          })));
-          setRowErrors(Object.fromEntries(r.lines.flatMap((l,i)=>!r.matches[i].productId || l.uncertain ?
-            [[i, !r.matches[i].productId ? "elegí un producto o creá un artículo interno" : "verificá los datos leídos"]] : [])));
-          setPhotoNotice(["Revisá productos, cantidades y precios antes de guardar.", ...r.warnings,
-            r.duplicates.length ? "Posibles pedidos ya cargados: "+r.duplicates.join(", ") : ""].join(" "));
-        }} />}
-      {photoNotice && <p className="rounded-lg bg-gold/20 p-3 text-sm">{photoNotice}</p>}
+        occupied={!!(supplier || reference || note || paidUsd || exps.length || items.some((i) => i.productId || i.search || i.price || i.quantity))}
+        onReading={setReading} onApply={applyAi} />}
+      {created.length > 0 && <div role="status" className="rounded-lg bg-emerald/10 p-3 text-sm" data-testid="compras-creadas">
+        <p className="font-semibold">Compras guardadas:</p>
+        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{created.map((c) => <li key={c.id}><a href={`/admin/compras/${c.id}`} className="font-semibold underline">{c.label}</a></li>)}</ul>
+      </div>}
       {managed && !draft && <div className="rounded-lg border-2 border-dashed border-emerald/50 bg-emerald/5 p-3" data-testid="importar-factura">
         <label htmlFor="c-factura" className="text-sm font-semibold">Cargar desde la factura de Samurai (PDF)</label>
         <p className="text-xs text-ink/75">Completa proveedor, fecha, número de pedido, productos, precios en yenes y los cargos de la factura. Revisá y tocá «Guardar compra». El PDF queda adjunto a la compra.</p>
@@ -396,9 +576,15 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Artículos ({currency}, precio unitario original)</legend>
         <datalist id={productList}>{productOptions.map((p) => <option key={p.value} value={p.label}>{p.value}</option>)}</datalist>
-        {items.map((it, i) => (
+        {aiMode && <>
+          {aiNotice && <p role="status" className="rounded-lg bg-emerald/10 p-2 text-sm">{aiNotice}</p>}
+          <AiItemsTable rows={items} captures={aiCaptures} products={productOptions} productList={productList} money={money} onChange={setAiRow} onCreate={createArticles} />
+          {Object.keys(rowErrors).length > 0 && <ul className="space-y-0.5 text-sm font-semibold text-vermilion" data-testid="renglon-con-error">{Object.entries(rowErrors).map(([k, v]) => <li key={k}>Renglón {Number(k) + 1}: {v}.</li>)}</ul>}
+          {aiReview && <AiReviewSummary review={aiReview} rows={items} money={money} duplicates={aiDuplicates} grouping={grouping} onGrouping={setGrouping} onDistribute={distribute} onAddCharge={addCharge} />}
+          <button type="button" onClick={() => setItems((a) => [...a, manualAiRow()])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar renglón</button>
+        </>}
+        {!aiMode && items.map((it, i) => (
           <div key={i} className={rowErrors[i] ? "rounded-lg border-2 border-vermilion bg-vermilion/5 p-2" : undefined} data-testid={rowErrors[i] ? "renglon-con-error" : undefined}>
-          {it.photoLabel && <p className="mb-1 break-words text-xs text-ink/75">Foto · {it.photoLabel}</p>}
           <div className="grid gap-2 sm:grid-cols-[3fr_1fr_1fr_auto]">
             <div><label htmlFor={`c-p-${i}`} className="sr-only">Producto {i + 1}</label><input id={`c-p-${i}`} type="search" list={productList} autoComplete="off" placeholder="Escribí un nombre o SKU" aria-invalid={rowErrors[i] ? true : undefined} aria-describedby={rowErrors[i] ? `c-err-${i}` : undefined} value={it.search ?? productOptions.find((p) => p.value === it.productId)?.label ?? ""} onChange={(e) => {
               const search = e.target.value;
@@ -420,19 +606,27 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
           }} />}
           </div>
         ))}
-        <button type="button" onClick={() => setItems((a) => [...a, { productId: "", quantity: "", price: "" }])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar artículo</button>
+        {!aiMode && <button type="button" onClick={() => setItems((a) => [...a, { productId: "", quantity: "", price: "" }])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar artículo</button>}
       </fieldset>
 
       {managed && <div className="space-y-2 rounded-lg bg-paper-2 p-3">
         <p className="text-sm">Mercadería <b>{currency === "ARS" ? new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(originalTotal / 100) : quoteAmount(originalTotal, currency === "RMB" || currency === "JPY" ? currency : "USD")}</b>{currency !== "USD" && productUsd !== null && ` · ${formatUSD(productUsd)}`}</p>
-        {currency === "RMB" && <div className="rounded-md bg-white p-3 text-sm">
+        {currency === "RMB" && <div className="rounded-md bg-white p-3 text-sm" data-testid="comision-taobao">
           <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={taobao} className="size-5 accent-emerald" onChange={e=>{setTaobao(e.target.checked);setFeeConfirmed(false);}}/>Aplicar comisión de Taobao</label>
+          {taobao && aiReview?.feeIncluded && <p className="rounded bg-gold/25 p-2 text-xs font-semibold">La captura muestra un cargo de la plataforma: la comisión podría estar incluida. Si es así, desactivá esta casilla para no contarla dos veces.</p>}
+          {!taobao && aiReview?.feeIncluded && <p className="text-xs text-ink/75">La captura ya muestra la comisión o un cargo de la plataforma: no se agrega de nuevo.</p>}
           {taobao && (useFee ? <>
-            <label className="flex items-center gap-2">Porcentaje (%)<input className={field+" max-w-24"} inputMode="decimal" value={feeRate} onChange={e=>{setFeeRate(e.target.value);setFeeConfirmed(false);}}/></label>
-            {validFee ? <p className="mt-2" aria-live="polite">Comisión {quoteAmount(fee,"RMB")} · <b>Con comisión {quoteAmount(originalTotal+fee,"RMB")}</b>{rmbPerUsd10k ? " · "+formatUSD(usdFromRmb(originalTotal+fee,rmbPerUsd10k)) : ""}</p> : <p>Ingresá un porcentaje válido.</p>}
-            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={feeConfirmed} onChange={e=>setFeeConfirmed(e.target.checked)} />Confirmar porcentaje definitivo</label>
-            <p className="text-xs">Se reparte por valor. Hasta confirmar el porcentaje queda como estimación.</p>
-          </> : <p>Usamos el total real en USD. El porcentaje de Taobao queda desactivado para evitar duplicarlo.</p>)}
+            <label className="flex items-center gap-2">Porcentaje (%)<input className={field+" max-w-24"} inputMode="decimal" value={feeRate} onChange={e=>{setFeeRate(e.target.value);setFeeConfirmed(false);}} aria-label="Porcentaje de la comisión de Taobao"/></label>
+            {validFee ? <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums sm:grid-cols-[auto_auto]" aria-live="polite">
+              <dt>Mercadería</dt><dd className="text-right">{yuan(originalTotal)}</dd>
+              <dt>Comisión Taobao {feeRate.replace(".", ",")}%</dt><dd className="text-right">{yuan(fee)}</dd>
+              <dt className="font-bold">Total de compra</dt><dd className="text-right font-bold">{yuan(originalTotal + fee)}</dd>
+              {rmbPerUsd10k ? <><dt>Equivalente USD</dt><dd className="text-right">{formatUSD(usdFromRmb(originalTotal + fee, rmbPerUsd10k))}</dd></> : null}
+              {parseRate(appliedRate) ? <><dt>Equivalente ARS</dt><dd className="text-right">{pesosText(Math.round((originalTotal + fee) * parseRate(appliedRate)! / 10_000))}</dd></> : null}
+            </dl> : <p>Ingresá un porcentaje válido.</p>}
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={feeConfirmed} onChange={e=>setFeeConfirmed(e.target.checked)} />Confirmar comisión como definitiva</label>
+            <p className="text-xs text-ink/75">Se calcula sobre la mercadería neta (con descuentos), se reparte por valor y entra en el costo de cada unidad. Se recalcula al cambiar cantidades, precios o el porcentaje. Hasta confirmarla queda como estimación (y la compra no se puede cerrar).</p>
+          </> : <p>Usamos la diferencia real con el total pagado en USD. El porcentaje de Taobao queda desactivado para no duplicar la comisión.</p>)}
         </div>}
         <label className={lbl}>Total pagado al agente o plataforma (USD, opcional)<input inputMode="decimal" value={paidUsd} onChange={(e) => setPaidUsd(e.target.value)} className={field} /></label>
         <p className="text-xs text-ink/75">Incluí la mercadería y el cargo del agente o la plataforma. Cargá el envío internacional y la aduana por separado.</p>
