@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { compactOutputFormat } from "@/features/ia/esquema";
 import type { Db } from "@/db/client";
 import { aiConfigured, AI_TIMEOUT_MS, anthropicClient, simulatedAiAllowed, visionModel } from "@/features/ia/modelo";
 import { prepareAiImage, readingKey, type AiImage } from "@/features/ia/imagenes";
@@ -8,7 +8,7 @@ import { cachedReading, recordAiUsage, saveReading } from "@/features/ia/registr
 import { PhotoOutput } from "./fotos";
 
 /** Cambiar la versión invalida la caché de lecturas (las capturas se vuelven a analizar con el prompt nuevo). */
-export const PHOTO_PROMPT_VERSION = "compras-fotos-v2";
+export const PHOTO_PROMPT_VERSION = "compras-fotos-v3";
 export const PHOTO_FEATURE = "compras_fotos";
 
 export class PhotoReaderError extends Error {
@@ -33,7 +33,10 @@ Reglas:
 - Capturas superpuestas: un mismo renglón visible en dos imágenes va UNA sola vez. Pero el mismo producto en pedidos distintos se conserva en cada pedido. Si una imagen continúa el pedido de la anterior, marcá continuesPrevious.
 - translatedName: nombre comercial en inglés con el formato. Ejemplos: 共逐荣光 → Chasing Glory Together; 终末炎舞 → Final Flame Dance; 宝石包 → Gem Pack; 喷火龙 → Charizard; 皮卡丘 → Pikachu; 基拉祈 → Jirachi; 哈克龙 → Dragonair; 利欧路 → Riolu. Agregá el formato: Booster Box, Slim Box, Jumbo Box, Booster Pack, Card.
 - kind: caja (booster box/display completa), sobre (booster pack suelto), caja_especial, kit, carta (individual sin encapsular), carta_gradeada (encapsulada PSA/BGS/CGC con calificación), accesorio, otro. boxSize slim/jumbo cuando lo dice (薄盒/Slim, 大盒/Jumbo).
-- Para cartas gradeadas completá grade, grader y certNumber si se leen.
+- Variante elegida: en Taobao, Tmall y 1688 el TÍTULO del anuncio es genérico y suele nombrar varios personajes o productos de la tienda (ej. 洛奇亚耿鬼 = Lugia y Gengar en todos los renglones). Lo que se compró está en la variante elegida (商品规格, 颜色分类, 规格, 型号, 款式) que va al costado o debajo del título: usala para translatedName, kind, grade y rarity. Ejemplo: título «…洛奇亚耿鬼PCG评级卡» con 商品规格 «U1. 10分 基拉祈» → Jirachi, PCG 10 (U1 es el código del vendedor: guardalo en variant). Si la variante está cortada, no tomes el personaje del título: dejá confidence "baja" y explicalo en doubt.
+- Personajes que se confunden: 肥胖皮卡丘 = Chubby Pikachu (no Wigglytuff, que es 胖可丁); 超梦 = Mewtwo; 耿鬼 = Gengar; 梦幻 = Mew; 洛奇亚 = Lugia; 喷火龙 = Charizard. Las siglas de rareza de la variante (SAR, AR, FUR, SR, UR) van en el nombre.
+- Cada renglón usa SOLO el texto de su propia fila: no copies el nombre ni el precio de la fila de arriba o de abajo.
+- Para cartas gradeadas completá grade, grader y certNumber si se leen («10分» = calificación 10).
 - photos: el recuadro de la FOTO del producto dentro de la imagen (fracciones 0-1). Si el renglón tiene varias unidades distintas con foto propia, un recuadro por unidad. Si no hay foto, lista vacía.
 - feeIncluded true si figura un cargo de servicio o comisión de plataforma o agente.
 - warnings: avisos breves en español argentino (captura cortada, totales que no cierran, monedas mezcladas).`;
@@ -99,7 +102,7 @@ export async function readPurchasePhotos(db: Db, files: Buffer[], opts: { actorE
   try {
     response = await anthropicClient().messages.parse({
       model, max_tokens: 12000, system: SYSTEM,
-      output_config: { effort: "low", format: zodOutputFormat(PhotoOutput) },
+      output_config: { effort: "low", format: compactOutputFormat(PhotoOutput) },
       messages: [{ role: "user", content }],
     }, { timeout: AI_TIMEOUT_MS, maxRetries: 0 });
   } catch (e) {

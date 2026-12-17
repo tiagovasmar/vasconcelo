@@ -11,7 +11,7 @@
 >   - La suite completa de Codex dio 888 bien y 3 fallas en historias; las corrigió después (60/60) y acá se repitieron (80/80). `next build` completo.
 > - Vista local: http://localhost:3187, con base descartable y lectura con IA **simulada**. Credenciales en `.local/preview-pedidos-3187/acceso.txt`.
 > - Capturas y ejemplos de historias en la carpeta `outputs` de la sesión de Codex del 16/12 (`Capturas/`, `Ejemplos.jpg`, `Campana.jpg`, zips).
-> - **Pendiente:** la prueba real de reconocimiento con Anthropic sobre las 19 cartas privadas (no hay clave local). La revisión visual a ciegas identificó las 19, pero confundió Mewtwo FUR y SAR.
+> - **Prueba real con Anthropic hecha:** 19 de 19 cartas bien y USD 0,018 en total. Se corrigieron dos rechazos de la API que impedían cualquier lectura y la confusión con los títulos de Taobao. Detalle en SINGLES-E-HISTORIAS.md. Capturas en `.local/capturas-ia-real/`, que son privadas y no se commitean.
 > - Las carpetas `wt-ia-*` conservan copias del trabajo de cada agente; ya está integrado y no se borraron.
 
 > **12/12/2026 (2) — URGENTE: mayoristas con la pestaña vieja no podían enviar el pedido.** El servidor exigía «¿Ya compraste?» y el formulario de antes del 06/12 no lo manda. Ahora es opcional en el servidor; ver [MAYORISTA-DIRECTO.md](MAYORISTA-DIRECTO.md), última sección. Publicado a pedido del dueño («arreglá ese error urgente»).

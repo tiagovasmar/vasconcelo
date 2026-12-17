@@ -96,6 +96,20 @@ async function ready(id: string, price = 6500, cert = "11257363") {
   await updatePhoto(db, photo.id, { authorized: true }, actor);
 }
 
+
+// Forma que devuelve el SDK con el formato plano (valores directos y confianza en listas).
+const wire = (r: SingleReading) => {
+  const out: Record<string, unknown> = { medium_confidence: [], low_confidence: [] };
+  for (const [k, v] of Object.entries(r)) {
+    if (v && typeof v === "object" && "confidence" in v && "value" in v) {
+      out[k] = (v as { value: unknown }).value;
+      const c = (v as { confidence: string }).confidence;
+      if (c === "media") (out.medium_confidence as string[]).push(k);
+      if (c === "baja") (out.low_confidence as string[]).push(k);
+    } else out[k] = v;
+  }
+  return out;
+};
 const reading = (patch: Partial<SingleReading> = {}): SingleReading => ({
   is_trading_card: true, items_in_photo: 1, target_found: true, bbox: { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, rotation_degrees: 2, photo_kind: "foto_de_producto",
   looks_like_supplier_reference: true, image_quality: "buena",
@@ -332,7 +346,7 @@ describe("singles: reconocimiento con IA (SDK simulado)", () => {
 
   it("lee con el SDK, guarda en caché y no inventa: certificación dudosa queda vacía y marcada", async () => {
     process.env.ANTHROPIC_API_KEY = "clave-de-prueba";
-    parseMock.mockResolvedValue({ stop_reason: "end_turn", model: "claude-haiku-5-5", parsed_output: reading(), usage: { input_tokens: 1000, output_tokens: 300 } });
+    parseMock.mockResolvedValue({ stop_reason: "end_turn", model: "claude-haiku-5-5", parsed_output: wire(reading()), usage: { input_tokens: 1000, output_tokens: 300 } });
     const id = await photoSingle();
     const first = await analyzeSingle(db, id, actor);
     expect(first.cached).toBe(false);
@@ -356,7 +370,7 @@ describe("singles: reconocimiento con IA (SDK simulado)", () => {
 
   it("lo confirmado por el dueño no se pisa al volver a analizar", async () => {
     process.env.ANTHROPIC_API_KEY = "clave-de-prueba";
-    parseMock.mockResolvedValue({ stop_reason: "end_turn", model: "claude-haiku-5-5", parsed_output: reading({ grade: { value: "9", confidence: "alta" } }), usage: {} });
+    parseMock.mockResolvedValue({ stop_reason: "end_turn", model: "claude-haiku-5-5", parsed_output: wire(reading({ grade: { value: "9", confidence: "alta" } })), usage: {} });
     const id = await photoSingle();
     await updateSingle(db, id, { grade: "10" }, actor);
     await analyzeSingle(db, id, actor);

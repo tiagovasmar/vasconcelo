@@ -53,8 +53,27 @@ capturas de la compra → lectura con IA (solo al apretar «Analizar compra») �
 
 Todas las tablas son nuevas y tienen RLS. Aplicarlas requiere la autorización del dueño.
 
-## Costo estimado de la IA (Haiku 5.5: USD 0,10 / 0,50 por millón de tokens)
+## Prueba real con Anthropic (17/12/2026)
 
-- Una foto de una carta: unos 1.600 tokens de entrada más la respuesta, menos de USD 0,001.
-- Una compra de 5 capturas: alrededor de USD 0,003.
+La clave la guardó el dueño en `.local/anthropic.key` (Git la ignora). Las pruebas corrieron en una base descartable, sin publicar nada.
+
+- **Antes no funcionaba ninguna lectura:** la API rechazaba los esquemas por dos motivos. Primero, demasiados campos opcionales (más de 16 uniones). Segundo, una gramática demasiado grande.
+  - Corrección: `src/features/ia/esquema.ts` manda los textos opcionales como `""` y los devuelve como `null`.
+  - La lectura de cartas se pide en forma plana, con el valor directo y la confianza en dos listas, y se arma de nuevo como antes.
+  - Esto también habría fallado en producción.
+- **19 cartas** (Haiku 5.5, sin descripción del proveedor):
+  - 19 de 19 con el nombre correcto y la nota correcta. El Zekrom Black salió como «PCG 10+ PRISTINE».
+  - El número de certificación se deja vacío cuando no es nítido.
+  - Mewtwo FUR y SAR: lee FUR en una y deja la rareza vacía en la otra; no las confunde.
+  - Costo total: USD 0,018 (unos USD 0,001 por carta, unos 6.700 tokens de entrada cada una).
+- **Compra de Taobao con 2 capturas:**
+  - La primera versión de las instrucciones tomaba el personaje del título genérico del anuncio («洛奇亚耿鬼»). Se corrigió para que use la variante elegida (商品规格).
+  - Con eso salieron bien los 8 renglones: Mew V, Jirachi, Mewtwo FUR, Mewtwo SAR, Chubby Pikachu, Gengar SAR, Gengar y Charizard. Los precios visibles fueron ¥175, ¥59,8 y ¥119,8.
+  - Lo que no figura en la captura (cantidades y precios cortados) queda en «Falta».
+  - Costo: unos USD 0,004 por lectura.
+- **Vista local con IA real:** `PREVIEW_IA_REAL=1` en `scripts/preview-pedidos.ts`. Sin esa variable sigue siendo simulada.
+
+## Costo de la IA (Haiku 5.5: USD 0,10 / 0,50 por millón de tokens)
+
+- Una carta: unos USD 0,001. Una compra de 2 a 5 capturas: unos USD 0,004 a 0,01.
 - Las historias no consumen IA.

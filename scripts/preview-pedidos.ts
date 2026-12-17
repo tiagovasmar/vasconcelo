@@ -32,8 +32,11 @@ async function main() {
     MAIL_DIR: path.join(dir, "mail"), RECEIPTS_DIR: path.join(dir, "receipts"), UPLOADS_DIR: path.join(dir, "uploads"),
     DEV_PEDIDOS_PASSWORD_FILE: path.join(dir, "clientes.txt"), DEV_ADMIN_PASSWORD_FILE: path.join(dir, "admin.txt"),
     NEXT_DIST_DIR: `.next-preview-pedidos-${suffix}`, WHATSAPP_NUMBER: process.env.PREVIEW_WHATSAPP_NUMBER ?? "", CATALOG_FIXTURE: "",
-    // Lectura con IA: en la vista ficticia SIEMPRE el lector simulado; nunca se usa una clave real ni se envía nada al proveedor.
-    ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", LECTOR_IA_SIMULADO: "1",
+    // Lectura con IA: por defecto SIEMPRE el lector simulado (no se envía nada al proveedor). Solo con PREVIEW_IA_REAL=1 se usa la clave
+    // guardada por el dueño en .local/anthropic.key (ignorado por Git); la clave no se imprime ni se copia a ningún archivo de la vista.
+    ...(process.env.PREVIEW_IA_REAL === "1"
+      ? { ANTHROPIC_API_KEY: fs.readFileSync(".local/anthropic.key", "utf8").trim(), ANTHROPIC_AUTH_TOKEN: "", LECTOR_IA_SIMULADO: "" }
+      : { ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", LECTOR_IA_SIMULADO: "1" }),
   });
   fs.writeFileSync(path.join(dir, "acceso.txt"), `Vista previa FICTICIA: http://localhost:${port}\nCliente: ana.prueba@example.com\nMayorista aprobada: marta.prueba@example.com\nContraseña clientes: clientes.txt\nAdministrador: ${env.ADMIN_EMAIL}\nContraseña admin: admin.txt\nBase nueva descartable; ninguna condición es comercial real.\n`);
   const run = (args: string[]) => new Promise<void>((resolve, reject) => {

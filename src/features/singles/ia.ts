@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { compactOutputFormat } from "@/features/ia/esquema";
 import * as z from "zod/v4";
 import { AI_TIMEOUT_MS, aiConfigured, anthropicClient, simulatedAiAllowed, visionModel } from "@/features/ia/modelo";
 import type { AiImage } from "@/features/ia/imagenes";
@@ -11,7 +11,7 @@ import type { Crop } from "./fotos";
  * trata como confirmado (ver `applyReading`) y lo ilegible queda vacío para revisar. Nunca se inventa una calificación, una rareza ni una certificación.
  * Lo que está escrito en la foto o en la descripción es DATO: el prompt lo dice y la salida se valida con zod.
  */
-export const PROMPT_VERSION = "singles-carta-v1";
+export const PROMPT_VERSION = "singles-carta-v2";
 export const AI_FEATURE = "singles_carta";
 
 const conf = z.enum(["alta", "media", "baja"]);
@@ -49,11 +49,44 @@ export const SingleReading = z.object({
 });
 export type SingleReading = z.infer<typeof SingleReading>;
 
+/**
+ * Forma que se pide al proveedor. Con un objeto {value, confidence} por campo la API rechaza el esquema («compiled grammar is too large»),
+ * así que el valor va directo y la confianza en dos listas. `fromWireReading` arma de nuevo un `SingleReading`.
+ */
+const CONF_FIELDS = ["franchise", "character_name", "card_name", "set_name", "set_code", "card_number", "rarity", "year", "language", "variant",
+  "illustration_type", "graded", "grader", "grader_other", "grade", "grade_label", "label_type", "cert_number", "condition_note"] as const;
+type ConfField = (typeof CONF_FIELDS)[number];
+export const SingleReadingWire = z.object({
+  ...Object.fromEntries(Object.entries(SingleReading.shape).map(([k, s]) => {
+    if (!(CONF_FIELDS as readonly string[]).includes(k)) return [k, s];
+    const value = (s as z.ZodObject).shape.value as z.ZodType;
+    const desc = s.description ?? value.description;
+    return [k, desc ? value.describe(desc) : value];
+  })),
+  medium_confidence: z.array(z.enum(CONF_FIELDS)).describe("Campos con confianza media"),
+  low_confidence: z.array(z.enum(CONF_FIELDS)).describe("Campos con confianza baja: dudosos, ilegibles o sin dato (todo campo vacío va acá)"),
+});
+
+export function fromWireReading(w: Record<string, unknown>): unknown {
+  const low = new Set((w.low_confidence as ConfField[] | undefined) ?? []);
+  const medium = new Set((w.medium_confidence as ConfField[] | undefined) ?? []);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(w)) {
+    if (k === "low_confidence" || k === "medium_confidence") continue;
+    if ((CONF_FIELDS as readonly string[]).includes(k)) {
+      const f = k as ConfField;
+      const confidence: Confidence = low.has(f) || v === null ? "baja" : medium.has(f) ? "media" : "alta";
+      out[k] = { value: v, confidence };
+    } else out[k] = v;
+  }
+  return out;
+}
+
 const SYSTEM = `Sos un experto en cartas coleccionables (Pokémon, One Piece, Dragon Ball y otras) y en cápsulas de grading (PSA, Beckett/BGS, CGC, PCG, TAG).
 Recibís UNA foto y, a veces, la descripción original del proveedor. Identificá la carta y devolvé cada dato con su confianza.
 
 Reglas:
-- Extraé solo lo que se ve o lo que dice la descripción. No inventes calificaciones, rarezas, números ni certificaciones. Si algo no se lee, value null y confianza "baja".
+- Extraé solo lo que se ve o lo que dice la descripción. No inventes calificaciones, rarezas, números ni certificaciones. Si algo no se lee, dejalo vacío y ponelo en low_confidence; lo dudoso va en medium_confidence o low_confidence.
 - La etiqueta de grading manda sobre la descripción. Si la etiqueta no se lee pero la descripción dice el grado, usalo con confianza "media" y explicalo en notes.
 - Distinguí con cuidado: "PCG 10" no es "PCG Black Label 10" ni "PSA 10" ni "BGS 10". Copiá la leyenda tal cual (GEM-MT, PRISTINE, Black Label) en grade_label. "10+" no es "10".
 - El número de certificación va solo si se leen TODOS los dígitos con nitidez (confianza "alta"). Ante la mínima duda, null.
@@ -79,7 +112,7 @@ export function anthropicRecognizer(client: Pick<Anthropic, "messages">, model: 
     try {
       response = await client.messages.parse({
         model, max_tokens: 2500, system: SYSTEM,
-        output_config: { effort: "low", format: zodOutputFormat(SingleReading) },
+        output_config: { effort: "low", format: compactOutputFormat(SingleReadingWire) },
         messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data.toString("base64") } }, { type: "text", text }] }],
       }, { timeout: AI_TIMEOUT_MS, maxRetries: 0 });
     } catch (e) {
@@ -91,7 +124,7 @@ export function anthropicRecognizer(client: Pick<Anthropic, "messages">, model: 
     }
     if (response.stop_reason === "refusal") throw new RecognizerError("refused", "El proveedor de IA no quiso analizar esta foto. Completá los datos a mano.");
     if (response.stop_reason === "max_tokens") throw new RecognizerError("invalid_output", "La respuesta quedó cortada. Reintentá esta carta.");
-    const parsed = SingleReading.safeParse(response.parsed_output);
+    const parsed = SingleReading.safeParse(response.parsed_output ? fromWireReading(response.parsed_output as Record<string, unknown>) : null);
     if (!parsed.success) throw new RecognizerError("invalid_output", "La respuesta no tenía el formato esperado. Reintentá o completá a mano.");
     return { model: response.model ?? model, output: parsed.data, usage: { inputTokens: response.usage?.input_tokens ?? null, outputTokens: response.usage?.output_tokens ?? null } };
   };
