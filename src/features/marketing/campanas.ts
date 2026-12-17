@@ -28,6 +28,7 @@ const StorySchema = z.object({ uid: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), t
 const SettingsSchema = z.object({
   priceMode: z.enum(["usd", "ars", "ambas", "ninguno"]), order: z.enum(["precio-asc", "precio-desc", "recientes", "personalizado", "destacados"]),
   noRepeat: z.boolean(), featuredKeys: z.array(itemKey).max(60), instagram: z.string().max(60), web: z.string().max(60),
+  theme: z.enum(["proximos", "stock", "nuevos", "precios"]).nullable().optional(),
 }).strict();
 const priceValue = z.number().int().positive().nullable();
 

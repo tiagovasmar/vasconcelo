@@ -1,5 +1,12 @@
 # Estado del proyecto
 
+> **17/12/2026 (3) — Historias rápidas, recorte y margen. Solo local en `feature/compras-ia-singles`.**
+> - Próximos ingresos, nuevos en stock, nuevos productos y cambios de precio. La plantilla «Cambio de precio» muestra las rebajas primero y tacha el importe anterior solo si bajó. Los singles no tienen historial de precios.
+> - Fotos de proveedores autorizadas y exportación sin marca. Recorte manual con giro y recorte con IA a pedido, individual o por lote. En historias los cambios no alteran la ficha. El sugerido de singles se calcula con el costo ÷ 0,43, redondeado hacia arriba al dólar entero.
+> - Verificado con TypeScript, ESLint sobre los archivos tocados y build de Next (82/82 páginas). Vitest completo con 3 procesos y tiempos ampliados por la limpieza de PostgreSQL descartable, 87 archivos aprobados, 934 pruebas aprobadas y 1 omitida de migración SQLite. Incluye las 62 de recorte, singles, Excel e historias.
+> - Vista descartable en escritorio (1440) y celular (390), con detector local sin llamada paga. Se probaron selección y recorte por lote, arrastre, giro, aplicación, cuatro accesos rápidos y descarga de PNG de 1080 × 1920. Con costo ficticio de USD 43 se sugirieron USD 100. La historia de ejemplo usó una baja ficticia de USD 90 a USD 75.
+> - Pendiente de aprobación para publicar. Sin push, sin cambios en la tienda, en la base real ni en Instagram. Antes del despliegue, respaldar producción, aplicar `0042_fotos_proveedor_autorizadas`, subir a main y verificar el sitio. Ver [guía de singles e historias](SINGLES-E-HISTORIAS.md).
+
 > **17/12/2026 (2) — PUBLICADO en https://vasconcelo.shop (commit `e2746cb`, pedido del dueño «Sí, publicá todo»): rama `feature/compras-ia-singles` completa.** Incluye compras con IA, asignación de compras a pedidos, singles (con la sección pública `/singles`), historias de Instagram, «En camino» y marcos rojo/verde en pedidos mayoristas, y la carga de singles desde Excel.
 > - Respaldo previo verificado: `backups/tienda-20261217-042510` (base completa y 34 fotos).
 > - Migraciones `0037`–`0041` aplicadas en Supabase con `npm run db:migrate`: quedan 42 registradas. Las 7 tablas nuevas tienen RLS y ningún permiso para `anon`; existe `single_units.suggested_price_usd_minor`. Antes y después: 31 ventas, 39 consultas y 20 compras.

@@ -1,0 +1,219 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+
+/**
+ * Recorte MANUAL de una foto (singles e historias). Se marca el recuadro arrastrando sobre la foto (moverlo desde adentro, cambiarle el tamaño
+ * desde las esquinas o los lados, o dibujar uno nuevo desde afuera), se endereza con el control de giro y se ve el resultado al lado.
+ * Con teclado: flechas mueven el recuadro; con Mayús, lo agrandan o achican. Coordenadas en fracciones 0–1 de la foto (las mismas que guarda
+ * el servidor). Nada se guarda hasta «Aplicar».
+ */
+export type CropBox = { x: number; y: number; w: number; h: number };
+type Handle = "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw" | "new";
+
+const MIN = 0.04;
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const FULL: CropBox = { x: 0, y: 0, w: 1, h: 1 };
+
+function normalize(b: CropBox): CropBox {
+  const x = clamp(b.x, 0, 1 - MIN), y = clamp(b.y, 0, 1 - MIN);
+  return { x, y, w: clamp(b.w, MIN, 1 - x), h: clamp(b.h, MIN, 1 - y) };
+}
+
+/** Dibuja el resultado (recorte + giro, con el lienzo agrandado como hace el servidor) en un canvas. */
+export function renderCrop(img: HTMLImageElement, box: CropBox, rotation: number, maxSide: number, canvas = document.createElement("canvas")) {
+  const sw = Math.max(1, Math.round(box.w * img.naturalWidth)), sh = Math.max(1, Math.round(box.h * img.naturalHeight));
+  const rad = (rotation * Math.PI) / 180;
+  const rw = Math.abs(sw * Math.cos(rad)) + Math.abs(sh * Math.sin(rad));
+  const rh = Math.abs(sw * Math.sin(rad)) + Math.abs(sh * Math.cos(rad));
+  const scale = Math.min(1, maxSide / Math.max(rw, rh));
+  canvas.width = Math.max(1, Math.round(rw * scale));
+  canvas.height = Math.max(1, Math.round(rh * scale));
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(rad);
+  ctx.drawImage(img, box.x * img.naturalWidth, box.y * img.naturalHeight, sw, sh, (-sw * scale) / 2, (-sh * scale) / 2, sw * scale, sh * scale);
+  return canvas;
+}
+
+/** Abre una imagen para dibujarla en un canvas (mismo origen o data URI: el canvas no queda «contaminado»). */
+export function loadImageEl(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("No se pudo abrir la foto."));
+    img.src = src;
+  });
+}
+
+/** Aplica recorte + giro a una imagen y devuelve un PNG (data URI) con fondo transparente donde gira. */
+export async function croppedDataUrl(src: string, crop: CropBox | null, rotation: number, maxSide = 2000): Promise<string> {
+  const img = await loadImageEl(src);
+  return renderCrop(img, crop ?? FULL, rotation, maxSide).toDataURL("image/png");
+}
+
+export function CropEditor({ src, title, initialCrop, initialRotation = 0, onApply, onCancel, onAi, aiLabel = "Recortar con IA" }: {
+  src: string;
+  title: string;
+  initialCrop: CropBox | null;
+  initialRotation?: number;
+  onApply: (crop: CropBox | null, rotation: number) => void | Promise<void>;
+  onCancel: () => void;
+  /** Pide el recuadro a la IA (sin guardar): el editor lo muestra para ajustarlo antes de aplicar. */
+  onAi?: () => Promise<{ crop: CropBox | null; rotation: number; note?: string | null }>;
+  aiLabel?: string;
+}) {
+  const [box, setBox] = useState<CropBox>(initialCrop ? normalize(initialCrop) : FULL);
+  const [rotation, setRotation] = useState(initialRotation);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const previewRef = useRef<HTMLCanvasElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ handle: Handle; start: { x: number; y: number }; box: CropBox } | null>(null);
+
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; prev?.focus?.(); };
+  }, [onCancel]);
+
+  useEffect(() => {
+    if (!loaded || !imgRef.current || !previewRef.current) return;
+    renderCrop(imgRef.current, box, rotation, 320, previewRef.current);
+  }, [box, rotation, loaded]);
+
+  const point = (e: { clientX: number; clientY: number }) => {
+    const r = imgRef.current!.getBoundingClientRect();
+    return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) };
+  };
+
+  /** Empieza a arrastrar: el elemento dice qué parte se agarró (`data-handle`). */
+  const onDown = (e: ReactPointerEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = (e.currentTarget.dataset.handle ?? "new") as Handle;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const p = point(e);
+    drag.current = { handle, start: p, box: handle === "new" ? { x: p.x, y: p.y, w: 0, h: 0 } : box };
+  };
+  const onMove = useCallback((e: ReactPointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const p = point(e);
+    const dx = p.x - d.start.x, dy = p.y - d.start.y;
+    const b = d.box;
+    let next: CropBox;
+    if (d.handle === "move") next = { ...b, x: clamp(b.x + dx, 0, 1 - b.w), y: clamp(b.y + dy, 0, 1 - b.h) };
+    else if (d.handle === "new") next = { x: Math.min(d.start.x, p.x), y: Math.min(d.start.y, p.y), w: Math.abs(dx), h: Math.abs(dy) };
+    else {
+      let { x, y } = b, x2 = b.x + b.w, y2 = b.y + b.h;
+      if (d.handle.includes("w")) x = clamp(b.x + dx, 0, x2 - MIN);
+      if (d.handle.includes("e")) x2 = clamp(b.x + b.w + dx, x + MIN, 1);
+      if (d.handle.includes("n")) y = clamp(b.y + dy, 0, y2 - MIN);
+      if (d.handle.includes("s")) y2 = clamp(b.y + b.h + dy, y + MIN, 1);
+      next = { x, y, w: x2 - x, h: y2 - y };
+    }
+    setBox(d.handle === "new" && (next.w < MIN || next.h < MIN) ? { ...next, w: Math.max(next.w, MIN), h: Math.max(next.h, MIN) } : next);
+  }, []);
+  const onUp = () => { if (drag.current) setBox((b) => normalize(b)); drag.current = null; };
+
+  const onBoxKey = (e: React.KeyboardEvent) => {
+    const step = e.altKey ? 0.002 : 0.01;
+    const k: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const m = k[e.key];
+    if (!m) return;
+    e.preventDefault();
+    setBox((b) => normalize(e.shiftKey ? { ...b, w: b.w + m[0], h: b.h + m[1] } : { ...b, x: clamp(b.x + m[0], 0, 1 - b.w), y: clamp(b.y + m[1], 0, 1 - b.h) }));
+  };
+
+  const ai = async () => {
+    if (!onAi) return;
+    setBusy(true); setNote(null);
+    try {
+      const r = await onAi();
+      if (r.crop) { setBox(normalize(r.crop)); setRotation(r.rotation); setNote(r.note ? `IA: ${r.note}` : "La IA marcó el recuadro: ajustalo si hace falta y apretá «Aplicar»."); }
+      else setNote(r.note ?? "La IA no encontró el producto: marcá el recuadro a mano.");
+    } catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
+  };
+  const apply = async () => {
+    setBusy(true);
+    try { await onApply(box.w >= 0.999 && box.h >= 0.999 ? null : normalize(box), Math.round(rotation * 10) / 10); } finally { setBusy(false); }
+  };
+
+  const pct = (n: number) => `${n * 100}%`;
+  const handles: Array<[Handle, string, string]> = [
+    ["nw", "left-0 top-0 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize", "Esquina superior izquierda"],
+    ["ne", "right-0 top-0 translate-x-1/2 -translate-y-1/2 cursor-nesw-resize", "Esquina superior derecha"],
+    ["sw", "left-0 bottom-0 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize", "Esquina inferior izquierda"],
+    ["se", "right-0 bottom-0 translate-x-1/2 translate-y-1/2 cursor-nwse-resize", "Esquina inferior derecha"],
+    ["n", "left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 cursor-ns-resize", "Borde superior"],
+    ["s", "left-1/2 bottom-0 -translate-x-1/2 translate-y-1/2 cursor-ns-resize", "Borde inferior"],
+    ["w", "left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize", "Borde izquierdo"],
+    ["e", "right-0 top-1/2 translate-x-1/2 -translate-y-1/2 cursor-ew-resize", "Borde derecho"],
+  ];
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4" role="presentation" onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="recorte-titulo" data-testid="recorte-manual"
+        className="flex max-h-[100dvh] w-full max-w-5xl flex-col overflow-auto rounded-t-2xl bg-white p-4 shadow-2xl outline-none sm:rounded-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="recorte-titulo" className="text-lg font-semibold">{title}</h2>
+            <p className="text-xs text-ink/70">Arrastrá el recuadro o sus bordes; desde afuera dibujás uno nuevo. Flechas: mover · Mayús + flechas: tamaño.</p>
+          </div>
+          <button type="button" onClick={onCancel} className="min-h-10 rounded-lg px-3 text-xl leading-none" aria-label="Cerrar sin guardar">×</button>
+        </div>
+        <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="flex min-w-0 select-none overflow-hidden items-center justify-center rounded-lg bg-[repeating-conic-gradient(#e7e3da_0_25%,#f6f3ec_0_50%)] bg-[length:20px_20px] p-3">
+            <div className="relative inline-block min-w-0 touch-none" data-handle="new" onPointerDown={onDown}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img ref={imgRef} src={src} alt="Foto a recortar" draggable={false} onLoad={() => setLoaded(true)} className="block max-h-[43dvh] max-w-full md:max-h-[58dvh]" />
+              {loaded && (
+                <div tabIndex={0} role="group" aria-label="Recuadro de recorte" onKeyDown={onBoxKey} data-handle="move" onPointerDown={onDown} data-testid="recorte-recuadro"
+                  className="absolute cursor-move border-2 border-gold outline-none focus-visible:ring-4 focus-visible:ring-gold"
+                  style={{ left: pct(box.x), top: pct(box.y), width: pct(box.w), height: pct(box.h), boxShadow: "0 0 0 9999px rgba(10,20,15,.55)" }}>
+                  <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+                    {Array.from({ length: 9 }, (_, i) => <span key={i} className="border border-white/30" />)}
+                  </div>
+                  {handles.map(([h, cls, label]) => (
+                    <span key={h} aria-label={label} data-handle={h} onPointerDown={onDown} className={`absolute size-5 rounded-full border-2 border-ink bg-gold sm:size-4 ${cls}`} />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-[30%_1fr] items-center gap-2 md:block md:space-y-3">
+            <div className="row-span-3">
+              <p className="text-xs font-semibold">Resultado</p>
+              <div className="mt-1 flex min-h-24 items-center md:min-h-40 justify-center rounded-lg bg-[repeating-conic-gradient(#e7e3da_0_25%,#f6f3ec_0_50%)] bg-[length:16px_16px] p-2">
+                <canvas ref={previewRef} className="max-h-32 max-w-full md:max-h-72" aria-label="Vista previa del recorte" />
+              </div>
+            </div>
+            <label className="block text-sm">Enderezar: <span className="tabular-nums">{rotation.toFixed(1)}°</span>
+              <input type="range" min={-20} max={20} step={0.5} value={rotation} onChange={(e) => setRotation(Number(e.target.value))} className="mt-1 w-full accent-emerald" aria-label="Giro en grados" />
+            </label>
+            <div className="flex flex-wrap gap-2 text-sm">
+              <button type="button" onClick={() => setRotation(0)} className="min-h-9 rounded border border-ink/20 px-2">Giro 0°</button>
+              <button type="button" onClick={() => setBox(FULL)} className="min-h-9 rounded border border-ink/20 px-2">Foto completa</button>
+            </div>
+            {onAi && <button type="button" onClick={ai} disabled={busy || !loaded} className="min-h-11 w-full rounded-lg border border-emerald bg-emerald/10 px-3 font-semibold text-emerald disabled:opacity-50" data-testid="recorte-ia">{busy ? "Procesando…" : aiLabel}</button>}
+            {note && <p className="col-span-2 rounded bg-paper p-2 text-xs" role="status">{note}</p>}
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={onCancel} className="min-h-11 rounded-lg border border-ink/30 px-4">Cancelar</button>
+          <button type="button" onClick={apply} disabled={busy || !loaded} className="min-h-11 rounded-lg bg-emerald px-5 font-semibold text-white disabled:opacity-50" data-testid="recorte-aplicar">Aplicar recorte</button>
+        </div>
+      </div>
+    </div>
+  );
+}

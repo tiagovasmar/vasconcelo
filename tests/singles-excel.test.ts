@@ -20,6 +20,7 @@ import { loadSingleStates } from "@/features/singles/estado";
 import { singleCosts } from "@/features/singles/costos";
 import { singlesSheet } from "@/features/singles/panel";
 import { applyAction } from "@/features/singles/servicio";
+import { suggestedPrice } from "@/features/singles/modelo";
 import { setManualRate } from "@/features/fx/service";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
@@ -52,6 +53,20 @@ const RIOLU: Row = { carta: "Riolu", gradeadora: "sin gradear", idioma: "japones
 
 const fakeFetch = (bytes: Buffer, opts: { type?: string } = {}) => vi.fn(async () => new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": opts.type ?? "image/jpeg" } })) as unknown as typeof fetch;
 const plate = () => sharp({ create: { width: 600, height: 800, channels: 3, background: "#ccc" } }).jpeg().toBuffer();
+
+describe("precio sugerido con 57 % de margen", () => {
+  it("precio = costo / 0,43, hacia arriba al dólar entero; sin costo no hay sugerido", () => {
+    expect(suggestedPrice(4300)).toBe(10000);
+    expect(suggestedPrice(2539)).toBe(6000); // 25,39 / 0,43 = 59,05 → 60
+    expect(suggestedPrice(null)).toBeNull();
+    expect(suggestedPrice(0)).toBeNull();
+    for (const c of [1, 99, 2539, 12_345, 99_999]) {
+      const p = suggestedPrice(c)!;
+      expect((p - c) / p).toBeGreaterThanOrEqual(0.57);
+      expect((p - 100 - c) / (p - 100)).toBeLessThan(0.57);
+    }
+  });
+});
 
 describe("planilla de singles: lectura y validación", () => {
   it("interpreta importes, idiomas, gradeadoras y hosts de fotos", () => {
@@ -161,7 +176,7 @@ describe("planilla de singles: importación", () => {
     expect(media[0].source).toBe("proveedor_referencia");
     const photos = await db.select().from(singlePhotos).where(eq(singlePhotos.singleId, jirachi.id));
     expect(photos).toHaveLength(1);
-    expect(photos[0].authorized).toBe(false);
+    expect(photos[0].authorized).toBe(true); // el dueño está autorizado a usar las fotos del proveedor (17/12/2026)
 
     // Costo ligado a la compra: 175 RMB × (dólar de la tienda / 7,1) + comisión, en USD ≈ 175 / 7,1 × 1,03.
     const states = await loadSingleStates(db, { ids: [jirachi.id] });
@@ -169,7 +184,10 @@ describe("planilla de singles: importación", () => {
     const cost = (await singleCosts(db, states, sheet.rate10k)).get(jirachi.id)!;
     expect(cost.finalUsdMinor).not.toBeNull();
     expect(Math.abs(cost.finalUsdMinor! - Math.round(17500 / 7.1 * 1.03))).toBeLessThanOrEqual(3);
-    expect(sheet.rows[0].suggestedPriceUsdMinor).toBe(6500);
+    // Sugerido = 57 % de margen sobre la venta, desde el costo (no el de la planilla), redondeado hacia arriba al dólar.
+    expect(sheet.rows[0].suggestedPriceUsdMinor).toBe(suggestedPrice(cost.finalUsdMinor));
+    expect(sheet.rows[0].suggestedPriceUsdMinor! % 100).toBe(0);
+    expect((sheet.rows[0].suggestedPriceUsdMinor! - cost.finalUsdMinor!) / sheet.rows[0].suggestedPriceUsdMinor!).toBeGreaterThanOrEqual(0.57);
     expect(sheet.rows[0].errors).toContain("Falta el precio de venta.");
 
     // Nada se publica solo: publicar sin precio falla.

@@ -1,6 +1,6 @@
 # Compras con IA, singles e historias de Instagram
 
-Rama `feature/compras-ia-singles`. Es local: sin push, sin publicar y sin migraciones aplicadas en Supabase. Los contratos entre partes están en [CONTRATOS-IA-SINGLES.md](CONTRATOS-IA-SINGLES.md); el detalle de compras, en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md).
+Rama `feature/compras-ia-singles`. La actualización de historias y recorte sigue local. La migración 0042 está pendiente en Supabase. Los contratos entre partes están en [CONTRATOS-IA-SINGLES.md](CONTRATOS-IA-SINGLES.md); el detalle de compras, en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md).
 
 ## Cadena completa
 
@@ -28,32 +28,49 @@ capturas de la compra → lectura con IA (solo al apretar «Analizar compra») �
 
 - **Panel:** Marketing y contenido (`/admin/marketing/historias`), con plantillas, campañas guardadas e historial. También hay accesos directos desde Singles.
 - **Plantillas:**
-  - Single Premium, Personaje destacado (paleta tomada de la foto), Catálogo 2×2, Nuevos ingresos/Próximamente, Precio accesible y Vendido/Reservado/Agotado;
+  - Single Premium, Personaje destacado (paleta tomada de la foto), Catálogo 2×2, Nuevos ingresos/Próximamente, Cambio de precio, Precio accesible y Vendido/Reservado/Agotado;
   - interactivas (¿Cuál elegís?, ¿Cuánto creés que vale? con revelación, ¿Cuál te gustaría que traigamos?);
   - cierre con llamada a la acción.
-- **Formato:** PNG de 1080×1920 con zonas seguras, render determinista (SVG). **Sin IA y sin costo por historia.** Se descarga un ZIP con los archivos numerados.
+- **Formato:** PNG de 1080×1920 con zonas seguras, render determinista (SVG). El render no consume IA. El recorte con IA opcional sí puede generar cargos. Se descarga un ZIP con los archivos numerados.
 - **Precio:** en ARS, USD, ambos o ninguno, con la cotización del panel. Nunca se muestran costos ni datos privados; una prueba lo verifica.
-- **Fotos sin permiso:** si una historia usa una foto sin permiso de uso, la exportación definitiva se bloquea. Solo se baja con la marca «BORRADOR – FOTO NO AUTORIZADA».
+- **Fotos de proveedores**. El dueño confirmó la autorización de uso. Se pueden exportar sin marca de borrador. Se conserva el origen de la imagen.
 - **Publicación:** nada se publica solo en Instagram.
+
+## Recorte con IA y manual
+
+En la ficha del single, elegí «Recortar a mano». Arrastrá el marco o sus bordes, ajustá el giro y elegí «Aplicar recorte». «Foto completa» restablece el encuadre. El original se conserva en privado. El botón de IA dentro del cuadro permite revisar la propuesta antes de aplicarla. El botón directo de la ficha guarda el resultado y la planilla permite procesar varias cartas seleccionadas.
+
+En las historias, el recorte individual o en lote solo afecta las imágenes del editor. La ficha queda intacta. La IA se activa al pulsar el botón correspondiente. En la vista de prueba se usa un detector local de bordes.
+
+## Historias rápidas
+
+En Marketing → Historias, elegí 7, 15, 30 o 60 días (15 por defecto) y una opción.
+
+- **Próximos ingresos** reúne productos en camino con unidades libres y singles marcados «Próximamente».
+- **Nuevos en stock** muestra reposiciones que siguen disponibles y singles recibidos o publicados en el período con disponibilidad.
+- **Nuevos productos** reúne altas y productos que pasaron a estar visibles, incluidos los singles recién publicados.
+- **Cambios de precio** compara el valor anterior al primer cambio del período con el actual. La plantilla «Cambio de precio» muestra primero las bajas con el importe anterior tachado. Para las subas dice «NUEVO PRECIO». Los singles quedan afuera porque no tienen historial de precios.
+
+Revisá los textos, las imágenes y los precios antes de descargar el PNG o el ZIP.
 
 ## Cargar singles desde Excel (17/12/2026)
 
-Pedido del dueño: ChatGPT entra a la cuenta de Taobao, arma una planilla con nombre, gradeadora, nota, costo y demás, y al subirla al panel se carga todo. El dueño solo pone el precio y ve un **precio sugerido que viene en la planilla** (lo pone ChatGPT; la tienda no lo calcula).
+El panel calcula el precio sugerido con un margen del 57 % sobre la venta. Divide el costo en USD por 0,43 y redondea hacia arriba al dólar entero. Por ejemplo, USD 43 de costo dan USD 100 de venta. Si el costo es provisional se indica y si falta no hay sugerencia. La columna precio_sugerido_usd es opcional. Si tiene un valor, se conserva por compatibilidad y no interviene en el cálculo.
 
 - **Dónde:** Productos y stock → Singles → «Cargar desde Excel» (`/admin/singles?vista=crear-excel`).
 - **Plantilla:** botón «Descargar plantilla (.xlsx)» (`GET /api/admin/singles/excel`), con la hoja «Cartas» y una hoja «Instrucciones». El botón «Copiar texto para ChatGPT» copia el pedido con las columnas exactas (`CHATGPT_PROMPT` en `src/features/singles/excel.ts`).
 - **Columnas:** pedido, tienda, fecha (AAAA-MM-DD), **carta\***, personaje, coleccion, codigo_coleccion, numero, rareza, idioma, gradeadora (PSA/BGS/CGC/PCG/TAG/otra/sin gradear), nota, etiqueta, certificacion, cantidad (1 por defecto), **precio_pagado\*** (unitario), moneda (RMB por defecto, JPY o USD), precio_sugerido_usd, foto_url, link_producto y notas. Se aceptan mayúsculas, acentos y sinónimos («Precio», «Costo», «Foto»…), `.xlsx` o `.csv` (coma o punto y coma), hasta 300 filas y 4 MB.
-- **Revisión (no escribe nada):** cada fila sale en verde (completa), amarillo (se importa con avisos: falta idioma, nota, sugerido o foto) o rojo (no se importa: falta carta o precio pagado, importe inválido, certificación repetida en el archivo o ya cargada en la tienda, o una certificación con cantidad mayor que 1).
+- **Revisión (no escribe nada):** cada fila sale en verde (completa), amarillo (se importa con avisos: falta idioma, nota o foto) o rojo (no se importa: falta carta o precio pagado, importe inválido, certificación repetida en el archivo o ya cargada en la tienda, o una certificación con cantidad mayor que 1).
 - **Importar:** reutiliza el camino de una compra cargada a mano, así el costo, la comisión y la trazabilidad funcionan igual:
   - una compra por moneda (`createPurchase`, importación gestionada), con la comisión de Taobao de Configuración en las compras en RMB (queda «estimada», como en el formulario);
   - cotización: yuan/yen contra el dólar de la referencia del BCE y dólar de la tienda (`src/features/fx/ecb.ts`, el mismo origen que el formulario de compras);
   - un artículo interno «carta» por fila y un single por unidad (`createFromPurchase`);
-  - los datos de la fila con origen «proveedor» y el precio sugerido en `single_units.suggested_price_usd_minor` (migración `0041`). **El precio de venta queda vacío y nada se publica.**
-- **Fotos:** solo se descargan enlaces `https` de `*.alicdn.com`, `*.taobaocdn.com` o `*.tbcdn.cn` (también después de redirecciones), de hasta 8 MB y 10 s. Se guardan en el almacén privado como **referencia del proveedor**: no se publican sin que el dueño confirme el permiso o suba una foto propia. Si una falla, se avisa y se sube desde la ficha.
+  - los datos de la fila con origen «proveedor». **El precio de venta queda vacío y nada se publica.**
+- **Fotos:** solo se descargan enlaces `https` de `*.alicdn.com`, `*.taobaocdn.com` o `*.tbcdn.cn` (también después de redirecciones), de hasta 8 MB y 10 s. Se guardan en el almacén privado como **referencia del proveedor**: quedan autorizadas para la publicación que decida el dueño. Si una falla, se avisa y se sube desde la ficha.
 - **Excel de ChatGPT:** ChatGPT genera el .xlsx con el OpenXML SDK (XML con prefijo `x:` y rutas absolutas). Excel lo abre, pero ExcelJS no; antes de leerlo se pasa al formato habitual sin tocar los datos (`normalizeOpenXml`). Probado el 17/12 con la planilla real del dueño en la vista local con base descartable: 23 cartas en verde, importadas en 5 s, con las 23 fotos descargadas.
 - **Reimportar el mismo archivo no duplica.** La clave de la compra es el sha256 del archivo y cada unidad crea como mucho un single.
 - **Poner precios:** en la planilla de singles cada carta muestra «Sugerido USD X · Usar», y hay un botón masivo «Usar precio sugerido» para las seleccionadas. Ese botón solo completa los campos: se guarda con «Guardar borradores» o al publicar. La ficha de cada carta también muestra el sugerido.
-- **Pruebas:** `tests/singles-excel.test.ts` (9): lectura y validación, plantilla, importación con comisión y costo ligados a la compra, sugerido sin precio de venta, reimportación sin duplicar, duplicados contra la tienda y lista de hosts de fotos.
+- **Pruebas:** `tests/singles-excel.test.ts`: lectura y validación, plantilla, importación con comisión y costo ligados a la compra, sugerido sin precio de venta, reimportación sin duplicar, duplicados contra la tienda y lista de hosts de fotos.
 - **Vista local** con datos ficticios: capturas en `.local/capturas-excel/`.
 
 ## Variables de entorno
@@ -71,8 +88,9 @@ Pedido del dueño: ChatGPT entra a la cuenta de Taobao, arma una planilla con no
 | `0039_singles` | `single_units`, `single_photos` |
 | `0040_marketing_historias` | `marketing_campaigns`, `marketing_exports` |
 | `0041_singles_precio_sugerido` | columna `suggested_price_usd_minor` en `single_units` |
+| `0042_fotos_proveedor_autorizadas` | autoriza las fotos de referencia del proveedor pendientes en `single_photos` |
 
-Las tablas son nuevas y tienen RLS; la `0041` solo agrega una columna. Aplicarlas requiere la autorización del dueño.
+Las migraciones hasta la `0041` ya están aplicadas. La `0042` requiere autorización del dueño y un respaldo previo.
 
 ## Prueba real con Anthropic (17/12/2026)
 

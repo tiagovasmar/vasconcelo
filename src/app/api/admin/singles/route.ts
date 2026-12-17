@@ -1,7 +1,7 @@
 import { getDb } from "@/db/client";
 import { adminAction } from "@/server/admin-api";
 import { SaleError } from "@/features/sales/errors";
-import { analyzeSingle, applyAction, createFromPurchase, deletePhoto, setPrices, updatePhoto, updateSingle } from "@/features/singles/servicio";
+import { analyzeSingle, applyAction, autoCropPhoto, createFromPurchase, deletePhoto, setPrices, updatePhoto, updateSingle } from "@/features/singles/servicio";
 import { sellSingle } from "@/features/singles/panel";
 
 /**
@@ -28,6 +28,8 @@ export async function POST(req: Request) {
         return applyAction(db, { ids: b.ids, action: b.action, reservedFor: b.reservedFor, reason: b.reason }, user);
       case "foto":
         return updatePhoto(db, Number(b.photoId), b.patch, user);
+      case "recortar_ia":
+        return autoCropPhoto(db, { photoId: Number.isInteger(b.photoId) ? Number(b.photoId) : undefined, singleId: str(b.id) || undefined }, user, { force: b.force === true, preview: b.preview === true });
       case "foto_borrar":
         return deletePhoto(db, Number(b.photoId));
       case "vender":

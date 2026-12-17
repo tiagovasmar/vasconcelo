@@ -182,6 +182,17 @@ export function verificationLink(grader: string | null, cert: string | null): { 
 export const certKey = (cert: string | null | undefined) => clean(cert).replace(/[\s-]/g, "").toUpperCase();
 
 /** Margen = ganancia / precio × 100 (null sin precio o sin costo). */
+/**
+ * Margen objetivo del precio sugerido (pedido del dueño, 17/12/2026): 57 % SOBRE EL PRECIO DE VENTA, la misma cuenta que la columna «Margen»
+ * ((precio − costo) / precio). Precio = costo / (1 − 0,57) ≈ costo × 2,33. Se redondea hacia ARRIBA al dólar entero, así el margen nunca
+ * queda por debajo del 57 %. Sin costo conocido no hay sugerido (no se inventa un costo).
+ */
+export const SUGGESTED_MARGIN = 0.57;
+export function suggestedPrice(costUsdMinor: number | null, target = SUGGESTED_MARGIN): number | null {
+  if (costUsdMinor === null || !Number.isFinite(costUsdMinor) || costUsdMinor <= 0 || target <= 0 || target >= 1) return null;
+  return Math.ceil(costUsdMinor / (1 - target) / 100 - 1e-9) * 100;
+}
+
 export function margin(priceUsdMinor: number | null, costUsdMinor: number | null): { profitUsdMinor: number | null; marginPct: number | null } {
   if (priceUsdMinor === null || costUsdMinor === null || priceUsdMinor <= 0) return { profitUsdMinor: null, marginPct: null };
   const profit = priceUsdMinor - costUsdMinor;

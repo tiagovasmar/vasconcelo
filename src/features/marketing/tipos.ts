@@ -67,17 +67,23 @@ export type StoryItem = {
   imageSrc: string | null;
   /** La foto es una referencia de proveedor. */
   imageIsSupplierReference: boolean;
-  /** Hay permiso de uso: sin esto la exportación definitiva queda bloqueada. */
+  /** Hay foto usable (desde el 17/12/2026 todas las fotos están autorizadas por el dueño). */
   imageAuthorized: boolean;
   /** Milisegundos (para «más recientes»). */
   createdAt: number | null;
   /** Ficha pública, si existe. */
   href: string | null;
+  /** Solo en «Cambios de precio»: precio anterior (USD y pesos) para mostrarlo tachado si bajó. */
+  previousPriceUsdMinor?: number | null;
+  previousPriceArsMinor?: number | null;
 };
+
+/** Historias rápidas: qué novedad se anuncia. */
+export type NewsKind = "proximos" | "stock" | "nuevos" | "precios";
 
 export type TemplateId =
   | "premium" | "personaje" | "catalogo" | "nuevos" | "accesible" | "estado"
-  | "encuesta" | "adivina" | "revela" | "traigamos" | "elegi" | "cierre";
+  | "encuesta" | "adivina" | "revela" | "traigamos" | "elegi" | "cierre" | "precio";
 
 export type PriceMode = "usd" | "ars" | "ambas" | "ninguno";
 export type OrderMode = "precio-asc" | "precio-desc" | "recientes" | "personalizado" | "destacados";
@@ -126,6 +132,8 @@ export type CampaignSettings = {
   featuredKeys: string[];
   instagram: string;
   web: string;
+  /** Historias rápidas: textos según la novedad (próximos ingresos, en stock, nuevos, precios). */
+  theme?: NewsKind | null;
 };
 
 export type FxSnapshot = { rate10k: number | null; asOf: number | null; source: string; mode: "auto" | "manual" };

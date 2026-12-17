@@ -30,7 +30,7 @@ export type StorySingle = {
   /** Foto preparada para la tienda (archivo público) o null si todavía no hay una autorizada y preparada. */
   imageSrc: string | null;
   imageIsSupplierReference: boolean;
-  /** true = apta para publicación comercial (foto propia, o de referencia con permiso confirmado por el dueño). */
+  /** true = hay foto preparada (el dueño está autorizado a usar todas, propias y de proveedores). */
   imageAuthorized: boolean;
   createdAt: number;
 };

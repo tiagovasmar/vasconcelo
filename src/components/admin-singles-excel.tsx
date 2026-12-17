@@ -8,8 +8,8 @@ import type { ExcelImportResult, ExcelReview } from "@/features/singles/excel-im
 
 /**
  * «Cargar desde Excel»: el dueño baja la plantilla (o le pasa a ChatGPT el texto de abajo), sube la planilla, revisa fila por fila (verde = completa,
- * amarillo = se importa con avisos, rojo = no se importa) y aprieta «Importar». Se crean la compra y las cartas SIN precio de venta, con el precio sugerido
- * de la planilla a la vista para elegirlo en la planilla de singles. Nada se publica.
+ * amarillo = se importa con avisos, rojo = no se importa) y aprieta «Importar». Se crean la compra y las cartas SIN precio de venta, y la planilla de singles
+ * muestra al lado el precio sugerido (57 % de margen sobre el precio de venta). Nada se publica.
  */
 type Msg = { ok: boolean; text: string } | null;
 const btn = "min-h-11 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
@@ -66,7 +66,7 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
     <div className="grid gap-4" data-testid="singles-excel">
       <section className="rounded-xl border border-ink/15 bg-white p-4">
         <h2 className="text-lg font-semibold">1 · Armá la planilla</h2>
-        <p className="mt-1 text-sm text-ink/70">Una fila por carta comprada: nombre, gradeadora, nota, certificación, lo que pagaste y el precio sugerido. Podés pedírsela a ChatGPT con el texto de abajo o completar la plantilla a mano.</p>
+        <p className="mt-1 text-sm text-ink/70">Una fila por carta comprada: nombre, gradeadora, nota, certificación, y lo que pagaste (el precio sugerido lo calcula el panel con un 57 % de margen sobre el precio de venta). Podés pedírsela a ChatGPT con el texto de abajo o completar la plantilla a mano.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <a href="/api/admin/singles/excel" download className={`${btn} inline-flex items-center border border-ink/30 bg-white hover:border-emerald`}>Descargar plantilla (.xlsx)</a>
           <button type="button" onClick={copy} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>{copied ? "¡Copiado!" : "Copiar texto para ChatGPT"}</button>
@@ -99,7 +99,7 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
                   </div>
                   <p className="text-xs text-ink/70">
                     {[r.grader === "sin_gradear" ? "Sin gradear" : [r.grader === "otra" ? r.graderOther : r.grader, r.grade, r.gradeLabel].filter(Boolean).join(" "), r.certNumber && `Cert. ${r.certNumber}`,
-                      `Pagado ${money(r.unitPriceMinor, r.currency)}`, `Sugerido ${money(r.suggestedUsdMinor, "USD")}`, r.photoUrl ? "con foto" : null].filter(Boolean).join(" · ")}
+                      `Pagado ${money(r.unitPriceMinor, r.currency)}`, r.photoUrl ? "con foto" : null].filter(Boolean).join(" · ")}
                   </p>
                   {[...r.errors, ...r.warnings].map((t) => <p key={t} className={`text-xs ${r.errors.includes(t) ? "text-red-800" : "text-amber-800"}`}>{t}</p>)}
                 </li>
@@ -120,7 +120,7 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
       {done && (
         <section className="rounded-xl border border-emerald/40 bg-emerald/5 p-4" data-testid="singles-excel-listo">
           <h2 className="text-lg font-semibold">3 · Poné los precios</h2>
-          <p className="mt-1 text-sm">En la planilla, cada carta muestra el precio sugerido con un botón «Usar». Las fotos del anuncio quedan como referencia del proveedor: para publicar, confirmá el permiso o subí una foto propia.</p>
+          <p className="mt-1 text-sm">En la planilla, cada carta muestra el precio sugerido con un botón «Usar». El sugerido sale del costo de cada carta con un 57 % de margen. Las fotos del anuncio quedan listas para usar.</p>
           {done.warnings.map((w) => <p key={w} className="mt-1 rounded-md bg-amber-100 px-3 py-2 text-sm">{w}</p>)}
           <div className="mt-2 flex flex-wrap gap-3">
             {done.purchases.map((p) => (

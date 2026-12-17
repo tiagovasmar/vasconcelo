@@ -22,6 +22,7 @@ export const TEMPLATES: readonly TemplateInfo[] = [
   { id: "catalogo", name: "Catálogo 2×2", description: "Hasta 4 cartas por historia con foto, nombre, calificación y precio. La última se adapta a 1, 2 o 3.", group: "varias", min: 1, max: 4 },
   { id: "nuevos", name: "Nuevos ingresos", description: "De 3 a 7 cápsulas en abanico para abrir la secuencia (o «Próximamente» si están en camino).", group: "varias", min: 1, max: 7 },
   { id: "accesible", name: "Precio accesible", description: "«Gradeadas desde…»: el mínimo sale solo de las seleccionadas disponibles.", group: "varias", min: 1, max: 4 },
+  { id: "precio", name: "Cambio de precio", description: "Un producto con su precio nuevo; si bajó, el anterior aparece tachado.", group: "producto", min: 1, max: 1 },
   { id: "estado", name: "Vendido / Reservado / Agotado", description: "La misma composición con un sello de estado.", group: "producto", min: 1, max: 1 },
   { id: "encuesta", name: "¿Cuál elegís?", description: "Dos cartas enfrentadas con espacio para el sticker de encuesta.", group: "interactiva", min: 2, max: 2, stickerSlot: "encuesta" },
   { id: "adivina", name: "¿Cuánto creés que vale?", description: "La carta sin precio y espacio para el sticker de pregunta. Se suma sola la historia con la respuesta.", group: "interactiva", min: 1, max: 1, stickerSlot: "pregunta" },
@@ -60,7 +61,7 @@ export function catalogChunks<T>(list: T[], size = 4): T[][] {
 export function splitForTemplate(template: TemplateId, items: StoryItem[]): string[][] {
   const keys = items.map((i) => i.key);
   switch (template) {
-    case "premium": case "personaje": case "estado": case "adivina": case "revela": return keys.map((k) => [k]);
+    case "premium": case "personaje": case "estado": case "adivina": case "revela": case "precio": return keys.map((k) => [k]);
     case "catalogo": return catalogChunks(keys, 4);
     case "nuevos": return balancedChunks(keys, 7, 3);
     case "accesible": return balancedChunks(keys, 4, 2);

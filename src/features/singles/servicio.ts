@@ -70,7 +70,7 @@ export async function createFromPurchase(db: Db, body: { purchaseId: string; ite
       created.push(id);
       for (const [k, p] of unit.photos.entries()) {
         await tx.insert(singlePhotos).values({ singleId: id, position: k, view: "frente", origin: p.origin, photoSource: p.photoSource, privateKey: p.privateKey, mime: p.mime,
-          crop: p.crop, rotation: 0, authorized: false, lowResolution: false, createdAt: now, createdByEmail: actor.email });
+          crop: p.crop, rotation: 0, authorized: true, lowResolution: false, createdAt: now, createdByEmail: actor.email });
       }
     }
   });
@@ -85,7 +85,7 @@ export async function createFromPhoto(db: Db, input: { data: Buffer; text?: stri
     await tx.insert(singleUnits).values({ ...initialRow(id, input.text?.trim().slice(0, 600) || null, actor, now), source: "fotos" });
     await tx.insert(singlePhotos).values({ singleId: id, position: 0, view: "frente", origin: "subida", photoSource: input.ownPhoto ? "foto_propia" : "proveedor_referencia",
       privateKey: stored.key, sha256: stored.sha256, width: stored.width, height: stored.height, mime: stored.mime, rotation: 0,
-      authorized: input.ownPhoto, lowResolution: Math.min(stored.width, stored.height) < LOW_RES_SIDE, createdAt: now, createdByEmail: actor.email });
+      authorized: true, lowResolution: Math.min(stored.width, stored.height) < LOW_RES_SIDE, createdAt: now, createdByEmail: actor.email });
   });
   return { id };
 }
@@ -371,7 +371,7 @@ export async function addPhoto(db: Db, singleId: string, input: { data: Buffer; 
   // Una foto propia del frente pasa a ser la principal.
   const pos = input.ownPhoto && input.view === "frente" ? -1 - s.photos.length : position;
   const [row] = await db.insert(singlePhotos).values({ singleId, position: pos, view: input.view, origin: "subida", photoSource: input.ownPhoto ? "foto_propia" : "proveedor_referencia",
-    privateKey: stored.key, sha256: stored.sha256, width: stored.width, height: stored.height, mime: stored.mime, rotation: 0, authorized: input.ownPhoto,
+    privateKey: stored.key, sha256: stored.sha256, width: stored.width, height: stored.height, mime: stored.mime, rotation: 0, authorized: true,
     lowResolution: Math.min(stored.width, stored.height) < LOW_RES_SIDE, createdAt: now, createdByEmail: actor.email }).returning({ id: singlePhotos.id });
   if (input.ownPhoto && (s.row.status === "publicado" || s.row.status === "reservado")) await ensurePublicPhotos(db, (await one(db, singleId)), actor);
   return { id: row.id };
@@ -403,6 +403,30 @@ export async function updatePhoto(db: Db, photoId: number, body: unknown, actor:
   }).where(eq(singlePhotos.id, photoId));
   if (s.row.status === "publicado" || s.row.status === "reservado") await ensurePublicPhotos(db, await one(db, s.row.id), actor);
   return { id: photoId };
+}
+
+/**
+ * «Recortar con IA» (solo cuando el dueño lo pide): la IA ubica la cápsula o la carta en la foto original y se guarda ese recuadro y el giro.
+ * Con `singleId` usa la foto principal. Si no encuentra el producto, no cambia nada y lo avisa. El recorte manual sigue disponible.
+ */
+export async function autoCropPhoto(db: Db, target: { photoId?: number; singleId?: string }, actor: Actor, opts: { force?: boolean; preview?: boolean } = {}) {
+  let photoId = target.photoId;
+  if (!photoId && target.singleId) {
+    const s = await one(db, target.singleId);
+    const main = [...s.photos].sort((a, b) => a.position - b.position || a.id - b.id)[0];
+    if (!main) fail(409, "Esta carta no tiene foto.");
+    photoId = main!.id;
+  }
+  const [p] = await db.select().from(singlePhotos).where(eq(singlePhotos.id, photoId ?? 0));
+  if (!p) fail(404, "La foto no existe.");
+  const bytes = await photoBytes(p!);
+  if (!bytes) fail(404, "No se encontró el archivo original de la foto.");
+  const { detectCrop, CropError } = await import("@/features/ia/recorte");
+  let r;
+  try { r = await detectCrop(db, bytes!, { refId: p!.singleId, actorEmail: actor.email, force: opts.force }); }
+  catch (e) { if (e instanceof CropError) fail(e.status, e.message); throw e; }
+  if (r!.crop && !opts.preview) await updatePhoto(db, p!.id, { crop: r!.crop, rotation: r!.rotation }, actor);
+  return { photoId: p!.id, singleId: p!.singleId, crop: r!.crop, rotation: r!.rotation, applied: Boolean(r!.crop) && !opts.preview, note: r!.note, model: r!.model, cached: r!.cached };
 }
 
 export async function deletePhoto(db: Db, photoId: number) {

@@ -33,7 +33,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
   const [onlyErrors, setOnlyErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number; failed: string[] } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; failed: string[]; label?: string } | null>(null);
   const [rowErr, setRowErr] = useState<Record<string, string>>({});
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -89,7 +89,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
     }
   }
 
-  /** Copia el precio sugerido (de la planilla importada) a las seleccionadas: solo completa los campos; se guarda con «Guardar borradores» o al publicar. */
+  /** Copia el precio sugerido (57 % de margen sobre el precio de venta) a las seleccionadas: solo completa los campos; se guarda con «Guardar borradores» o al publicar. */
   function useSuggested() {
     const targets = sel.filter((r) => r.suggestedPriceUsdMinor !== null && r.display !== "vendido");
     setPrices((s) => ({ ...s, ...Object.fromEntries(targets.map((r) => [r.id, usdInputText(r.suggestedPriceUsdMinor)])) }));
@@ -105,6 +105,32 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
     setRowErr(errs);
     return `${okText}: ${r.done.length}.${r.failed.length ? ` No se pudieron ${r.failed.length} (ver el detalle en cada fila).` : ""}`;
   });
+
+  /** «Recortar con IA» para la selección: una carta por pedido (foto principal), con progreso. Las que no se encuentren quedan como estaban. */
+  async function cropAll(ids: string[]) {
+    if (!aiConfigured) { setMsg({ ok: false, text: "Falta configurar ANTHROPIC_API_KEY: el recorte con IA está desactivado. Podés recortar a mano en cada carta." }); return; }
+    setBusy(true);
+    setMsg(null);
+    const failed: string[] = [];
+    let skipped = 0;
+    const errs: Record<string, string> = { ...rowErr };
+    setProgress({ done: 0, total: ids.length, failed, label: "Recortando" });
+    for (const [k, id] of ids.entries()) {
+      try {
+        const r = await post({ op: "recortar_ia", id });
+        if (!r.applied) { skipped++; errs[id] = r.note ?? "No se encontró el producto: recortala a mano."; } else delete errs[id];
+      } catch (e) {
+        failed.push(id);
+        errs[id] = e instanceof Error ? e.message : "No se pudo recortar.";
+        if (/ANTHROPIC_API_KEY/.test(errs[id])) { setRowErr(errs); setProgress(null); setBusy(false); setMsg({ ok: false, text: errs[id] }); return; }
+      }
+      setProgress({ done: k + 1, total: ids.length, failed: [...failed], label: "Recortando" });
+    }
+    setRowErr(errs);
+    setBusy(false);
+    setMsg({ ok: failed.length === 0, text: `Recortadas ${ids.length - failed.length - skipped} de ${ids.length}.${skipped ? ` ${skipped} sin producto claro (recortalas a mano).` : ""}${failed.length ? " Las que fallaron se pueden reintentar." : ""}` });
+    router.refresh();
+  }
 
   async function analyze(ids: string[], force = false) {
     if (!aiConfigured) { setMsg({ ok: false, text: "Falta configurar ANTHROPIC_API_KEY: el reconocimiento con IA está desactivado. Podés completar los datos a mano." }); return; }
@@ -168,6 +194,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
           Todas
         </label>
         <button type="button" disabled={busy || !selected.size} onClick={() => analyze([...selected])} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>Analizar con IA</button>
+        <button type="button" disabled={busy || !selected.size} onClick={() => cropAll([...selected])} className={`${btn} border border-ink/30 bg-white hover:border-emerald`} data-testid="singles-recorte-ia">Recortar fotos con IA</button>
         {rows.some((r) => r.suggestedPriceUsdMinor !== null) && (
           <button type="button" disabled={busy || !sel.some((r) => r.suggestedPriceUsdMinor !== null && r.display !== "vendido")} onClick={useSuggested} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>Usar precio sugerido</button>
         )}
@@ -186,7 +213,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
       </div>
       {aiSimulated && <p className="mt-2 rounded-md bg-lime/30 px-3 py-2 text-sm">Lectura con IA SIMULADA (vista local): no se envía nada a ningún proveedor.</p>}
       {!aiConfigured && <p className="mt-2 rounded-md bg-amber-100 px-3 py-2 text-sm">Falta configurar ANTHROPIC_API_KEY: el reconocimiento con IA está desactivado. Podés completar cada carta a mano.</p>}
-      {progress && busy && <p role="status" className="mt-2 text-sm font-semibold">Analizando {progress.done} de {progress.total}…{progress.failed.length ? ` (${progress.failed.length} con error)` : ""}</p>}
+      {progress && busy && <p role="status" className="mt-2 text-sm font-semibold">{progress.label ?? "Analizando"} {progress.done} de {progress.total}…{progress.failed.length ? ` (${progress.failed.length} con error)` : ""}</p>}
       {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-emerald/10 text-ink" : "bg-red-50 text-red-800"}`}>{msg.text}</p>}
 
       {visible.length === 0 ? (
@@ -245,7 +272,7 @@ export function AdminSinglesSheet({ rows, aiConfigured, aiSimulated }: { rows: S
                     </label>
                     {r.suggestedPriceUsdMinor !== null && r.display !== "vendido" && (
                       <span className="text-xs text-ink/70" data-testid="singles-sugerido">
-                        Sugerido {formatUSD(r.suggestedPriceUsdMinor)}
+                        <span title="57 % de margen sobre el precio de venta, calculado con el costo de la carta">Sugerido {formatUSD(r.suggestedPriceUsdMinor)}{r.cost.kind === "provisional" ? " (costo provisional)" : ""}</span>
                         {p !== r.suggestedPriceUsdMinor && <> · <button type="button" className="min-h-6 font-semibold text-emerald underline underline-offset-2" onClick={() => setPrices((s) => ({ ...s, [r.id]: usdInputText(r.suggestedPriceUsdMinor) }))}>Usar</button></>}
                       </span>
                     )}

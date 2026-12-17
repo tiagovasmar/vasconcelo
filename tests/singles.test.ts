@@ -162,7 +162,7 @@ describe("singles: cadena compra → renglón → unidad → single", () => {
     expect(rows.every((r) => r.productId === `single-${r.id}` && r.status === "borrador" && r.purchaseId === p.purchaseId)).toBe(true);
     const photos = await db.select().from(singlePhotos);
     expect(photos).toHaveLength(2);
-    expect(photos.every((ph) => ph.origin === "adjunto" && !ph.authorized && ph.publicSrc === null)).toBe(true);
+    expect(photos.every((ph) => ph.origin === "adjunto" && ph.authorized && ph.publicSrc === null)).toBe(true); // autorizadas, pero nada se publica solo
     // La base también lo impide: misma unidad del mismo renglón, dos veces.
     await expect(db.insert(singleUnits).values({ id: "dupl1", productId: "single-dupl1", source: "compra", purchaseId: p.purchaseId, itemId: p.itemId, unitIndex: 1, slug: "x-dupl1", sku: "SG-DUPL1", createdAt: T, updatedAt: T, createdByEmail: actor.email })).rejects.toThrow();
   });
@@ -259,7 +259,7 @@ describe("singles: estados, stock 1 y ventas", () => {
   });
 });
 
-it("compra → recorte único → single → historia sin filtrar la captura ni eludir el permiso vía catálogo", async () => {
+it("compra → recorte único → single → historia sin filtrar la captura (fotos del proveedor autorizadas)", async () => {
   const { purchaseId } = await cardPurchase({ quantity: 1 });
   await saveCaptureMedia(db, purchaseId, await plate("PRIVADO"), {
     items: [{ position: 0, photos: [{ crop: { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, unitIndex: 1 }] }],
@@ -277,8 +277,8 @@ it("compra → recorte único → single → historia sin filtrar la captura ni 
   await applyAction(db, { ids: [id], action: "publicar" }, actor);
   const items = await loadRequestedItems(db, fx, { singles: [id], productos: [st.row.productId], demo: [] });
   expect(items).toHaveLength(1);
-  expect(items[0]).toMatchObject({ source: "single", priceUsdMinor: 6500, imageAuthorized: false, imageIsSupplierReference: true });
-  expect(finalExportBlock(storiesForTemplate("premium", items), new Map([[items[0].key, items[0]]]))).toBeTruthy();
+  expect(items[0]).toMatchObject({ source: "single", priceUsdMinor: 6500, imageAuthorized: true, imageIsSupplierReference: true });
+  expect(finalExportBlock(storiesForTemplate("premium", items), new Map([[items[0].key, items[0]]]))).toBeNull();
 });
 
 describe("singles: costos reales (solo panel)", () => {
@@ -355,7 +355,7 @@ describe("singles: reconocimiento con IA (SDK simulado)", () => {
     expect(row.aiNotes).toMatch(/certificación/);
     expect((row.fieldsMeta as Record<string, { confidence: string }>).rarity.confidence).toBe("media");
     const [ph] = await db.select().from(singlePhotos).where(eq(singlePhotos.singleId, id));
-    expect(ph).toMatchObject({ crop: { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, rotation: 2, photoSource: "proveedor_referencia", authorized: false });
+    expect(ph).toMatchObject({ crop: { x: 0.15, y: 0.1, w: 0.7, h: 0.8 }, rotation: 2, photoSource: "proveedor_referencia", authorized: true });
     // La rareza dudosa impide publicar hasta confirmarla; el grado leído con confianza alta no.
     const second = await analyzeSingle(db, id, actor);
     expect(second.cached).toBe(true);

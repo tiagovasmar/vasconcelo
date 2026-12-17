@@ -131,7 +131,7 @@ export async function replaceItemPhoto(db: Db, input: { itemId: number; unitInde
 
 /**
  * Foto del anuncio del proveedor (importación desde planilla): la guarda como foto de referencia del ejemplar o del renglón, SIN marcarla como propia
- * (no se puede publicar hasta que el dueño confirme el permiso). Idempotente por contenido y lugar.
+ * (el dueño está autorizado a usar las fotos de sus proveedores). Idempotente por contenido y lugar.
  */
 export async function saveSupplierPhoto(db: Db, input: { itemId: number; unitIndex: number | null; bytes: Buffer; aiData?: ItemMediaAiData | null }, actorEmail: string, now = Date.now()) {
   const [item] = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.id, input.itemId));

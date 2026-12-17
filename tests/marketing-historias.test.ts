@@ -129,16 +129,16 @@ describe("privacidad: al navegador solo llegan datos públicos", () => {
       finalUnitCostMinor: 123_456, marginMinor: 999, supplier: "Proveedor X", taobaoFeeBps: 300, customerName: "Ana", purchaseId: "comp-1", internalNote: "nota",
     } as StorySingle & Record<string, unknown>;
     const out = storyItemFromSingle(single, RATE)!;
-    expect(Object.keys(out).sort()).toEqual([...STORY_ITEM_KEYS].sort());
+    expect(Object.keys(out).sort()).toEqual(STORY_ITEM_KEYS.filter((k) => !k.startsWith("previousPrice")).sort()); // el precio anterior solo va en «Cambios de precio»
     const text = JSON.stringify(out);
     expect(text).not.toMatch(/123456|Proveedor X|Ana|comp-1|nota|300/);
     expect(typeof out.imageIsSupplierReference).toBe("boolean");
     expect(Object.keys(out).filter((k) => k !== "imageIsSupplierReference" && PRIVATE.test(k))).toEqual([]);
     expect(out).toMatchObject({ language: "Chino simplificado", priceArsMinor: 8_350_000, status: "disponible", href: "/singles/single-u1" });
   });
-  it("las referencias de proveedor nunca cuentan como autorizadas; los excluidos no se usan; las URLs privadas se descartan", () => {
+  it("las referencias de proveedor cuentan como autorizadas (17/12/2026); los excluidos no se usan; las URLs privadas se descartan", () => {
     const base = { id: "u2", productId: "p", slug: "s", title: "X", characterName: null, cardName: null, cardNumber: null, setName: null, setCode: null, rarity: null, language: null, franchise: null, grader: null, grade: null, gradeLabel: null, priceUsdMinor: null, createdAt: null } as const;
-    expect(storyItemFromSingle({ ...base, status: "publicado", imageSrc: "/images/uploads/a.webp", imageIsSupplierReference: true, imageAuthorized: true }, RATE)!.imageAuthorized).toBe(false);
+    expect(storyItemFromSingle({ ...base, status: "publicado", imageSrc: "/images/uploads/a.webp", imageIsSupplierReference: true, imageAuthorized: true }, RATE)!.imageAuthorized).toBe(true);
     expect(storyItemFromSingle({ ...base, status: "excluido", imageSrc: null, imageIsSupplierReference: false, imageAuthorized: false }, RATE)).toBeNull();
     expect(storyItemFromSingle({ ...base, status: "publicado", imageSrc: "/api/admin/compras/fotos/12", imageIsSupplierReference: false, imageAuthorized: true }, RATE)!.imageSrc).toBeNull();
     expect(storyItemFromSingle({ ...base, status: "publicado", imageSrc: "https://proveedor.example/x.jpg", imageIsSupplierReference: false, imageAuthorized: true }, RATE)!.imageSrc).toBeNull();
@@ -148,7 +148,7 @@ describe("privacidad: al navegador solo llegan datos públicos", () => {
       // En la demo la ruta pública ya contiene el SKU. Cambiar solo el dato interno no debe cambiar la salida.
       const out = publicStoryItem(storyItemFromProduct({ ...p, sku: "SKU-INTERNO-PRIVADO" }));
       expect(out).toEqual(publicStoryItem(storyItemFromProduct(p)));
-      expect(Object.keys(out).sort()).toEqual([...STORY_ITEM_KEYS].sort());
+      expect(Object.keys(out).sort()).toEqual(STORY_ITEM_KEYS.filter((k) => !k.startsWith("previousPrice")).sort()); // el precio anterior solo va en «Cambios de precio»
       expect(JSON.stringify(out)).not.toContain("SKU-INTERNO-PRIVADO");
     }
   });
@@ -195,19 +195,14 @@ describe("archivos, ZIP y exportación", () => {
     expect(p).toBe(cdOffset);
     expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926); // vector estándar
   });
-  it("con una foto no autorizada la exportación definitiva se bloquea (borrador con marca de agua)", () => {
+  it("el dueño está autorizado a usar todas las fotos: ninguna historia queda como borrador ni se bloquea la exportación", () => {
     const ok = item(1);
     const ref = item(2, { imageAuthorized: false, imageIsSupplierReference: true });
     const items = new Map([[ok.key, ok], [ref.key, ref]]);
-    const a: StoryDesign = { uid: "a", template: "premium", itemKeys: [ok.key], overrides: {} };
     const b: StoryDesign = { uid: "b", template: "catalogo", itemKeys: [ok.key, ref.key], overrides: {} };
-    expect(isDraftStory(a, items)).toBe(false);
-    expect(isDraftStory(b, items)).toBe(true);
-    expect(finalExportBlock([a, b], items)).toMatch(/1 historia usa fotos sin permiso/);
-    expect(finalExportBlock([a], items)).toBeNull();
-    // Reemplazo manual: sin confirmar el permiso sigue siendo borrador; confirmado, deja exportar.
-    expect(isDraftStory(a, items, { [ok.key]: { authorized: false } })).toBe(true);
-    expect(isDraftStory(b, items, { [ref.key]: { authorized: true } })).toBe(false);
+    expect(isDraftStory(b, items)).toBe(false);
+    expect(isDraftStory(b, items, { [ok.key]: { authorized: false } })).toBe(false);
+    expect(finalExportBlock([b], items)).toBeNull();
   });
   it("lee el tamaño de un PNG 1080×1920 (misma verificación que hace el exportador)", async () => {
     const png = await sharp({ create: { width: 1080, height: 1920, channels: 4, background: { r: 11, g: 64, b: 50, alpha: 1 } } }).png().toBuffer();
@@ -330,7 +325,7 @@ describe("permisos de las rutas de marketing", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.items).toHaveLength(1);
-    expect(Object.keys(data.items[0]).sort()).toEqual([...STORY_ITEM_KEYS].sort());
+    expect(Object.keys(data.items[0]).sort()).toEqual(STORY_ITEM_KEYS.filter((k) => !k.startsWith("previousPrice")).sort());
     expect(data.items[0].imageSrc).toBe(p.images[0].src);
     expect(JSON.stringify({ ...data, items: [{ ...data.items[0], imageSrc: null }] })).not.toContain(p.sku);
   });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatUSD, parseUsdInput, usdInputText } from "@/features/fx/convert";
+import { CropEditor } from "@/components/crop-editor";
 import { CARD_FIELDS, FIELD_LABEL, GRADERS, GRADER_LABEL, SINGLE_LANGUAGES, SINGLE_LANGUAGE_LABEL, isDoubtful, type CardField, type FieldMeta } from "@/features/singles/modelo";
 
 type Photo = { id: number; view: string; origin: string; photoSource: string; authorized: boolean; lowResolution: boolean; crop: { x: number; y: number; w: number; h: number } | null; rotation: number; published: boolean };
@@ -24,7 +25,7 @@ const PAYMENTS: Array<[string, string]> = [["transferencia", "Transferencia"], [
 export function AdminSingleEditor(p: {
   id: string; title: string; display: string; displayLabel: string; status: string; source: string; aiStatus: string; aiNotes: string | null; aiConfigured: boolean;
   values: Record<string, string>; graderOther: string; meta: Record<string, FieldMeta | undefined>; customTitle: string; customDescription: string;
-  priceUsdMinor: number | null; suggestedPriceUsdMinor?: number | null; manualCostUsdMinor: number | null; reservedFor: string | null; received: boolean; arrived: boolean;
+  priceUsdMinor: number | null; suggestedPriceUsdMinor?: number | null; suggestedProvisional?: boolean; manualCostUsdMinor: number | null; reservedFor: string | null; received: boolean; arrived: boolean;
   errors: string[]; warnings: string[]; photos: Photo[]; slug: string; sold: boolean;
 }) {
   const router = useRouter();
@@ -39,6 +40,7 @@ export function AdminSingleEditor(p: {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [dupConfirm, setDupConfirm] = useState<string | null>(null);
+  const [cropping, setCropping] = useState<Photo | null>(null);
 
   async function run(fn: () => Promise<string>) {
     setBusy(true);
@@ -90,6 +92,10 @@ export function AdminSingleEditor(p: {
     return `${r.cached ? "Se usó la lectura guardada (sin costo)." : "Analizada."}${r.flags.length ? ` ${r.flags.join(" ")}` : ""}`;
   });
   const photoPatch = (photoId: number, body: Record<string, unknown>, text: string) => run(async () => { await post({ op: "foto", photoId, patch: body }); return text; });
+  const autoCrop = (photoId: number) => run(async () => {
+    const r = await post({ op: "recortar_ia", photoId });
+    return r.applied ? `Recortada con IA${r.cached ? " (lectura guardada, sin costo)" : ""}. Revisá la vista previa; si no quedó bien, usá «Recortar a mano».` : r.note ?? "La IA no encontró el producto: recortala a mano.";
+  });
   const photoDelete = (photoId: number) => run(async () => { await post({ op: "foto_borrar", photoId }); return "Foto quitada."; });
   const sell = () => run(async () => {
     const pr = parseUsdInput(sale.price);
@@ -152,7 +158,7 @@ export function AdminSingleEditor(p: {
 
       <section className="mt-6 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="fotos">
         <h2 id="fotos" className="text-lg font-semibold">Fotos</h2>
-        <p className="mt-1 text-xs text-ink/60">La tienda recibe una copia recortada y enderezada (sin retocar la carta, la etiqueta ni la calificación). El original queda privado. Una foto de referencia del proveedor no se publica hasta que confirmes que podés usarla o que es del ejemplar.</p>
+        <p className="mt-1 text-xs text-ink/60">La tienda recibe una copia recortada y enderezada (sin retocar la carta, la etiqueta ni la calificación). El original queda privado. Podés usar tanto fotos propias como las del proveedor.</p>
         <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {p.photos.map((ph, k) => (
             <li key={ph.id} className="rounded-lg border border-ink/15 p-2 text-xs">
@@ -165,13 +171,15 @@ export function AdminSingleEditor(p: {
               {ph.lowResolution && <p className="text-amber-800">Baja resolución: conviene reemplazarla.</p>}
               <label className="mt-1 flex min-h-10 items-center gap-2">
                 <input type="checkbox" className="size-5" checked={ph.authorized} disabled={busy} onChange={(e) => photoPatch(ph.id, { authorized: e.target.checked }, e.target.checked ? "Foto apta para la tienda." : "La foto ya no se publica.")} />
-                {ph.photoSource === "foto_propia" ? "Publicar esta foto" : "Tengo permiso / es foto del ejemplar"}
+                Publicar esta foto
               </label>
               <div className="mt-1 flex flex-wrap gap-1">
                 {k > 0 && <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { main: true }, "Ahora es la principal.")} className="min-h-9 rounded border border-ink/20 px-2">Principal</button>}
                 {ph.photoSource !== "foto_propia" && <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { photoSource: "foto_propia" }, "Marcada como foto propia.")} className="min-h-9 rounded border border-ink/20 px-2">Es foto propia</button>}
                 <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { rotation: Math.max(-20, ph.rotation - 1) }, "Girada.")} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 1° a la izquierda">↺</button>
                 <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { rotation: Math.min(20, ph.rotation + 1) }, "Girada.")} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 1° a la derecha">↻</button>
+                <button type="button" disabled={busy || !p.aiConfigured} onClick={() => autoCrop(ph.id)} className="min-h-9 rounded border border-emerald/50 px-2 font-semibold text-emerald" title={p.aiConfigured ? "La IA marca la cápsula o la carta y se recorta" : "Falta configurar ANTHROPIC_API_KEY"} data-testid="single-recorte-ia">Recortar con IA</button>
+                <button type="button" disabled={busy} onClick={() => setCropping(ph)} className="min-h-9 rounded border border-ink/20 px-2" data-testid="single-recorte-manual">Recortar a mano</button>
                 {ph.crop && <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { crop: null }, "Se usa la foto completa.")} className="min-h-9 rounded border border-ink/20 px-2">Sin recorte</button>}
                 <button type="button" disabled={busy} onClick={() => photoDelete(ph.id)} className="min-h-9 rounded border border-red-300 px-2 text-red-800">Quitar</button>
               </div>
@@ -234,7 +242,7 @@ export function AdminSingleEditor(p: {
             <input id="single-precio" inputMode="decimal" value={price} disabled={p.sold} onChange={(e) => setPrice(e.target.value)} className={`${input} border-ink/40`} />
             {p.suggestedPriceUsdMinor != null && !p.sold && (
               <p className="mt-1 text-xs text-ink/70" data-testid="single-sugerido">
-                Precio sugerido en la planilla: {formatUSD(p.suggestedPriceUsdMinor)}
+                Sugerido con 57 % de margen: {formatUSD(p.suggestedPriceUsdMinor)}{p.suggestedProvisional ? " (costo provisional)" : ""}
                 {price !== usdInputText(p.suggestedPriceUsdMinor) && <> · <button type="button" className="font-semibold text-emerald underline underline-offset-2" onClick={() => setPrice(usdInputText(p.suggestedPriceUsdMinor!))}>Usar</button></>}
               </p>
             )}
@@ -268,6 +276,20 @@ export function AdminSingleEditor(p: {
           </div>
           <button type="button" disabled={busy} onClick={sell} className={`${btn} mt-3 bg-emerald text-paper hover:bg-ink`}>Registrar venta{parseUsdInput(sale.price) ? ` por ${formatUSD(parseUsdInput(sale.price)!)}` : ""}</button>
         </section>
+      )}
+      {cropping && (
+        <CropEditor
+          src={`/api/admin/singles/fotos?id=${cropping.id}&modo=original`}
+          title="Recortar la foto"
+          initialCrop={cropping.crop}
+          initialRotation={cropping.rotation}
+          onCancel={() => setCropping(null)}
+          onAi={p.aiConfigured ? async () => {
+            const r = await post({ op: "recortar_ia", photoId: cropping.id, preview: true });
+            return { crop: r.crop, rotation: r.rotation, note: r.note };
+          } : undefined}
+          onApply={async (crop, rotation) => { await photoPatch(cropping.id, { crop, rotation }, crop ? "Recorte guardado." : "Se usa la foto completa."); setCropping(null); }}
+        />
       )}
     </div>
   );

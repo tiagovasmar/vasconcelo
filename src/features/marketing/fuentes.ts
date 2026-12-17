@@ -32,7 +32,7 @@ async function editorItems(db: Db, rows: Awaited<ReturnType<typeof listSinglesFo
       const photo = previews.find(p => p.singleId === item.id);
       if (!photo) continue;
       item.imageSrc = `/api/admin/singles/fotos?id=${photo.id}&modo=vista`;
-      item.imageAuthorized = false;
+      item.imageAuthorized = true;
       item.imageIsSupplierReference = photo.source === "proveedor_referencia";
     }
   }

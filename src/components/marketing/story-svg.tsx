@@ -24,8 +24,6 @@ export type StoryRenderProps = {
   palette: StoryPalette;
   fonts: { anton: string; figtree: string };
   measure?: Measure;
-  /** Marca de agua «BORRADOR – FOTO NO AUTORIZADA» (se incorpora al PNG). */
-  draft?: boolean;
   /** Guías de stickers y zonas seguras: SOLO en la vista previa, nunca en el PNG. */
   guides?: boolean;
   /** Identificador único para los ids internos del SVG (varias historias en la misma página). */
@@ -335,22 +333,6 @@ function SafeGuides({ guides }: { guides?: boolean }) {
   );
 }
 
-/** Marca de agua de borrador (foto no autorizada). Se incorpora al PNG. */
-function DraftMark() {
-  const line = "BORRADOR – FOTO NO AUTORIZADA";
-  return (
-    <g pointerEvents="none" data-marca="borrador">
-      <g transform="rotate(-30 540 960)">
-        {[-520, -130, 260, 650, 1040, 1430, 1820, 2210].map((y, i) => (
-          <text key={i} x={540} y={y} textAnchor="middle" fontFamily={FIG} fontWeight={900} fontSize={64} fill="#fff" fillOpacity=".2" stroke="#000" strokeOpacity=".16" strokeWidth="2" letterSpacing="4">{`${line}   ${line}`}</text>
-        ))}
-      </g>
-      <rect x="0" y="1858" width={W} height="62" fill={"#b8321c"} />
-      <text x="540" y="1900" textAnchor="middle" fontFamily={FIG} fontWeight={800} fontSize={28} fill="#fff" letterSpacing="3">{line} · NO PUBLICAR</text>
-    </g>
-  );
-}
-
 /** Sello de estado (VENDIDO / RESERVADO / AGOTADO) sobre la parte baja de la cápsula: nunca sobre la etiqueta de la calificación. */
 function Stamp({ cx, cy, kind }: { cx: number; cy: number; kind: "vendido" | "reservado" | "agotado" }) {
   const color = kind === "reservado" ? BRAND.gold : "#d23a22";
@@ -472,11 +454,55 @@ function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, n
   );
 }
 
+/** ¿Bajó el precio? Compara en dólares si hay ambos; si no, en pesos. */
+export function priceDropped(item: StoryItem): boolean | null {
+  if (item.previousPriceUsdMinor != null && item.priceUsdMinor !== null) return item.previousPriceUsdMinor > item.priceUsdMinor;
+  if (item.previousPriceArsMinor != null && item.priceArsMinor !== null) return item.previousPriceArsMinor > item.priceArsMinor;
+  return null;
+}
+
+/** «Cambio de precio»: el producto con su precio nuevo grande; si bajó, el anterior tachado arriba. */
+function Precio(c: Ctx) {
+  const item = c.items[0];
+  const photo = item ? c.photos[item.key] : undefined;
+  const o = c.o;
+  const dropped = item ? priceDropped(item) : null;
+  const name = o.title || displayName(item);
+  const t = titleLayout(c.m, name, 150, 960, 2);
+  const scale = o.cardScale ?? 1;
+  const capH = 640 * scale;
+  const capCy = 960 + (o.cardY ?? 0);
+  const now = item ? priceLines(item, c.settings.priceMode, o.priceText) : { main: null, secondary: null };
+  const before = item && dropped && show(o, "showPrice") && c.settings.priceMode !== "ninguno"
+    ? priceLines({ priceUsdMinor: item.previousPriceUsdMinor ?? null, priceArsMinor: item.previousPriceArsMinor ?? null }, c.settings.priceMode).main : null;
+  const beforeSize = 64;
+  const beforeW = before ? c.m(before, "anton", beforeSize) : 0;
+  const titleY = 416;
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540 + (o.cardX ?? 0), y: capCy }} />
+      <TopBrand o={o} />
+      <Pill x={540} y={346} text={o.eyebrow ?? (dropped ? "BAJÓ DE PRECIO" : "NUEVO PRECIO")} m={c.m} size={30} fill={dropped ? BRAND.gold : BRAND.lime} />
+      {t.lines.map((line, k) => <text key={k} x={540} y={titleY + t.size * 0.86 + k * t.size * 0.92} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} filter={`url(#${c.id}-tshadow)`} letterSpacing="2">{line}</text>)}
+      {item && <Capsule id={c.id} photo={photo} cx={540 + (o.cardX ?? 0)} cy={capCy + (t.lines.length > 1 ? 50 : 0)} maxH={capH - (t.lines.length > 1 ? 80 : 0)} maxW={600 * scale} tilt={o.cardTilt ?? 0} shadow={o.shadow ?? 1} />}
+      {before && (
+        <g>
+          <text x={540} y={1380} textAnchor="middle" fontFamily={ANTON} fontSize={beforeSize} fill={BRAND.paper} fillOpacity=".7">{before}</text>
+          <line x1={540 - beforeW / 2 - 10} y1={1380 - beforeSize * 0.32} x2={540 + beforeW / 2 + 10} y2={1380 - beforeSize * 0.32} stroke="#d23a22" strokeWidth="7" strokeLinecap="round" />
+        </g>
+      )}
+      {item && now.main && show(o, "showPrice") && <Price id={c.id} x={540} y={1508} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={124} m={c.m} />}
+      <Footer y={1568} settings={c.settings} o={o} m={c.m} cta={o.cta} />
+    </g>
+  );
+}
+
 function Catalogo(c: Ctx) {
   const n = c.items.length;
   const o = c.o;
   const available = c.items.every(i => i.status === "disponible");
-  const title = o.title ?? (available ? "SINGLES DISPONIBLES" : c.items.every(i => i.status === "proximamente") ? "PRÓXIMAMENTE" : "SELECCIÓN DE SINGLES");
+  const singlesOnly = c.items.every((i) => i.source !== "producto");
+  const title = o.title ?? (available ? (singlesOnly ? "SINGLES DISPONIBLES" : "DISPONIBLES AHORA") : c.items.every(i => i.status === "proximamente") ? "PRÓXIMAMENTE" : singlesOnly ? "SELECCIÓN DE SINGLES" : "SELECCIÓN VASCONCELO");
   const t = titleLayout(c.m, title, 124, 960, 1);
   const cta = o.cta ?? (available && c.settings.web ? `Comprá directamente en ${c.settings.web}` : "Escribinos por privado");
   return (
@@ -528,7 +554,7 @@ function Nuevos(c: Ctx) {
   const soon = o.variant === "proximamente";
   const title = o.title ?? (soon ? "PRÓXIMAMENTE" : "NUEVOS INGRESOS");
   const t = titleLayout(c.m, title, 170, 980, 1);
-  const sub = o.subtitle ?? (soon ? "Nuevas cartas gradeadas llegan a Vasconcelo." : subtitleFor(c.items));
+  const sub = o.subtitle ?? (soon ? (c.items.every((i) => i.source !== "producto") ? "Nuevas cartas gradeadas llegan a Vasconcelo." : "Nuevos productos llegan a Vasconcelo.") : subtitleFor(c.items));
   return (
     <g>
       <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: 960 }} />
@@ -665,7 +691,7 @@ function Cierre(c: Ctx) {
 
 const RENDER: Record<StoryDesign["template"], (c: Ctx) => ReactNode> = {
   premium: Premium, estado: Premium, personaje: Personaje, catalogo: Catalogo, nuevos: Nuevos, accesible: Accesible, encuesta: Encuesta,
-  adivina: (c) => Adivina(c, false), revela: (c) => Adivina(c, true), traigamos: (c) => Multi(c, "traigamos"), elegi: (c) => Multi(c, "elegi"), cierre: Cierre,
+  adivina: (c) => Adivina(c, false), revela: (c) => Adivina(c, true), traigamos: (c) => Multi(c, "traigamos"), elegi: (c) => Multi(c, "elegi"), cierre: Cierre, precio: Precio,
 };
 
 /** La historia completa (SVG 1080 × 1920). */
@@ -678,7 +704,6 @@ export function StorySvg(props: StoryRenderProps & { className?: string; title?:
     <svg xmlns="http://www.w3.org/2000/svg" xmlnsXlink="http://www.w3.org/1999/xlink" width={W} height={H} viewBox={`0 0 ${W} ${H}`} className={props.className} role="img" aria-label={props.title ?? "Historia de Instagram"} data-historia={props.design.uid} data-export={props.exportUid}>
       <Defs p={props.palette} id={id} fonts={props.fonts} />
       {body}
-      {props.draft && <DraftMark />}
       <SafeGuides guides={props.guides} />
     </svg>
   );

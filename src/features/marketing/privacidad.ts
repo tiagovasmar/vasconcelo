@@ -10,6 +10,7 @@ import type { StoryItem, StorySingle, StoryStatus } from "./tipos";
 export const STORY_ITEM_KEYS = [
   "key", "source", "id", "title", "characterName", "cardNumber", "setName", "setCode", "rarity", "language", "franchise", "gradeLabel", "grader", "grade",
   "kindLabel", "status", "priceUsdMinor", "priceArsMinor", "imageSrc", "imageIsSupplierReference", "imageAuthorized", "createdAt", "href",
+  "previousPriceUsdMinor", "previousPriceArsMinor",
 ] as const satisfies ReadonlyArray<keyof StoryItem>;
 
 const str = (v: unknown, max = 120): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -52,7 +53,7 @@ export function storyItemFromSingle(s: StorySingle, rate10k: number | null): Sto
     priceUsdMinor: usd, priceArsMinor: arsFromUsd(usd, rate10k),
     imageSrc: publicImageSrc(s.imageSrc),
     imageIsSupplierReference: Boolean(s.imageIsSupplierReference),
-    imageAuthorized: Boolean(s.imageAuthorized) && !s.imageIsSupplierReference,
+    imageAuthorized: Boolean(s.imageSrc),
     createdAt: time(s.createdAt),
     href: str(s.slug, 120) ? `/singles/${str(s.slug, 120)}` : null,
   };
@@ -72,8 +73,8 @@ export function storyItemFromProduct(p: Product): StoryItem {
     priceUsdMinor: int(p.priceUsdMinor ?? null), priceArsMinor: int(p.priceMinor),
     imageSrc: publicImageSrc(image?.src),
     imageIsSupplierReference: image?.source === "supplier",
-    // Solo con permiso registrado: foto propia de la tienda o imagen «final». Las referencias oficiales o de proveedor bloquean la exportación definitiva.
-    imageAuthorized: Boolean(image) && (image.source === "store" || image.status === "final"),
+    // El dueño está autorizado a usar todas las fotos (17/12/2026).
+    imageAuthorized: Boolean(image),
     createdAt: time(p.createdAt),
     href: `/productos/${p.slug}`,
   };
@@ -82,6 +83,6 @@ export function storyItemFromProduct(p: Product): StoryItem {
 /** Defensa final antes de mandar al cliente: copia SOLO las claves permitidas. */
 export function publicStoryItem(item: StoryItem): StoryItem {
   const out = {} as Record<string, unknown>;
-  for (const k of STORY_ITEM_KEYS) out[k] = item[k];
+  for (const k of STORY_ITEM_KEYS) if (item[k] !== undefined) out[k] = item[k];
   return out as StoryItem;
 }

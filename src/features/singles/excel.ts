@@ -7,7 +7,7 @@ import { GRADERS, SINGLE_LANGUAGES, certKey, type Grader, type SingleLanguage } 
 /**
  * Planilla de singles que arma ChatGPT desde los pedidos de Taobao (o el dueño a mano). Este módulo NO toca la base: define las columnas, arma la
  * plantilla, lee el archivo (xlsx o csv) y valida cada fila (verde / amarillo / rojo). La importación está en `excel-import.ts`.
- * Reglas: el precio pagado es el COSTO (entra a una compra registrada); el precio sugerido solo orienta y nunca se vuelve precio de venta solo.
+ * Reglas: el precio pagado es el COSTO (entra a una compra registrada); el precio sugerido lo calcula el panel (57 % de margen sobre el precio de venta) y nunca se vuelve precio de venta solo.
  */
 
 export const EXCEL_CURRENCIES = ["RMB", "JPY", "USD"] as const;
@@ -32,7 +32,7 @@ export const EXCEL_COLUMNS = [
   { key: "cantidad", header: "cantidad", aliases: ["qty", "quantity", "unidades"], help: "Unidades compradas de esa carta (1 si no se indica)." },
   { key: "precio_pagado", header: "precio_pagado", aliases: ["precio", "costo", "precio_unitario", "precio_pagado_unitario", "unit_price"], help: "OBLIGATORIO. Precio UNITARIO efectivamente pagado (no el tachado), en la moneda indicada." },
   { key: "moneda", header: "moneda", aliases: ["currency", "divisa"], help: "RMB (yuan, Taobao), JPY o USD. Si se deja vacío: RMB." },
-  { key: "precio_sugerido_usd", header: "precio_sugerido_usd", aliases: ["precio_sugerido", "sugerido", "suggested_price", "precio_venta_sugerido"], help: "Precio de venta sugerido en dólares (solo orienta)." },
+  { key: "precio_sugerido_usd", header: "precio_sugerido_usd", aliases: ["precio_sugerido", "sugerido", "suggested_price", "precio_venta_sugerido"], help: "Opcional. Ya no se usa: el panel calcula el sugerido con un 57 % de margen sobre el precio de venta." },
   { key: "foto_url", header: "foto_url", aliases: ["foto", "imagen", "url_foto", "image_url", "photo"], help: "Enlace https a la foto del anuncio (img.alicdn.com…)." },
   { key: "link_producto", header: "link_producto", aliases: ["link", "url", "enlace", "product_url"], help: "Enlace al anuncio (queda privado en el panel)." },
   { key: "notas", header: "notas", aliases: ["nota_interna", "observaciones", "notes"], help: "Cualquier aclaración (queda privada)." },
@@ -144,7 +144,6 @@ function validate(row: Omit<ExcelRow, "state" | "errors" | "warnings">, raw: Rec
   if (!row.grader) warnings.push("Falta la gradeadora (PSA, PCG…) o «sin gradear».");
   else if (row.grader !== "sin_gradear" && !row.grade) warnings.push("Falta la nota de la gradeadora.");
   if (!row.language) warnings.push("Falta el idioma.");
-  if (row.suggestedUsdMinor === null) warnings.push(raw.precio_sugerido_usd ? `El precio sugerido «${raw.precio_sugerido_usd}» no es un número válido.` : "Sin precio sugerido.");
   if (raw.foto_url && !row.photoUrl) warnings.push("El enlace de la foto no es de Taobao/Alibaba (img.alicdn.com): se ignora.");
   if (!raw.foto_url) warnings.push("Sin foto: subila después desde la ficha.");
   const state: ExcelRowState = errors.length ? "rojo" : warnings.length ? "amarillo" : "verde";
@@ -292,7 +291,7 @@ Reglas:
 - Usá lo que compré realmente (la variante elegida, 商品规格), no el título genérico del anuncio.
 - precio_pagado es el precio unitario que pagué (no el tachado), en yuanes (RMB) salvo que diga otra cosa.
 - Si una carta tiene número de certificación, va en su propia fila (cantidad 1).
-- precio_sugerido_usd: tu sugerencia de precio de venta en dólares para Argentina, como número (ej. 65).
+- precio_sugerido_usd: dejala vacía (el panel calcula el precio sugerido).
 - foto_url: el enlace directo a la foto del producto (img.alicdn.com…).
 - No inventes nada: si un dato no figura, dejá la celda vacía.
 - Pedidos y certificaciones como texto, con todos los dígitos.`;

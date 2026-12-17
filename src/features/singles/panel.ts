@@ -6,7 +6,7 @@ import { currentRate } from "@/features/fx/service";
 import { registerSale, SALE_PAYMENT_IDS } from "@/features/sales/service";
 import type { Actor } from "@/features/catalog/overrides";
 import { SaleError } from "@/features/sales/errors";
-import { DISPLAY_LABEL, certKey, gradeLabelText, margin, verificationLink, type DisplayStatus } from "./modelo";
+import { DISPLAY_LABEL, certKey, gradeLabelText, margin, suggestedPrice, verificationLink, type DisplayStatus } from "./modelo";
 import { loadSingleStates, type SingleState } from "./estado";
 import { cardDataOf, titleOf } from "./productos";
 import { singleCosts, settleSingleSaleCosts, type SingleCost } from "./costos";
@@ -52,7 +52,7 @@ export function toRow(s: SingleState, cost: SingleCost, duplicateCert: boolean):
   return {
     id: s.row.id, productId: s.row.productId, slug: s.row.slug, title: titleOf(s), gradeText: gradeLabelText(cardDataOf(s.row)), certNumber: s.row.certNumber, grader: s.row.grader,
     display: s.display, displayLabel: DISPLAY_LABEL[s.display], thumb: thumbPhoto ? `/api/admin/singles/fotos?id=${thumbPhoto.id}&modo=vista` : null,
-    photoIsReference: thumbPhoto?.photoSource === "proveedor_referencia", priceUsdMinor: s.row.priceUsdMinor, suggestedPriceUsdMinor: s.row.suggestedPriceUsdMinor ?? null, cost, ...m,
+    photoIsReference: thumbPhoto?.photoSource === "proveedor_referencia", priceUsdMinor: s.row.priceUsdMinor, suggestedPriceUsdMinor: suggestedPrice(cost.finalUsdMinor), cost, ...m,
     errors: check.errors, warnings: check.warnings, ready: check.errors.length === 0 && s.display === "borrador", aiStatus: s.row.aiStatus,
     purchase: s.purchase ? { id: s.purchase.id, number: s.purchase.number } : null, unitIndex: s.row.unitIndex, reservedFor: s.row.reservedFor, createdAt: s.row.createdAt,
   };

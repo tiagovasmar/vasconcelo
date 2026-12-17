@@ -295,6 +295,13 @@
       "when": 1797489248415,
       "tag": "0041_singles_precio_sugerido",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797492848415,
+      "tag": "0042_fotos_proveedor_autorizadas",
+      "breakpoints": true
     }
   ]
 }

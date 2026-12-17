@@ -21,9 +21,7 @@ export function readiness(s: SingleState, cost: SingleCost | undefined, extra: {
   if (doubtful.length) errors.push(`Confirmá: ${doubtful.map((f) => FIELD_LABEL[f]).join(", ")}.`);
   const usable = s.photos.filter((p) => p.authorized);
   if (!usable.length) {
-    errors.push(s.photos.some((p) => p.photoSource === "proveedor_referencia" && !p.authorized)
-      ? "La foto es de referencia del proveedor: confirmá que podés usarla o subí una foto propia del ejemplar."
-      : "Falta una foto apta para la tienda.");
+    errors.push(s.photos.length ? "Ninguna foto está marcada para publicar: tildá «Publicar esta foto»." : "Falta una foto para la tienda.");
   }
   if (r.source === "compra" && !s.item) errors.push("El renglón de la compra ya no existe.");
   if (s.item && r.unitIndex !== null && r.unitIndex > s.item.quantity) errors.push(`El renglón de la compra ahora tiene ${s.item.quantity} unidades: esta era la unidad ${r.unitIndex}. Revisá la compra o excluí la carta.`);
@@ -32,7 +30,6 @@ export function readiness(s: SingleState, cost: SingleCost | undefined, extra: {
   if (cost?.kind === "provisional") warnings.push("Costo provisional: faltan gastos de la compra.");
   if (cost?.kind === "pendiente") warnings.push("Costo pendiente.");
   if (s.photos.some((p) => p.lowResolution && p.authorized)) warnings.push("Foto en baja resolución: conviene reemplazarla.");
-  if (usable.some((p) => p.photoSource === "proveedor_referencia")) warnings.push("Se publica con foto de referencia del proveedor (pendiente de foto propia).");
   if (r.aiStatus === "error") warnings.push(`La IA no pudo analizarla: ${r.aiError ?? "reintentá"}.`);
   if (r.aiNotes) warnings.push(r.aiNotes);
   return { errors, warnings };

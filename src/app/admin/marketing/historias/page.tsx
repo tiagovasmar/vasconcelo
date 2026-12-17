@@ -6,7 +6,9 @@ import { currentRate } from "@/features/fx/service";
 import { getCampaign, getStoryInstagram } from "@/features/marketing/campanas";
 import { demoAllowed, loadByRefs, loadCandidates, loadRequestedItems, parseIdList, singlesForPurchase } from "@/features/marketing/fuentes";
 import { detectChanges } from "@/features/marketing/precios";
+import { isNewsKind, loadNews, parseNewsDays } from "@/features/marketing/novedades";
 import { requireAdmin } from "@/server/admin";
+import { cropStatus } from "@/features/ia/recorte";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Generar historias de Instagram" };
@@ -24,7 +26,10 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
   const campaignId = typeof sp.campana === "string" && /^camp-[a-f0-9]{12}$/.test(sp.campana) ? sp.campana : null;
   const campaign = campaignId ? await getCampaign(db, campaignId) : null;
   const purchaseId = typeof sp.compra === "string" && /^[A-Za-z0-9_.:-]{1,120}$/.test(sp.compra) ? sp.compra : null;
-  const fromUrl = campaign ? [] : await loadRequestedItems(db, fx, { singles: parseIdList(sp.singles), productos: parseIdList(sp.productos), demo: parseIdList(sp.demo) });
+  // Historias rápidas: `?novedades=proximos|stock|nuevos|precios&dias=15` arma la selección con datos reales del panel.
+  const newsKind = !campaign && isNewsKind(sp.novedades) ? sp.novedades : null;
+  const news = newsKind ? await loadNews(db, fx, newsKind, parseNewsDays(sp.dias)) : null;
+  const fromUrl = campaign ? [] : news ? news.items : await loadRequestedItems(db, fx, { singles: parseIdList(sp.singles), productos: parseIdList(sp.productos), demo: parseIdList(sp.demo) });
   const fromPurchase = purchaseId && !campaign ? await singlesForPurchase(db, fx, purchaseId) : [];
   const requested = campaign ? await loadByRefs(db, fx, campaign.items) : [...fromPurchase.filter((i) => !fromUrl.some((u) => u.key === i.key)), ...fromUrl];
   const candidates = await loadCandidates(db, fx);
@@ -37,7 +42,7 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
   return (
     <div className="px-3 py-5 sm:px-6 lg:py-6">
       <StoryEditor
-        key={campaign?.id ?? "nueva"}
+        key={campaign?.id ?? (news ? `novedades-${news.kind}-${news.days}` : "nueva")}
         initialItems={requested}
         candidates={candidates.filter((c) => !requested.some((r) => r.key === c.key))}
         fx={fxSnap}
@@ -47,6 +52,8 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
         initialTemplate={template}
         missing={campaign ? campaign.items.length - requested.length : 0}
         lab={lab}
+        cropAi={cropStatus().configured}
+        news={news ? { kind: news.kind, days: news.days, count: news.items.length, note: news.note } : null}
       />
     </div>
   );

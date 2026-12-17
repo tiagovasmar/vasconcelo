@@ -198,3 +198,10 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - Lista mayorista: etiqueta «Preparado y pagado en N días» (días corridos desde la creación hasta la más tardía entre «preparado» y el pago completo confirmado; la seña o un pago parcial no cuentan; se recalcula si se anula un pago; «Sin fecha registrada» para pedidos viejos). No cambia secciones ni orden de «Finalizados».
 - Detalle mayorista: el formulario de pago va justo debajo del resumen; en celular, «Registrar pago» junto al saldo. Misma lógica de seña, saldo, moneda, cotización y comprobantes.
 - Entregas parciales por producto (`line_deliveries`, sin migración): varias por pedido, validadas en el servidor (enteras, positivas, sin superar lo pendiente, idempotentes); completar todo marca «Entregado» (se conserva la fecha de los ya marcados). No tocan pagos, saldo ni stock. Ver `docs/PEDIDOS.md`.
+
+## Cambios de alcance del dueño (17/12/2026, historias, recorte y fotos)
+
+- El dueño confirmó que puede usar todas las fotos de sus proveedores. Para singles e historias esto reemplaza la indicación anterior de no afirmar permiso de uso. Se conserva el origen y se mantienen los metadatos de licencia del catálogo sellado.
+- El panel calcula el sugerido a partir del costo dividido por 0,43 y redondea hacia arriba al dólar entero para lograr un margen del 57 % sobre la venta. El dueño elige el precio de venta.
+- Ofrecer recorte manual y recorte con IA solo a pedido del administrador. Preservar el original privado. Los ajustes de la historia quedan en el editor.
+- Ofrecer historias rápidas de próximos ingresos, nuevos en stock, nuevos productos y cambios de precio. La descarga no publica en Instagram.
