@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminProductEditor, type EditorData, type GalleryItem } from "@/components/admin-product-editor";
 import type { RowState } from "@/components/admin-product-table";
@@ -47,6 +48,8 @@ export default async function EditarProducto({ params }: { params: Promise<{ id:
   };
   return (
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+      {/* Acceso directo (A4, Marketing y contenido): historias de Instagram de este producto. Solo lectura del catálogo; no cambia la ficha. */}
+      <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm"><Link href={`/admin/marketing/historias?productos=${encodeURIComponent(id)}`} prefetch={false} className="font-semibold text-emerald underline underline-offset-4" data-testid="atajo-historias">Historias de Instagram de este producto</Link><Link href={`/admin/marketing/historias?productos=${encodeURIComponent(id)}&plantilla=estado`} prefetch={false} className="underline underline-offset-4">Historia «VENDIDO»</Link></p>
       <AdminProductEditor data={data} />
     </div>
   );

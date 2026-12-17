@@ -10,6 +10,8 @@ export const adminSections: ReadonlyArray<{ label: string; icon: AdminIconName; 
   { label: "Cobros y facturación", icon: "receipt", description: "Resumen de importes, cobros, señas, saldos pendientes y comprobantes.", links: [["facturacion", "Resumen y cobros"], ["facturacion#comprobantes", "Comprobantes"]] },
   { label: "Contabilidad", icon: "accounting", description: "Gastos, movimientos, tarjeta, ganancias y costos por producto.", links: [["contabilidad", "Resumen y gastos"], ["contabilidad/movimientos", "Movimientos"], ["contabilidad/tarjetas", "Tarjeta"], ["costos", "Ganancias"], ["costos-productos", "Costos por producto"]] },
   { label: "Promociones", icon: "promotions", description: "Cupones, descuentos automáticos, combinaciones, vigencia y límites de uso.", links: [["promociones", "Promociones"]] },
+  // Marketing y contenido (A4, 12/2026): generador de historias de Instagram con plantillas, campañas guardadas e historial de descargas.
+  { label: "Marketing y contenido", icon: "promotions", description: "Historias de Instagram con fotos, nombres y precios del catálogo, plantillas, campañas guardadas e historial.", links: [["marketing/historias", "Generar historias"], ["marketing/plantillas", "Plantillas"], ["marketing/campanas", "Campañas guardadas"], ["marketing/historial", "Historial de diseños"]] },
   { label: "Configuración", icon: "settings", description: "Datos de la tienda, cotizaciones, avisos, Meta y notificaciones.", links: [["tienda", "Tienda"], ["cotizacion", "Cotizaciones"], ["avisos", "Avisos"], ["meta", "Meta"], ["notificaciones", "Notificaciones"]] },
 ];
 

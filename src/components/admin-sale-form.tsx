@@ -130,6 +130,8 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
       <div className="rounded-xl border border-emerald/40 bg-emerald/10 p-5" role="status" data-testid="venta-registrada">
         <p className="text-lg font-semibold">{scheduled ? "Entrega agendada" : done.replayed ? "Esa venta ya estaba registrada" : "Venta registrada"}: {done.id}</p>
         <p className="mt-1 text-sm">Total {done.totalUsd === null ? formatARS(done.total) : `${formatUSD(done.totalUsd)} · ${formatARS(done.total)}`}. El stock ya se descontó{done.replayed ? " (una sola vez)" : ""} y quedó en el historial de movimientos.{scheduled ? " Confirmá el cobro en Entregas agendadas cuando concretes la venta." : ""}{inquiry ? " La consulta quedó como «Convertida en venta»." : ""}</p>
+        {/* Acceso directo (A4, Marketing y contenido): historia «VENDIDO» con los productos de esta venta (opcional; no publica nada). */}
+        {lines.length > 0 && <p className="mt-2 text-sm"><Link href={`/admin/marketing/historias?productos=${encodeURIComponent([...new Set(lines.map((l) => l.productId))].join(","))}&plantilla=estado`} className="font-semibold underline underline-offset-4" data-testid="atajo-historia-vendido">Crear historia «VENDIDO»</Link></p>}
         {inquiry ? (
           <p className="mt-3"><Link href={`/admin/consultas/${inquiry.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald" data-testid="volver-consulta">Volver a la consulta {inquiry.id}</Link></p>
         ) : (

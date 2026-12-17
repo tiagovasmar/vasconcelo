@@ -91,6 +91,8 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         <p className="mt-1 break-words text-sm">{p.id} · {date(p.purchasedAt)}{p.reference && ` · Ref. ${p.reference}`} · {p.currency}{p.rateToArs10k && ` · ${p.rateToArs10k / 10_000} ARS por ${p.currency}`}</p>
         <p className="mt-1 text-sm text-ink/75">{reconciled === totalUnits ? `Recepción revisada y finalizada · ${date(history.reduce((n, h) => Math.max(n, h.occurredAt), 0))}` : p.orderedAt ? `Comprado al proveedor · ${date(p.orderedAt)}` : "Compra registrada"}</p>
         {p.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{p.note}</p>}
+        {/* Acceso directo (A4, Marketing y contenido): historias con los productos publicados de esta compra y, cuando existan, sus singles (`compra=`). */}
+        <p className="mt-2 text-sm"><Link href={`/admin/marketing/historias?compra=${encodeURIComponent(p.id)}&productos=${encodeURIComponent([...new Set(p.items.map((i) => i.productId).filter((x): x is string => Boolean(x) && !String(x).startsWith("interno-")))].join(","))}`} prefetch={false} className="font-semibold text-emerald underline underline-offset-4" data-testid="atajo-historias-compra">Historias de esta compra</Link></p>
         {archived && <p className="mt-3 rounded-lg bg-gold/20 p-3 text-sm font-semibold">{archiveMode === "archivada" ? "Esta compra está archivada." : "Esta compra está eliminada."} Sus pagos, costos y stock siguen registrados.</p>}
         <div className="mt-3"><AdminPurchaseDelete purchaseId={id} archived={archived} mode={archiveMode} deps={deps} /></div>
       </header>

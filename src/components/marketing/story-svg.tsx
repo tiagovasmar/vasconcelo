@@ -1,0 +1,684 @@
+import type { ReactNode } from "react";
+import { BRAND, type StoryPalette } from "@/features/marketing/paleta";
+import { fromPriceText, priceLines } from "@/features/marketing/precios";
+import type { CampaignSettings, StoryDesign, StoryItem } from "@/features/marketing/tipos";
+
+/**
+ * Motor de composición de las historias (1080 × 1920). Es SVG determinístico: lo mismo que se ve en la vista previa es lo que se exporta a PNG
+ * (export.ts serializa este mismo SVG con las fuentes y las fotos incrustadas y lo dibuja en un canvas). Sin IA generativa.
+ * Zonas seguras: nada crítico arriba de y=250 ni debajo de y=1620. Las cápsulas se dibujan con su proporción real (nunca se deforman ni se recortan).
+ */
+export const W = 1080;
+export const H = 1920;
+export const SAFE_TOP = 250;
+export const SAFE_BOTTOM = 1620;
+
+export type PhotoInfo = { src: string; width: number; height: number; mode: "transparente" | "recortada" | "foto"; dominant?: unknown };
+export type Measure = (text: string, family: "anton" | "figtree", size: number, weight?: number) => number;
+
+export type StoryRenderProps = {
+  design: StoryDesign;
+  items: StoryItem[];
+  photos: Record<string, PhotoInfo | undefined>;
+  settings: CampaignSettings;
+  palette: StoryPalette;
+  fonts: { anton: string; figtree: string };
+  measure?: Measure;
+  /** Marca de agua «BORRADOR – FOTO NO AUTORIZADA» (se incorpora al PNG). */
+  draft?: boolean;
+  /** Guías de stickers y zonas seguras: SOLO en la vista previa, nunca en el PNG. */
+  guides?: boolean;
+  /** Identificador único para los ids internos del SVG (varias historias en la misma página). */
+  idPrefix: string;
+};
+
+const ANTON = "VAnton, Anton, Impact, 'Arial Narrow', sans-serif";
+const FIG = "VFig, Figtree, 'Segoe UI', Arial, sans-serif";
+
+/** Estimación de ancho si no hay canvas (Anton es condensada). */
+const estimate: Measure = (text, family, size) => text.length * size * (family === "anton" ? 0.47 : 0.55);
+
+/** Tamaño de letra que entra en `maxWidth` (sin pasar `maxSize` ni bajar de `minSize`). */
+function fit(m: Measure, text: string, family: "anton" | "figtree", maxSize: number, maxWidth: number, minSize = 24, weight?: number) {
+  const w = m(text, family, 100, weight);
+  if (w <= 0) return maxSize;
+  return Math.max(minSize, Math.min(maxSize, Math.floor((maxWidth / w) * 100)));
+}
+
+/** Parte un título en 1 o 2 líneas equilibradas (por palabras) y elige el tamaño más grande que entra. */
+function titleLayout(m: Measure, text: string, maxSize: number, maxWidth: number, maxLines = 2) {
+  const words = text.trim().split(/\s+/);
+  const options: string[][] = [[text.trim()]];
+  if (maxLines >= 2 && words.length > 1) for (let i = 1; i < words.length; i++) options.push([words.slice(0, i).join(" "), words.slice(i).join(" ")]);
+  let best = { lines: options[0], size: 0 };
+  for (const lines of options) {
+    const size = Math.min(...lines.map((l) => fit(m, l, "anton", maxSize, maxWidth, 20)));
+    const score = size - (lines.length - 1) * 8;
+    if (score > best.size - (best.lines.length - 1) * 8) best = { lines, size };
+  }
+  return best;
+}
+
+const RARITY: Record<string, string> = { AR: "ART RARE", SAR: "SPECIAL ART RARE", SR: "SUPER RARE", UR: "ULTRA RARE", IR: "ILLUSTRATION RARE", SIR: "SPECIAL ILLUSTRATION RARE", CHR: "CHARACTER RARE", CSR: "CHARACTER SUPER RARE", MUR: "MEGA ULTRA RARE", RR: "DOUBLE RARE", RRR: "TRIPLE RARE", HR: "HYPER RARE" };
+export const rarityText = (r: string | null) => (r ? RARITY[r.toUpperCase()] ?? r.toUpperCase() : null);
+const up = (s: string | null | undefined) => (s ?? "").toLocaleUpperCase("es-AR");
+const displayName = (i: StoryItem | undefined) => up(i?.characterName || i?.title || "");
+
+/* ----------------------------------------------------------------- piezas comunes ----------------------------------------------------------------- */
+
+function Defs({ p, id, fonts }: { p: StoryPalette; id: string; fonts: StoryRenderProps["fonts"] }) {
+  return (
+    <defs>
+      <style>{`@font-face{font-family:'VAnton';src:url(${fonts.anton}) format('woff2');font-weight:400;font-style:normal}@font-face{font-family:'VFig';src:url(${fonts.figtree}) format('woff2');font-weight:100 900;font-style:normal}`}</style>
+      <linearGradient id={`${id}-bg`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor={p.b1} />
+        <stop offset=".52" stopColor={p.b2} />
+        <stop offset="1" stopColor={p.b3} />
+      </linearGradient>
+      <radialGradient id={`${id}-glow`} cx=".5" cy=".5" r=".5">
+        <stop offset="0" stopColor={p.glow} />
+        <stop offset=".55" stopColor={p.glow} stopOpacity=".25" />
+        <stop offset="1" stopColor={p.glow} stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id={`${id}-glow2`} cx=".5" cy=".5" r=".5">
+        <stop offset="0" stopColor={p.glow2} />
+        <stop offset="1" stopColor={p.glow2} stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id={`${id}-vig`} cx=".5" cy=".46" r=".75">
+        <stop offset=".55" stopColor="#000" stopOpacity="0" />
+        <stop offset="1" stopColor="#000" stopOpacity=".62" />
+      </radialGradient>
+      <radialGradient id={`${id}-floor`} cx=".5" cy=".5" r=".5">
+        <stop offset="0" stopColor="#000" stopOpacity=".7" />
+        <stop offset="1" stopColor="#000" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id={`${id}-gold`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#efdca6" />
+        <stop offset=".5" stopColor={BRAND.gold} />
+        <stop offset="1" stopColor="#9c7d3c" />
+      </linearGradient>
+      <linearGradient id={`${id}-lime`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#ecffa6" />
+        <stop offset=".6" stopColor={BRAND.lime} />
+        <stop offset="1" stopColor="#a9cf2c" />
+      </linearGradient>
+      <linearGradient id={`${id}-side`} x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stopColor="#fff" stopOpacity=".34" />
+        <stop offset=".45" stopColor="#fff" stopOpacity="0" />
+      </linearGradient>
+      <linearGradient id={`${id}-fadeb`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#000" stopOpacity="0" />
+        <stop offset="1" stopColor="#000" stopOpacity=".72" />
+      </linearGradient>
+      <filter id={`${id}-noise`} x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" stitchTiles="stitch" />
+        <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0" />
+      </filter>
+      <filter id={`${id}-shadow`} x="-40%" y="-30%" width="180%" height="170%">
+        <feDropShadow dx="0" dy="34" stdDeviation="30" floodColor="#000" floodOpacity=".62" />
+        <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#000" floodOpacity=".45" />
+      </filter>
+      <filter id={`${id}-soft`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="22" /></filter>
+      <filter id={`${id}-blur`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="70" /></filter>
+      <filter id={`${id}-tshadow`} x="-10%" y="-20%" width="120%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="5" floodColor="#000" floodOpacity=".55" /></filter>
+      <pattern id={`${id}-dots`} width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="2.4" fill={p.accent} /></pattern>
+      <pattern id={`${id}-lines`} width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)"><rect width="2" height="18" fill="#fff" /></pattern>
+    </defs>
+  );
+}
+
+/** Fondo con profundidad: degradé, luz ambiental detrás de la carta, franja diagonal con filetes dorados, rayos, puntos, textura y viñeta. */
+function Backdrop({ p, id, focus = { x: 540, y: 980 }, ghost, ghostSize = 380, flip = false, ambient }: { p: StoryPalette; id: string; focus?: { x: number; y: number }; ghost?: string; ghostSize?: number; flip?: boolean; ambient?: PhotoInfo }) {
+  const mirror = flip ? `translate(${W} 0) scale(-1 1)` : undefined;
+  return (
+    <g>
+      <rect width={W} height={H} fill={`url(#${id}-bg)`} />
+      {ambient && <image href={ambient.src} x={-200} y={200} width={W + 400} height={1500} preserveAspectRatio="xMidYMid slice" opacity=".34" filter={`url(#${id}-blur)`} />}
+      <g transform={mirror}>
+        <polygon points={`0,${H * 0.62} ${W},${H * 0.3} ${W},${H * 0.47} 0,${H * 0.79}`} fill={p.b2} opacity=".55" />
+        <polygon points={`0,${H * 0.793} ${W},${H * 0.473} ${W},${H * 0.476} 0,${H * 0.796}`} fill={BRAND.gold} opacity=".55" />
+        <polygon points={`0,${H * 0.81} ${W},${H * 0.49} ${W},${H * 0.4915} 0,${H * 0.8115}`} fill={BRAND.gold} opacity=".28" />
+        <polygon points={`0,${H * 0.2} ${W},${-H * 0.12} ${W},${-H * 0.105} 0,${H * 0.215}`} fill="#000" opacity=".28" />
+      </g>
+      {ghost && (
+        <g transform={`rotate(-8 540 960)`} opacity=".9">
+          <text x={540} y={760} textAnchor="middle" fontFamily={ANTON} fontSize={ghostSize} fill={p.accent} fillOpacity=".09" stroke={p.accent} strokeOpacity=".22" strokeWidth="2.5" letterSpacing="6">{ghost}</text>
+          <text x={540} y={760 + ghostSize * 0.95} textAnchor="middle" fontFamily={ANTON} fontSize={ghostSize} fill="none" stroke={p.accent} strokeOpacity=".13" strokeWidth="2" letterSpacing="6">{ghost}</text>
+        </g>
+      )}
+      <ellipse cx={focus.x} cy={focus.y} rx="640" ry="720" fill={`url(#${id}-glow)`} />
+      <ellipse cx={flip ? 120 : 960} cy="1640" rx="520" ry="420" fill={`url(#${id}-glow2)`} />
+      <g transform={mirror}>
+        <polygon points="905,250 850,390 890,390 812,560 960,370 915,370 985,250" fill={p.bolt} opacity=".5" />
+        <polygon points="1030,520 1000,610 1024,610 980,700 1062,590 1038,590 1072,520" fill={p.bolt} opacity=".32" />
+        <polygon points="120,1290 96,1360 116,1360 80,1440 148,1350 128,1350 156,1290" fill={p.accent} opacity=".3" />
+        <rect x="-40" y="1480" width="360" height="300" fill={`url(#${id}-dots)`} opacity=".13" transform="rotate(-12 140 1630)" />
+        <rect x="760" y="120" width="360" height="200" fill={`url(#${id}-dots)`} opacity=".1" />
+        <circle cx="160" cy="520" r="190" fill="none" stroke={BRAND.gold} strokeOpacity=".16" strokeWidth="2" />
+        <circle cx="160" cy="520" r="150" fill="none" stroke={BRAND.gold} strokeOpacity=".1" strokeWidth="1.2" strokeDasharray="4 10" />
+      </g>
+      <rect width={W} height={H} filter={`url(#${id}-noise)`} opacity=".055" />
+      <rect width={W} height={H} fill={`url(#${id}-vig)`} />
+    </g>
+  );
+}
+
+/** Logo oficial: pokebola con la V y la palabra Vasconcelo en Anton inclinada (como en la cabecera de la tienda). */
+function Logo({ x, y, size = 60, align = "middle", tcg = true, color = BRAND.paper }: { x: number; y: number; size?: number; align?: "start" | "middle"; tcg?: boolean; color?: string }) {
+  const word = size * 0.92;
+  const width = size + 16 + word * 2.95 + (tcg ? word * 0.9 : 0);
+  const left = align === "middle" ? x - width / 2 : x;
+  const s = size / 512;
+  return (
+    <g transform={`translate(${left} ${y})`}>
+      <g transform={`scale(${s})`}>
+        <circle cx="256" cy="256" r="228" fill="#fff" />
+        <path d="M28 256a228 228 0 0 1 456 0Z" fill="#ed262a" />
+        <circle cx="256" cy="256" r="228" fill="none" stroke="#000" strokeWidth="24" />
+        <path d="M28 256H484" stroke="#000" strokeWidth="26" />
+        <circle cx="256" cy="256" r="118" fill="#fff" stroke="#000" strokeWidth="20" />
+        <path d="M240 0L23 1761L358 1761L487 563L602 1761L937 1761L720 0Z" fill="#000" transform="matrix(0.09312890403180012 0 0.019795159477569563 -0.09312890403180012 193.86848814473595 338)" />
+      </g>
+      <g transform={`translate(${size + 16} ${size * 0.8}) skewX(-10)`}>
+        <text x="0" y="0" fontFamily={ANTON} fontSize={word} fill={color} letterSpacing="1">Vasconcelo</text>
+        {tcg && <text x={word * 2.95} y="0" fontFamily={ANTON} fontSize={word * 0.62} fill={BRAND.gold} letterSpacing="2">TCG</text>}
+      </g>
+    </g>
+  );
+}
+
+/** Píldora de texto (Figtree, mayúsculas espaciadas). */
+function Pill({ x, y, text, m, fill = BRAND.lime, color = BRAND.ink, size = 30, align = "middle", stroke }: { x: number; y: number; text: string; m: Measure; fill?: string; color?: string; size?: number; align?: "middle" | "start" | "end"; stroke?: string }) {
+  const spacing = size * 0.16;
+  const tw = m(text, "figtree", size, 800) + spacing * text.length;
+  const w = tw + size * 1.5;
+  const h = size * 1.85;
+  const left = align === "middle" ? x - w / 2 : align === "end" ? x - w : x;
+  return (
+    <g>
+      <path d={`M${left + 14} ${y} H${left + w} L${left + w - 14} ${y + h} H${left} Z`} fill={fill} stroke={stroke} strokeWidth={stroke ? 2.5 : 0} />
+      <text x={left + w / 2} y={y + h * 0.66} textAnchor="middle" fontFamily={FIG} fontWeight={800} fontSize={size} letterSpacing={spacing} fill={color}>{text}</text>
+    </g>
+  );
+}
+
+/** Calificación destacada (dorada) y rareza. */
+function Chips({ id, cx, y, item, show, m, size = 34 }: { id: string; cx: number; y: number; item: StoryItem; show: { grade: boolean; rarity: boolean; language: boolean }; m: Measure; size?: number }) {
+  const chips: Array<{ text: string; kind: "gold" | "line" }> = [];
+  const r = rarityText(item.rarity);
+  if (show.rarity && r) chips.push({ text: r, kind: "line" });
+  if (show.grade && item.gradeLabel) chips.push({ text: up(item.gradeLabel), kind: "gold" });
+  if (show.language && item.language) chips.push({ text: up(item.language), kind: "line" });
+  if (!chips.length) return null;
+  const gap = 14;
+  const widths = chips.map((c) => (c.kind === "gold" ? m(c.text, "anton", size * 1.25) + size * 1.2 : m(c.text, "figtree", size * 0.72, 800) + c.text.length * size * 0.12 + size * 1.2));
+  const total = widths.reduce((a, b) => a + b, 0) + gap * (chips.length - 1);
+  let x = cx - total / 2;
+  const h = size * 1.6;
+  return (
+    <g>
+      {chips.map((c, i) => {
+        const w = widths[i];
+        const node = c.kind === "gold" ? (
+          <g key={i}>
+            <rect x={x} y={y} width={w} height={h} rx={8} fill={`url(#${id}-gold)`} />
+            <text x={x + w / 2} y={y + h * 0.78} textAnchor="middle" fontFamily={ANTON} fontSize={size * 1.25} fill={BRAND.ink} letterSpacing="1.5">{c.text}</text>
+          </g>
+        ) : (
+          <g key={i}>
+            <rect x={x} y={y} width={w} height={h} rx={8} fill="#000" fillOpacity=".32" stroke={BRAND.paper} strokeOpacity=".55" strokeWidth="2" />
+            <text x={x + w / 2} y={y + h * 0.64} textAnchor="middle" fontFamily={FIG} fontWeight={800} fontSize={size * 0.72} letterSpacing={size * 0.12} fill={BRAND.paper}>{c.text}</text>
+          </g>
+        );
+        x += w + gap;
+        return node;
+      })}
+    </g>
+  );
+}
+
+/**
+ * Cápsula (o producto) con su proporción real dentro de una caja (cx, cy = centro; maxH, maxW = límites). Sombra realista por el contorno
+ * (la foto recortada tiene fondo transparente) + sombra de apoyo. La foto no se altera: ni ilustración, ni calificación, ni certificadora.
+ */
+function Capsule({ id, photo, cx, cy, maxH, maxW, tilt = 0, shadow = 1, glow = true, label }: { id: string; photo?: PhotoInfo; cx: number; cy: number; maxH: number; maxW: number; tilt?: number; shadow?: number; glow?: boolean; label?: string }) {
+  const ratio = photo ? photo.width / photo.height : 1 / 1.69;
+  let h = maxH, w = h * ratio;
+  if (w > maxW) { w = maxW; h = w / ratio; }
+  const x = cx - w / 2, y = cy - h / 2;
+  const framed = photo?.mode === "foto";
+  const clipId = `${id}-clip-${Math.round(cx)}-${Math.round(cy)}`;
+  return (
+    <g>
+      {glow && <ellipse cx={cx} cy={cy} rx={w * 0.9} ry={h * 0.62} fill={`url(#${id}-glow)`} opacity=".9" />}
+      <ellipse cx={cx} cy={y + h + 18} rx={w * 0.62} ry={Math.max(18, w * 0.07)} fill={`url(#${id}-floor)`} opacity={0.85 * shadow} />
+      <g transform={`rotate(${tilt} ${cx} ${cy})`}>
+        {photo ? (
+          <>
+            {framed && <defs><clipPath id={clipId}><rect x={x} y={y} width={w} height={h} rx={Math.min(w, h) * 0.04} /></clipPath></defs>}
+            <g filter={shadow > 0.02 ? `url(#${id}-shadow)` : undefined} opacity={1}>
+              <image href={photo.src} x={x} y={y} width={w} height={h} preserveAspectRatio="xMidYMid meet" clipPath={framed ? `url(#${clipId})` : undefined} style={{ opacity: 1 }} />
+            </g>
+            {framed && <rect x={x} y={y} width={w} height={h} rx={Math.min(w, h) * 0.04} fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="3" />}
+          </>
+        ) : (
+          <g>
+            <rect x={x} y={y} width={w} height={h} rx={w * 0.05} fill="#000" fillOpacity=".35" stroke={BRAND.paper} strokeOpacity=".4" strokeWidth="3" strokeDasharray="12 10" />
+            <text x={cx} y={cy} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={Math.max(18, w * 0.07)} fill={BRAND.paper} fillOpacity=".75">{label ?? "Sin foto"}</text>
+          </g>
+        )}
+      </g>
+    </g>
+  );
+}
+/** Caja que ocupa una cápsula dentro de un recuadro (para ubicar textos debajo). */
+function capsuleBox(photo: PhotoInfo | undefined, maxH: number, maxW: number) {
+  const ratio = photo ? photo.width / photo.height : 1 / 1.69;
+  let h = maxH, w = h * ratio;
+  if (w > maxW) { w = maxW; h = w / ratio; }
+  return { w, h };
+}
+
+/** Precio grande (lima) con la segunda moneda chica. */
+function Price({ id, x, y, item, mode, priceText, scale = 1, align = "middle", size = 120, m }: { id: string; x: number; y: number; item: StoryItem; mode: CampaignSettings["priceMode"]; priceText?: string; scale?: number; align?: "middle" | "start" | "end"; size?: number; m: Measure }) {
+  const lines = priceLines(item, mode, priceText);
+  if (!lines.main) return null;
+  const fs = size * scale;
+  const mainW = m(lines.main, "anton", fs);
+  const sec = lines.secondary;
+  const secFs = Math.max(26, fs * 0.3);
+  const secW = sec ? m(sec, "figtree", secFs, 700) : 0;
+  const gap = sec ? 20 : 0;
+  const total = mainW + gap + secW;
+  const left = align === "middle" ? x - total / 2 : align === "end" ? x - total : x;
+  return (
+    <g filter={`url(#${id}-tshadow)`}>
+      <text x={left} y={y} fontFamily={ANTON} fontSize={fs} fill={BRAND.lime} letterSpacing="1">{lines.main}</text>
+      {sec && <text x={left + mainW + gap} y={y - fs * 0.08} fontFamily={FIG} fontWeight={700} fontSize={secFs} fill={BRAND.paper}>{sec}</text>}
+    </g>
+  );
+}
+
+/** Pie con la web y el usuario de Instagram (configurable; vacío = no se muestra). */
+function Footer({ y, settings, o, m, cta }: { y: number; settings: CampaignSettings; o: StoryDesign["overrides"]; m: Measure; cta?: string }) {
+  const web = o.showWeb === false ? "" : settings.web;
+  const ig = o.showInstagram === false || !settings.instagram ? "" : `@${settings.instagram.replace(/^@/, "")}`;
+  const text = cta ?? (web ? `Disponible en ${web}` : "");
+  return (
+    <g>
+      {text && <text x={540} y={y} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={fit(m, text, "figtree", 36, 940, 22, 700)} fill={BRAND.paper}>{text}</text>}
+      {ig && <text x={540} y={y + 44} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={28} fill={BRAND.gold} letterSpacing="1">{ig}</text>}
+    </g>
+  );
+}
+
+/** Espacio libre para un sticker real de Instagram: solo una guía punteada en la vista previa (no se exporta ni simula funcionar). */
+function StickerSlot({ x, y, w, h, label, guides }: { x: number; y: number; w: number; h: number; label: string; guides?: boolean }) {
+  if (!guides) return null;
+  return (
+    <g data-guia="sticker">
+      <rect x={x} y={y} width={w} height={h} rx={26} fill="#fff" fillOpacity=".06" stroke="#fff" strokeOpacity=".7" strokeWidth="3" strokeDasharray="14 12" />
+      <text x={x + w / 2} y={y + h / 2 + 10} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={26} fill="#fff" fillOpacity=".8">{label}</text>
+    </g>
+  );
+}
+
+function SafeGuides({ guides }: { guides?: boolean }) {
+  if (!guides) return null;
+  return (
+    <g data-guia="zonas" pointerEvents="none">
+      <rect x="0" y="0" width={W} height={SAFE_TOP} fill="#ff3b3b" fillOpacity=".08" />
+      <rect x="0" y={SAFE_BOTTOM} width={W} height={H - SAFE_BOTTOM} fill="#ff3b3b" fillOpacity=".08" />
+      <line x1="0" x2={W} y1={SAFE_TOP} y2={SAFE_TOP} stroke="#ff3b3b" strokeOpacity=".6" strokeDasharray="10 8" strokeWidth="2" />
+      <line x1="0" x2={W} y1={SAFE_BOTTOM} y2={SAFE_BOTTOM} stroke="#ff3b3b" strokeOpacity=".6" strokeDasharray="10 8" strokeWidth="2" />
+    </g>
+  );
+}
+
+/** Marca de agua de borrador (foto no autorizada). Se incorpora al PNG. */
+function DraftMark() {
+  const line = "BORRADOR – FOTO NO AUTORIZADA";
+  return (
+    <g pointerEvents="none" data-marca="borrador">
+      <g transform="rotate(-30 540 960)">
+        {[-520, -130, 260, 650, 1040, 1430, 1820, 2210].map((y, i) => (
+          <text key={i} x={540} y={y} textAnchor="middle" fontFamily={FIG} fontWeight={900} fontSize={64} fill="#fff" fillOpacity=".2" stroke="#000" strokeOpacity=".16" strokeWidth="2" letterSpacing="4">{`${line}   ${line}`}</text>
+        ))}
+      </g>
+      <rect x="0" y="1858" width={W} height="62" fill={"#b8321c"} />
+      <text x="540" y="1900" textAnchor="middle" fontFamily={FIG} fontWeight={800} fontSize={28} fill="#fff" letterSpacing="3">{line} · NO PUBLICAR</text>
+    </g>
+  );
+}
+
+/** Sello de estado (VENDIDO / RESERVADO / AGOTADO) sobre la parte baja de la cápsula: nunca sobre la etiqueta de la calificación. */
+function Stamp({ cx, cy, kind }: { cx: number; cy: number; kind: "vendido" | "reservado" | "agotado" }) {
+  const color = kind === "reservado" ? BRAND.gold : "#d23a22";
+  const text = up(kind);
+  return (
+    <g transform={`rotate(-13 ${cx} ${cy})`}>
+      <rect x={cx - 330} y={cy - 92} width="660" height="184" rx="18" fill="#0a0a0a" fillOpacity=".55" stroke={color} strokeWidth="12" />
+      <rect x={cx - 310} y={cy - 72} width="620" height="144" rx="10" fill="none" stroke={color} strokeWidth="4" />
+      <text x={cx} y={cy + 48} textAnchor="middle" fontFamily={ANTON} fontSize="138" fill={color} letterSpacing="10">{text}</text>
+    </g>
+  );
+}
+
+/* -------------------------------------------------------------------- plantillas -------------------------------------------------------------------- */
+
+type Ctx = StoryRenderProps & { m: Measure; id: string; o: StoryDesign["overrides"] };
+
+const show = (o: StoryDesign["overrides"], key: keyof StoryDesign["overrides"], def = true) => (o[key] === undefined ? def : Boolean(o[key]));
+
+function TopBrand({ o, y = 262 }: { o: StoryDesign["overrides"]; y?: number }) {
+  return show(o, "showLogo") ? <Logo x={540} y={y} size={58} /> : null;
+}
+
+function Premium(c: Ctx) {
+  const item = c.items[0];
+  const photo = item ? c.photos[item.key] : undefined;
+  const o = c.o;
+  const name = o.title || displayName(item);
+  const t = titleLayout(c.m, name, 170, 960, 1);
+  const eyebrow = o.eyebrow ?? (item?.status === "proximamente" ? "PRÓXIMAMENTE" : "NUEVO INGRESO");
+  const scale = o.cardScale ?? 1;
+  const capH = 820 * scale;
+  const capCy = 990 + (o.cardY ?? 0);
+  const setLine = [show(o, "showSet") ? item?.setName : null, show(o, "showLanguage") ? item?.language : null].filter(Boolean).join(" · ");
+  const hasPrice = show(o, "showPrice", c.design.template !== "estado") && item && priceLines(item, c.settings.priceMode, o.priceText).main;
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540 + (o.cardX ?? 0), y: capCy }} />
+      <TopBrand o={o} />
+      <Pill x={540} y={346} text={eyebrow} m={c.m} size={28} />
+      <text x={540} y={430 + t.size * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} filter={`url(#${c.id}-tshadow)`} letterSpacing="2">{t.lines[0]}</text>
+      {item && <Capsule id={c.id} photo={photo} cx={540 + (o.cardX ?? 0)} cy={capCy} maxH={capH} maxW={640 * scale} tilt={o.cardTilt ?? 0} shadow={o.shadow ?? 1} />}
+      {item && c.design.template === "estado" && o.stamp && <Stamp cx={540 + (o.cardX ?? 0)} cy={capCy + capH * 0.18} kind={o.stamp} />}
+      {item && <Chips id={c.id} cx={540} y={1418} item={item} show={{ grade: show(o, "showGrade"), rarity: true, language: false }} m={c.m} size={32} />}
+      {hasPrice ? <Price id={c.id} x={540} y={1588} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={112} m={c.m} /> : setLine ? <text x={540} y={1560} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={34} fill={BRAND.paper} fillOpacity=".85">{setLine}</text> : null}
+      {hasPrice && setLine && <text x={540} y={1622} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={26} fill={BRAND.paper} fillOpacity=".7">{setLine}</text>}
+      {c.design.template === "estado" && show(o, "followLine", true)
+        ? <Footer y={1680} settings={c.settings} o={o} m={c.m} cta={o.cta ?? "Seguinos para enterarte de los próximos ingresos"} />
+        : <Footer y={1680} settings={c.settings} o={o} m={c.m} cta={o.cta} />}
+    </g>
+  );
+}
+
+function Personaje(c: Ctx) {
+  const item = c.items[0];
+  const photo = item ? c.photos[item.key] : undefined;
+  const o = c.o;
+  const ghost = displayName(item);
+  const scale = o.cardScale ?? 1;
+  const capH = 900 * scale;
+  const cx = 540 + (o.cardX ?? 0), cy = 930 + (o.cardY ?? 0);
+  const name = o.title || ghost;
+  const nameSize = fit(c.m, name, "anton", 150, 940, 60);
+  const ghostSize = fit(c.m, ghost, "anton", 420, 1500, 160);
+  const box = capsuleBox(photo, capH, 680 * scale);
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: cx, y: cy }} ghost={ghost} ghostSize={ghostSize} ambient={photo} flip />
+      {/* Luz lateral detrás de la cápsula (no la cubre). */}
+      <polygon points={`${cx - box.w * 1.1},${cy - box.h * 0.75} ${cx - box.w * 0.2},${cy - box.h * 0.75} ${cx + box.w * 0.35},${cy + box.h * 0.75} ${cx - box.w * 0.55},${cy + box.h * 0.75}`} fill={`url(#${c.id}-side)`} opacity=".8" />
+      <TopBrand o={o} />
+      {item && <Capsule id={c.id} photo={photo} cx={cx} cy={cy} maxH={capH} maxW={680 * scale} tilt={o.cardTilt ?? 5} shadow={o.shadow ?? 1} />}
+      <Pill x={540} y={1400} text={o.eyebrow ?? (item?.status === "proximamente" ? "PRÓXIMAMENTE" : "PERSONAJE DESTACADO")} m={c.m} size={26} />
+      <text x={540} y={1470 + nameSize * 0.82} textAnchor="middle" fontFamily={ANTON} fontSize={nameSize} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{name}</text>
+      {item && <Chips id={c.id} cx={540} y={1490 + nameSize * 0.86} item={item} show={{ grade: show(o, "showGrade"), rarity: true, language: false }} m={c.m} size={26} />}
+      {item && show(o, "showPrice") && <Price id={c.id} x={1010} y={326} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={84} align="end" m={c.m} />}
+      <Footer y={1690} settings={c.settings} o={o} m={c.m} cta={o.cta} />
+    </g>
+  );
+}
+
+/** Ficha chica (catálogo, precio accesible, encuestas): cápsula + nombre + calificación + precio, sin huecos. */
+function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, number, tilt = 0 }: { c: Ctx; item: StoryItem; cx: number; top: number; capH: number; capW: number; nameSize?: number; showPrice?: boolean; number?: number; tilt?: number }) {
+  const photo = c.photos[item.key];
+  const box = capsuleBox(photo, capH, capW);
+  const capBottom = top + capH / 2 + box.h / 2;
+  const name = displayName(item);
+  const ns = fit(c.m, name, "anton", nameSize, capW + 60, 24);
+  const price = showPrice ? priceLines(item, c.settings.priceMode).main : null;
+  const grade = show(c.o, "showGrade") ? item.gradeLabel : null;
+  return (
+    <g>
+      <Capsule id={c.id} photo={photo} cx={cx} cy={top + capH / 2} maxH={capH} maxW={capW} tilt={tilt} shadow={c.o.shadow ?? 1} />
+      {number !== undefined && (
+        <g>
+          <circle cx={cx - box.w / 2 + 6} cy={top + capH / 2 - box.h / 2 + 6} r="44" fill={BRAND.lime} stroke={BRAND.ink} strokeWidth="5" />
+          <text x={cx - box.w / 2 + 6} y={top + capH / 2 - box.h / 2 + 26} textAnchor="middle" fontFamily={ANTON} fontSize="58" fill={BRAND.ink}>{number}</text>
+        </g>
+      )}
+      {(item.status === "reservado" || item.status === "vendido" || item.status === "agotado") && (
+        <Pill x={cx} y={capBottom - 70} text={up(item.status)} m={c.m} size={22} fill={item.status === "reservado" ? BRAND.gold : "#d23a22"} color={item.status === "reservado" ? BRAND.ink : "#fff"} />
+      )}
+      <text x={cx} y={capBottom + 22 + ns * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={ns} fill={BRAND.paper} letterSpacing="1">{name}</text>
+      {(grade || price) && (() => {
+        const gw = grade ? c.m(up(grade), "anton", 34) + 24 : 0;
+        const pw = price ? c.m(price, "anton", 46) : 0;
+        const gap = grade && price ? 16 : 0;
+        const left = cx - (gw + gap + pw) / 2;
+        const y = capBottom + 40 + ns * 0.86;
+        return (
+          <g>
+            {grade && <rect x={left} y={y} width={gw} height={46} rx={6} fill={`url(#${c.id}-gold)`} />}
+            {grade && <text x={left + gw / 2} y={y + 37} textAnchor="middle" fontFamily={ANTON} fontSize={34} fill={BRAND.ink}>{up(grade)}</text>}
+            {price && <text x={left + gw + gap} y={y + 41} fontFamily={ANTON} fontSize={46} fill={BRAND.lime}>{price}</text>}
+          </g>
+        );
+      })()}
+    </g>
+  );
+}
+
+function Catalogo(c: Ctx) {
+  const n = c.items.length;
+  const o = c.o;
+  const title = o.title ?? "SINGLES DISPONIBLES";
+  const t = titleLayout(c.m, title, 124, 960, 1);
+  const cta = o.cta ?? (c.settings.web ? `Comprá directamente en ${c.settings.web}` : "Escribinos por privado");
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: 1000 }} />
+      <TopBrand o={o} />
+      <text x={540} y={352 + t.size * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{t.lines[0]}</text>
+      {o.subtitle && <text x={540} y={520} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={32} fill={BRAND.gold}>{o.subtitle}</text>}
+      {n >= 4 && c.items.slice(0, 4).map((it, i) => (
+        <Cell key={it.key} c={c} item={it} cx={i % 2 ? 790 : 290} top={i < 2 ? 520 : 1050} capH={400} capW={300} nameSize={46} />
+      ))}
+      {n === 3 && c.items.map((it, i) => (
+        <Cell key={it.key} c={c} item={it} cx={[190, 540, 890][i]} top={i === 1 ? 560 : 660} capH={600} capW={330} nameSize={46} />
+      ))}
+      {n === 2 && c.items.map((it, i) => (
+        <Cell key={it.key} c={c} item={it} cx={i ? 800 : 280} top={i ? 620 : 560} capH={760} capW={460} nameSize={60} />
+      ))}
+      {n === 1 && <Cell c={c} item={c.items[0]} cx={540} top={540} capH={860} capW={560} nameSize={84} />}
+      <Footer y={1606} settings={c.settings} o={{ ...o, showInstagram: false }} m={c.m} cta={cta} />
+    </g>
+  );
+}
+
+/** Abanico 3D de 3 a 7 cápsulas: la central adelante y más grande. */
+function Fan({ c, items, cy, baseH }: { c: Ctx; items: StoryItem[]; cy: number; baseH: number }) {
+  const n = items.length;
+  const mid = (n - 1) / 2;
+  const spread = n <= 3 ? 300 : n <= 5 ? 190 : 140;
+  const order = items.map((it, i) => ({ it, i, d: Math.abs(i - mid) })).sort((a, b) => b.d - a.d);
+  return (
+    <g>
+      {order.map(({ it, i, d }) => {
+        const k = 1 - d * (n <= 3 ? 0.12 : 0.08);
+        const off = i - mid;
+        return <Capsule key={it.key} id={c.id} photo={c.photos[it.key]} cx={540 + off * spread} cy={cy + d * d * 14 + d * 20} maxH={baseH * k} maxW={baseH * k * 0.62} tilt={off * (n <= 3 ? 9 : 7)} shadow={c.o.shadow ?? 1} glow={d === 0} />;
+      })}
+    </g>
+  );
+}
+
+function subtitleFor(items: StoryItem[]) {
+  if (items.length && items.every((i) => i.gradeLabel)) return "Cartas Pokémon gradeadas";
+  if (items.length && items.every((i) => i.source !== "producto")) return "Singles Pokémon";
+  return "Productos Pokémon seleccionados";
+}
+
+function Nuevos(c: Ctx) {
+  const o = c.o;
+  const soon = o.variant === "proximamente";
+  const title = o.title ?? (soon ? "PRÓXIMAMENTE" : "NUEVOS INGRESOS");
+  const t = titleLayout(c.m, title, 170, 980, 1);
+  const sub = o.subtitle ?? (soon ? "Nuevas cartas gradeadas llegan a Vasconcelo." : subtitleFor(c.items));
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: 960 }} />
+      <TopBrand o={o} />
+      <text x={540} y={340 + t.size * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={soon ? BRAND.gold : BRAND.paper} letterSpacing="3" filter={`url(#${c.id}-tshadow)`}>{t.lines[0]}</text>
+      <text x={540} y={352 + t.size * 0.86 + 66} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={fit(c.m, sub, "figtree", 44, 960, 26, 700)} fill={BRAND.lime}>{sub}</text>
+      <Fan c={c} items={c.items.slice(0, 7)} cy={1000} baseH={c.items.length <= 3 ? 720 : 640} />
+      {soon && <Pill x={540} y={1360} text="EN CAMINO" m={c.m} size={30} fill={BRAND.gold} />}
+      {!soon && <text x={540} y={1440} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={38} fill={BRAND.paper}>{o.cta ?? "Seleccionadas para tu colección."}</text>}
+      <Pill x={540} y={1500} text={soon ? "MIRÁ LAS PRÓXIMAS HISTORIAS →" : "MIRÁ LAS PRÓXIMAS HISTORIAS →"} m={c.m} size={30} fill={BRAND.lime} />
+    </g>
+  );
+}
+
+function Accesible(c: Ctx) {
+  const o = c.o;
+  const from = fromPriceText(c.items, c.settings.priceMode);
+  const kind = c.items.every((i) => i.gradeLabel) ? "GRADEADAS" : "SINGLES";
+  const title = o.title ?? (from ? `${kind} DESDE ${from}` : "EMPEZÁ TU COLECCIÓN");
+  const t = titleLayout(c.m, title, 150, 980, 2);
+  const sub = o.subtitle ?? "Singles para todos los presupuestos";
+  const n = c.items.length;
+  const top = 360 + t.lines.length * t.size * 0.95 + 70;
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: 1050 }} />
+      <TopBrand o={o} />
+      {t.lines.map((l, i) => <text key={i} x={540} y={350 + (i + 1) * t.size * 0.92} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={i === t.lines.length - 1 && from ? BRAND.lime : BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{l}</text>)}
+      <text x={540} y={top - 10} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={fit(c.m, sub, "figtree", 40, 940, 24, 700)} fill={BRAND.gold}>{sub}</text>
+      {n >= 4 && (() => { const capH = Math.min(380, (1450 - top - 300) / 2); return c.items.slice(0, 4).map((it, i) => <Cell key={it.key} c={c} item={it} cx={i % 2 ? 790 : 290} top={top + 10 + (i < 2 ? 0 : capH + 160)} capH={capH} capW={280} nameSize={40} />); })()}
+      {n === 3 && c.items.map((it, i) => <Cell key={it.key} c={c} item={it} cx={[190, 540, 890][i]} top={top + (i === 1 ? 20 : 80)} capH={Math.min(620, 1440 - top - 80)} capW={320} nameSize={44} />)}
+      {n === 2 && c.items.map((it, i) => <Cell key={it.key} c={c} item={it} cx={i ? 790 : 290} top={top + 30} capH={Math.min(720, 1420 - top)} capW={440} nameSize={54} />)}
+      {n === 1 && <Cell c={c} item={c.items[0]} cx={540} top={top + 20} capH={Math.min(820, 1400 - top)} capW={520} nameSize={70} />}
+      <Footer y={1606} settings={c.settings} o={{ ...o, showInstagram: false }} m={c.m} cta={o.cta ?? (c.settings.web ? `Elegí la tuya en ${c.settings.web}` : undefined)} />
+    </g>
+  );
+}
+
+function Encuesta(c: Ctx) {
+  const o = c.o;
+  const [a, b] = c.items;
+  const title = o.title ?? (a && b ? `${displayName(a)} VS ${displayName(b)}` : "¿CUÁL ELEGÍS?");
+  const t = titleLayout(c.m, title, 130, 980, 2);
+  const top = 400 + t.lines.length * t.size * 0.92;
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: 960 }} />
+      <TopBrand o={o} />
+      <Pill x={540} y={340} text={o.eyebrow ?? "¿CUÁL ELEGÍS?"} m={c.m} size={28} />
+      {t.lines.map((l, i) => <text key={i} x={540} y={400 + (i + 1) * t.size * 0.9} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{l}</text>)}
+      {a && <Capsule id={c.id} photo={c.photos[a.key]} cx={285} cy={top + 400} maxH={720} maxW={440} tilt={5} shadow={o.shadow ?? 1} />}
+      {b && <Capsule id={c.id} photo={c.photos[b.key]} cx={795} cy={top + 400} maxH={720} maxW={440} tilt={-5} shadow={o.shadow ?? 1} />}
+      <g filter={`url(#${c.id}-tshadow)`}>
+        <polygon points={`540,${top + 250} 600,${top + 380} 565,${top + 380} 610,${top + 540} 480,${top + 360} 520,${top + 360} 470,${top + 250}`} fill={BRAND.gold} opacity=".9" />
+        <text x={540} y={top + 450} textAnchor="middle" fontFamily={ANTON} fontSize={150} fill={BRAND.lime} stroke={BRAND.ink} strokeWidth="8" paintOrder="stroke">VS</text>
+      </g>
+      {show(o, "showGrade") && a?.gradeLabel && <Pill x={285} y={top + 790} text={up(a.gradeLabel)} m={c.m} size={24} fill={BRAND.gold} />}
+      {show(o, "showGrade") && b?.gradeLabel && <Pill x={795} y={top + 790} text={up(b.gradeLabel)} m={c.m} size={24} fill={BRAND.gold} />}
+      <StickerSlot x={230} y={1380} w={620} h={220} label="Espacio para la encuesta de Instagram" guides={c.guides} />
+    </g>
+  );
+}
+
+function Adivina(c: Ctx, reveal: boolean) {
+  const o = c.o;
+  const item = c.items[0];
+  const photo = item ? c.photos[item.key] : undefined;
+  const title = o.title ?? (reveal ? "¿ACERTASTE?" : "¿CUÁNTO CREÉS QUE VALE?");
+  const t = titleLayout(c.m, title, 140, 980, 2);
+  const capTop = 360 + t.lines.length * t.size * 0.92 + 30;
+  const capH = Math.min(reveal ? 760 : 820, 1330 - capTop);
+  const lines = item ? priceLines(item, c.settings.priceMode === "ninguno" ? "usd" : c.settings.priceMode, o.priceText) : null;
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: capTop + capH / 2 }} ghost={reveal ? undefined : "?"} ghostSize={900} />
+      <TopBrand o={o} />
+      {t.lines.map((l, i) => <text key={i} x={540} y={350 + (i + 1) * t.size * 0.9} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={i === t.lines.length - 1 ? BRAND.lime : BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{l}</text>)}
+      {item && <Capsule id={c.id} photo={photo} cx={540} cy={capTop + capH / 2} maxH={capH} maxW={560} tilt={o.cardTilt ?? 0} shadow={o.shadow ?? 1} />}
+      {item && <text x={540} y={capTop + capH + 70} textAnchor="middle" fontFamily={ANTON} fontSize={fit(c.m, `${displayName(item)}${item.gradeLabel ? ` · ${up(item.gradeLabel)}` : ""}`, "anton", 64, 940)} fill={BRAND.paper} letterSpacing="1">{`${displayName(item)}${item.gradeLabel && show(o, "showGrade") ? ` · ${up(item.gradeLabel)}` : ""}`}</text>}
+      {!reveal && <StickerSlot x={250} y={1420} w={580} h={190} label="Espacio para el sticker de pregunta" guides={c.guides} />}
+      {reveal && (
+        <g transform={`rotate(-4 540 1480)`}>
+          <rect x={240} y={1410} width={600} height={170} rx={20} fill={`url(#${c.id}-lime)`} stroke={BRAND.ink} strokeWidth="6" />
+          <text x={540} y={1530} textAnchor="middle" fontFamily={ANTON} fontSize={lines?.main ? fit(c.m, lines.main, "anton", 120, 540) : 60} fill={BRAND.ink}>{lines?.main ?? "PRECIO A CONFIRMAR"}</text>
+        </g>
+      )}
+      {reveal && <Footer y={1680} settings={c.settings} o={o} m={c.m} cta={o.cta} />}
+    </g>
+  );
+}
+
+function Multi(c: Ctx, kind: "traigamos" | "elegi") {
+  const o = c.o;
+  const title = o.title ?? (kind === "traigamos" ? "¿CUÁL TE GUSTARÍA QUE TRAIGAMOS?" : "ELEGÍ UNA PARA TU COLECCIÓN");
+  const t = titleLayout(c.m, title, 124, 980, 2);
+  const top = 350 + t.lines.length * t.size * 0.92 + 50;
+  const n = c.items.length;
+  const priced = kind === "elegi";
+  const bottom = 1330;
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: (top + bottom) / 2 }} />
+      <TopBrand o={o} />
+      {t.lines.map((l, i) => <text key={i} x={540} y={350 + (i + 1) * t.size * 0.9} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={i === t.lines.length - 1 ? BRAND.lime : BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{l}</text>)}
+      {n >= 4 && c.items.slice(0, 4).map((it, i) => <Cell key={it.key} c={c} item={it} cx={[150, 400, 680, 930][i]} top={top + (i % 2 ? 40 : 0)} capH={Math.min(470, bottom - top - 160)} capW={235} nameSize={34} showPrice={priced} number={kind === "traigamos" ? i + 1 : undefined} />)}
+      {n === 3 && c.items.map((it, i) => <Cell key={it.key} c={c} item={it} cx={[190, 540, 890][i]} top={top + (i === 1 ? 0 : 40)} capH={Math.min(560, bottom - top - 150)} capW={320} nameSize={42} showPrice={priced} number={kind === "traigamos" ? i + 1 : undefined} />)}
+      {n <= 2 && c.items.map((it, i) => <Cell key={it.key} c={c} item={it} cx={n === 1 ? 540 : i ? 790 : 290} top={top} capH={Math.min(660, bottom - top - 150)} capW={440} nameSize={52} showPrice={priced} number={kind === "traigamos" ? i + 1 : undefined} />)}
+      <StickerSlot x={230} y={1400} w={620} h={210} label="Espacio para la encuesta de Instagram" guides={c.guides} />
+    </g>
+  );
+}
+
+function Cierre(c: Ctx) {
+  const o = c.o;
+  const title = o.title ?? "¿CUÁL SUMARÍAS A TU COLECCIÓN?";
+  const t = titleLayout(c.m, title, 128, 980, 2);
+  const has = c.items.length > 0;
+  const titleTop = has ? 900 : 560;
+  const web = up(c.settings.web || "");
+  return (
+    <g>
+      <Backdrop p={c.palette} id={c.id} focus={{ x: 540, y: has ? 620 : 900 }} />
+      <TopBrand o={o} />
+      {has && <Fan c={c} items={c.items.slice(0, 3)} cy={620} baseH={480} />}
+      {t.lines.map((l, i) => <text key={i} x={540} y={titleTop + (i + 1) * t.size * 0.9} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{l}</text>)}
+      <text x={540} y={titleTop + t.lines.length * t.size * 0.9 + 70} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={36} fill={BRAND.paper} fillOpacity=".9">{o.subtitle ?? "Encontrá todos los singles disponibles en nuestra tienda."}</text>
+      {web && <text x={540} y={titleTop + t.lines.length * t.size * 0.9 + 190} textAnchor="middle" fontFamily={ANTON} fontSize={fit(c.m, web, "anton", 120, 940)} fill={BRAND.lime} letterSpacing="3" filter={`url(#${c.id}-tshadow)`}>{web}</text>}
+      <text x={540} y={titleTop + t.lines.length * t.size * 0.9 + 255} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={34} fill={BRAND.gold}>{o.cta ?? "O escribinos por privado."}</text>
+      {show(o, "showInstagram") && c.settings.instagram && <text x={540} y={titleTop + t.lines.length * t.size * 0.9 + 305} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={28} fill={BRAND.paper} fillOpacity=".8">{`@${c.settings.instagram.replace(/^@/, "")}`}</text>}
+      <StickerSlot x={290} y={1460} w={500} h={140} label="Espacio para el sticker de enlace" guides={c.guides} />
+    </g>
+  );
+}
+
+const RENDER: Record<StoryDesign["template"], (c: Ctx) => ReactNode> = {
+  premium: Premium, estado: Premium, personaje: Personaje, catalogo: Catalogo, nuevos: Nuevos, accesible: Accesible, encuesta: Encuesta,
+  adivina: (c) => Adivina(c, false), revela: (c) => Adivina(c, true), traigamos: (c) => Multi(c, "traigamos"), elegi: (c) => Multi(c, "elegi"), cierre: Cierre,
+};
+
+/** La historia completa (SVG 1080 × 1920). */
+export function StorySvg(props: StoryRenderProps & { className?: string; title?: string; exportUid?: string }) {
+  const m = props.measure ?? estimate;
+  const id = props.idPrefix;
+  const ctx: Ctx = { ...props, m, id, o: props.design.overrides };
+  const body = RENDER[props.design.template](ctx);
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" xmlnsXlink="http://www.w3.org/1999/xlink" width={W} height={H} viewBox={`0 0 ${W} ${H}`} className={props.className} role="img" aria-label={props.title ?? "Historia de Instagram"} data-historia={props.design.uid} data-export={props.exportUid}>
+      <Defs p={props.palette} id={id} fonts={props.fonts} />
+      {body}
+      {props.draft && <DraftMark />}
+      <SafeGuides guides={props.guides} />
+    </svg>
+  );
+}
