@@ -132,3 +132,14 @@ Cuatro fotos de proveedor de singles de producción (Jirachi ex, N's Reshiram, M
 - 4 de 4 cápsulas encontradas, derechas (giro 0) y con la etiqueta completa. Tardó entre 1,9 y 3,8 s por foto.
 - Consumo: 13.940 tokens de entrada y 318 de salida, unos USD 0,0016 en total (menos de medio centavo por foto).
 - Límite: en 2 de las 4 fotos (Reshiram y Maushold) el borde inferior del plástico quedó apenas recortado. Se corrige con el recorte manual antes de aplicar.
+
+## Giro de 90° y ajuste fino (17/12/2026)
+
+Pedido del dueño: poder rotar las imágenes para que queden perfectas.
+
+- En el editor de recorte (singles e historias): botones «↺ 90°» y «↻ 90°» para fotos de costado o al revés. La foto se muestra ya girada mientras se marca el recuadro.
+- «Enderezar» de a 0,1° (barra de −20° a 20°), botones «−0,1°», «+0,1°» y «0°». La cuadrícula del recuadro sirve de guía.
+- En la ficha del single, los botones rápidos ahora giran 90° (antes giraban 1°, con un tope de 20°).
+- Se guarda un solo giro entre −180° y 180°. El recuadro sigue en coordenadas de la foto original, y la versión de la tienda primero gira las vueltas de 90° sin pérdida y después el ajuste fino. Sin migración (la columna `rotation` ya era decimal).
+- El recuadro de la IA lleva un margen de 2,5 % hacia cada lado, para no cortar el borde de la cápsula (ver la prueba real de arriba).
+- Pruebas: `tests/recorte-giro.test.ts` (conversión del recuadro, normalización y versión de la tienda girada 90°) y `tests/recorte.test.ts`. Vista local en escritorio y celular: capturas en `.local/giro-shots/` (privadas).

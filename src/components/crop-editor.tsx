@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { boxToOriginal, boxToView, FINE_LIMIT, joinRotation, splitRotation } from "@/lib/crop-geometry";
 
 /**
  * Recorte MANUAL de una foto (singles e historias). Se marca el recuadro arrastrando sobre la foto (moverlo desde adentro, cambiarle el tamaño
- * desde las esquinas o los lados, o dibujar uno nuevo desde afuera), se endereza con el control de giro y se ve el resultado al lado.
+ * desde las esquinas o los lados, o dibujar uno nuevo desde afuera), se gira de a 90° (la foto se muestra ya girada), se endereza de a 0,1° y se
+ * ve el resultado al lado.
  * Con teclado: flechas mueven el recuadro; con Mayús, lo agrandan o achican. Coordenadas en fracciones 0–1 de la foto (las mismas que guarda
  * el servidor). Nada se guarda hasta «Aplicar».
  */
@@ -38,6 +40,21 @@ export function renderCrop(img: HTMLImageElement, box: CropBox, rotation: number
   return canvas;
 }
 
+/** Copia de la foto girada `quarter` vueltas de 90° en sentido horario, para marcar el recuadro sobre la foto derecha. */
+function quarterTurned(img: HTMLImageElement, quarter: number, maxSide = 2400): string {
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = quarter % 2 ? h : w;
+  canvas.height = quarter % 2 ? w : h;
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((quarter * Math.PI) / 2);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  return canvas.toDataURL("image/jpeg", 0.92);
+}
+
 /** Abre una imagen para dibujarla en un canvas (mismo origen o data URI: el canvas no queda «contaminado»). */
 export function loadImageEl(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -66,8 +83,12 @@ export function CropEditor({ src, title, initialCrop, initialRotation = 0, onApp
   onAi?: () => Promise<{ crop: CropBox | null; rotation: number; note?: string | null }>;
   aiLabel?: string;
 }) {
-  const [box, setBox] = useState<CropBox>(initialCrop ? normalize(initialCrop) : FULL);
-  const [rotation, setRotation] = useState(initialRotation);
+  const start = splitRotation(initialRotation);
+  // `box` está en fracciones de la foto como se ve (girada `quarter` vueltas); al aplicar se pasa a la foto original.
+  const [quarter, setQuarter] = useState(start.quarter);
+  const [fine, setFine] = useState(start.fine);
+  const [box, setBox] = useState<CropBox>(initialCrop ? normalize(boxToView(initialCrop, start.quarter)) : FULL);
+  const [viewSrc, setViewSrc] = useState<string | null>(start.quarter ? null : src);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -86,10 +107,27 @@ export function CropEditor({ src, title, initialCrop, initialRotation = 0, onApp
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; prev?.focus?.(); };
   }, [onCancel]);
 
+  // Vueltas de 90°: se muestra una copia girada de la foto (la original no cambia).
+  useEffect(() => {
+    if (!quarter) return;
+    let alive = true;
+    loadImageEl(src).then((img) => { if (alive) setViewSrc(quarterTurned(img, quarter)); }).catch(() => { if (alive) setNote("No se pudo girar la vista de la foto."); });
+    return () => { alive = false; };
+  }, [src, quarter]);
+
   useEffect(() => {
     if (!loaded || !imgRef.current || !previewRef.current) return;
-    renderCrop(imgRef.current, box, rotation, 320, previewRef.current);
-  }, [box, rotation, loaded]);
+    renderCrop(imgRef.current, box, fine, 320, previewRef.current);
+  }, [box, fine, loaded, viewSrc]);
+
+  const turn = (dir: 1 | -1) => {
+    const next = (quarter + dir + 4) % 4;
+    setBox((b) => normalize(boxToView(boxToOriginal(b, quarter), next)));
+    setLoaded(false);
+    setViewSrc(next ? null : src);
+    setQuarter(next);
+  };
+  const nudge = (d: number) => setFine((f) => Math.round(Math.min(45, Math.max(-45, f + d)) * 10) / 10);
 
   const point = (e: { clientX: number; clientY: number }) => {
     const r = imgRef.current!.getBoundingClientRect();
@@ -140,13 +178,13 @@ export function CropEditor({ src, title, initialCrop, initialRotation = 0, onApp
     setBusy(true); setNote(null);
     try {
       const r = await onAi();
-      if (r.crop) { setBox(normalize(r.crop)); setRotation(r.rotation); setNote(r.note ? `IA: ${r.note}` : "La IA marcó el recuadro: ajustalo si hace falta y apretá «Aplicar»."); }
+      if (r.crop) { setBox(normalize(boxToView(r.crop, quarter))); setFine(r.rotation); setNote(r.note ? `IA: ${r.note}` : "La IA marcó el recuadro: ajustalo si hace falta y apretá «Aplicar»."); }
       else setNote(r.note ?? "La IA no encontró el producto: marcá el recuadro a mano.");
     } catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
   };
   const apply = async () => {
     setBusy(true);
-    try { await onApply(box.w >= 0.999 && box.h >= 0.999 ? null : normalize(box), Math.round(rotation * 10) / 10); } finally { setBusy(false); }
+    try { await onApply(box.w >= 0.999 && box.h >= 0.999 ? null : normalize(boxToOriginal(normalize(box), quarter)), joinRotation(quarter, fine)); } finally { setBusy(false); }
   };
 
   const pct = (n: number) => `${n * 100}%`;
@@ -168,7 +206,7 @@ export function CropEditor({ src, title, initialCrop, initialRotation = 0, onApp
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="recorte-titulo" className="text-lg font-semibold">{title}</h2>
-            <p className="text-xs text-ink/70">Arrastrá el recuadro o sus bordes; desde afuera dibujás uno nuevo. Flechas: mover · Mayús + flechas: tamaño.</p>
+            <p className="text-xs text-ink/70">Arrastrá el recuadro o sus bordes; desde afuera dibujás uno nuevo. Flechas: mover · Mayús + flechas: tamaño. Usá la cuadrícula del recuadro para enderezar.</p>
           </div>
           <button type="button" onClick={onCancel} className="min-h-10 rounded-lg px-3 text-xl leading-none" aria-label="Cerrar sin guardar">×</button>
         </div>
@@ -176,7 +214,8 @@ export function CropEditor({ src, title, initialCrop, initialRotation = 0, onApp
           <div className="flex min-w-0 select-none overflow-hidden items-center justify-center rounded-lg bg-[repeating-conic-gradient(#e7e3da_0_25%,#f6f3ec_0_50%)] bg-[length:20px_20px] p-3">
             <div className="relative inline-block min-w-0 touch-none" data-handle="new" onPointerDown={onDown}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img ref={imgRef} src={src} alt="Foto a recortar" draggable={false} onLoad={() => setLoaded(true)} className="block max-h-[43dvh] max-w-full md:max-h-[58dvh]" />
+              {viewSrc ? <img ref={imgRef} src={viewSrc} alt="Foto a recortar" draggable={false} onLoad={() => setLoaded(true)} className="block max-h-[43dvh] max-w-full md:max-h-[58dvh]" />
+                : <p className="p-8 text-sm" role="status">Girando la foto…</p>}
               {loaded && (
                 <div tabIndex={0} role="group" aria-label="Recuadro de recorte" onKeyDown={onBoxKey} data-handle="move" onPointerDown={onDown} data-testid="recorte-recuadro"
                   className="absolute cursor-move border-2 border-gold outline-none focus-visible:ring-4 focus-visible:ring-gold"
@@ -192,20 +231,26 @@ export function CropEditor({ src, title, initialCrop, initialRotation = 0, onApp
             </div>
           </div>
           <div className="grid grid-cols-[30%_1fr] items-center gap-2 md:block md:space-y-3">
-            <div className="row-span-3">
+            <div className="row-span-3 self-start">
               <p className="text-xs font-semibold">Resultado</p>
               <div className="mt-1 flex min-h-24 items-center md:min-h-40 justify-center rounded-lg bg-[repeating-conic-gradient(#e7e3da_0_25%,#f6f3ec_0_50%)] bg-[length:16px_16px] p-2">
                 <canvas ref={previewRef} className="max-h-32 max-w-full md:max-h-72" aria-label="Vista previa del recorte" />
               </div>
             </div>
-            <label className="block text-sm">Enderezar: <span className="tabular-nums">{rotation.toFixed(1)}°</span>
-              <input type="range" min={-20} max={20} step={0.5} value={rotation} onChange={(e) => setRotation(Number(e.target.value))} className="mt-1 w-full accent-emerald" aria-label="Giro en grados" />
+            <div className="flex flex-wrap gap-2 text-sm" role="group" aria-label="Girar de a 90 grados">
+              <button type="button" onClick={() => turn(-1)} disabled={busy} className="min-h-10 flex-1 rounded border border-ink/30 px-2 font-semibold" data-testid="recorte-girar-izq">↺ 90°</button>
+              <button type="button" onClick={() => turn(1)} disabled={busy} className="min-h-10 flex-1 rounded border border-ink/30 px-2 font-semibold" data-testid="recorte-girar-der">↻ 90°</button>
+            </div>
+            <label className="block text-sm">Enderezar: <span className="tabular-nums" data-testid="recorte-fino">{fine.toFixed(1)}°</span>
+              <input type="range" min={-FINE_LIMIT} max={FINE_LIMIT} step={0.1} value={Math.max(-FINE_LIMIT, Math.min(FINE_LIMIT, fine))} onChange={(e) => setFine(Number(e.target.value))} className="mt-1 w-full accent-emerald" aria-label="Enderezar, en grados" />
             </label>
             <div className="flex flex-wrap gap-2 text-sm">
-              <button type="button" onClick={() => setRotation(0)} className="min-h-9 rounded border border-ink/20 px-2">Giro 0°</button>
+              <button type="button" onClick={() => nudge(-0.1)} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 0,1 grados a la izquierda">−0,1°</button>
+              <button type="button" onClick={() => nudge(0.1)} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 0,1 grados a la derecha">+0,1°</button>
+              <button type="button" onClick={() => setFine(0)} className="min-h-9 rounded border border-ink/20 px-2">0°</button>
               <button type="button" onClick={() => setBox(FULL)} className="min-h-9 rounded border border-ink/20 px-2">Foto completa</button>
             </div>
-            {onAi && <button type="button" onClick={ai} disabled={busy || !loaded} className="min-h-11 w-full rounded-lg border border-emerald bg-emerald/10 px-3 font-semibold text-emerald disabled:opacity-50" data-testid="recorte-ia">{busy ? "Procesando…" : aiLabel}</button>}
+            {onAi && <button type="button" onClick={ai} disabled={busy || !loaded} className="col-span-2 min-h-11 w-full rounded-lg border border-emerald bg-emerald/10 px-3 font-semibold text-emerald disabled:opacity-50" data-testid="recorte-ia">{busy ? "Procesando…" : aiLabel}</button>}
             {note && <p className="col-span-2 rounded bg-paper p-2 text-xs" role="status">{note}</p>}
           </div>
         </div>

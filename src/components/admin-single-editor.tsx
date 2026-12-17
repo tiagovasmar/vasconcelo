@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeRotation } from "@/lib/crop-geometry";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -176,8 +177,8 @@ export function AdminSingleEditor(p: {
               <div className="mt-1 flex flex-wrap gap-1">
                 {k > 0 && <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { main: true }, "Ahora es la principal.")} className="min-h-9 rounded border border-ink/20 px-2">Principal</button>}
                 {ph.photoSource !== "foto_propia" && <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { photoSource: "foto_propia" }, "Marcada como foto propia.")} className="min-h-9 rounded border border-ink/20 px-2">Es foto propia</button>}
-                <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { rotation: Math.max(-20, ph.rotation - 1) }, "Girada.")} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 1° a la izquierda">↺</button>
-                <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { rotation: Math.min(20, ph.rotation + 1) }, "Girada.")} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 1° a la derecha">↻</button>
+                <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { rotation: normalizeRotation(ph.rotation - 90) }, "Girada 90° a la izquierda.")} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 90° a la izquierda">↺ 90°</button>
+                <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { rotation: normalizeRotation(ph.rotation + 90) }, "Girada 90° a la derecha.")} className="min-h-9 rounded border border-ink/20 px-2" aria-label="Girar 90° a la derecha">↻ 90°</button>
                 <button type="button" disabled={busy || !p.aiConfigured} onClick={() => autoCrop(ph.id)} className="min-h-9 rounded border border-emerald/50 px-2 font-semibold text-emerald" title={p.aiConfigured ? "La IA marca la cápsula o la carta y se recorta" : "Falta configurar ANTHROPIC_API_KEY"} data-testid="single-recorte-ia">Recortar con IA</button>
                 <button type="button" disabled={busy} onClick={() => setCropping(ph)} className="min-h-9 rounded border border-ink/20 px-2" data-testid="single-recorte-manual">Recortar a mano</button>
                 {ph.crop && <button type="button" disabled={busy} onClick={() => photoPatch(ph.id, { crop: null }, "Se usa la foto completa.")} className="min-h-9 rounded border border-ink/20 px-2">Sin recorte</button>}

@@ -23,7 +23,7 @@ vi.mock("@anthropic-ai/sdk", () => {
 import { aiUsage, singlePhotos } from "@/db/schema";
 import { anthropicCropDetector, detectCrop, localCropDetector, readingToCrop, setCropDetectorForTests, CropError, type CropDetector, type CropReading } from "@/features/ia/recorte";
 import { prepareAiImage } from "@/features/ia/imagenes";
-import { autoCropPhoto, createFromPhoto } from "@/features/singles/servicio";
+import { autoCropPhoto, createFromPhoto, updatePhoto } from "@/features/singles/servicio";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
 /** Recorte inteligente (IA) de fotos de singles e historias: solo marca el recuadro; el recorte lo hace el servidor o el navegador. */
@@ -47,9 +47,10 @@ async function slab(w = 1000, h = 1400) {
 const reading = (o: Partial<CropReading> = {}): CropReading => ({ found: true, subject: "capsula_gradeada", x0: 100, y0: 50, x1: 300, y1: 350, rotation_degrees: 2, note: null, ...o });
 
 describe("recuadro de la IA", () => {
-  it("pasa de píxeles a fracciones, ordena bordes invertidos y descarta recuadros absurdos", () => {
-    expect(readingToCrop(reading(), 400, 400)).toEqual({ x: 0.25, y: 0.125, w: 0.5, h: 0.75 });
-    expect(readingToCrop(reading({ x0: 300, x1: 100 }), 400, 400)).toEqual({ x: 0.25, y: 0.125, w: 0.5, h: 0.75 });
+  it("pasa de píxeles a fracciones con 2,5 % de margen, ordena bordes invertidos y descarta recuadros absurdos", () => {
+    // 100–300 × 50–350 sobre 400 × 400, más 2,5 % del recuadro hacia cada lado.
+    expect(readingToCrop(reading(), 400, 400)).toEqual({ x: 0.2375, y: 0.1063, w: 0.525, h: 0.7875 });
+    expect(readingToCrop(reading({ x0: 300, x1: 100 }), 400, 400)).toEqual({ x: 0.2375, y: 0.1063, w: 0.525, h: 0.7875 });
     expect(readingToCrop(reading({ x0: -50, x1: 900 }), 400, 400)).toMatchObject({ x: 0, w: 1 });
     expect(readingToCrop(reading({ found: false }), 400, 400)).toBeNull();
     expect(readingToCrop(reading({ x0: 100, x1: 105 }), 400, 400)).toBeNull();
@@ -106,7 +107,12 @@ describe("singles: «Recortar con IA»", () => {
     expect(r.applied).toBe(true);
     [ph] = await db.select().from(singlePhotos).where(eq(singlePhotos.singleId, id));
     expect(ph.rotation).toBe(-3);
-    expect((ph.crop as { x: number }).x).toBeCloseTo(0.2, 2);
+    expect((ph.crop as { x: number }).x).toBeCloseTo(0.185, 2); // 0,2 menos el margen de 2,5 % del ancho
+
+    // Giros de 90° desde la ficha: se guardan normalizados entre -180 y 180.
+    await updatePhoto(db, ph.id, { rotation: ph.rotation + 270 }, actor);
+    [ph] = await db.select().from(singlePhotos).where(eq(singlePhotos.singleId, id));
+    expect(ph.rotation).toBe(-93);
 
     setCropDetectorForTests(async () => ({ model: "claude-haiku-5-5", output: reading({ found: false }), usage: { inputTokens: 1, outputTokens: 1 } }));
     const { id: other } = await createFromPhoto(db, { data: await slab(800, 1000), ownPhoto: true }, actor);

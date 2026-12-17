@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import sharp from "sharp";
+import { padBox } from "@/lib/crop-geometry";
 import * as z from "zod/v4";
 import type { Db } from "@/db/client";
 import { compactOutputFormat } from "./esquema";
@@ -20,6 +21,8 @@ import { cachedReading, recordAiUsage, saveReading } from "./registro";
  */
 export const CROP_FEATURE = "recorte_foto";
 export const CROP_PROMPT_VERSION = "recorte-v1";
+/** Margen que se agrega a cada lado del recuadro de la IA, como fracción del tamaño del recuadro. */
+export const CROP_MARGIN = 0.025;
 
 export type CropBox = { x: number; y: number; w: number; h: number };
 export type CropResult = { crop: CropBox | null; rotation: number; model: string; cached: boolean; note: string | null };
@@ -60,8 +63,10 @@ export function readingToCrop(r: CropReading, width: number, height: number): Cr
   const y0 = clamp(Math.min(r.y0, r.y1), 0, height), y1 = clamp(Math.max(r.y0, r.y1), 0, height);
   const box = { x: x0 / width, y: y0 / height, w: (x1 - x0) / width, h: (y1 - y0) / height };
   if (box.w < 0.05 || box.h < 0.05) return null;
+  // Margen de seguridad (prueba real del 17/12/2026: el recuadro de la IA a veces cortaba el borde inferior del plástico de la cápsula).
+  const padded = padBox(box, CROP_MARGIN);
   const round = (n: number) => Math.round(n * 10_000) / 10_000;
-  return { x: round(box.x), y: round(box.y), w: round(box.w), h: round(box.h) };
+  return { x: round(padded.x), y: round(padded.y), w: round(padded.w), h: round(padded.h) };
 }
 
 export function anthropicCropDetector(client: Pick<Anthropic, "messages">, model: string = visionModel()): CropDetector {

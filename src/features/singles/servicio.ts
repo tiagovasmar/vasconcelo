@@ -1,3 +1,4 @@
+import { normalizeRotation } from "@/lib/crop-geometry";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -382,7 +383,7 @@ const PhotoPatch = z.object({
   photoSource: z.enum(["proveedor_referencia", "foto_propia"]).optional(),
   view: z.enum(["frente", "reverso", "detalle"]).optional(),
   crop: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).nullable().optional(),
-  rotation: z.number().min(-20).max(20).optional(),
+  rotation: z.number().min(-360).max(360).transform(normalizeRotation).optional(),
   main: z.boolean().optional(),
 }).strict();
 

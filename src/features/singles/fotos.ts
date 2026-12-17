@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
+import { splitRotation } from "@/lib/crop-geometry";
 import type { Db } from "@/db/client";
 import { MAX_UPLOAD_BYTES, MediaError, sniffFormat, storeUpload, type StoredImage } from "@/server/media";
 import { getReceiptStore } from "@/server/receipt-store";
@@ -54,7 +55,7 @@ export function sanitizeCrop(c: unknown): Crop | null {
 }
 
 /**
- * Versión para la tienda: recorte (con 3% de margen), giro (solo si es de enderezar: entre 0,5° y 20°), recorte de bordes uniformes, lienzo 3:4 centrado.
+ * Versión para la tienda: recorte (con 3% de margen), giro (vueltas de 90° y ajuste fino desde 0,1°), recorte de bordes uniformes, lienzo 3:4 centrado.
  * Devuelve también si la carta quedó en baja resolución (lado menor del recorte < 700 px) para avisar y pedir una foto propia.
  */
 export async function prepareStoreImage(original: Buffer, opts: { crop: Crop | null; rotation: number }): Promise<{ data: Buffer; lowResolution: boolean; width: number; height: number }> {
@@ -76,8 +77,10 @@ export async function prepareStoreImage(original: Buffer, opts: { crop: Crop | n
       h = bottom - top;
     }
   }
-  const angle = Math.abs(opts.rotation) >= 0.5 && Math.abs(opts.rotation) <= 20 ? opts.rotation : 0;
-  if (angle) {
+  // Giro: primero las vueltas de 90° (sin pérdida) y después el ajuste fino para enderezar.
+  const { quarter, fine } = splitRotation(opts.rotation);
+  for (const angle of [quarter * 90, Math.abs(fine) >= 0.1 ? fine : 0]) {
+    if (!angle) continue;
     const rotated = await img.rotate(angle, { background: CANVAS_BG }).toBuffer({ resolveWithObject: true });
     img = sharp(rotated.data);
     w = rotated.info.width;
