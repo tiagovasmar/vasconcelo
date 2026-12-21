@@ -54,23 +54,63 @@ export async function updateCycleTotals(db: Db, body: unknown) {
   return { saved: true };
 }
 
-const ALLOWED = new Set(["image/png", "image/jpeg", "image/webp", "application/pdf", "text/csv", "text/plain"]);
+/** Límites: Claude acepta imágenes de hasta 5 MB y Netlify corta los pedidos de más de 6 MB (el PDF va con ese margen). */
+export const CARD_FILE_LIMITS = { image: 5 * 1024 * 1024, pdf: 5.5 * 1024 * 1024, text: 2 * 1024 * 1024 } as const;
+const mb = (n: number) => `${(n / 1024 / 1024).toLocaleString("es-AR", { maximumFractionDigits: 1 })} MB`;
 
-/** Captura o archivo del resumen, guardado en el almacén PRIVADO. Subir la misma captura dos veces se avisa y no duplica. */
+/**
+ * Tipo real del archivo según sus primeros bytes (no según el nombre ni lo que diga el navegador: WhatsApp y algunos celulares
+ * mandan `image/jpg`, `application/octet-stream` o nada). Devuelve null si no es un formato admitido.
+ */
+export function sniffCardFileType(data: Buffer, declared: string, filename: string): { type: string; kind: "image" | "pdf" | "text" } | { error: string } {
+  const b = data;
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { type: "image/jpeg", kind: "image" };
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { type: "image/png", kind: "image" };
+  if (b.length >= 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return { type: "image/webp", kind: "image" };
+  if (b.length >= 5 && b.toString("latin1", 0, 5) === "%PDF-") return { type: "application/pdf", kind: "pdf" };
+  if (b.length >= 12 && b.toString("latin1", 4, 8) === "ftyp" && /^(heic|heix|hevc|mif1|msf1|heim|heis|avif)/.test(b.toString("latin1", 8, 12)))
+    return { error: "es una foto HEIC/AVIF (formato del iPhone), que no se puede leer. Mandala como captura de pantalla o exportala como JPG." };
+  if (b.length >= 6 && /^GIF8[79]a/.test(b.toString("latin1", 0, 6))) return { error: "es un GIF. Subí JPG, PNG, WEBP o PDF." };
+  const looksText = /\.(csv|txt)$/i.test(filename) || declared === "text/csv" || declared === "text/plain";
+  if (looksText && !b.subarray(0, 4096).includes(0)) return { type: declared === "text/plain" ? "text/plain" : "text/csv", kind: "text" };
+  if (b.length === 0) return { error: "el archivo está vacío (0 bytes). Volvé a elegirlo." };
+  return { error: `no es un JPG, PNG, WEBP ni PDF válido${declared ? ` (el navegador lo informó como «${declared}»)` : ""}. Si viene de WhatsApp, guardalo en el teléfono y subilo de nuevo.` };
+}
+
+/**
+ * Captura o archivo del resumen, guardado en el almacén PRIVADO. Idempotente: subir la misma captura dos veces (o reintentar
+ * una carga cortada) no duplica ni el archivo ni la fila, y devuelve el mismo `fileId`.
+ * La identidad de un archivo es (ciclo, contenido): la misma captura puede estar en dos ciclos distintos.
+ */
 export async function uploadCycleFile(db: Db, cycleId: string, file: File) {
-  if (!ALLOWED.has(file.type)) throw new SaleError(415, "unsupported", "Formato no admitido: subí PNG, JPG, WEBP, PDF o CSV.");
-  if (file.size > 8 * 1024 * 1024) throw new SaleError(413, "too_large", "El archivo supera 8 MB.");
+  const filename = (file.name || "captura").replace(/[\u0000-\u001f]/g, "").slice(0, 120) || "captura";
+  if (file.size === 0) throw new SaleError(400, "invalid_input", "El archivo está vacío (0 bytes). Volvé a elegirlo.");
+  if (file.size > CARD_FILE_LIMITS.pdf) throw new SaleError(413, "too_large", `Pesa ${mb(file.size)}: el máximo es ${mb(CARD_FILE_LIMITS.image)} para imágenes y ${mb(CARD_FILE_LIMITS.pdf)} para PDF. Mandá una captura de pantalla o dividí el PDF.`);
   const [cycle] = await db.select().from(cardCycles).where(eq(cardCycles.id, cycleId));
-  if (!cycle) throw new SaleError(404, "not_found", "El ciclo no existe.");
+  if (!cycle) throw new SaleError(404, "not_found", "El ciclo de la tarjeta no existe (¿se borró o cambió la página?). Recargá la página.");
   const data = Buffer.from(await file.arrayBuffer());
+  const sniffed = sniffCardFileType(data, (file.type || "").toLowerCase(), filename);
+  if ("error" in sniffed) throw new SaleError(415, "unsupported", `Formato no admitido: ${sniffed.error}`);
+  const limit = CARD_FILE_LIMITS[sniffed.kind];
+  if (data.length > limit) throw new SaleError(413, "too_large", `Pesa ${mb(data.length)} y el máximo para ${sniffed.kind === "image" ? "imágenes" : sniffed.kind === "pdf" ? "PDF" : "CSV"} es ${mb(limit)}${sniffed.kind === "image" ? " (límite de lectura de Claude)" : ""}.`);
   const hash = sha(data.toString("base64"));
-  const [dup] = await db.select().from(cardCycleFiles).where(and(eq(cardCycleFiles.cycleId, cycleId), eq(cardCycleFiles.sha256, hash)));
-  if (dup) return { fileId: dup.id, duplicate: true };
-  const id = `AR-${hash.slice(0, 12).toUpperCase()}`;
+  const contentType = sniffed.type;
+  const existing = async () => (await db.select().from(cardCycleFiles).where(and(eq(cardCycleFiles.cycleId, cycleId), eq(cardCycleFiles.sha256, hash))))[0];
+  const dup = await existing();
+  if (dup) return { fileId: dup.id, duplicate: true, filename: dup.filename, contentType: dup.contentType, bytes: dup.bytes };
+  // El id incluye el ciclo: antes era solo el contenido y la misma captura subida a un segundo ciclo chocaba con la del primero.
+  const id = `AR-${sha(`${cycleId}|${hash}`).slice(0, 12).toUpperCase()}`;
   const storageKey = `tarjeta-${cycleId}-${hash.slice(0, 24)}`;
-  await getReceiptStore().put(storageKey, data, file.type);
-  await db.insert(cardCycleFiles).values({ id, cycleId, storageKey, filename: file.name.slice(0, 120) || "captura", contentType: file.type, bytes: file.size, sha256: hash, createdAt: Date.now() }).onConflictDoNothing();
-  return { fileId: id, duplicate: false };
+  // La clave depende del contenido: si ya está en el almacén (una carga anterior que se cortó antes de registrarse), se reutiliza.
+  await getReceiptStore().put(storageKey, data, contentType, { ifExists: "keep" });
+  const inserted = await db.insert(cardCycleFiles).values({ id, cycleId, storageKey, filename, contentType, bytes: data.length, sha256: hash, createdAt: Date.now() }).onConflictDoNothing().returning({ id: cardCycleFiles.id });
+  if (inserted.length) return { fileId: id, duplicate: false, filename, contentType, bytes: data.length };
+  // Dos cargas simultáneas del mismo archivo: la otra lo registró primero.
+  const again = await existing();
+  if (again) return { fileId: again.id, duplicate: true, filename: again.filename, contentType: again.contentType, bytes: again.bytes };
+  const [byKey] = await db.select().from(cardCycleFiles).where(eq(cardCycleFiles.storageKey, storageKey));
+  if (byKey) return { fileId: byKey.id, duplicate: true, filename: byKey.filename, contentType: byKey.contentType, bytes: byKey.bytes };
+  throw new SaleError(500, "internal", "El archivo se guardó en el almacenamiento pero no se pudo registrar en el ciclo. Reintentá: no se va a duplicar.");
 }
 
 export async function readCycleFile(db: Db, fileId: string) {

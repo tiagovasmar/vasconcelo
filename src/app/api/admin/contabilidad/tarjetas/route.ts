@@ -4,6 +4,7 @@ import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
 import { adminFromRequest } from "@/server/admin";
 import { errorJson, json, sameOrigin } from "@/server/http";
+import { StorageError } from "@/server/storage";
 
 export const runtime = "nodejs";
 
@@ -13,15 +14,25 @@ export async function POST(req: Request) {
     if (!sameOrigin(req)) return errorJson(403, "forbidden", "Origen no permitido.");
     const auth = await adminFromRequest(req);
     if (!("user" in auth)) return errorJson(auth.status, auth.code, auth.message);
+    let form: FormData;
     try {
-      const form = await req.formData();
-      const file = form.get("file");
-      const cycleId = String(form.get("cycleId") ?? "");
-      if (!(file instanceof File)) return errorJson(400, "invalid_input", "Elegí un archivo.");
+      form = await req.formData();
+    } catch {
+      return errorJson(400, "bad_upload", "El archivo llegó incompleto (se cortó la conexión o es demasiado grande). Reintentá.");
+    }
+    const file = form.get("file");
+    const cycleId = String(form.get("cycleId") ?? "");
+    if (!(file instanceof File)) return errorJson(400, "invalid_input", "No llegó ningún archivo. Elegilo de nuevo.");
+    try {
       return json(await uploadCycleFile(getDb(), cycleId, file));
     } catch (e) {
-      if (e instanceof SaleError) return errorJson(e.status, e.code, e.message);
-      throw e;
+      if (e instanceof SaleError || e instanceof StorageError) {
+        if (e.status >= 500) console.error("[tarjetas/subida]", e.code, e.message, { cycleId, name: file.name, type: file.type, size: file.size });
+        return errorJson(e.status, e.code, e.message);
+      }
+      // Antes un error no previsto (por ejemplo del almacenamiento) se propagaba y el navegador recibía una página de error sin explicación.
+      console.error("[tarjetas/subida] error inesperado", e, { cycleId, name: file.name, type: file.type, size: file.size });
+      return errorJson(500, "upload_failed", `Error interno al guardar el archivo${e instanceof Error && e.message ? ` (${e.message.slice(0, 140)})` : ""}. Reintentá: no se duplica.`);
     }
   }
   return adminAction(req, "contabilidad-tarjetas", async ({ body, user }) => {

@@ -32,7 +32,9 @@ beforeEach(async () => {
 async function cycleWithFile(name = "resumen.png", bytes = "captura-ficticia") {
   const { cardId } = await createCard(db, { alias: "Visa negocio", last4: "4242" });
   const { cycleId } = await createCycle(db, { idempotencyKey: key(), cardId, startsOn: "2026-11-26", endsOn: "2026-12-25" }, email);
-  const { fileId } = await uploadCycleFile(db, cycleId, new File([Buffer.from(`${bytes}-${Math.random()}`)], name, { type: name.endsWith(".pdf") ? "application/pdf" : "image/png" }));
+  // Encabezado real del formato: el servidor reconoce el tipo por los primeros bytes, no por el nombre.
+  const magic = name.endsWith(".pdf") ? Buffer.from("%PDF-1.4\n") : Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const { fileId } = await uploadCycleFile(db, cycleId, new File([Buffer.concat([magic, Buffer.from(`${bytes}-${Math.random()}`)])], name, { type: name.endsWith(".pdf") ? "application/pdf" : "image/png" }));
   return { cycleId, fileId };
 }
 const state = async () => ({

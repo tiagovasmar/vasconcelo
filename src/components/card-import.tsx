@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { newKey } from "./admin-form";
+import { CardUpload } from "./card-upload";
 import { CHARGE_KINDS, parseArAmount, parseArDate, parseStatementText, type ChargeKind, type DraftRow } from "@/features/contabilidad/card-parse";
 
 const cell = "min-h-9 w-full rounded border bg-white px-1.5 text-sm";
@@ -21,7 +22,6 @@ export function CardImport({ cycleId, simulated, children }: { cycleId: string; 
   const [choice, setChoice] = useState<Record<number, "keep" | "skip">>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [uploads, setUploads] = useState<string[]>([]);
   const key = useRef(newKey());
   const [gen, setGen] = useState(0);
 
@@ -35,24 +35,6 @@ export function CardImport({ cycleId, simulated, children }: { cycleId: string; 
   function edit(i: number, patch: Partial<DraftRow>) {
     key.current = newKey();
     setRows((old) => old.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  }
-  const [uploading, setUploading] = useState("");
-  async function upload(files: FileList | null) {
-    if (!files?.length) return;
-    const out: string[] = [];
-    const batch = Array.from(files);
-    for (const file of batch) {
-      setUploading("Subiendo " + (out.length+1) + " de " + batch.length);
-      try {
-      const form = new FormData();
-      form.set("cycleId", cycleId); form.set("file", file);
-      const res = await fetch("/api/admin/contabilidad/tarjetas", { method: "POST", body: form });
-      const data = await res.json().catch(() => null);
-      out.push(res.ok ? `${file.name}: ${data?.duplicate ? "ya estaba subida (no se duplicó)" : "guardada en privado"}` : `${file.name}: ${data?.error?.message ?? "no se pudo subir"}`);
-      } catch { out.push(file.name + ": error de conexión, volvé a subirlo"); }
-    }
-    setUploading(""); setUploads(out);
-    router.refresh();
   }
   const invalid = rows.map((r) => !parseArDate(r.occurredOn) || r.amountMinor === null || !r.description.trim());
 
@@ -78,17 +60,10 @@ export function CardImport({ cycleId, simulated, children }: { cycleId: string; 
   return <section className="mt-6 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="h-cargar" data-testid="cargar-resumen">
     <h2 id="h-cargar" className="text-lg font-semibold">Cargar gastos y resumen</h2>
     <div className="mt-3 space-y-2">
+      <CardUpload cycleId={cycleId} simulated={simulated} />
       <div className="flex flex-wrap gap-2 text-sm font-semibold">
-        <label className="flex min-h-11 items-center rounded-lg bg-emerald px-4 text-white cursor-pointer focus-within:ring-2">
-          {uploading || "Subir fotos o PDF"}
-          <input type="file" disabled={!!uploading} multiple accept="image/png,image/jpeg,image/webp,application/pdf" className="sr-only" onChange={(e) => { void upload(e.target.files); e.target.value=""; }} aria-label="Subir capturas del resumen" />
-        </label>
         <button type="button" className="min-h-11 rounded-lg border border-emerald px-3 text-emerald aria-expanded:bg-emerald/10" aria-expanded={panel==="manual"} onClick={()=>setPanel(panel==="manual"?null:"manual")}>+ Registrar gasto</button>
         <button type="button" className="min-h-11 rounded-lg border border-ink/30 px-3 aria-expanded:bg-ink/5" aria-expanded={panel==="tabla"} onClick={()=>setPanel(panel==="tabla"?null:"tabla")}>Importar CSV o pegar tabla</button>
-      </div>
-      <div>
-        <p className="mt-1 text-xs text-ink/70">{simulated ? "Prueba local sin lectura real de imágenes. Los archivos quedan como respaldo. Para probar con tus datos, usá el formulario o CSV." : "Podés subir varios comprobantes y leerlos juntos con IA."}</p>
-        {uploads.length > 0 && <details open={uploads.some(u=>!u.includes("guardada en privado") && !u.includes("ya estaba subida")) || undefined}><summary>Resultado de la carga ({uploads.length})</summary><ul className="mt-1 text-xs" role="status">{uploads.map((u) => <li key={u}>{u}</li>)}</ul></details>}
       </div>
       <div hidden={panel!=="manual"}>{children}</div>
       <div hidden={panel!=="tabla"}>

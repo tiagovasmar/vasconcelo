@@ -11,7 +11,8 @@ import { StorageError, supabaseStorageConfig, type SupabaseStorageConfig } from 
  */
 export interface ReceiptStore {
   readonly driver: "supabase" | "local";
-  put(key: string, data: Buffer, contentType: string): Promise<void>;
+  /** `ifExists: "keep"` solo para claves derivadas del contenido (mismo nombre = mismos bytes): si ya está guardado, no es un error. */
+  put(key: string, data: Buffer, contentType: string, opts?: { ifExists?: "error" | "keep" }): Promise<void>;
   get(key: string): Promise<Buffer | null>;
   remove(key: string): Promise<void>;
 }
@@ -33,9 +34,21 @@ export class SupabasePrivateReceiptStore implements ReceiptStore {
   private url(key: string) {
     return `${this.cfg.url}/storage/v1/object/${encodeURIComponent(this.cfg.bucket)}/${encodeURIComponent(key)}`;
   }
-  async put(key: string, data: Buffer, contentType: string): Promise<void> {
+  async put(key: string, data: Buffer, contentType: string, opts?: { ifExists?: "error" | "keep" }): Promise<void> {
     const res = await this.fetchFn(this.url(key), { method: "POST", headers: { ...authHeaders(this.cfg.key), "Content-Type": contentType, "x-upsert": "false", "Cache-Control": "private, max-age=0" }, body: new Uint8Array(data) });
-    if (!res.ok) throw new StorageError(502, "storage_error", `El almacenamiento privado rechazó la subida (HTTP ${res.status}).`);
+    if (res.ok) return;
+    // Supabase responde 400 con `statusCode: "409"` («Duplicate») cuando el objeto ya existe y no se pidió reemplazarlo.
+    const body = (await res.json().catch(() => null)) as { statusCode?: string | number; error?: string; message?: string } | null;
+    const code = String(body?.statusCode ?? res.status);
+    if (res.status === 409 || code === "409" || /duplicate|already exists/i.test(`${body?.error ?? ""} ${body?.message ?? ""}`)) {
+      if (opts?.ifExists === "keep") return;
+      throw new StorageError(409, "already_exists", "Ese archivo ya estaba guardado en el almacenamiento privado.");
+    }
+    if (res.status === 413 || code === "413") throw new StorageError(413, "too_large", "El almacenamiento privado rechazó el archivo por tamaño.");
+    if (code === "415" || /mime/i.test(body?.message ?? "")) throw new StorageError(415, "unsupported", "El almacenamiento privado no acepta ese tipo de archivo.");
+    if (res.status === 401 || res.status === 403 || code === "403") throw new StorageError(502, "storage_auth", "El almacenamiento privado rechazó la clave del servidor (revisá SUPABASE_SECRET_KEY en Netlify).");
+    if (code === "404" && /bucket/i.test(body?.message ?? "")) throw new StorageError(503, "storage_not_configured", `No existe el bucket privado «${this.cfg.bucket}» en Supabase.`);
+    throw new StorageError(502, "storage_error", `El almacenamiento privado rechazó la subida (HTTP ${res.status}${body?.message ? `: ${String(body.message).slice(0, 120)}` : ""}).`);
   }
   async get(key: string): Promise<Buffer | null> {
     const res = await this.fetchFn(this.url(key), { headers: authHeaders(this.cfg.key) });
@@ -52,8 +65,9 @@ const localDir = (): string => path.resolve(/*turbopackIgnore: true*/ process.en
 
 export class LocalReceiptStore implements ReceiptStore {
   readonly driver = "local" as const;
-  async put(key: string, data: Buffer): Promise<void> {
+  async put(key: string, data: Buffer, _contentType?: string, opts?: { ifExists?: "error" | "keep" }): Promise<void> {
     const dir = localDir();
+    if (opts?.ifExists === "keep" && fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, key))) return;
     fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
     const tmp = path.join(dir, `.${key}.${process.pid}.tmp`);
     fs.writeFileSync(/*turbopackIgnore: true*/ tmp, data, { mode: 0o600 });

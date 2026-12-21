@@ -91,6 +91,18 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin serv
 - **Migración `0036_conciliacion_ia`:** aditiva (dos tablas nuevas con RLS y sin permisos para `anon`/`authenticated`). **Aplicada en Supabase el 10/12/2026.**
 - **Pruebas:** `tests/conciliacion-ia.test.ts` (14), con el proveedor simulado. Capturas en `docs/capturas/conciliacion-ia/`.
 
+## 5 ter. Subida de capturas y PDF de la conciliación (21/12/2026, corrección)
+
+- **Qué pasaba («no se pudo subir» en todos los archivos):** el id de cada archivo era solo la huella del contenido (`AR-<sha>`), igual para todos los ciclos. Al subir a un ciclo nuevo capturas que ya estaban en otro ciclo:
+  1. el archivo se guardaba en el almacén (la clave sí incluye el ciclo), pero la fila chocaba con el id del otro ciclo y `onConflictDoNothing` la descartaba en silencio: la carga decía «guardada» y el archivo no aparecía;
+  2. en cada reintento, Supabase respondía 400 «Duplicate» porque el objeto ya existía (`x-upsert: false`); ese error del almacenamiento no se atrapaba, el servidor devolvía una página de error sin JSON y el panel mostraba el genérico «no se pudo subir».
+  Confirmado en los registros de Storage del 21/12/2026 (10:16 objetos creados; desde 10:21 todos los reintentos con 400) y en la base: el ciclo `CI-4610B8C725` tenía 8 objetos en el almacén y 1 sola fila.
+- **Corrección (sin migración):** el id incluye el ciclo; un objeto ya existente con la misma clave (derivada del contenido) se reutiliza; si la fila no se insertó, se busca la existente y se devuelve la misma (`duplicate: true`), así reintentar nunca duplica archivo ni fila. La ruta atrapa los errores del almacenamiento y cualquier error inesperado y siempre responde JSON con la causa (y la registra en el log de la función).
+- **Formatos:** el servidor reconoce el tipo real por los primeros bytes (JPG/JPEG, PNG, WEBP, PDF; CSV/texto como antes), así acepta archivos de WhatsApp con `image/jpg`, `application/octet-stream` o sin extensión. HEIC/AVIF y GIF se rechazan explicando qué hacer. Límites: 5 MB por imagen (límite de lectura de Claude) y 5,5 MB por PDF (Netlify corta los pedidos de 6 MB). En el navegador, las imágenes de más de 4,5 MB se achican solas a JPEG antes de subir.
+- **Pantalla:** zona para elegir varias, arrastrar o pegar con Ctrl+V; 3 subidas en paralelo; barra de progreso total y por archivo; vista previa de cada imagen; mensaje con la causa real (también para cortes de conexión, sesión vencida, tamaño o demora del servidor); «Reintentar» por archivo y «Reintentar las fallidas».
+- **Los archivos del ciclo `CI-4610B8C725` que quedaron sin fila** se recuperan solos al volver a subirlos: se reutiliza el objeto que ya está en el almacén.
+- **Pruebas:** `tests/tarjeta-subida.test.ts` (7): misma captura en dos ciclos, reintentos y cargas simultáneas sin duplicar, respuesta «Duplicate» de Supabase, formatos de WhatsApp, mensajes de rechazo y llegada de los mismos bytes al lector de IA. Vista local con IA real (`vista-tarjetas-ia-real-3320`, archivos ficticios): carga individual, siete archivos seguidos, reintento tras un corte simulado y «Leer todos con IA» con Claude Haiku 5.5 (6 de 6 leídos; los movimientos repetidos entre capturas quedaron como «Duplicado a confirmar»).
+
 ## Migración 0030
 - Es solo aditiva: tablas de líneas de despacho, contenido de tienda (`admin_settings`), cobros, comprobantes, planes de cobro, cuentas, detalles de gastos, transferencias, tarjetas, ciclos, archivos, importaciones, cargos y vínculos.
 - Al final crea las cuentas por defecto con `ON CONFLICT DO NOTHING`, habilita RLS y quita permisos a `anon`/`authenticated`.
