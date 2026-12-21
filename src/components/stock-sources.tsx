@@ -29,7 +29,7 @@ export function StockSources({ rows, tracking, rate }: { rows: Row[]; tracking: 
     const text = normalize(group.map(r => [r.title, r.sku, r.purchase, r.purchaseId, r.label].join(" ")).join(" "));
     return normalize(search).trim().split(/\s+/).every(word => text.includes(word));
   }).sort((a,b) => Number(!!sum(b,"free")) - Number(!!sum(a,"free")) || a[0].title.localeCompare(b[0].title,"es"));
-  return <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-7 sm:px-8">
+  return <div className="own-stock mx-auto max-w-[1080px] space-y-5 px-4 py-7 sm:px-8">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="eyebrow text-emerald">Compras e importaciones</p>
         <h1 className="mt-2 text-3xl font-semibold">Stock propio</h1></div>
@@ -117,11 +117,15 @@ function Source({ row, notify }: {row: Row; notify: (text: string) => void}) {
     </div>
     <fieldset disabled={busy || pending} className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
+        <div className="unit-control">
+        <button type="button" className="hidden" aria-label="Restar una unidad" disabled={!valid || amount <= 1} onClick={()=>setInput(String(amount-1))}>−</button>
         <input type="number" inputMode="numeric" min={1} max={limit} className={field+" w-20"} aria-label="Unidades" value={input} onChange={e=>setInput(e.target.value)} />
+        <button type="button" className="hidden" aria-label="Sumar una unidad" disabled={!valid || amount >= limit} onClick={()=>setInput(String(amount+1))}>+</button>
+        </div>
         <button type="button" className="min-h-11 text-xs underline" onClick={()=>setInput(String(limit))}>{limit === 1 ? "Máx. 1" : `Todas (${limit})`}</button>
         <button type="button" disabled={!valid} onClick={save} className="min-h-11 rounded-lg bg-ink px-3 font-semibold text-white disabled:opacity-50">{busy||pending ? "Guardando…" : removing ? "Quitar" : "Asignar"}</button>
       </div>
-      {row.free > 0 && row.stock > 0 && <button type="button" className="mt-1 text-xs underline" onClick={()=>{setRemoving(!removing);setInput("1");setError("");}}>{removing ? "Volver a asignar" : "Quitar unidades asignadas"}</button>}
+      {row.free > 0 && row.stock > 0 && <button type="button" className="mt-1 min-h-11 text-xs underline" onClick={()=>{setRemoving(!removing);setInput("1");setError("");}}>{removing ? "Volver a asignar" : "Quitar unidades asignadas"}</button>}
       {!valid && <p className="text-xs text-vermilion">Ingresá entre 1 y {limit}.</p>}
       {error && <p role="alert" className="mt-1 max-w-64 text-xs text-vermilion">{error}</p>}
     </fieldset>

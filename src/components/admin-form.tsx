@@ -72,8 +72,16 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
     setBusy(true);
     setMsg(null);
     try {
-      const res = await fetch(endpoint, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const data = await res.json().catch(() => ({}));
+      const send = (payload:Record<string,unknown>)=>fetch(endpoint, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      let res = await send(body);
+      let data = await res.json().catch(() => ({}));
+      if (fixed.action==="expense" && fixed.cycleId && res.status===409 && data.error?.details?.duplicates) {
+        if (!window.confirm("Duplicado a confirmar. Ya existe un cargo con la misma fecha, moneda e importe. ¿Es otro gasto distinto y querés sumar ambos?")) {
+          setMsg({ok:false,text:"No se agregó el cargo repetido."});return;
+        }
+        res=await send({...body,allowDuplicate:true});
+        data=await res.json().catch(()=>({}));
+      }
       if (!res.ok) { setMsg({ ok: false, text: data?.error?.message ?? "No se pudo guardar. Intentá de nuevo." }); return; }
       setMsg({ ok: true, text: data?.replayed ? "Ya estaba registrado: no se duplicó." : ok });
       key.current = newKey();

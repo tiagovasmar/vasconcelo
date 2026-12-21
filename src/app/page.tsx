@@ -44,8 +44,7 @@ function ArrowLink({ href, children, className = "" }: { href: string; children:
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections, homeCarousel }] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce()]);
-  const content = await storeContentOnce();
+  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections, homeCarousel }, content] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce(), storeContentOnce()]);
   const contact = resolvedContact(content);
   const products = allProducts.filter((product) => (product.game ?? "pokemon") === "pokemon");
   const enStock = allInStock;
@@ -101,7 +100,7 @@ export default async function Home() {
   const foot = "flex items-center justify-between gap-2 border-t border-gold/50 bg-paper p-3 sm:p-4";
   const carousel = slides.length > 0 && <HomeCarousel key={slides.map((banner) => banner.expansionId).join(",")} banners={slides} autoplay={homeCarousel.autoplay} />;
   return (
-    <>
+    <div className="home-motion">
       <h1 className="sr-only">Productos sellados de Pokémon, One Piece, Dragon Ball y Disney Lorcana</h1>
       {homeCarousel.placement === "top" && carousel}
       {/* Grupo de WhatsApp e Instagram justo debajo del banner (pedido del dueño, 05/12): invita a sumarse antes de recorrer el catálogo. */}
@@ -281,6 +280,6 @@ export default async function Home() {
       {homeSections.featured && <section className="border-t border-ink/10 bg-paper" aria-labelledby="feat-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow kicker text-emerald">En el catálogo</p><h2 id="feat-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Para tu próxima apertura.</h2></div><ArrowLink href="/sellados">Ver todos los productos</ArrowLink></div><FxNote className="mt-4" /><ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{featured.map((p) => <li key={p.id}><ProductCard product={p} upcoming={incoming.has(p.id)} /></li>)}</ul></div></section>}
 
       {homeSections.buyingGuide && <section className="bg-paper" aria-labelledby="how-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><p className="eyebrow kicker text-emerald">Simple, de principio a fin</p><h2 id="how-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Comprá en tres pasos.</h2><ol className="mt-7 grid gap-4 md:grid-cols-3">{[{ icon: <CartIcon />, title: "Elegí tus productos", text: "Agregá al carrito lo que está en stock." }, { icon: <ChatIcon />, title: "Finalizá y pagá", text: "Con transferencia ves el total y el alias al finalizar, y subís el comprobante. En efectivo, seguís por WhatsApp." }, { icon: <CubeIcon />, title: "Recibí tu próxima apertura", text: "Andreani, moto en CABA y AMBA o retiro en Av. Rivadavia 14600. El envío se cotiza aparte." }].map((s, i) => <li key={s.title} className="rounded-xl border border-ink/10 bg-white p-5"><div className="flex items-center justify-between text-emerald">{s.icon}<span className="text-xs font-semibold">0{i + 1}</span></div><h3 className="mt-4 text-lg font-bold">{s.title}</h3><p className="mt-2 text-sm leading-relaxed text-ink/70">{s.text}</p></li>)}</ol><div className="mt-6"><p className="mt-3 text-xs text-ink/65">El pago se confirma cuando verificamos la transferencia. <Link href="/como-comprar" className="underline">Cómo comprar</Link></p></div></div></section>}
-    </>
+    </div>
   );
 }

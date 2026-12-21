@@ -12,7 +12,9 @@ import { ENCARGOS_ACTIVOS } from "@/features/politicas/pausa-encargos";
 import { ENCARGO_EXPLICACION } from "@/features/politicas/encargos";
 import { encargo as encargoPolitica } from "@/content/politicas";
 import { ENCARGO_MAX } from "@/features/inquiries/pricing";
-import { CartIcon, PlusIcon } from "./icons";
+import { CartPortrait } from "./cart-portrait";
+
+import { PlusIcon } from "./icons";
 import { AddonBreakdown, BoxAddons, type Selection } from "./box-addons";
 import type { AddonCatalog, AddonPreview } from "@/features/promos/adicionales";
 
@@ -21,23 +23,23 @@ import type { AddonCatalog, AddonPreview } from "@/features/promos/adicionales";
  * el ícono lleva a esa página.
  */
 export function CartLink() {
-  const cart = useCart();
+  const count = useCartSelect(cartCount);
   const open = useCartDrawerOpen();
   const pathname = usePathname();
-  const count = cartCount(cart);
   const label = count ? `Carrito, ${count} ${count === 1 ? "unidad" : "unidades"}` : "Carrito, vacío";
-  const cls = "relative flex min-h-11 items-center gap-2 px-3 py-2 text-sm hover:bg-ink/5";
+  const cls = "relative flex min-h-11 items-center justify-center text-sm";
+  const artwork = <CartPortrait count={count} />;
   const badge = count > 0 && (
     <span className="absolute -right-0.5 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[.7rem] font-extrabold text-ink" aria-hidden="true" data-testid="cart-count">
       {count}
     </span>
   );
   if (pathname.startsWith("/carrito")) {
-    return <Link href="/carrito" className={cls} aria-label={label} data-cart-trigger>{<CartIcon />}{badge}</Link>;
+    return <Link href="/carrito" className={cls} aria-label={label} data-cart-trigger>{artwork}{badge}</Link>;
   }
   return (
     <button type="button" className={cls} aria-label={label} aria-haspopup="dialog" aria-expanded={open} data-cart-trigger onPointerEnter={preloadCartDrawer} onFocus={preloadCartDrawer} onClick={() => cartDrawer.open()}>
-      <CartIcon />
+      {artwork}
       {badge}
     </button>
   );

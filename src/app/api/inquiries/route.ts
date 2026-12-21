@@ -1,3 +1,4 @@
+import { walletCheckout, walletConfig } from "@/features/inquiries/mercadopago";
 import { encargoPausado } from "@/features/politicas/pausa-encargos";
 import { captureMetaAttribution } from "@/features/meta/server";
 import { cookies } from "next/headers";
@@ -35,13 +36,17 @@ export async function POST(req: Request) {
     // Un encargo es una solicitud: nace con su seguimiento en «Solicitud recibida». Si esto fallara, la consulta ya está guardada y el dueño puede abrirlo desde el panel.
     if (!replayed && inquiry.lines.some((l) => l.fulfillment === "encargo")) await openTracking(getDb(), inquiry.reference).catch(() => undefined);
     // Stock propio por transferencia: se abre el seguimiento con el importe del servidor para transferir y subir el comprobante enseguida (idempotente).
-    await openStockTransfer(getDb(), inquiry.reference).catch(() => undefined);
+    const wallet = !replayed && req.headers.get("x-checkout") === "wallet" ? walletConfig() : null;
+    const amount = await openStockTransfer(getDb(), inquiry.reference, Date.now(), Boolean(wallet)).catch(() => null);
+    const checkoutUrl = amount && wallet
+      ? await walletCheckout(inquiry.reference, amount, wallet).catch(() => null) : null;
     await captureMetaAttribution(getDb(), inquiry.reference, req).catch(() => undefined);
     const number = await getWhatsappNumber();
     const launch = launchFor(inquiry, number);
     const res = json({
       reference: inquiry.reference,
       status: inquiry.status,
+      ...(checkoutUrl ? { checkoutUrl } : {}),
       replayed,
       whatsapp: { configured: Boolean(number), mode: launch.mode, url: launch.url, text: launch.text },
       message: inquiry.message,

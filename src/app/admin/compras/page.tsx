@@ -80,11 +80,11 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const images = new Map(catalog.products.map((product) => [product.id, parseGallery(galleries.get(product.id))?.[0]?.src ?? product.images[0]?.src]));
   const modes = archived ? await purchaseArchiveModes(db, purchases.map((p) => p.id)) : new Map<string, string>();
   return (
-    <div className="mx-auto max-w-[1080px] space-y-6 px-4 py-8 sm:px-8">
+    <div className="purchase-page mx-auto max-w-[1080px] space-y-6 px-4 py-8 sm:px-8">
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
-        <Link href="/admin/compras?nueva=1#cargar-con-ia" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-emerald px-5 text-sm font-bold text-paper" data-testid="boton-cargar-con-ia">Cargar compra con IA</Link>
+        <Link href="/admin/compras?nueva=1#cargar-con-ia" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-emerald px-5 text-sm font-bold text-paper" data-testid="boton-cargar-con-ia">Cargar con IA</Link> <Link href="/admin/compras?nueva=1#compra-manual" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-emerald px-4 text-sm font-bold">Carga manual</Link>
         <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Cada compra puede ir primero a Miami («Despacho a Miami») o directo a Argentina («Despacho a Argentina»); en el despacho a Argentina podés juntar varias compras y lo que llegó a Miami.</p>
       </header>
       <details open={get("nueva") === "1" || undefined} className="rounded-xl border border-ink/20 bg-white p-4">
@@ -101,16 +101,20 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         </div>
         {archived && <p className="mt-2 text-sm text-ink/75">Compras eliminadas (sin movimientos) y archivadas (con movimientos conservados). Ninguna anula costos, pagos, ventas ni stock. Podés restaurarlas.</p>}
         {awaitingReceipt && <p className="mt-2 text-sm"><b>Compras por recibir</b> · <Link href="/admin/compras" className="underline">Quitar filtro</Link></p>}
-        <form className="my-4 grid gap-3 sm:grid-cols-3">
+        <form className="purchase-filters my-4 grid gap-3 sm:grid-cols-3">
           {archived && <input type="hidden" name="eliminadas" value="1" />}
           {awaitingReceipt && <input type="hidden" name="recepcion" value="pendiente" />}
-          <label className="min-w-0 text-sm">Buscar<input name="q" defaultValue={q} placeholder="#24, nombre, referencia, producto o SKU" className={field} /></label>
+          <label className="min-w-0 text-sm">Buscar<input name="q" defaultValue={q} placeholder="Compra, producto o SKU" className={field} /></label>
+          <input id="purchase-more" type="checkbox" className="peer sr-only lg:hidden" aria-controls="purchase-options" aria-label="Mostrar más filtros" defaultChecked={Boolean(supplier || status || from || to)} />
+          <label htmlFor="purchase-more" className="lg:hidden self-end cursor-pointer rounded-lg border border-ink/20 py-3 px-2 text-sm font-semibold peer-focus-visible:ring-2 peer-checked:bg-paper-2">Filtros</label>
+          <div id="purchase-options" className="hidden max-lg:peer-checked:grid lg:contents">
           <label className="min-w-0 text-sm">Proveedor<input name="proveedor" defaultValue={supplier} className={field} /></label>
           <label className="min-w-0 text-sm">Estado<select name="estado" defaultValue={status} className={field}>
             <option value="">Todos</option><option value="borrador">Costos abiertos</option><option value="confirmada">Costos cerrados</option>{Object.entries(stages).filter(([stage]) => stage !== "preparando").map(([stage, label]) => <option value={stage} key={stage}>{label}</option>)}
           </select></label>
           <label className="min-w-0 text-sm">Desde<input type="date" name="desde" defaultValue={from} className={field} /></label>
           <label className="min-w-0 text-sm">Hasta<input type="date" name="hasta" defaultValue={to} className={field} /></label>
+          </div>
           <button className="self-end rounded-lg bg-ink p-2.5 font-semibold text-paper">Filtrar</button>
         </form>
         {purchases.length === 0 && <p className="text-sm text-ink/70">No hay compras para estos filtros.</p>}

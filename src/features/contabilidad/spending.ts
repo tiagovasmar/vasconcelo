@@ -1,3 +1,4 @@
+import { activeExpense } from "./active-expense";
 import { shipmentSplits } from "@/features/importaciones/order-assignments";
 import { purchaseNames } from "@/features/importaciones/purchase-names";
 import { purchaseTitle } from "@/features/importaciones/purchase-number";
@@ -105,7 +106,7 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
     db.select({ day: sql<string>`${expenseDay}::text`, amount: accountingExpenses.amountMinor, category: accountingExpenses.category, purchaseId: importDisbursements.purchaseId })
       .from(accountingExpenses)
       .leftJoin(importDisbursements, eq(importDisbursements.expenseId, accountingExpenses.id))
-      .where(and(ne(accountingExpenses.paymentMethod, "pendiente"), accountingDateFilter(expenseDay, period))),
+      .where(and(activeExpense, ne(accountingExpenses.paymentMethod, "pendiente"), accountingDateFilter(expenseDay, period))),
     db.select({
       day: sql<string>`${wholesaleDay}::text`, kind: wholesaleOrderCosts.category, amount: wholesaleOrderCosts.amountMinor,
       currency: wholesaleOrderCosts.currency, ars: wholesaleOrderCosts.arsMinor, orderRate: inquiries.fxRate10k,

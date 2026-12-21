@@ -1,3 +1,4 @@
+import { StoreSignature } from "./store-signature";
 import Link from "next/link";
 import { connection } from "next/server";
 import { store } from "@/content/store";
@@ -28,7 +29,7 @@ export async function Header() {
   const secondary = announcement.secondary || resolvedContact(content).payOnDelivery;
   return (
     <header className="relative z-40">
-      {announcement.enabled && <div className="bg-emerald text-paper" data-testid="aviso-superior">
+      {announcement.enabled && <div className="store-announcement bg-ink text-paper" data-testid="aviso-superior">
         <div className="mx-auto flex max-w-[1440px] flex-col items-center gap-1 px-4 py-2 text-center text-xs sm:px-8 md:flex-row md:justify-between md:gap-4 md:text-left">
           <p className="font-semibold text-gold">{announcement.href ? <Link href={announcement.href} className="underline-offset-4 hover:underline">{primary}</Link> : primary}</p>
           <p className="inline-flex items-center gap-2">
@@ -37,20 +38,19 @@ export async function Header() {
           </p>
         </div>
       </div>}
-      <div className="paper-texture border-b border-ink/15">
-        <div className="relative mx-auto flex max-w-[1440px] items-center gap-4 px-4 py-3 sm:px-8 lg:gap-10">
+      <div className="store-mast">
+        <div className="relative mx-auto flex max-w-[1440px] items-center gap-1 px-3 py-2 sm:px-8 lg:gap-4 xl:gap-7 lg:py-4">
           <Link href="/" className="flex shrink-0 flex-col leading-none" aria-label={`${store.name}, inicio`}>
-            <span className="display text-[1.7rem] italic tracking-wide">{store.name}</span>
-            <span className="mono-label mt-1 text-[.55rem] text-ink/70">{store.descriptor}</span>
+            <StoreSignature name={store.name} subtitle={store.descriptor} />
           </Link>
-          <nav aria-label="Principal" className="hidden flex-wrap gap-x-4 gap-y-1 text-sm xl:gap-x-7 font-medium lg:flex">
+          <nav aria-label="Principal" className="store-links hidden items-center gap-x-3 xl:gap-x-5 lg:flex">
             {links.map((n) => (
-              <Link key={n.href} href={n.href} className="border-b-2 border-transparent py-1 hover:border-ink">
+              <Link key={n.href} href={n.href} className="py-3">
                 {n.label}
               </Link>
             ))}
           </nav>
-          <form action="/sellados" role="search" className="ml-auto hidden items-center gap-2 border-b border-ink/40 md:flex">
+          <form action="/sellados" role="search" className="store-search ml-auto hidden min-w-0 items-center gap-2 md:flex">
             <input type="hidden" name="juego" value="todos" />
             <label htmlFor="q-header" className="sr-only">
               Buscar productos
@@ -61,14 +61,14 @@ export async function Header() {
               name="q"
               type="search"
               placeholder="Buscar productos…"
-              className="w-52 bg-transparent py-1.5 text-sm outline-none placeholder:text-ink/50"
+              className="min-w-0 w-36 xl:w-48 bg-transparent py-2 text-sm outline-none placeholder:text-paper/70"
             />
           </form>
-          <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <div className="store-tools ml-auto flex shrink-0 items-center md:ml-0">
             <AccountLink />
             <CartLink />
             <MobileMenu>
-              <nav aria-label="Móvil" className="absolute inset-x-0 top-full z-50 border-y border-ink bg-paper shadow-[0_14px_0_rgba(18,23,21,.18)]">
+              <nav aria-label="Móvil" className="absolute inset-x-0 top-full z-50 border-y border-gold bg-paper text-ink shadow-[0_14px_0_rgba(18,23,21,.18)]">
                 <div className="mx-auto max-w-[1440px] px-4 pb-5 pt-4 sm:px-8">
                   <form action="/sellados" role="search" className="flex items-center gap-3 border border-ink/40 bg-white px-4">
                     <input type="hidden" name="juego" value="todos" />

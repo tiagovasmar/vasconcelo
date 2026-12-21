@@ -1,3 +1,4 @@
+import { setManualRate } from "../src/features/fx/service";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accountingExpenses, cardAiReadings, cardCharges } from "@/db/schema";
@@ -144,6 +145,15 @@ describe("tildar y confirmar las propuestas", () => {
     expect((await state()).expenses).toBe(before.expenses);
   });
 
+  it("del negocio crea el costo sin pedir una segunda marca", async () => {
+    const { cycleId, proposals: [p] } = await inboxWith([row()]);
+    const input = decision(p.id, cycleId, { business: true, inCosts: undefined });
+    const r = await confirmProposal(db, input, email);
+    expect(r.expenseId).toBeTruthy();
+    expect((await confirmProposal(db, input, email)).expenseId).toBe(r.expenseId);
+    expect(await db.select().from(accountingExpenses)).toHaveLength(1);
+  });
+
   it("figura en costos → un solo gasto con «Registrar este gasto», aunque se confirme dos veces", async () => {
     const { cycleId, proposals: [p] } = await inboxWith([row()]);
     const first = await confirmProposal(db, decision(p.id, cycleId), email);
@@ -166,13 +176,13 @@ describe("tildar y confirmar las propuestas", () => {
     expect(e).toMatchObject({ amountMinor: 4_800_000, description: "Meta Ads diciembre" });
   });
 
-  it("reglas: personal no figura en costos; en dólares pide los pesos; un pago no es costo; nada de números de tarjeta", async () => {
+  it("reglas: personal no figura en costos; en dólares usa la cotización de la tienda; un pago no es costo; nada de números de tarjeta", async () => {
     const { cycleId, proposals: [p, usd] } = await inboxWith([row(), row({ description: "SHOPIFY", amount: "29.00", currency: "USD" })]);
     await expect(confirmProposal(db, decision(p.id, cycleId, { business: false, inCosts: true }), email)).rejects.toMatchObject({ status: 400 });
     await expect(confirmProposal(db, decision(p.id, cycleId, { kind: "pago", amountMinor: -5_200_000 }), email)).rejects.toMatchObject({ status: 400 });
     await expect(confirmProposal(db, decision(p.id, cycleId, { description: "PAGO 4111111111111111" }), email)).rejects.toMatchObject({ status: 400 });
-    await expect(confirmProposal(db, decision(usd.id, cycleId, { description: "SHOPIFY", currency: "USD", amountMinor: 2_900, category: "general" }), email)).rejects.toMatchObject({ status: 400 });
-    const ok = await confirmProposal(db, decision(usd.id, cycleId, { description: "SHOPIFY", currency: "USD", amountMinor: 2_900, category: "general", arsAmountMinor: 4_350_000 }), email);
+    await setManualRate(db, 1500, { id:"admin-1", email }, "prueba");
+    const ok = await confirmProposal(db, decision(usd.id, cycleId, { description: "SHOPIFY", currency: "USD", amountMinor: 2_900, category: "general" }), email);
     const [e] = await db.select().from(accountingExpenses).where(eq(accountingExpenses.id, ok.expenseId!));
     expect(e.amountMinor).toBe(4_350_000);
     expect(await db.select().from(cardCharges)).toHaveLength(1); // los rechazos no dejaron nada a medias
@@ -180,7 +190,7 @@ describe("tildar y confirmar las propuestas", () => {
 
   it("si el cargo ya estaba cargado a mano, avisa antes de duplicar", async () => {
     const { cycleId, proposals: [p] } = await inboxWith([row()]);
-    await importCharges(db, { cycleId, idempotencyKey: key(), rows: [{ occurredOn: "2026-12-02", description: "FACEBK *ADS", amountMinor: 5_200_000, currency: "ARS", kind: "consumo" }] }, email);
+    await importCharges(db, { cycleId, idempotencyKey: key(), rows: [{ occurredOn: "2026-12-02", description: "OTRO TEXTO", amountMinor: 5_200_000, currency: "ARS", kind: "consumo" }] }, email);
     expect((await cycleAiInbox(db, cycleId)).proposals[0].possibleDuplicate).toBe(true);
     await expect(confirmProposal(db, decision(p.id, cycleId), email)).rejects.toMatchObject({ status: 409, code: "duplicate" });
     expect(await db.select().from(accountingExpenses)).toHaveLength(0);

@@ -142,11 +142,11 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                         className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${lapse.kind === "dias" ? "border-emerald/40 text-emerald" : "border-ink/20 text-ink/65"}`}>{preparedAndPaidText(lapse)}</span>;
                     })()}
                   </td>
-                  <td className="max-w-80 p-2 align-top">{kind === "mayorista" ? <>
+                  <td data-heading={kind === "mayorista" ? "Seguimiento" : "Tipo"} className="max-w-80 p-2 align-top">{kind === "mayorista" ? <>
                     {wholesale && <AdminDispatchLinks links={dispatches.get(r.reference) ?? []} compact />}
                     {r.tracking && <p className="mt-1 border-t border-ink/10 pt-1 text-xs"><span className="text-ink/70">Guía al cliente:</span> {r.carrier} <span className="break-all font-mono">{r.tracking}</span></p>}
                   </> : kindName[r.kind]}</td>
-                  <td className="p-2 align-top">{wholesaleList ? (() => {
+                  <td data-heading={wholesaleList ? "Logística" : "Etapa"} className="p-2 align-top">{wholesaleList ? (() => {
                     const trips = dispatches.get(r.reference) ?? [];
                     // Un flete por kilo se puede presupuestar antes de que salga el bolso.
                     const label = logisticsLabel(r.logistics, trips);
@@ -167,8 +167,8 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                       {!r.cancelled && r.deliveredAt && <span data-testid="entrega" data-entrega="entregado" className="mt-1 block text-xs font-semibold text-emerald">Entregado {deliveredOn(r.deliveredAt)} · saldo pendiente</span>}
                     </>;
                   })() : r.cancelled ? <b className="text-vermilion">Cancelado</b> : STAGE_LABEL[r.stage as Stage] ?? r.stage}</td>
-                  <td className="p-2 text-right">{r.agreedMinor === null ? <span className="text-ink/75">A confirmar</span> : r.agreedUsdMinor === null ? formatARS(r.agreedMinor) : formatUSD(r.agreedUsdMinor)}{wholesale && r.rate10k && <span className="block text-xs text-ink/75">{formatRate(r.rate10k)} por USD</span>}</td>
-                  <td className="p-2 text-right">{amount(r.confirmedMinor)}
+                  <td data-heading="Acordado" className="p-2 text-right">{r.agreedMinor === null ? <span className="text-ink/75">A confirmar</span> : r.agreedUsdMinor === null ? formatARS(r.agreedMinor) : formatUSD(r.agreedUsdMinor)}{wholesale && r.rate10k && <span className="block text-xs text-ink/75">{formatRate(r.rate10k)} por USD</span>}</td>
+                  <td data-heading="Cobrado" className="p-2 text-right">{amount(r.confirmedMinor)}
                     {depositText !== null && <span className="block text-xs text-ink/75">Seña cubierta: {depositText}</span>}
                     {wholesale && !r.cancelled && (() => {
                       const total = wholesaleOrderTotal(r);
@@ -228,7 +228,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
         <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">{search || stage || pending ? "No encontramos pedidos con esos filtros." : archived ? "No hay pedidos mayoristas eliminados." : kind === "mayorista" ? "Todavía no hay pedidos mayoristas. Podés cargar el primero con «Nuevo pedido mayorista»." : <>Todavía no hay pedidos con seguimiento. Abrí uno desde <Link href="/admin/consultas" className="underline">Consultas</Link>.</>}</p>
       ) : (
         <div className="mt-3 overflow-x-auto rounded-xl border border-ink/15 bg-white">
-          <table className="w-full min-w-[820px] text-sm">
+          <table className="order-grid w-full min-w-[820px] text-sm">
             <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
             {inTransit.length > 0 && <AdminCollapsibleRows id="saldo-en_camino" testId="grupo-en_camino" title={IN_TRANSIT_LABEL} hint={IN_TRANSIT_HINT} count={inTransit.length} colSpan={6}
               className="border-emerald/50 bg-emerald/10 text-emerald">{inTransit.map(renderRow)}</AdminCollapsibleRows>}

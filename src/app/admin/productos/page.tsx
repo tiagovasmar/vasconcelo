@@ -68,22 +68,26 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const hayFiltros = Boolean(q || juego || idioma || formato || coleccion || recientes || estado !== "todos");
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
+    <div className="stock-page mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
       <p className="eyebrow text-emerald">Productos</p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Precios y stock</h1>
-        <div className="flex flex-wrap gap-3">
+        <Link className="lg:hidden text-sm font-semibold text-emerald py-3" href="/admin/compras?vista=stock">Stock propio →</Link>
+        <div className="hidden lg:flex flex-wrap gap-3">
           <Link href="/admin/singles" prefetch={false} data-testid="pestana-singles" className="inline-flex min-h-11 items-center rounded-full border border-ink/30 bg-white px-4 text-sm font-semibold hover:border-emerald">Singles (cartas individuales)</Link>
         <Link href="/admin/precios-mayoristas" prefetch={false} className="inline-flex min-h-11 items-center px-1 text-sm font-semibold underline underline-offset-4">Ir a precios mayoristas ↗</Link>
         </div>
         {/* Acceso directo (A4, Marketing y contenido): generador de historias de Instagram. */}
-        <Link href="/admin/marketing/historias" prefetch={false} className="inline-flex min-h-11 items-center px-1 text-sm font-semibold underline underline-offset-4" data-testid="atajo-historias-lista">Historias de Instagram ↗</Link>
+        <Link href="/admin/marketing/historias" prefetch={false} className="hidden lg:inline-flex min-h-11 items-center px-1 text-sm font-semibold underline underline-offset-4" data-testid="atajo-historias-lista">Historias de Instagram ↗</Link>
       </div>
       <form action="/admin/productos" role="search" className="mt-4 flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-64">
           <label htmlFor="admin-q" className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Buscar por nombre, colección o SKU</label>
-          <input id="admin-q" name="q" type="search" defaultValue={q} placeholder="Ej.: Storm, 30th, ZH-…, caja…" className="mt-1 block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/30" />
+          <input id="admin-q" name="q" type="search" defaultValue={q} placeholder="Nombre, colección o SKU" className="mt-1 block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base outline-none focus:border-emerald focus:ring-2 focus:ring-emerald/30" />
         </div>
+        <input type="checkbox" id="toggle-filters" className="peer sr-only lg:hidden" aria-label="Mostrar filtros" aria-controls="product-filters" />
+        <label htmlFor="toggle-filters" className="lg:hidden cursor-pointer rounded-lg border border-ink/25 px-2 text-sm font-semibold leading-[42px] peer-checked:bg-paper-2 peer-focus-visible:ring-2">Filtros{hayFiltros && " •"}</label>
+        <div id="product-filters" className="hidden max-lg:peer-checked:grid lg:contents">
         <div>
           <label htmlFor="admin-juego" className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Juego</label>
           <select id="admin-juego" name="juego" defaultValue={juego} className="mt-1 block min-h-11 rounded-md border border-ink/40 bg-white px-3 text-base">
@@ -118,6 +122,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
             <option value="">En stock primero, después con precio</option>
             <option value="recientes">En stock primero, después más recientes</option>
           </select>
+        </div>
         </div>
         {estado !== "todos" && <input type="hidden" name="estado" value={estado} />}
         <button className="min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald">Buscar</button>

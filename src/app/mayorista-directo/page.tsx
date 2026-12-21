@@ -30,9 +30,7 @@ const HERO: Array<{ productId: string; src: string; alt: string }> = [
 
 export default async function MayoristaDirecto() {
   const db = getDb();
-  const data = await directCatalog(db);
-  // Contacto directo por WhatsApp (globo de la esquina): el mismo número que recibe los pedidos mayoristas.
-  const number = await readWholesaleWhatsapp(db).catch(() => null);
+  const [data, number] = await Promise.all([directCatalog(db), readWholesaleWhatsapp(db).catch(() => null)]);
   const whatsappUrl = number ? `https://wa.me/${number}?text=${encodeURIComponent("Hola, quiero hacer una consulta sobre compras por mayor.")}` : null;
   const cards: DirectCard[] = data.open ? data.rows.map((r) => ({
     productId: r.productId, title: r.title, code: r.code, group: r.group, slim: r.slim, language: r.language, languageName: r.languageName, kind: r.kind, kindName: r.kindName,

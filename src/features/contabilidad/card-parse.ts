@@ -85,8 +85,9 @@ export function parseStatementText(text: string): DraftRow[] {
   if (!lines.length) return [];
   const first = splitLine(lines[0]).map((c) => c.toLowerCase());
   const col = { ...idx };
-  const hasHeader = first.some((c) => HEADERS[c]);
+  const hasHeader = !parseArDate(first[0]) && first.some((c) => HEADERS[c]);
   if (hasHeader) first.forEach((c, i) => { const k = HEADERS[c]; if (k && col[k] < 0) col[k] = i; });
+  else if (first.length === 3 || (first.length === 4 && /^(ars|usd)$/.test(first[3]))) Object.assign(col, { date: 0, desc: 1, amount: 2, currency: 3 });
   else Object.assign(col, { date: 0, posted: 1, desc: 2, merchant: 3, inst: 4, amount: 5, currency: 6, kind: 7 });
   const rows: DraftRow[] = [];
   for (const line of hasHeader ? lines.slice(1) : lines) {
@@ -121,3 +122,8 @@ export function parseStatementText(text: string): DraftRow[] {
 /** Clave para detectar la misma fila en dos capturas superpuestas o un archivo reimportado. */
 export const rowFingerprint = (r: { occurredOn: string; amountMinor: number | null; currency: string; description: string; installmentNo?: number | null }) =>
   [r.occurredOn, r.amountMinor, r.currency, r.description.toUpperCase().replace(/[^A-Z0-9]/g, ""), r.installmentNo ?? ""].join("|");
+
+/** La descripción puede variar entre capturas. Se compara el importe original con signo. */
+export const chargeKey = (r: { occurredOn: string; amountMinor: number | null; currency: string }) =>
+  [r.occurredOn, r.currency, r.amountMinor].join("|");
+export const distinctCharge = "Verificado como cargo distinto.";

@@ -109,7 +109,7 @@ export async function openTracking(db: Db, inquiryId: string, now = Date.now()):
  * No aplica a encargos, mayoristas ni otros medios de pago. No reserva ni descuenta stock y no confirma ningún pago: el comprobante queda en revisión.
  * Idempotente: si el seguimiento ya existe, no lo toca. Devuelve el importe o null si no corresponde.
  */
-export async function openStockTransfer(db: Db, inquiryId: string, now = Date.now()): Promise<number | null> {
+export async function openStockTransfer(db: Db, inquiryId: string, now = Date.now(), wallet = false): Promise<number | null> {
   const [inq] = await db.select().from(inquiries).where(eq(inquiries.id, inquiryId));
   if (!inq || inq.orderKind === "mayorista" || inq.paymentPreference !== "transferencia") return null;
   const lines = await db.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, inquiryId));
@@ -120,8 +120,8 @@ export async function openStockTransfer(db: Db, inquiryId: string, now = Date.no
     await trackLock(tx, inquiryId);
     const [existing] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
     if (existing) return existing.agreedMinor;
-    await ensureTrack(tx, inquiryId, now, { agreedMinor: total, text: "Recibimos tu pedido. Transferí el total y subí el comprobante: revisamos el pago y te confirmamos por WhatsApp." });
-    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: null, internalText: `Importe tomado de la consulta al crear el pedido (transferencia): ${formatARS(total)}. El envío se coordina aparte.`, occurredAt: now, createdAt: now, actorEmail: null });
+    await ensureTrack(tx, inquiryId, now, { agreedMinor: total, text: wallet ? "Recibimos tu pedido. Si pagaste por Mercado Pago, subí el comprobante sin volver a transferir." : "Recibimos tu pedido. Transferí el total y subí el comprobante: revisamos el pago y te confirmamos por WhatsApp." });
+    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: null, internalText: `Importe tomado de la consulta al crear el pedido (${wallet ? "eligió Mercado Pago · verificar dinero en cuenta y referencia antes de confirmar" : "transferencia"}): ${formatARS(total)}. El envío se coordina aparte.`, occurredAt: now, createdAt: now, actorEmail: null });
     return total;
   });
 }

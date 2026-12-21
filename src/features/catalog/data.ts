@@ -19,16 +19,19 @@ import { loadSingleProducts } from "@/features/singles/productos";
  * del panel se ve enseguida en el catálogo, las fichas y la validación del carrito, sin recompilar. Las páginas que los
  * muestran son dinámicas (no se prerenderizan con precios viejos).
  */
-async function loadAllProducts(fx: EffectiveRate | undefined, db: Db, perRequest = false): Promise<Product[]> {
+const sealedOnce = cache(async () => {
+  const [data, rate] = await Promise.all([pageDataOncePerRequest(), rateOncePerRequest()]);
+  return { products: applyOverrides(catalog.products, data.overrides, rate, data.galleries), overrides: data.overrides, rate };
+});
+async function loadAllProducts(fx: EffectiveRate | undefined, db: Db, perRequest = false, includeSingles = true): Promise<Product[]> {
   // Página: una sola consulta trae valores del panel, galerías, cotización y umbral de «Bajo stock» (antes eran cuatro seguidas). La cotización se comparte con la nota de cotización.
   if (perRequest) {
-    const data = await pageDataOncePerRequest();
-    const rate = await rateOncePerRequest();
-    return withSingles(applyOverrides(catalog.products, data.overrides, rate, data.galleries), await singlesOncePerRequest(), data.overrides, rate);
+    const { products, overrides, rate } = await sealedOnce();
+    return withSingles(products, await singlesOncePerRequest(), overrides, rate);
   }
   await releaseDueImportStock(db);
   // Si la cotización venció, este pedido la renueva (con tiempo máximo corto); si falla, usa la guardada.
-  const [rate, overrides, galleries, singles] = await Promise.all([fx ? Promise.resolve(fx) : currentRate(db), loadOverrides(db), loadGalleries(db), loadSingleProducts(db)]);
+  const [rate, overrides, galleries, singles] = await Promise.all([fx ? Promise.resolve(fx) : currentRate(db), loadOverrides(db), loadGalleries(db), includeSingles ? loadSingleProducts(db) : { products: [] }]);
   return withSingles(applyOverrides(catalog.products, overrides, rate, galleries), singles.products, overrides, rate);
 }
 
@@ -55,7 +58,8 @@ export async function listAllProducts(fx?: EffectiveRate, db?: Db): Promise<Prod
 }
 /** Productos listables del catálogo de sellados. Los singles tienen su propia sección (/singles) y no entran en listados, destacados, búsqueda ni mayorista. */
 export async function listProducts(db?: Db): Promise<Product[]> {
-  return (await listAllProducts(undefined, db)).filter((p) => isListedProduct(p) && p.kind !== "single");
+  const base = db ? await loadAllProducts(undefined, db, false, false) : (await sealedOnce()).products;
+  return base.filter((p) => isListedProduct(p) && p.kind !== "single");
 }
 export async function getProductBySlug(slug: string): Promise<Product | undefined> {
   // Un adicional conserva su ficha directa para los enlaces del carrito; no se lista públicamente.

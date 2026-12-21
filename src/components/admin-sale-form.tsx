@@ -1,5 +1,6 @@
 "use client";
 
+import { allocateSaleTotal } from "@/features/sales/final-total";
 import Link from "next/link";
 import { AdminCustomerPicker, type CustomerSelection } from "./admin-customer-picker";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ const pesos = (s: string) => (/^\d{1,9}$/.test(s.trim()) ? Number(s.trim()) : nu
  */
 export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products: SaleProduct[]; inquiry?: InquiryPrefill; defaultRate10k?: number | null }) {
   const router = useRouter();
+  const [agreed, setAgreed] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>(() => (inquiry?.lines ?? []).map((l) => ({ productId: l.productId, quantity: String(l.quantity), price: String(Math.round(l.unitPriceMinor / 100)), discount: String(Math.round((l.discountMinor ?? 0) / 100)), origin: { discount: l.discountMinor ?? 0, quantity: l.quantity } })));
   const [customer, setCustomer] = useState<CustomerSelection>(inquiry ? { customerId: inquiry.customerId ?? undefined, customer: { name: inquiry.name } } : {});
   const [payment, setPayment] = useState<string>(inquiry?.payment ?? "");
@@ -67,15 +69,23 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const [done, setDone] = useState<{ id: string; replayed: boolean; total: number; totalUsd: number | null } | null>(null);
   const key = useRef(newKey());
   const submitting = useRef(false);
+  const scaledDiscount = (x: (typeof lines)[number], n:number) => x.origin && x.origin.discount > 0 && !x.touched && n >= 1 ? String(Math.min(Math.round((x.origin.discount * n) / x.origin.quantity / 100), (pesos(x.price) ?? 0) * n)) : x.discount;
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const matches = useMemo(() => {
     const terms = norm(q).split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
-    return products.filter((p) => !lines.some((l) => l.productId === p.id) && terms.every((t) => norm(`${p.title} ${p.sku} ${p.id}`).includes(t))).slice(0, 8);
+    return products.filter((p) => !lines.some((l) => l.productId === p.id) && terms.every((t) => norm(`${p.title} ${p.sku} ${p.id}`).includes(t))).sort((a,b)=>Number((b.stock ?? 0)>0)-Number((a.stock ?? 0)>0)).slice(0, 8);
   }, [q, products, lines]);
 
-  const parsed = lines.map((l) => ({ ...l, qty: /^\d{1,3}$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : null, unit: parseAmount(l.price), off: parseAmount(l.discount || "0") }));
+  const original = lines.map((l) => ({ ...l, qty: /^\d{1,3}$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : null, unit: parseAmount(l.price), off: parseAmount(l.discount || "0") }));
+  const finalMode = agreed !== null;
+  const basis = original.map(l => {
+    const price = byId.get(l.productId)?.priceMinor ?? 0;
+    return { quantity: l.qty ?? 0, listMinor: isUsd ? (usdRate10k ? Math.round(price * 10000 / usdRate10k) : 0) : Math.round(price / 100) * 100 };
+  });
+  const allocated = finalMode ? allocateSaleTotal(basis, parseAmount(agreed) ?? 0, isUsd ? 1 : 100) : null;
+  const parsed = original.map((l,i) => finalMode ? { ...l, ...(allocated?.[i] ?? { unit: null, off: null }) } : l);
   const total = parsed.reduce((n, l) => n + (l.qty && l.unit && l.off !== null ? l.qty * l.unit - l.off : 0), 0);
   const discountOk = (l: (typeof parsed)[number]) => l.off !== null && (!l.qty || !l.unit || l.off <= l.qty * l.unit);
   const formOk = parsed.length > 0 && parsed.every((l) => l.qty && l.qty >= 1 && l.unit && discountOk(l)) && (scheduled || Boolean(payment));
@@ -83,7 +93,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
 
   // Cualquier cambio de contenido es una venta distinta: clave de operación nueva (así no se confunde con un reintento de la anterior).
   const change = (fn: () => void) => { fn(); setError(""); setPreview(null); setStep("armar"); key.current = newKey(); };
-  const add = (p: SaleProduct) => change(() => { setLines((ls) => [...ls, { productId: p.id, quantity: "1", price: !isUsd && p.priceMinor ? String(p.priceMinor / 100) : "", discount: "0" }]); setQ(""); });
+  const add = (p: SaleProduct) => change(() => { if (finalMode) setAgreed(""); setLines((ls) => [...ls, { productId: p.id, quantity: "1", price: !isUsd && p.priceMinor ? String(p.priceMinor / 100) : "", discount: "0" }]); setQ(""); });
 
   async function call(url: string) {
     const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body()) });
@@ -93,6 +103,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
 
   async function review() {
     if (isUsd && !usdRate10k) { setError("Ingresá una cotización válida en pesos por dólar."); return; }
+    if (finalMode && !allocated) { setError("Revisá las cantidades e ingresá un total final positivo."); return; }
     if (!formOk) { setError(parsed.length === 0 ? "Elegí al menos un producto." : !scheduled && !payment ? "Elegí el método de pago." : "Revisá la cantidad, el precio y el descuento de cada producto."); return; }
     if (!inquiry && !soldOn) { setError("Elegí la fecha de la venta."); return; }
     if (externalCard && (receivedMinor === null || receivedMinor > total)) { setError("Ingresá un importe neto recibido válido, hasta el total de la venta."); return; }
@@ -122,7 +133,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   }
 
   function reset() {
-    setCustomer({}); setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
+    setCustomer({}); setAgreed(null); setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
   }
 
   if (step === "hecho" && done) {
@@ -142,32 +153,13 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   }
 
   return (
-    <div className="space-y-5" data-testid="form-venta">
-      {step === "armar" && <AdminCustomerPicker value={customer} onChange={(value) => change(() => setCustomer(value))} />}
+    <div className="space-y-3" data-testid="form-venta">
+
       {step === "armar" && (
         <>
-          {!inquiry && <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" className="h-5 w-5" checked={scheduled} onChange={(event) => change(() => setScheduled(event.target.checked))} />
-            Agendar entrega y reservar stock
-          </label>}
-          {!inquiry && <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-semibold">Moneda de la venta
-              <select value={currency} onChange={(event) => change(() => {
-                const next = event.target.value === "USD" ? "USD" : "ARS";
-                setCurrency(next);
-                setReceived("");
-                setLines((items) => items.map((line) => ({ ...line, price: "", discount: "0" })));
-              })} className={inputCls}>
-                <option value="ARS">Pesos (ARS)</option><option value="USD">Dólares (USD)</option>
-              </select>
-            </label>
-            {isUsd && <label className="text-sm font-semibold">Cotización (ARS por USD)
-              <input value={rateText} onChange={(event) => change(() => setRateText(event.target.value))} placeholder={defaultRate10k ? formatRate(defaultRate10k) : "Ingresá la cotización"} className={inputCls} inputMode="decimal" />
-            </label>}
-          </div>}
           <div>
-            <label htmlFor="venta-buscar" className={labelCls}>Agregar producto (nombre, colección o SKU)</label>
-            <input id="venta-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Ej.: Storm, 30th, ZH-…" className={`${inputCls} mt-1`} />
+            <label htmlFor="venta-buscar" className={labelCls}>Buscar producto</label>
+            <input id="venta-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Nombre, colección o SKU" className={`${inputCls} mt-1`} />
             {q.trim() && (
               <ul className="mt-2 divide-y divide-ink/10 rounded-lg border border-ink/15 bg-white" aria-label="Resultados" data-testid="venta-resultados">
                 {matches.length === 0 && <li className="px-3 py-3 text-sm text-ink/70">Ningún producto coincide (o ya está en la venta).</li>}
@@ -183,6 +175,27 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
             )}
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+          {!inquiry && <div className="flex flex-wrap items-end gap-2">
+            <label className="text-sm font-semibold"><span className="sr-only">Moneda de la venta</span>
+              <select value={currency} onChange={(event) => change(() => {
+                const next = event.target.value === "USD" ? "USD" : "ARS";
+                setCurrency(next);
+                if (finalMode) setAgreed("");
+                setReceived("");
+                setLines((items) => items.map((line) => ({ ...line, price: "", discount: "0" })));
+              })} className={inputCls}>
+                <option value="ARS">ARS</option><option value="USD">USD</option>
+              </select>
+            </label>
+            {isUsd && <label className="text-sm font-semibold">Cotización (ARS por USD)
+              <input value={rateText} onChange={(event) => change(() => setRateText(event.target.value))} placeholder={defaultRate10k ? formatRate(defaultRate10k) : "Ingresá la cotización"} className={inputCls} inputMode="decimal" />
+            </label>}
+          </div>}
+          <div className="flex flex-1 rounded-xl bg-ink/5 p-1" role="group" aria-label="Cómo cargar el precio">
+            {["Por unidad", "Total final"].map((title,i) => <button key={title} type="button" aria-pressed={finalMode === Boolean(i)} className="min-h-11 flex-1 rounded-lg text-sm font-bold aria-pressed:bg-emerald aria-pressed:text-white" onClick={() => change(() => setAgreed(i ? agreed ?? "" : null))}>{title}</button>)}
+          </div>
+          </div>
           {lines.length === 0 ? (
             <p className="rounded-lg border border-dashed border-ink/40 bg-white/60 p-6 text-center text-sm text-ink/70">Todavía no agregaste productos. Buscá uno arriba.</p>
           ) : (
@@ -195,32 +208,38 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                   <li key={l.productId} className="rounded-lg border border-ink/15 bg-white p-3" data-testid={`venta-linea-${l.productId}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0"><p className="font-semibold leading-tight">{p.title}</p><p className="text-xs text-ink/65"><span className="font-mono">{p.sku}</span> · {p.stock === null ? "stock pendiente" : `${p.packSize ? "packs disponibles" : "stock actual"} ${p.stock}`}{p.low ? " · stock bajo" : ""}{p.packSize ? ` · pack de ${p.packSize}` : ""}</p></div>
-                      <button type="button" onClick={() => change(() => setLines((ls) => ls.filter((x) => x.productId !== l.productId)))} className="min-h-11 shrink-0 px-2 text-sm font-semibold underline hover:text-vermilion" aria-label={`Quitar ${p.title} de la venta`}>Quitar</button>
+                      <button type="button" onClick={() => change(() => { if (finalMode) setAgreed(""); setLines((ls) => ls.filter((x) => x.productId !== l.productId)); })} className="min-h-11 shrink-0 px-2 text-sm font-semibold underline hover:text-vermilion" aria-label={`Quitar ${p.title} de la venta`}>Quitar</button>
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
                       <div>
                         <label htmlFor={`cant-${l.productId}`} className={labelCls}>Cantidad</label>
-                        <input id={`cant-${l.productId}`} inputMode="numeric" autoComplete="off" value={l.quantity} onChange={(e) => change(() => setLines((ls) => ls.map((x) => {
+                        <div className="mt-1 flex items-center rounded-lg border border-ink/30 bg-white">
+                          {([-1,1] as const).map(delta => <button key={delta} type="button" aria-label={(delta===1?"Sumar":"Restar")+" una unidad de "+p.title} className={`min-h-11 w-10 shrink-0 text-xl font-bold text-emerald disabled:opacity-30 ${delta===1?"order-last":""}`} disabled={delta===1 ? Number(l.quantity)>=Math.min(999,p.stock ?? 999) : Number(l.quantity)<=1} onClick={()=>change(()=>{
+                            const quantity = Math.max(1,Number(l.quantity)+delta);
+                            if(finalMode) setAgreed("");
+                            setLines(ls=>ls.map(x=>x.productId!==l.productId?x:{ ...x,quantity:String(quantity),discount: scaledDiscount(x,quantity) }));
+                          })}>{delta===1?"+":"−"}</button>)}
+                        <input id={`cant-${l.productId}`} inputMode="numeric" autoComplete="off" value={l.quantity} onChange={(e) => change(() => { if (finalMode) setAgreed(""); setLines((ls) => ls.map((x) => {
                           if (x.productId !== l.productId) return x;
                           const quantity = e.target.value.replace(/\D/g, "").slice(0, 3);
                           // Una línea que viene de una consulta ajusta su descuento en proporción a la cantidad (hasta que se edite a mano): se revisa en el resumen.
                           const n = Number(quantity);
-                          const scaled = x.origin && x.origin.discount > 0 && !x.touched && n >= 1 ? String(Math.min(Math.round((x.origin.discount * n) / x.origin.quantity / 100), (pesos(x.price) ?? 0) * n)) : x.discount;
+                          const scaled = scaledDiscount(x,n);
                           return { ...x, quantity, discount: scaled };
-                        })))} aria-invalid={pr.qty === null || over} className={`${inputCls} mt-1`} data-testid={`venta-cantidad-${l.productId}`} />
+                        })); })} aria-invalid={pr.qty === null || over} className="min-h-11 w-full min-w-0 text-center font-semibold" data-testid={`venta-cantidad-${l.productId}`} /></div>
                       </div>
-                      <div>
-                        <label htmlFor={`precio-${l.productId}`} className={labelCls}>Precio de venta c/u ({currencyLabel})</label>
+                      {finalMode ? <div className="self-end pb-2 text-sm font-bold">{allocated ? money(allocated[i].unit * basis[i].quantity - allocated[i].off) : "—"}</div> : <div>
+                        <label htmlFor={`precio-${l.productId}`} className={labelCls}>Precio c/u ({currencyLabel})</label>
                         <input id={`precio-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.price} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, price: moneyInput(e.target.value) } : x))))} aria-invalid={!pr.unit} className={`${inputCls} mt-1`} data-testid={`venta-precio-${l.productId}`} />
-                      </div>
+                      </div>}
                     </div>
-                    <div className="mt-2 sm:max-w-md">
+                    {!finalMode && <div className="mt-2 sm:max-w-md">
                       <label htmlFor={`desc-${l.productId}`} className={labelCls}>Descuento de la línea ({currencyLabel}, total)</label>
                       <input id={`desc-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.discount} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, discount: moneyInput(e.target.value), touched: true } : x))))} aria-invalid={!discountOk(pr)} className={`${inputCls} mt-1`} data-testid={`venta-descuento-${l.productId}`} />
                       {l.origin && l.origin.discount > 0 && <p className="mt-1 text-xs text-ink/65">Viene de la consulta (cupones, promociones y/o transferencia): no se vuelve a calcular.</p>}
                       {!discountOk(pr) && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">El descuento no puede superar el importe de la línea.</p>}
-                    </div>
-                    <p className="mt-1 text-xs text-ink/65">{p.priceMinor ? `Precio de lista hoy: ${formatARS(p.priceMinor)}. ` : ""}{isUsd ? "Ingresá el precio cobrado en dólares." : "Ingresá el precio en pesos enteros."}{p.packSize ? ` Cada unidad es un pack de ${p.packSize}.` : ""}</p>
+                    </div>}
+                    {!finalMode && <p className="mt-1 hidden sm:block text-xs text-ink/65">{p.priceMinor ? `Precio de lista hoy: ${formatARS(p.priceMinor)}. ` : ""}{isUsd ? "Ingresá el precio cobrado en dólares." : "Ingresá el precio en pesos enteros."}{p.packSize ? ` Cada unidad es un pack de ${p.packSize}.` : ""}</p>}
                     {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">Stock insuficiente: hay {p.stock}.</p>}
                   </li>
                 );
@@ -228,7 +247,13 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
             </ul>
           )}
 
-          <div className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
+          {finalMode && <div className="rounded-xl bg-emerald/10 p-3">
+            <label htmlFor="venta-final" className="font-bold">Total cobrado ({currency})</label>
+            <input className={inputCls} id="venta-final" inputMode={inputMode} value={agreed} placeholder="Importe con descuento incluido" onChange={e => change(() => setAgreed(moneyInput(e.target.value)))} />
+            <p className="mt-1 hidden text-sm sm:block">Reparto por {basis.every(b => b.listMinor > 0) ? "precio de lista" : "cantidad porque falta un precio"}. </p>
+            {allocated && basis.every(b=>b.listMinor>0) && <p className="font-bold">Descuento total {money(Math.max(0,basis.reduce((n,b)=>n+b.listMinor*b.quantity,0)-total))}</p>}
+          </div>}
+          <div className="grid grid-cols-2 gap-2 sm:max-w-xl">
             {!scheduled && <div>
               <label htmlFor="venta-pago" className={labelCls}>Método de pago</label>
               <select id="venta-pago" value={payment} onChange={(e) => change(() => setPayment(e.target.value))} className={`${inputCls} mt-1`} data-testid="venta-pago">
@@ -252,14 +277,28 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               <label htmlFor="venta-cuotas" className={labelCls}>Cantidad de cuotas</label>
               <input id="venta-cuotas" inputMode="numeric" value={installments} onChange={(e) => change(() => setInstallments(e.target.value))} className={`${inputCls} mt-1`} />
             </div>}
+
+          </div>
+          <p className="text-lg font-semibold" data-testid="venta-total-armado">Total: {money(total)}{usdRate10k && total >= 0 ? ` · ${formatARS(usdToArsExactMinor(total, usdRate10k))}` : ""}</p>
+          <details open={!!inquiry || scheduled || undefined} className="text-sm">
+            <summary className="cursor-pointer py-2 font-semibold">{scheduled ? "Entrega agendada" : customer.customer?.name || "Cliente, reserva y nota"}</summary>
+            <div className="space-y-2">
+          <details open={!!inquiry || undefined} className="rounded-lg border border-ink/15 bg-white px-3">
+            <summary className="cursor-pointer py-3 text-sm font-semibold">{customer.customer?.name || (customer.customerId ? "Cliente seleccionado" : "Cliente (opcional)")}</summary>
+            <AdminCustomerPicker value={customer} onChange={(value) => change(() => setCustomer(value))} />
+          </details>
+          {!inquiry && <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" className="h-5 w-5" checked={scheduled} onChange={(event) => change(() => setScheduled(event.target.checked))} />
+            Agendar entrega y reservar stock
+          </label>}
             <div className="sm:col-span-2">
               <label htmlFor="venta-nota" className={labelCls}>Observación (opcional)</label>
               <input id="venta-nota" maxLength={300} value={note} onChange={(e) => change(() => setNote(e.target.value))} autoComplete="off" placeholder={scheduled ? "Ej.: 18 h en la estación de Ramos Mejía" : "Ej.: venta en persona, cliente de Haedo"} className={`${inputCls} mt-1`} data-testid="venta-nota" />
             </div>
-          </div>
-          <p className="text-lg font-semibold" data-testid="venta-total-armado">Total: {money(total)}{usdRate10k && total >= 0 ? ` · ${formatARS(usdToArsExactMinor(total, usdRate10k))}` : ""}</p>
-          <p className="text-xs text-ink/65">{scheduled ? "Al agendar, las unidades se descuentan del stock disponible. Confirmá el cobro cuando entregues." : "El total se calcula con los precios y descuentos que cargues. El stock se descuenta al confirmar la venta."}</p>
-          <button type="button" onClick={review} disabled={busy} className="min-h-12 rounded-lg bg-emerald px-6 text-base font-semibold text-paper hover:bg-emerald-2 disabled:opacity-50" data-testid="revisar-venta">{busy ? "Preparando…" : scheduled ? "Revisar entrega" : "Revisar venta"}</button>
+            </div>
+          </details>
+          <p className={scheduled ? "text-xs text-ink/65" : "sr-only"}>{scheduled ? "Al agendar, las unidades se descuentan del stock disponible. Confirmá el cobro cuando entregues." : "El total se calcula con los precios y descuentos que cargues. El stock se descuenta al confirmar la venta."}</p>
+          <button type="button" onClick={review} disabled={busy} className="w-full min-h-12 rounded-lg bg-emerald px-6 text-base font-semibold text-paper hover:bg-emerald-2 disabled:opacity-50" data-testid="revisar-venta">{busy ? "Preparando…" : scheduled ? "Revisar entrega" : "Revisar venta"}</button>
         </>
       )}
 
@@ -272,12 +311,12 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               <tbody className="divide-y divide-ink/10">
                 {preview.lines.map((l) => (
                   <tr key={l.productId} data-testid={`resumen-venta-${l.productId}`}>
-                    <td className="py-2 pr-3"><b>{l.title}</b><span className="block font-mono text-xs text-ink/60">{l.sku}</span></td>
-                    <td className="py-2 pr-3">{l.quantity}</td>
-                    <td className="py-2 pr-3">{money(l.unitPriceUsdMinor ?? l.unitPriceMinor)}</td>
-                    <td className="py-2 pr-3" data-testid={`resumen-descuento-${l.productId}`}>{l.discountMinor > 0 ? `−${money(l.discountUsdMinor ?? l.discountMinor)}` : "—"}</td>
-                    <td className="py-2 pr-3">{money(l.unitPriceUsdMinor === null ? l.lineTotalMinor : l.quantity * l.unitPriceUsdMinor - (l.discountUsdMinor ?? 0))}</td>
-                    <td className="py-2">{l.problem ? <span className="font-semibold text-vermilion">{l.problem}</span> : <span data-testid={`stock-resultante-${l.productId}`}>{l.stockNow} → <b>{l.stockAfter}</b></span>}</td>
+                    <td className="py-2 pr-3" data-label="Producto"><b>{l.title}</b><span className="block font-mono text-xs text-ink/60">{l.sku}</span></td>
+                    <td className="py-2 pr-3" data-label="Cantidad">{l.quantity}</td>
+                    <td className="py-2 pr-3" data-label="Precio c/u">{money(l.unitPriceUsdMinor ?? l.unitPriceMinor)}</td>
+                    <td className="py-2 pr-3" data-label="Descuento" data-testid={`resumen-descuento-${l.productId}`}>{l.discountMinor > 0 ? `−${money(l.discountUsdMinor ?? l.discountMinor)}` : "—"}</td>
+                    <td className="py-2 pr-3" data-label="Subtotal">{money(l.unitPriceUsdMinor === null ? l.lineTotalMinor : l.quantity * l.unitPriceUsdMinor - (l.discountUsdMinor ?? 0))}</td>
+                    <td className="py-2" data-label="Stock">{l.problem ? <span className="font-semibold text-vermilion">{l.problem}</span> : <span data-testid={`stock-resultante-${l.productId}`}>{l.stockNow} → <b>{l.stockAfter}</b></span>}</td>
                   </tr>
                 ))}
               </tbody>

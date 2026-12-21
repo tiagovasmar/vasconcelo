@@ -53,7 +53,7 @@ export function AdminNotificationsLink() {
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" />
       </svg>
-      Notificaciones
+      <span className="max-lg:sr-only">Notificaciones</span>
       {unread > 0 && <span className="min-w-5 rounded-full bg-gold px-1.5 text-center text-xs font-bold leading-5 text-ink">
         <span aria-hidden="true" data-testid="notificaciones-contador">{unread > 99 ? "99+" : unread}</span>
         <span className="sr-only">{unread} sin leer</span>

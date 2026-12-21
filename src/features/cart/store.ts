@@ -135,6 +135,8 @@ function commit(next: CartState) {
  * Al abrir recuerda qué elemento tenía el foco para devolvérselo al cerrar.
  */
 let drawerOpen = false;
+let parcelSequence = 0;
+let parcelIncrement = 0;
 let returnFocusTo: HTMLElement | null = null;
 const drawerListeners = new Set<() => void>();
 export const cartDrawer = {
@@ -149,10 +151,14 @@ export const cartDrawer = {
   },
   close() {
     if (!drawerOpen) return;
+    parcelSequence = 0;
+    parcelIncrement = 0;
     drawerOpen = false;
     drawerListeners.forEach((l) => l());
   },
   isOpen: () => drawerOpen,
+  parcelSequence: () => parcelSequence,
+  parcelIncrement: () => parcelIncrement,
   /**
    * Elemento al que corresponde devolver el foco al cerrar. NO se «consume»: el marco de carga y el panel completo pueden limpiarse uno detrás del otro cuando se cierra
    * justo en el relevo entre los dos (Escape entre el dibujo del panel y sus efectos), y los dos deben devolver el foco al MISMO elemento. Se renueva en el próximo `open()`.
@@ -191,6 +197,7 @@ export const cartActions = {
     const nextQty = Math.min(max, base + q);
     const shown = { title: title.slice(0, 160), ...(imageSrc && imageSrc.startsWith("/") && imageSrc.length <= 300 ? { imageSrc } : {}) };
     const items = cur ? state.items.map((i) => (i.productId === productId ? { ...i, quantity: nextQty, priceMinor, mode, ...shown } : i)) : [...state.items, { productId, quantity: nextQty, priceMinor, mode, ...shown }];
+    if (nextQty > base && mode === "buy") { parcelSequence++; parcelIncrement = nextQty - base; }
     commit({ ...state, items, lastAdded: { title, quantity: nextQty - base, seq: (state.lastAdded?.seq ?? 0) + 1, mode } });
     // Se abre el panel lateral solo si realmente se sumó algo (si ya estaba en el máximo no pasó nada nuevo).
     if (nextQty - base > 0) {
@@ -233,6 +240,8 @@ export const cartActions = {
     load();
     const q = int(quantity, 1, 99);
     if (q === null) return;
+    const previous = state.items.find(i => i.productId === productId);
+    if (drawerOpen && previous?.mode === "buy" && previous.quantity < q) { parcelSequence++; parcelIncrement = q - previous.quantity; }
     commit({ ...state, items: state.items.map((i) => (i.productId === productId ? { ...i, quantity: q } : i)) });
   },
   remove(productId: string) {

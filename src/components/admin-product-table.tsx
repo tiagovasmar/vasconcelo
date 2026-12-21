@@ -239,14 +239,14 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
 
   return (
     <div>
-      <div className="sticky top-0 z-20 -mx-1 mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-paper/95 px-1 py-2 backdrop-blur" data-testid="admin-barra">
+      <div className="sticky top-0 z-20 -mx-1 mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-paper/95 px-1 py-2 backdrop-blur" data-testid="admin-barra" data-pending={dirtyIds.length > 0}>
         <button type="button" onClick={saveAll} disabled={dirtyIds.length === 0} className="min-h-11 rounded-lg bg-emerald px-5 text-sm font-semibold text-paper hover:bg-emerald-2 disabled:cursor-not-allowed disabled:opacity-50" data-testid="guardar-todo">
           Guardar {dirtyIds.length > 0 ? `${dirtyIds.length} cambio${dirtyIds.length === 1 ? "" : "s"}` : "cambios"}
         </button>
         <p role="status" aria-live="polite" className="text-sm text-ink/70">{dirtyIds.length > 0 ? `Tenés ${dirtyIds.length} fila${dirtyIds.length === 1 ? "" : "s"} con cambios sin guardar.` : "Todo guardado."}</p>
       </div>
 
-      <div className="mb-2 rounded-lg border border-ink/15 bg-white px-3 py-1" data-testid="edicion-multiple">
+      <div className="mb-2 rounded-lg border border-ink/15 bg-white px-3 py-1" data-testid="edicion-multiple" data-selected={chosen.length > 0}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={selectable.length > 0 && chosen.length === selectable.length} onChange={(e) => setSelected(e.target.checked ? new Set(selectable.map((r) => r.id)) : new Set())} className="h-5 w-5 accent-emerald" data-testid="seleccionar-todo" /> Seleccionar los {selectable.length} productos de esta lista
@@ -280,7 +280,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
         {bMsg && <p role="status" aria-live="polite" className={`mt-2 text-sm font-medium ${bMsg.ok ? "text-emerald" : "text-vermilion"}`} data-testid="masivo-mensaje">{bMsg.text}</p>}
       </div>
 
-      <div role="region" aria-label="Planilla editable de precios y stock" tabIndex={0} className="max-h-[72vh] overflow-auto rounded-lg border border-ink/20 bg-white focus-visible:outline-emerald">
+      <div data-stock-grid="" role="region" aria-label="Planilla editable de precios y stock" tabIndex={0} className="max-h-[72vh] overflow-auto rounded-lg border border-ink/20 bg-white focus-visible:outline-emerald">
         <table className="w-full min-w-[930px] table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="admin-lista">
           <colgroup>
             <col className="w-10" /><col /><col className="w-[97px]" /><col className="w-[112px]" />
@@ -301,6 +301,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
           <tbody>
             {rows.map((r, index) => {
               const d = draftOf(r);
+              const stock = parseStock(d.stock);
               const dirty = dirtyOf(r);
               const original = initial(r);
               const isArs = r.priceBase === "ars";
@@ -349,7 +350,11 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
                       {shownArs !== null ? <>{priceEdited && "→ "}{formatARS(shownArs)}</> : <span className="text-xs font-normal text-ink/70">{!isArs && (priceEdited ? parsedUsd !== null : r.usdMinor !== null) ? "Sin cotización" : "Pendiente"}</span>}
                     </td>
                     <td className={cell}>
+                      <div className="unit-control">
+                      <button type="button" className="hidden" aria-label={"Restar una unidad de " + r.title} disabled={locked || busy[r.id] || !stock} onClick={() => set(r, { stock: String((stock ?? 0) - 1) })}>−</button>
                       <input form={formId} aria-label={(r.packSize ? "Stock disponible — packs de " + r.packSize : "Stock") + ": " + r.title} name="stock" inputMode="numeric" autoComplete="off" value={d.stock} disabled={locked || busy[r.id]} onChange={(e) => set(r, { stock: e.target.value })} placeholder="—" className={field} data-testid="input-stock" />
+                      <button type="button" className="hidden" aria-label={"Sumar una unidad de " + r.title} disabled={locked || busy[r.id] || stock === undefined || stock === 9999999} onClick={() => set(r, { stock: String((stock ?? 0) + 1) })}>+</button>
+                      </div>
                     </td>
                     <td className={cell}>
                       <span className={"inline-block rounded-full px-2 py-0.5 text-[.68rem] font-semibold ring-1 " + info.cls} data-testid="estado" title={info.help}>{info.label}</span>

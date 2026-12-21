@@ -182,20 +182,26 @@ export async function guestWholesaleAccess(db: Db): Promise<{ ok: true } | { ok:
 }
 
 /** El catálogo para clientes usa tramos publicados. La exportación privada del dueño puede usar los tramos cargados. */
-export async function wholesaleCatalog(db: Db, { includeDrafts = false } = {}): Promise<{ rows: WholesaleRow[]; rules: WholesaleRules; rate10k: number | null; fx: EffectiveRate }> {
+export async function wholesaleCatalog(db: Db, { includeDrafts = false, source }: { includeDrafts?: boolean; source?: ReturnType<typeof listProducts> } = {}): Promise<{ rows: WholesaleRow[]; rules: WholesaleRules; rate10k: number | null; fx: EffectiveRate }> {
   const [rules, tiers, products, fx] = await Promise.all([
     getRules(db),
     db.select().from(wholesaleTiers)
       .where(includeDrafts ? inArray(wholesaleTiers.state, ["publicado", "borrador"]) : eq(wholesaleTiers.state, "publicado"))
       .orderBy(asc(wholesaleTiers.minQty)),
-    includeDrafts ? listAllProducts(undefined, db) : listProducts(db),
+    source ?? (includeDrafts ? listAllProducts(undefined, db) : listProducts(db)),
     currentRate(db),
   ]);
   const rate = fx.rate10k ?? null;
   const rows: WholesaleRow[] = [];
+  const byProduct = new Map<string, typeof tiers>();
+  for (const tier of tiers) {
+    const group = byProduct.get(tier.productId);
+    if (group) group.push(tier);
+    else byProduct.set(tier.productId, [tier]);
+  }
   for (const p of products) {
     if (p.retired || p.kind === "single") continue; // los singles nunca entran al catálogo mayorista
-    const mine = tiers.filter((t) => t.productId === p.id);
+    const mine = byProduct.get(p.id) ?? [];
     const img = p.images[0];
     rows.push({ productId: p.id, slug: p.slug, sku: p.sku, title: p.title, game: p.game ?? "pokemon", language: p.language, kind: p.kind, image: img && img.status !== "demo" ? { src: img.src, alt: img.alt } : null, tiers: mine.map((t) => ({ minQty: t.minQty, unitUsdMinor: t.unitPriceUsdMinor, unitArsMinor: rate ? usdToArsMinor(t.unitPriceUsdMinor, rate) : null })) });
   }

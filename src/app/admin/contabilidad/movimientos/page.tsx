@@ -1,4 +1,4 @@
-import { expenseMoneyFields } from "@/components/expense-money-fields";
+import { ManualExpenseForm } from "@/components/manual-expense-form";
 import Link from "next/link";
 import { AdminForm } from "@/components/admin-form";
 import { ExpenseTemplates } from "@/components/expense-templates";
@@ -107,15 +107,7 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
         <div className="rounded-xl border border-ink/15 bg-white p-4">
           <h2 className="text-lg font-semibold">Registrar gasto manual</h2>
           <p className="mt-1 text-xs text-ink/75">Sale de la cuenta elegida en su fecha. Si todavía no lo pagaste, marcalo como pendiente: queda en «por pagar».</p>
-          <div className="mt-3"><AdminForm endpoint="/api/admin/contabilidad/movimientos" fixed={{ action: "expense" }} submit="Registrar gasto" ok="Gasto registrado." testId="form-gasto-manual" fields={[
-            { name: "spentAt", label: "Fecha", type: "date", required: true },
-            ...expenseMoneyFields(),
-            { name: "description", label: "Concepto", required: true, maxLength: 300 },
-            { name: "category", label: "Categoría", type: "select", required: true, options: [["general", "Gastos generales"], ["publicidad", "Publicidad"], ["mercaderia", "Mercadería"], ["envio", "Envíos"], ["impuestos", "Impuestos"]].map(([value, label]) => ({ value, label })) },
-            { name: "accountId", label: "Cuenta", type: "select", required: true, options: accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name.includes(a.currency) ? a.name : `${a.name} (${a.currency})` })) },
-            { name: "pending", label: "Todavía no está pagado (pendiente)", type: "checkbox" },
-            { name: "note", label: "Observación (opcional)", type: "textarea", optional: true, maxLength: 300 },
-          ]} /></div>
+          <div className="mt-3"><ManualExpenseForm accounts={accounts} /></div>
         </div>
         <div className="rounded-xl border border-ink/15 bg-white p-4">
           <h2 className="text-lg font-semibold">Transferencia entre cuentas propias</h2>

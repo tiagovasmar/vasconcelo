@@ -14,6 +14,7 @@ export function FilterShell({ activeCount, children }: { activeCount: number; ch
     if (!el) return;
     const onChange = (e: Event) => {
       // En escritorio los selectores aplican al cambiar; en móvil se confirma con «Aplicar».
+      if ((e.target as HTMLElement).getAttribute("name") === "juego") { const expansion = el.querySelector<HTMLSelectElement>("#f-expansion"); if (expansion) expansion.value = ""; }
       if (window.matchMedia("(min-width: 1024px)").matches && (e.target as HTMLElement).tagName !== "INPUT") {
         el.querySelector("form")?.requestSubmit();
       }
@@ -35,7 +36,7 @@ export function FilterShell({ activeCount, children }: { activeCount: number; ch
         type="button"
         onClick={() => dialog.current?.showModal()}
         aria-haspopup="dialog"
-        className="flex min-h-12 w-full items-center justify-between border border-ink bg-white px-4 text-sm font-bold lg:hidden"
+        className="flex min-h-12 w-full items-center justify-between rounded-xl border border-ink/20 bg-white px-4 text-sm font-bold lg:hidden"
       >
         <span>Filtros y orden</span>
         <span className={`min-w-6 rounded-full px-2 py-0.5 text-center text-xs ${activeCount ? "bg-gold text-ink" : "bg-ink/10"}`}>{activeCount}</span>
@@ -43,7 +44,7 @@ export function FilterShell({ activeCount, children }: { activeCount: number; ch
       <dialog
         ref={dialog}
         aria-label="Filtros"
-        className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto border-t-2 border-ink bg-paper p-0 text-ink backdrop:bg-ink/60 lg:static lg:mt-0 lg:block lg:max-h-none lg:overflow-visible lg:border-0 lg:bg-transparent lg:backdrop:hidden"
+        className="m-0 mt-auto rounded-t-2xl lg:rounded-none max-h-[92dvh] w-full max-w-none overflow-y-auto border-t-2 border-ink bg-paper p-0 text-ink backdrop:bg-ink/60 lg:static lg:mt-0 lg:block lg:max-h-none lg:overflow-visible lg:border-0 lg:bg-transparent lg:backdrop:hidden"
       >
         <div className="flex items-center justify-between border-b border-ink/20 px-4 py-3 lg:hidden">
           <p className="display text-3xl normal-case">Filtros</p>

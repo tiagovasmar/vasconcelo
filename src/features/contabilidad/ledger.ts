@@ -1,3 +1,5 @@
+import { importCharges } from "./tarjetas";
+import { activeExpense } from "./active-expense";
 import { registerExpenseInCurrency } from "./moneda";
 import "server-only";
 import { createHash } from "node:crypto";
@@ -6,7 +8,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey } from "@/db/lock";
 import {
-  accountTransfers, accountingAccounts, accountingExpenses, expenseDetails, importDisbursements, inquirySales, orderPayments, orderRefunds,
+  cardCharges, cardCycles, cardMatches, accountTransfers, accountingAccounts, accountingExpenses, expenseDetails, importDisbursements, inquirySales, orderPayments, orderRefunds,
   saleCollectionPlans, salePayments, sales, wholesaleOrderCosts,
 } from "@/db/schema";
 import { defaultAccountFor } from "@/features/facturacion/service";
@@ -52,7 +54,7 @@ export async function allMovements(db: Db): Promise<Movement[]> {
     db.select().from(salePayments).where(eq(salePayments.status, "confirmado")),
     db.select().from(orderPayments).where(and(eq(orderPayments.status, "confirmado"), isNull(orderPayments.creditEntryId))),
     db.select().from(orderRefunds).where(and(eq(orderRefunds.status, "reintegrado"), isNotNull(orderRefunds.refundedAt))),
-    db.select().from(accountingExpenses).where(ne(accountingExpenses.paymentMethod, "pendiente")),
+    db.select().from(accountingExpenses).where(and(activeExpense, ne(accountingExpenses.paymentMethod, "pendiente"))),
     db.select().from(expenseDetails),
     db.select().from(importDisbursements),
     db.select().from(wholesaleOrderCosts).where(and(isNull(wholesaleOrderCosts.voidedAt), isNotNull(wholesaleOrderCosts.paidAt))),
@@ -170,6 +172,7 @@ const Money = z.number().int().positive().max(100_000_000_000);
 /** Gasto manual con cuenta y observación. Usa el registro de gastos de siempre y le agrega los datos de la cuenta. */
 export async function registerManualExpense(db: Db, body: unknown, email: string) {
   const parsed = z.object({
+    cycleId:z.string().min(3).max(40).optional(), allowDuplicate:z.boolean().optional(),
     idempotencyKey: Key, spentAt: When, amountMinor: Money, description: z.string().trim().min(1).max(300),
     category: z.enum(["general", "publicidad", "mercaderia", "envio", "impuestos"]), accountId: z.string().min(2).max(40),
     note: z.string().trim().max(300).optional().nullable(), pending: z.boolean().default(false),
@@ -183,6 +186,15 @@ export async function registerManualExpense(db: Db, body: unknown, email: string
     const method = account.kind === "efectivo" ? "efectivo" : account.kind === "tarjeta" ? "tarjeta" : account.kind === "banco" ? "transferencia" : "otro";
     // Pesos o dólares: el gasto se guarda en su moneda (con la cotización usada) y suma en pesos en los resultados.
     const result = await registerExpenseInCurrency(tx, { idempotencyKey: v.idempotencyKey, spentAt: v.spentAt, amountMinor: v.amountMinor, currency: v.currency, rateText: v.rateText, description: v.description, category: v.category, pending: v.pending, ...(v.pending ? {} : { paymentMethod: method }) }, email, { accountId: v.accountId, note: v.note || null });
+    if (v.cycleId && method==="tarjeta" && !v.pending && !result.replayed) {
+      const row={occurredOn:dayOf(v.spentAt),currency:v.currency,amountMinor:v.amountMinor,description:v.description,kind:"consumo"};
+      const entry=await importCharges(tx,{cycleId:v.cycleId,idempotencyKey:v.idempotencyKey,rows:[row],keep:v.allowDuplicate?[0]:[]},email);
+      if(entry.replayed) throw new SaleError(409,"idempotency_conflict","La operación ya se usó en otra importación.");
+      const [cycle]=await tx.select().from(cardCycles).where(eq(cardCycles.id,v.cycleId));
+      const [charge]=await tx.update(cardCharges).set({createdExpenseId:v.idempotencyKey}).where(eq(cardCharges.importId,entry.importId)).returning();
+      await tx.update(expenseDetails).set({cardId:cycle.cardId}).where(eq(expenseDetails.expenseId,v.idempotencyKey));
+      await tx.insert(cardMatches).values({cycleId:v.cycleId,chargeId:charge.id,expenseId:v.idempotencyKey,decision:"confirmado",createdAt:Date.now(),createdByEmail:email});
+    }
     return { ...result, expenseId: v.idempotencyKey };
   });
 }

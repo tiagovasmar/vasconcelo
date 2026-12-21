@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { contentSchema, validHref, validImage } from "@/features/admin/storefront-content";
 import { parseArAmount, parseStatementText } from "@/features/contabilidad/card-parse";
 import { allMovements, filterMovements, movementsCsv, registerManualExpense, registerTransfer, totalsByCurrency } from "@/features/contabilidad/ledger";
-import { confirmMatch, createCard, createCycle, cycleComparison, importCharges, registerExpenseFromCharge } from "@/features/contabilidad/tarjetas";
+import { reviewCharge, confirmMatch, createCard, createCycle, cycleComparison, importCharges, registerExpenseFromCharge } from "@/features/contabilidad/tarjetas";
 import { profitReport } from "@/features/costos/service";
 import { registerSaleDocument, registerSalePayment, saleBilling } from "@/features/facturacion/service";
 import { registerSale } from "@/features/sales/service";
@@ -93,6 +93,12 @@ describe("conciliación de tarjeta", () => {
     ];
     const before = { report: await totals(), cash: await movementTotals() };
     await importCharges(db, { cycleId, idempotencyKey: key(), rows }, email);
+    const manual={cycleId,accountId:"tarjeta-credito-ars",idempotencyKey:key(),spentAt:Date.parse("2026-12-07T15:00:00Z"),currency:"ARS",category:"general",amountMinor:300000,description:"Mismo monto"};
+    await expect(registerManualExpense(db,manual,email)).rejects.toMatchObject({code:"duplicate"});
+    const twin={...rows[1],description:"OTRO NOMBRE"};
+    await expect(importCharges(db,{cycleId,idempotencyKey:key(),rows:[twin]},email)).rejects.toMatchObject({code:"duplicate"});
+    const other={...twin,amountMinor:12345};
+    await expect(importCharges(db,{cycleId,idempotencyKey:key(),rows:[other,{...other,description:"OTRO"}]},email)).rejects.toMatchObject({details:{duplicates:[1]}});
     // captura superpuesta: avisa en vez de duplicar
     await expect(importCharges(db, { cycleId, idempotencyKey: key(), rows: [rows[1]] }, email)).rejects.toMatchObject({ status: 409, code: "duplicate" });
     await expect(importCharges(db, { cycleId, idempotencyKey: key(), rows: [{ ...rows[0], description: "PAGO 4111111111111111" }] }, email)).rejects.toMatchObject({ status: 400 });
@@ -113,6 +119,18 @@ describe("conciliación de tarjeta", () => {
     expect(b).toEqual({ replayed: true, expenseId: a.expenseId });
     const cash = await movementTotals();
     expect(cash.ARS.expense - before.cash.ARS.expense).toBe(300_000);
+    await expect(reviewCharge(db,{...body,decision:"remove",chargeId:meta.id})).rejects.toMatchObject({code:"already_linked"});
+    await reviewCharge(db,{...body,decision:"remove"});
+    await reviewCharge(db,{...body,decision:"remove"});
+    expect(await movementTotals()).toEqual(before.cash);
+    expect(await totals()).toEqual(before.report);
+    expect((await cycleComparison(db,cycleId))!.expenses.some(e=>e.id===a.expenseId)).toBe(false);
+    await reviewCharge(db,{...body,decision:"restore"});
+    expect(await movementTotals()).toEqual(cash);
+    expect((await cycleComparison(db,cycleId))!.confirmed.some(m=>m.expenseId===a.expenseId)).toBe(true);
+    await registerManualExpense(db,{...manual,allowDuplicate:true},email);
+    expect((await cycleComparison(db,cycleId))!.charges).toHaveLength(3);
+    expect((await movementTotals()).ARS.expense-cash.ARS.expense).toBe(300000);
   });
 
   it("los importes dudosos no se completan y los números largos se ocultan", () => {

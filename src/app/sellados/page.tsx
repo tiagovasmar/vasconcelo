@@ -9,7 +9,7 @@ import { listExpansions, listProducts } from "@/features/catalog/data";
 import { publicUpcoming } from "@/features/importaciones/public-upcoming";
 import { availabilityFilters, filterProducts, hasActiveFilters, isAvailable, paginate, parseQuery, toSearchParams, type CatalogQuery, type RawParams } from "@/features/catalog/query";
 import { kindSlug, languageLabel } from "@/content/schema";
-import { catalogHref, gameLabel, gameSearchParams, parseGame } from "@/content/games";
+import { catalogGames, catalogHref, gameLabel, gameSearchParams, parseGame } from "@/content/games";
 import { GameNavigation } from "@/components/game-navigation";
 
 export const metadata: Metadata = {
@@ -62,7 +62,7 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
   const soloStock = q.availability === "stock";
   const stockTotal = activos.filter(isAvailable).length;
   const soloFiltroStock = soloStock && !q.q && !q.kind && !q.language && !q.expansion && q.minPrice === null && q.maxPrice === null;
-  const activeCount = [q.expansion, q.minPrice !== null, q.maxPrice !== null, q.sort !== "nuevos"].filter(Boolean).length;
+  const activeCount = [game !== "pokemon", q.availability !== "todos", q.kind, q.language, q.expansion, q.minPrice !== null, q.maxPrice !== null, q.sort !== "nuevos"].filter(Boolean).length;
   const formatos = formatOrder.filter(([kind]) => activos.some((p) => p.kind === kind));
   // Una búsqueda dentro de un juego que no encuentra nada avisa si hay resultados en los demás juegos (la búsqueda global no queda limitada a Pokémon).
   const otherGames = q.q && game !== "todos" && result.total === 0 ? filterProducts(products, expansions.length ? expansions : await listExpansions(), { ...q, page: 1 }, upcoming).length : 0;
@@ -72,19 +72,19 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
       <section className="relative isolate overflow-hidden bg-ink text-paper">
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_80%_20%,#1f8a63_0%,#0b4032_40%,#121715_85%)]" aria-hidden="true" />
         <div className="grid-lines absolute inset-0 -z-10 opacity-60" aria-hidden="true" />
-        <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-8 sm:py-14">
-          <p className="eyebrow text-vermilion-bright">Sellados · {game === "todos" ? "Todos los juegos" : `${gameLabel[game]} TCG`}</p>
+        <div className="mx-auto max-w-[1440px] px-4 py-3 sm:px-8 sm:py-14">
+          <p className="eyebrow text-vermilion-bright max-sm:sr-only">Sellados · {game === "todos" ? "Todos los juegos" : `${gameLabel[game]} TCG`}</p>
           <h1 className="display mt-1.5 text-[clamp(2rem,9vw,6rem)] sm:mt-3">
-            Explorá <span className="text-gold">tu próxima apertura</span>
+            <span className="sm:hidden">Sellados · <span className="text-gold">{game === "todos" ? "Todos" : gameLabel[game]}</span></span><span className="hidden sm:inline">Explorá <span className="text-gold">tu próxima apertura</span></span>
           </h1>
-          <p className="mt-2 max-w-xl text-sm text-paper/80 sm:mt-4 sm:text-base">Sobres, packs y cajas selladas. Cada ficha te muestra qué contiene el producto y qué datos están verificados.</p>
+          <p className="hidden sm:block mt-2 max-w-xl text-sm text-paper/80 sm:mt-4 sm:text-base">Sobres, packs y cajas selladas. Cada ficha te muestra qué contiene el producto y qué datos están verificados.</p>
         </div>
       </section>
 
       <section className="paper-texture" aria-labelledby="archivo-title">
         <div className="mx-auto max-w-[1440px] px-4 py-4 sm:px-8 sm:py-10">
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 sm:gap-y-4">
-            <h2 id="archivo-title" className="display text-[clamp(1.7rem,6vw,4rem)] normal-case leading-[.95]">
+            <h2 id="archivo-title" className="max-lg:sr-only display text-[clamp(1.7rem,6vw,4rem)] normal-case leading-[.95]">
               El archivo de aperturas.
             </h2>
             <nav aria-label="Vista" className="flex gap-5 text-sm font-semibold sm:gap-6">
@@ -98,12 +98,12 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
             <div className="flex max-w-2xl gap-2">
               {game !== "pokemon" && <input type="hidden" name="juego" value={game} />}
               {[...toSearchParams({ ...q, q: "", page: 1 }).entries()].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-              <input id="f-q" name="q" type="search" defaultValue={q.q} placeholder="Nombre, código (SV9, OP-14), SKU o inglés" maxLength={80} enterKeyHint="search" className={field + " min-w-0 rounded-lg"} data-testid="buscador-catalogo" />
+              <input id="f-q" name="q" type="search" defaultValue={q.q} placeholder="Nombre, código o SKU" maxLength={80} enterKeyHint="search" className={field + " min-w-0 rounded-lg"} data-testid="buscador-catalogo" />
               <button type="submit" className="min-h-12 shrink-0 rounded-lg bg-emerald px-4 text-sm font-bold text-white hover:bg-ink">Buscar</button>
             </div>
           </form>
 
-          <div className="mt-3 space-y-2 sm:mt-4" data-testid="accesos-filtros">
+          <div className="hidden lg:block mt-3 space-y-2 sm:mt-4" data-testid="accesos-filtros">
             <ChipRow label="Juego">
               <GameNavigation current={game} includeAll compact params={toSearchParams({ q: q.q, availability: q.availability, kind: q.kind, language: q.language, sort: q.sort })} />
             </ChipRow>
@@ -121,13 +121,23 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
           </div>
 
           <div className="mt-3 sm:mt-6">
-            <FilterShell activeCount={activeCount}>
+            <FilterShell key={pageHref(q, q.page)} activeCount={activeCount}>
               <form id="catalog-filters" method="get" action="/sellados" aria-label="Filtros del catálogo" className="px-4 pb-4 pt-4 lg:p-0">
-                {game !== "pokemon" && <input type="hidden" name="juego" value={game} />}
                 {q.q && <input type="hidden" name="q" value={q.q} />}
-                {q.availability !== "todos" && <input type="hidden" name="disp" value={q.availability} />}
-                {q.kind && <input type="hidden" name="formato" value={kindSlug[q.kind]} />}
-                {q.language && <input type="hidden" name="idioma" value={q.language} />}
+                <div className="mb-3 grid gap-3 lg:hidden">
+                  <label className={label}>Juego<select name="juego" defaultValue={game} className={field}>
+                    <option value="todos">Todos</option>{catalogGames.map(g => <option key={g} value={g}>{gameLabel[g]}</option>)}
+                  </select></label>
+                  <label className={label}>Stock<select name="disp" defaultValue={q.availability} className={field}>
+                    {availabilityFilters.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </select></label>
+                  <label className={label}>Formato<select name="formato" defaultValue={q.kind ? kindSlug[q.kind] : ""} className={field}>
+                    <option value="">Todos</option>{formatOrder.map(([k,t]) => <option key={k} value={kindSlug[k]}>{t}</option>)}
+                  </select></label>
+                  <label className={label}>Idioma<select name="idioma" defaultValue={q.language} className={field}>
+                    <option value="">Todos</option>{Object.entries(languageLabel).filter(([k])=>k!=="na").map(([k,t]) => <option key={k} value={k}>{t}</option>)}
+                  </select></label>
+                </div>
                 <div className="grid gap-3">
                   {hasExpansions && <div>
                     <label htmlFor="f-expansion" className={label}>Expansión</label>
@@ -156,7 +166,7 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
                       <option value="precio-desc">Precio: mayor a menor</option>
                     </select>
                   </div>
-                  <div className="flex gap-2 self-end">
+                  <div className="sticky bottom-0 z-10 flex gap-2 self-end bg-paper py-2 lg:static lg:bg-transparent lg:py-0">
                     <button type="submit" className="h-12 flex-1 bg-ink px-6 text-sm font-bold text-paper hover:bg-emerald lg:flex-none">Aplicar</button>
                     {active && (
                       <Link href={catalogHref(game)} className="flex h-12 items-center border border-ink px-4 text-sm font-semibold hover:bg-gold">Limpiar</Link>
@@ -167,7 +177,7 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
             </FilterShell>
           </div>
 
-          <FxNote className="mt-3 sm:mt-8" />
+          <FxNote className="mt-2 sm:mt-8" />
           <p className="mt-1.5 text-sm text-ink/70 sm:mt-3" role="status" aria-live="polite">
             {result.total === 0 ? "Sin resultados" : `Mostrando ${result.from}–${result.to} de ${result.total} producto${result.total === 1 ? "" : "s"}`}
           </p>

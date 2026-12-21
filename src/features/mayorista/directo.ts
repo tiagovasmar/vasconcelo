@@ -1,3 +1,4 @@
+import { aliases, holder } from "@/content/wholesale-bank";
 import { createHash } from "node:crypto";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -109,10 +110,11 @@ export async function directCatalog(db: Db, { preview = false } = {}): Promise<{
     const access = await guestWholesaleAccess(db);
     if (!access.ok) return { open: false };
   }
+  const source = preview ? listAllProducts(undefined, db) : listProducts(db);
   const [{ rows, rules, rate10k }, products, published] = await Promise.all([
-    wholesaleCatalog(db, { includeDrafts: preview }),
-    preview ? listAllProducts(undefined, db) : listProducts(db),
-    db.selectDistinct({ id: wholesaleTiers.productId }).from(wholesaleTiers).where(eq(wholesaleTiers.state, "publicado")),
+    wholesaleCatalog(db, { includeDrafts: preview, source }),
+    source,
+    preview ? db.selectDistinct({ id: wholesaleTiers.productId }).from(wholesaleTiers).where(eq(wholesaleTiers.state, "publicado")) : [],
   ]);
   const publishedIds = new Set(published.map((r) => r.id));
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -138,7 +140,7 @@ export async function directCatalog(db: Db, { preview = false } = {}): Promise<{
       languageName, kindName: kindLabel[p.kind as ProductKind] ?? p.kind, countsForMinimum: p.kind === "box",
       collection: exp?.name ?? fromTitle.name, series: section.label, seriesOrder: section.order, englishSets: englishSetsFor(p, code),
       sortKey: exp?.releaseDate ?? (codeNum ? String(codeNum).padStart(4, "0") : "0000"), category: categoryFor(p.kind, slim),
-      priceState: pending ? "pendiente" : publishedIds.has(p.id) ? "publicado" : "borrador",
+      priceState: pending ? "pendiente" : !preview || publishedIds.has(p.id) ? "publicado" : "borrador",
     });
   }
   // Dentro de cada juego + idioma: ordenado por tipo (cajas, cajas Slim, especiales y bundles, sobres) y, en cada tipo, de la colección más nueva a la más vieja.
@@ -286,6 +288,9 @@ export function directWhatsappText(o: { reference: string; name: string; lines: 
     `Entrega: ${o.delivery}`,
     "",
     "Quedo atento/a a la confirmación de disponibilidad e importe.",
+    "",
+    "Datos para transferir solo después de la aprobación:",
+    holder, "Pesos (ARS): " + aliases.ARS, "Dólares (USD): " + aliases.USD,
   ].join("\n");
 }
 

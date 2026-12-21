@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 
 @theme {
   /* Se mantienen los nombres de los tokens para los componentes existentes.
@@ -134,4 +134,100 @@ html[data-cart-drawer] { overflow: hidden; }
 /* Campos de formulario en móvil: al menos 16 px (iOS hace zoom automático al enfocar un campo menor y desplaza la página). */
 @media (max-width: 639px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea { font-size: 16px; }
+}
+
+@media (max-width: 639px) {
+  [data-testid="form-venta"] > * { margin-block-end: .7rem; }
+  :is([data-testid="form-venta"], [data-testid="form-compra"]) :is(input, select, textarea) { font-size: 16px; min-width: 0; }
+  [data-testid="form-venta"] button { touch-action: manipulation; }
+}
+@keyframes store-arrive {
+  from { opacity: .45; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.home-motion, [data-testid="landing-mayorista"]) :is(button, a, article, li) {
+    transition: background-color .2s ease, color .2s ease, border-color .2s ease, box-shadow .24s ease, translate .2s ease, scale .18s ease, transform .25s ease;
+  }
+  :where(.home-motion, [data-testid="landing-mayorista"]) :is(article, li, tr[data-testid]) { animation: store-arrive .28s ease-out; }
+  :where(.home-motion, [data-testid="landing-mayorista"]) :is(button:enabled, a):active { scale: .97; }
+  @media (hover:hover) {
+    :where(.home-motion, [data-testid="landing-mayorista"]) :is(button:enabled,article,[data-testid="ficha-mayorista"],a[href*="/producto"]):hover { translate: 0 -2px; }
+  }
+}
+
+@media (max-width: 639px) {
+  [data-testid="form-venta"] table { display:block; min-width:0; }
+  [data-testid="form-venta"] thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  [data-testid="form-venta"] tbody { display:block; }
+  [data-testid="form-venta"] tr[data-testid] { display:grid; padding-block:.5rem; }
+  [data-testid="form-venta"] td[data-label] { display:flex; justify-content:space-between; gap:.5rem; padding:.2rem 0; overflow-wrap:anywhere; }
+  [data-testid="form-venta"] td:first-child { flex-wrap:wrap; }
+  [data-testid="form-venta"] td:not(:first-child)::before { content:attr(data-label); color:var(--color-emerald); }
+  [data-testid="form-venta"] td[data-label="Subtotal"] { font-weight:700; }
+}
+
+/* Cabecera de tienda y mayoristas */
+.store-mast {
+  color: var(--color-paper);
+  background: linear-gradient(118deg,transparent 20%,#d4b8720c 20% 20.35%,transparent 20.35% 21%,#d4b87212 21% 21.65%, transparent 21.65%),
+    radial-gradient(ellipse at 12% 120%,#15614b,transparent 48%),linear-gradient(105deg,#083c2e,#071f1a 75%,#093a2e);
+  border-bottom: 2px solid var(--color-gold);
+}
+.store-signature { display:inline-flex; align-items:center; line-height:1; }
+.store-signature .display { display:block; font-size:1.85rem; letter-spacing:.02em; transform:skew(-7deg); }
+.store-subtitle { display:block; margin-top:5px; color:var(--color-gold); font-size:.57rem; font-weight:800; letter-spacing:.29em; text-transform:uppercase; }
+.store-links { font-size:clamp(.8rem,1vw,.94rem); font-weight:700; white-space:nowrap; }
+.store-links a { position:relative; }
+.store-links a:last-child { color:var(--color-gold); }
+.store-links a::after { content:""; position:absolute; inset:auto 0 4px; background:var(--color-gold); height:2px; transform:scaleX(0); transform-origin:left; }
+.store-links a:is(:hover,:focus-visible)::after { transform:scaleX(1); }
+.store-search { background:#ffffff0c; border:1px solid #ffffff45; padding:0 12px; border-radius:6px; }
+.store-search:focus-within { border-color:var(--color-gold); }
+.store-tools [data-cart-trigger] { width:84px; color:var(--color-paper); border-radius:5px; }
+.store-tools [data-testid="cart-count"] { background:var(--color-paper); color:var(--color-ink); top:-5px; right:-5px; font-size:.65rem; min-width:17px; height:17px; }
+.store-tools :is(summary, a[href="/cuenta"]):hover { color:var(--color-gold); }
+@media (prefers-reduced-motion:no-preference) {
+  .store-links a::after { transition:transform .22s ease; }
+  .store-tools [data-cart-trigger]:active { color:var(--color-gold); }
+}
+@media (max-width:1279px) {
+  .store-tools > a[href="/cuenta"] > span:last-child { display:none; }
+  .store-signature .display { font-size:1.55rem; }
+}
+@media (max-width:767px) {
+  .store-announcement > div { padding-block:5px; font-size:11px; }
+  .store-announcement p + p { display:none; }
+  .store-signature .display { font-size:1.38rem; }
+  .store-subtitle { font-size:.5rem; letter-spacing:.22em; }
+  .store-tools [data-cart-trigger] { width:72px; }
+  .store-tools [data-cart-trigger] > svg { width:70px; height:49px; }
+}
+
+
+@media (prefers-reduced-motion:no-preference) {
+  .cart-parcel { transform-origin:0 0; animation:parcel-in .62s .16s cubic-bezier(.22,.68,.35,1) both; }
+  @keyframes parcel-in {
+    0% { opacity:0; transform:translate(-18px,-26px) rotate(-22deg) scale(.65); }
+    36% { opacity:1; transform:translate(0,-12px) rotate(6deg); }
+    72% { transform:translateY(3px) scale(1.06,.92); }
+    87% { transform:translateY(-2px); }
+    100% { transform:translateY(0); }
+  }
+}
+
+.home-motion .btn-cut, [data-testid="landing-mayorista"] [data-testid="cta-catalogo"] {
+  border-radius: 9px;
+  clip-path:none;
+  font-weight:800;
+  box-shadow:0 3px 0 #071c1680;
+}
+.home-motion .btn-cut-line {border:1px solid var(--color-gold);}
+.home-motion .btn-cut-gold, [data-testid="cta-catalogo"] {
+  background:linear-gradient(110deg,#efd493,#d8b767);
+}
+@media (prefers-reduced-motion:no-preference) {
+  :is(.home-motion .btn-cut svg,[data-testid="cta-catalogo"] span) { transition:translate .22s ease; }
+  :is(.home-motion .btn-cut:hover svg,[data-testid="cta-catalogo"]:hover span) { translate:3px 0; }
+  :is(.home-motion .btn-cut,[data-testid="cta-catalogo"]):active { translate:0 2px; box-shadow:none; }
 }

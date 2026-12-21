@@ -1,3 +1,4 @@
+import { activeExpense } from "@/features/contabilidad/active-expense";
 import { registerExpenseInCurrency } from "@/features/contabilidad/moneda";
 import { noticeForOrder } from "@/features/avisos/outbox";
 import { CustomerInput, resolveCustomer } from "@/features/customers/service";
@@ -588,7 +589,7 @@ export async function payPurchase(db: Db, body: unknown, actor: Actor) {
     if (existing && existing.purchaseId !== p.id) return conflict("Ese egreso ya se vinculó a otra compra.");
     if (!v.expenseId) await registerExpenseInCurrency(tx, { ...raw, pending: false }, actor.email);
     else {
-      const [expense] = await tx.select({ method: accountingExpenses.paymentMethod }).from(accountingExpenses).where(eq(accountingExpenses.id, expenseId));
+      const [expense] = await tx.select({ method: accountingExpenses.paymentMethod }).from(accountingExpenses).where(and(activeExpense, eq(accountingExpenses.id, expenseId)));
       if (!expense) return missing("El egreso no existe.");
       if (expense.method === "pendiente") return conflict("Confirmá el pago del gasto antes de vincularlo a la compra.");
     }
@@ -607,7 +608,7 @@ export async function purchaseRelations(db: Db, purchaseId: string, itemIds: num
     .innerJoin(accountingExpenses, eq(importDisbursements.expenseId, accountingExpenses.id)).where(eq(importDisbursements.purchaseId, purchaseId));
   const availablePayments = await db.select().from(accountingExpenses)
     .leftJoin(importDisbursements, eq(accountingExpenses.id, importDisbursements.expenseId))
-    .where(and(isNull(importDisbursements.expenseId), ne(accountingExpenses.paymentMethod, "pendiente")))
+    .where(and(activeExpense, isNull(importDisbursements.expenseId), ne(accountingExpenses.paymentMethod, "pendiente")))
     .orderBy(sql`coalesce(${accountingExpenses.paidAt}, ${accountingExpenses.spentAt}) desc`).limit(100);
   const history = await db.select().from(importReceipts).where(inArray(importReceipts.parcelId, parcels.map(({ parcel }) => parcel.id))).orderBy(sql`${importReceipts.createdAt} desc`);
   const reservations = await db.select({ r: importReservations, track: orderTracks }).from(importReservations)

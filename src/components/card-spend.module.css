@@ -1,0 +1,118 @@
+.summary {
+  margin: 16px 0 24px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fffefb;
+  color: #103c32;
+  box-shadow: 0 2px 4px #082f2410, 0 8px 22px #082f2408, 0 0 0 1px #123f3014;
+  font-variant-numeric: tabular-nums;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(112deg,#062e27,#0b4639 67%,#125646);
+  color: #fffef6;
+  padding: 20px 24px 24px;
+}
+.hero::after {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  background: repeating-radial-gradient(ellipse 58% 165% at 112% 155%,transparent 0 8px,#e2c78647 8.5px 9px,transparent 9.5px 14px);
+  mask-image: linear-gradient(105deg,transparent 60%,#000);
+}
+.heading,.heading h2,.equivalent,.summary summary,.currencies dt {
+  display:flex; align-items:center; gap:9px;
+}
+.heading,.equivalent,.summary summary { justify-content:space-between; flex-wrap:wrap }
+.heading h2 { font-size:16px; font-weight:700; letter-spacing:-.02em }
+.heading svg { color:#efd58e; flex:none }
+.pending { font-size:12px; color:#ffeba9 }
+.currencies { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:22px }
+.currencies > div { min-width:0; container-type:inline-size }
+.currencies > div + div { border-left:1px solid #ffffff36; padding-left:clamp(14px,3vw,40px) }
+.currencies dt { font-size:13px; color:#deeee7; font-weight:500 }
+.currencies dt span { font-size:11px; font-weight:800; letter-spacing:.065em; border-radius:5px; background:#edcf88; color:#163527; padding:2px 7px }
+.currencies > div + div span { background:#abebd3 }
+.currencies dd { margin-top:8px; font-weight:700; font-size:clamp(19px,10cqw,38px); letter-spacing:-.045em; line-height:1.16; overflow-wrap:anywhere }
+.currencies small { font-size:.67em; color:#d0e1db; letter-spacing:-.02em }
+.equivalent { padding:16px 24px; font-size:14px; font-weight:500 }
+.equivalent strong { font-size:21px; font-weight:750; letter-spacing:-.035em; overflow-wrap:anywhere }
+.summary details { border-top:1px solid #e1e7e3; padding:0 24px }
+.summary summary { cursor:pointer; font-size:13px; font-weight:600; min-height:44px; list-style:none }
+.summary summary::-webkit-details-marker { display:none }
+.summary summary::after { content:""; width:8px; height:8px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin-right:4px }
+.summary details[open] summary::after { transform:rotate(225deg) }
+.breakdown { display:grid; gap:8px; padding-bottom:16px; font-size:14px }
+.breakdown div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px }
+.breakdown dd { font-weight:650 }
+.review { display:block; padding:12px 24px; background:#fcf2d6; color:#66470d; font-weight:600; font-size:13px }
+@media(max-width:640px) {
+  .hero { padding:16px }
+  .currencies { grid-template-columns:1fr; margin-top:14px }
+  .currencies > div { display:flex; justify-content:space-between; align-items:center; gap:5px; flex-wrap:wrap }
+  .currencies > div + div { border:0; border-top:1px solid #ffffff29; padding:12px 0 0; margin-top:12px }
+  .currencies dd { margin:0; font-size:clamp(19px,7.4cqw,27px) }
+  .currencies dt { font-size:12px; gap:6px }
+  .equivalent,.summary details,.review { padding-inline:16px }
+  .equivalent { font-size:13px; padding-block:12px }
+  .equivalent strong { font-size:17px }
+}
+.sheet {
+  overflow:auto; max-height:66vh; border-radius:8px; border:1px solid #cdd9d2;
+  font-size:13px; font-variant-numeric:tabular-nums; color:#17352e;
+  scrollbar-color:#9ab6a9 #f3f6f4;
+}
+.sheet table { width:100%; border-collapse:separate; border-spacing:0; text-align:left }
+.sheet th { background:#104539; color:white; font-size:12px; position:sticky; top:0; z-index:1; white-space:nowrap; font-weight:600 }
+.sheet :is(th,td) { padding:0 9px; border-right:1px solid #dbe4df; border-bottom:1px solid #dbe4df; vertical-align:middle }
+.sheet th { border-color:#ffffff26 }
+.sheet tr > :last-child { border-right:0 }
+.sheet tbody:last-child tr:last-child td { border-bottom:0 }
+.sheet tbody:nth-child(odd) { background:#f6f9f7 }
+.sheet tbody:hover,.sheet tbody[data-open=true] { background:#e9f5ee }
+.sheet th button { display:block; width:100%; min-height:36px; text-align:inherit; cursor:pointer }
+.sheet th button span { color:#d9c389 }
+.sheet .index,.sheet .check { width:36px; text-align:center; padding:0 5px }
+.sheet td.index { color:#75847d; background:#ecf1ee; font-size:11px }
+.sheet .check input { width:18px;height:18px; vertical-align:middle; cursor:pointer }
+.sheet .date { width:100px; white-space:nowrap }
+.sheet .concept button { cursor:pointer; width:100%; text-align:left; padding:6px 0; min-height:36px }
+.sheet .concept b { display:block; overflow-wrap:anywhere; font-weight:600 }
+.sheet .concept small,.mobileCategory { display:none }
+.sheet .category { width:150px; padding-inline:6px }
+.sheet .category select { color:inherit; width:100%; font-size:13px; min-height:32px; cursor:pointer; background:transparent; border:none; padding:0 2px }
+.sheet .money { text-align:right; white-space:nowrap; width:140px; font-weight:700 }
+.sheet .state { width:112px }
+.sheet td.state button { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:36px; gap:4px; cursor:pointer; font-size:12px;font-weight:600;color:#146247 }
+.sheet .state i { font-size:16px; font-style:normal }
+.sheet [data-review=true] .state { background:#fff4d5 }
+.sheet [data-review=true] .state button { color:#805100 }
+.sheet .editor { padding:14px; box-shadow:inset 3px 0 #0b4032 }
+.sheet :is(button,select):focus-visible { outline:2px solid #d4b872; outline-offset:-2px }
+@media(max-width:900px) {
+  .sheet { margin-inline:-10px; font-size:12px }
+  .sheet .index,.sheet .category,.sheet .date,.sheet th button span,.sheet .state span { display:none }
+  .sheet .concept small,.mobileCategory { display:block }
+  .sheet .concept small { font-size:10px; color:#55685f; margin-top:2px }
+  .sheet :is(th,td) { padding-inline:5px }
+  .sheet .money { width:1%;font-size:11px }
+  .sheet .check { width:32px }
+  .sheet .check input { width:20px; height:20px }
+  .sheet .state { width:34px; text-align:center; font-size:0 }
+  .sheet td.state button { justify-content:center; min-height:44px }
+  .sheet th.state button { font-size:0 }
+  .sheet th.state button::before { content:"⋯"; font-size:16px }
+  .sheet tbody[data-review=true]:not([data-open=true]) .state i { font-size:0 }
+  .sheet tbody[data-review=true]:not([data-open=true]) .state i::before { content:"!";font-size:14px; font-weight:800 }
+  .sheet .editor { padding:10px }
+}
+
+.history .state { font-size:12px; width:150px }
+.history td { padding-block:8px }
+@media(max-width:900px) {
+  .history .state { display:none }
+  .history .concept small { display:block }
+}

@@ -1,3 +1,4 @@
+import { activeExpense } from "./active-expense";
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -51,7 +52,7 @@ export async function markExpensePaid(db: Db, body: unknown) {
 
 export async function accountingOverview(db: Db, period: AccountingPeriod = {}) {
   const paymentAt = sql`coalesce(${accountingExpenses.paidAt}, ${accountingExpenses.spentAt})`;
-  const expenseFilter = and(ne(accountingExpenses.paymentMethod, "pendiente"), accountingDateFilter(accountingDay(paymentAt), period));
+  const expenseFilter = and(activeExpense, ne(accountingExpenses.paymentMethod, "pendiente"), accountingDateFilter(accountingDay(paymentAt), period));
   const [expenses, pendingExpenses, [salesTotals], [expenseTotals], billing, visits] = await Promise.all([
     db.select().from(accountingExpenses).where(expenseFilter).orderBy(desc(paymentAt), desc(accountingExpenses.createdAt)).limit(30),
     db.select().from(accountingExpenses).where(eq(accountingExpenses.paymentMethod, "pendiente")).orderBy(desc(accountingExpenses.spentAt), desc(accountingExpenses.createdAt)),

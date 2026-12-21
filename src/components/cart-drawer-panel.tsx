@@ -1,5 +1,6 @@
 "use client";
 
+import { CartBasket } from "./cart-basket";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { SafeImage } from "./safe-image";
@@ -107,6 +108,7 @@ export default function CartDrawerPanel() {
     return l.status === "ok" || l.status === "price_changed" ? n + (l.unitPriceMinor ?? 0) * i.quantity : n;
   }, 0);
   const last = cart.lastAdded;
+  const parcel = cartDrawer.parcelSequence();
   // Mientras llega la validación, se muestra el subtotal local.
   // Solo se usan los importes del servidor cuando corresponden al contenido ACTUAL del carrito (así lista, descuentos y total nunca se mezclan de dos momentos distintos).
   const sp = fresh ? pricingFor(data) : null;
@@ -122,9 +124,10 @@ export default function CartDrawerPanel() {
         ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title" data-testid="cart-drawer"
         className="cart-drawer-panel absolute inset-y-0 right-0 flex h-dvh w-full max-w-[26rem] flex-col bg-paper shadow-[-12px_0_32px_rgba(18,23,21,.35)]"
       >
-        <header className="flex items-center justify-between gap-3 border-b border-ink/20 bg-white/60 px-4 py-3">
-          <h2 id="cart-drawer-title" ref={titleRef} tabIndex={-1} className="display text-3xl normal-case outline-none">Tu carrito{units > 0 && <span className="ml-2 text-lg text-ink/60" data-testid="drawer-unidades">({units})</span>}</h2>
-          <button type="button" onClick={() => cartDrawer.close()} aria-label="Cerrar el carrito" className="flex h-11 w-11 items-center justify-center text-3xl leading-none hover:bg-gold">×</button>
+        <header className="flex items-center justify-between gap-2 border-b-2 border-gold bg-emerald px-4 py-2 text-paper">
+          <span className="shrink-0 text-gold [&>svg]:size-12"><CartBasket key={parcel} count={units} added={cartDrawer.parcelIncrement()} /></span>
+          <h2 id="cart-drawer-title" ref={titleRef} tabIndex={-1} className="display mr-auto text-2xl sm:text-3xl normal-case outline-none">Tu carrito{units > 0 && <span className="ml-2 text-lg text-gold" data-testid="drawer-unidades">({units})</span>}</h2>
+          <button type="button" onClick={() => cartDrawer.close()} aria-label="Cerrar el carrito" className="flex h-11 w-11 items-center justify-center text-3xl leading-none hover:bg-gold hover:text-ink">×</button>
         </header>
         <p role="status" aria-live="polite" className="sr-only">{last ? `${last.mode === "encargo" ? "Sumaste por encargo" : "Agregaste"} ${last.quantity} ${last.title}` : ""}</p>
 

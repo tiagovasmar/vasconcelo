@@ -6,7 +6,7 @@ import { CampaignConfig, type Campaign } from "@/features/promos/campaign-model"
 import { formatARS } from "@/lib/format";
 
 const field = "mt-1 block min-h-11 w-full rounded-md border border-ink/30 bg-white px-3 text-base";
-type Product = { id: string; title: string; sku: string };
+type Product = { id: string; title: string; sku: string; availability: string };
 const localDate = (ms: number | null) => ms ? new Date(ms - 3 * 3600_000).toISOString().slice(0, 16) : "";
 const dateLabel = (ms: number) => new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(ms);
 
@@ -52,7 +52,7 @@ function Editor({ campaign: c, products, onClose }: { campaign?: Campaign; produ
     <fieldset className="mt-5"><legend className="font-semibold">Productos participantes</legend>
       <p className="text-sm text-ink/70">Sin selección aplica a todos. Para una combinación elegí los productos y marcá que deben estar todos.</p>
       <input aria-label="Buscar productos participantes" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Buscar por nombre o código" className={field} />
-      <div className="mt-2 max-h-52 overflow-y-auto rounded border border-ink/20 p-2">{products.filter((p) => `${p.title} ${p.sku}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase())).map((p) => <label key={p.id} className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(p.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id))} />{p.title} · {p.sku}</label>)}</div>
+      <div className="mt-2 max-h-52 overflow-y-auto rounded border border-ink/20 p-2">{products.filter((p) => `${p.title} ${p.sku}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase())).map((p) => <label key={p.id} className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(p.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id))} /><span className="min-w-0 flex-1">{p.title} · {p.sku}</span><span className="rounded-lg bg-paper px-2 py-1 text-xs font-semibold">{p.availability}</span></label>)}</div>
       <p className="mt-1 text-sm">{selected.length ? `${selected.length} productos seleccionados` : "Todos los productos"} <button type="button" onClick={() => setSelected([])} className="ml-2 underline">Quitar selección</button></p>
     </fieldset>
     <div className="mt-4 grid gap-3 text-sm">

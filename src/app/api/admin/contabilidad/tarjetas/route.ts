@@ -1,5 +1,5 @@
 import { getDb } from "@/db/client";
-import { confirmMatch, createCard, createCycle, importCharges, registerExpenseFromCharge, rejectSuggestion, setChargeFlags, undoMatch, updateCycleTotals, uploadCycleFile } from "@/features/contabilidad/tarjetas";
+import { reviewCharge, confirmMatch, createCard, createCycle, importCharges, registerExpenseFromCharge, rejectSuggestion, setChargeFlags, undoMatch, updateCycleTotals, uploadCycleFile } from "@/features/contabilidad/tarjetas";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
 import { adminFromRequest } from "@/server/admin";
@@ -35,6 +35,7 @@ export async function POST(req: Request) {
       case "match": return confirmMatch(db, b, user.email);
       case "reject": return rejectSuggestion(db, b, user.email);
       case "undo": return undoMatch(db, b);
+      case "review": return reviewCharge(db, b);
       case "flags": return setChargeFlags(db, b);
       case "register_expense": return registerExpenseFromCharge(db, b, user.email);
       default: throw new SaleError(400, "invalid_input", "Acción desconocida.");

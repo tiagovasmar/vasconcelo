@@ -7,15 +7,15 @@ import { lockKey } from "@/db/lock";
 import { cardAiProposals, cardAiReadings, cardCharges, cardCycleFiles, cardCycles, cardImports } from "@/db/schema";
 import { SaleError } from "@/features/sales/errors";
 import { getReceiptStore } from "@/server/receipt-store";
-import { rowFingerprint } from "./card-parse";
+import { chargeKey, distinctCharge, rowFingerprint } from "./card-parse";
 import { AI_PROVIDER, CATEGORIES, KINDS, ReaderError, type ReaderOutput, type StatementReader } from "./lector-ia";
-import { registerExpenseFromCharge } from "./tarjetas";
+import { cardCostInPesos, registerExpenseFromCharge } from "./tarjetas";
 
 /**
  * Bandeja de propuestas leídas con IA.
  * - Leer un archivo SOLO crea propuestas (tablas card_ai_*): no crea cargos, gastos, ni mueve caja, costos o saldos.
  * - Confirmar una propuesta crea el cargo del ciclo (marcado «personal» si no es del negocio).
- * - Solo si además se tildó «Figura en costos», se crea el gasto con `registerExpenseFromCharge` (idempotente por cargo).
+ * - Para consumos del negocio sin gasto previo se crea el gasto con `registerExpenseFromCharge` (idempotente por cargo).
  */
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const Ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -120,7 +120,7 @@ const Decision = z.object({
   cycleId: z.string().min(3).max(40),
   proposalId: z.number().int(),
   business: z.boolean(),
-  inCosts: z.boolean(),
+  inCosts: z.boolean().optional(),
   category: z.enum(CATEGORIES).optional().nullable(),
   kind: z.enum(KINDS),
   occurredOn: Ymd,
@@ -130,7 +130,7 @@ const Decision = z.object({
   installmentTotal: z.number().int().min(1).max(99).optional().nullable(),
   amountMinor: z.number().int().refine((n) => n !== 0, "El importe no puede ser cero."),
   currency: z.enum(["ARS", "USD"]),
-  /** Pesos que representa un cargo en dólares (con la cotización del resumen): obligatorio para que figure en costos. */
+  /** Pesos que representa un cargo en dólares (con la cotización del resumen): opcional para compatibilidad con versiones anteriores. */
   arsAmountMinor: z.number().int().positive().optional().nullable(),
   allowDuplicate: z.boolean().optional(),
 });
@@ -143,13 +143,13 @@ const Decision = z.object({
 export async function confirmProposal(db: Db, body: unknown, email: string) {
   const parsed = Decision.safeParse(body);
   if (!parsed.success) throw new SaleError(400, "invalid_input", `${parsed.error.issues[0]?.message ?? "Revisá fecha, concepto e importe"}. Nunca se completa un importe por aproximación: escribilo vos.`);
-  const v = parsed.data;
+  const v = { ...parsed.data, inCosts: parsed.data.inCosts ?? parsed.data.business };
   if (/\d{12,}/.test(v.description.replace(/[\s-]/g, ""))) throw new SaleError(400, "invalid_input", "El concepto parece tener un número de tarjeta. Borralo antes de confirmar.");
   if (!v.business && v.inCosts) throw new SaleError(400, "invalid_input", "Un cargo que no es del negocio no puede figurar en los costos.");
   if (v.inCosts) {
     if (!COST_KINDS.includes(v.kind) || v.amountMinor <= 0) throw new SaleError(400, "invalid_input", "Solo figura en costos un consumo, cuota, impuesto o comisión con importe positivo.");
     if (!v.category) throw new SaleError(400, "invalid_input", "Elegí la categoría del gasto.");
-    if (v.currency === "USD" && !v.arsAmountMinor) throw new SaleError(400, "invalid_input", "Es un cargo en dólares: indicá cuántos pesos representa (con la cotización del resumen) para que figure en costos.");
+    if (v.currency === "USD" && !v.arsAmountMinor) v.arsAmountMinor = await cardCostInPesos(db, v.amountMinor);
   }
   if ((v.installmentNo == null) !== (v.installmentTotal == null) || (v.installmentNo && v.installmentTotal && v.installmentNo > v.installmentTotal)) throw new SaleError(400, "invalid_input", "Revisá la cuota (por ejemplo 2 de 6).");
 
@@ -161,8 +161,8 @@ export async function confirmProposal(db: Db, body: unknown, email: string) {
     if (p.status === "confirmada" && p.chargeId) return { proposal: p, chargeId: p.chargeId, replayed: true };
     const live = await tx.select().from(cardCharges).where(and(eq(cardCharges.cycleId, v.cycleId), isNull(cardCharges.discardedAt)));
     const fp = rowFingerprint(v);
-    if (!v.allowDuplicate && live.some((c) => rowFingerprint(c) === fp)) {
-      throw new SaleError(409, "duplicate", "Ese cargo ya está en el ciclo (¿lo cargaste a mano o leíste dos capturas superpuestas?). Descartá la propuesta o confirmá que es otro cargo real.", { duplicate: true });
+    if (!v.allowDuplicate && live.some((c) => chargeKey(c) === chargeKey(v))) {
+      throw new SaleError(409, "duplicate", "Duplicado a confirmar. Coinciden fecha, moneda e importe. Descartá la propuesta o confirmá que es otro cargo real.", { duplicate: true });
     }
     const [reading] = await tx.select().from(cardAiReadings).where(eq(cardAiReadings.id, p.readingId));
     const now = Date.now();
@@ -171,7 +171,7 @@ export async function confirmProposal(db: Db, body: unknown, email: string) {
     const [charge] = await tx.insert(cardCharges).values({
       cycleId: v.cycleId, importId, kind: v.kind, occurredOn: v.occurredOn, postedOn: p.postedOn, description: v.description, merchant: v.merchant || null,
       installmentNo: v.installmentNo ?? null, installmentTotal: v.installmentTotal ?? null, amountMinor: v.amountMinor, currency: v.currency,
-      personal: !v.business, note: `Leído con IA (${reading?.model ?? "lector"}) y confirmado: ${v.business ? (v.inCosts ? "del negocio, figura en costos" : "del negocio, no figura en costos") : "no es del negocio"}.`, createdAt: now,
+      personal: !v.business, note: (v.allowDuplicate ? distinctCharge+" " : "") + `Leído con IA (${reading?.model ?? "lector"}) y confirmado: ${v.business ? (v.inCosts ? "del negocio, figura en costos" : "del negocio, no figura en costos") : "no es del negocio"}.`, createdAt: now,
     }).returning({ id: cardCharges.id });
     const [updated] = await tx.update(cardAiProposals).set({ status: "confirmada", business: v.business, inCosts: v.inCosts, category: v.inCosts ? v.category! : null, chargeId: charge.id, decidedAt: now, decidedByEmail: email })
       .where(eq(cardAiProposals.id, p.id)).returning();
@@ -210,9 +210,15 @@ export async function cycleAiInbox(db: Db, cycleId: string) {
     db.select().from(cardAiProposals).where(eq(cardAiProposals.cycleId, cycleId)).orderBy(asc(cardAiProposals.readingId), asc(cardAiProposals.position)),
     db.select().from(cardCharges).where(and(eq(cardCharges.cycleId, cycleId), isNull(cardCharges.discardedAt))),
   ]);
-  const seen = new Set(live.map((c) => rowFingerprint(c)));
+  const seen = new Set(live.map(chargeKey));
   return {
     readings,
-    proposals: proposals.map((p) => ({ ...p, possibleDuplicate: p.status === "pendiente" && p.occurredOn !== null && p.amountMinor !== null && seen.has(rowFingerprint({ occurredOn: p.occurredOn, amountMinor: p.amountMinor, currency: p.currency, description: p.description, installmentNo: p.installmentNo })) })),
+    proposals: proposals.map((p) => {
+      if (p.status !== "pendiente" || !p.occurredOn || p.amountMinor === null) return { ...p, possibleDuplicate: false };
+      const key = chargeKey({ ...p, occurredOn: p.occurredOn });
+      const possibleDuplicate = seen.has(key);
+      seen.add(key);
+      return { ...p, possibleDuplicate };
+    }),
   };
 }

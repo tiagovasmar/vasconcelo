@@ -6,6 +6,27 @@ import { BoxArt, PackArt } from "./art-reserva";
 
 /** Imágenes que ya fallaron en esta sesión: no se vuelven a pedir ni a intentar al volver a dibujar la tarjeta (sin bucles ni descargas repetidas). */
 const failedSrcs = new Set<string>();
+// Una sola cola para todas las fotos diferidas del catálogo.
+const pendingPhotos = new WeakMap<Element, () => void>();
+let photoObserver: IntersectionObserver | undefined;
+function watchPhoto(element: Element, reveal: () => void) {
+  const observer = photoObserver ??= new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const show = pendingPhotos.get(entry.target);
+      if (!show) continue;
+      observer.unobserve(entry.target);
+      pendingPhotos.delete(entry.target);
+      show();
+    }
+  }, { rootMargin: "400px" });
+  pendingPhotos.set(element, reveal);
+  observer.observe(element);
+  return () => {
+    observer.unobserve(element);
+    pendingPhotos.delete(element);
+  };
+}
 
 /**
  * Las fotos que no están en pantalla (ni cerca) no se piden hasta que se acercan: con `loading="lazy"` Chrome en una conexión lenta adelanta hasta ≈ 2500 px, y en una
@@ -32,9 +53,7 @@ export function SafeImage({ fallback, onError, ...props }: ImageProps & { fallba
       setNear(true);
       return;
     }
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: "400px" });
-    io.observe(el);
-    return () => io.disconnect();
+    return watchPhoto(el, () => setNear(true));
   }, [near]);
   const mark = () => {
     if (!src) return;

@@ -25,7 +25,7 @@ const receiptState: Record<string, string> = { pendiente_revision: "En revisión
  * incidentes y reintegros. NO muestra notas internas ni costos. Los datos de transferencia son los del comercio, nunca los de otras personas.
  * La consulta por WhatsApp lleva la referencia del pedido.
  */
-export function OrderTracking({ view, whatsappNumber, linkToken, direct }: { view: CustomerOrderView; whatsappNumber: string | null; linkToken?: string; direct?: DirectOrderExtras }) {
+export function OrderTracking({ walletReturn, view, whatsappNumber, linkToken, direct }: { walletReturn?: "regreso" | "fallo"; view: CustomerOrderView; whatsappNumber: string | null; linkToken?: string; direct?: DirectOrderExtras }) {
   const wa = whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hola, consulto por mi pedido ${view.reference}.`)}` : null;
   const k = linkToken ? `?k=${encodeURIComponent(linkToken)}` : "";
   const sena = view.kind === "stock" ? null : senaFor(view.agreedMinor, view.kind, view.agreedUsdMinor);
@@ -82,8 +82,9 @@ export function OrderTracking({ view, whatsappNumber, linkToken, direct }: { vie
   );
   const comprobantes = (
         <div className="min-w-0" data-testid="bloque-comprobantes">
+          {due && walletReturn && <p role="status" className="mb-4 rounded-lg bg-gold/20 p-3 text-sm font-bold">{walletReturn === "fallo" ? "No pudimos confirmar el paso por Mercado Pago. Revisá tu actividad antes de transferir." : "Si ya pagaste con Mercado Pago, subí el comprobante. Si el pago está pendiente, esperá la acreditación. No vuelvas a pagar."}</p>}
           {due && !bank && <p className="mb-4 rounded-lg border-l-4 border-gold bg-gold/15 p-3 text-sm font-semibold" data-testid="sin-datos-bancarios">Todavía no cargamos los datos para transferir. Te los pasamos por WhatsApp: no transfieras a otra cuenta.</p>}
-          {due && bank && <div id="datos-transferencia" className="mb-4 min-w-0 scroll-mt-20 rounded-lg border border-emerald/30 bg-emerald/5 p-4" data-testid="datos-transferencia">
+          {due && walletReturn !== "regreso" && bank && <div id="datos-transferencia" className="mb-4 min-w-0 scroll-mt-20 rounded-lg border border-emerald/30 bg-emerald/5 p-4" data-testid="datos-transferencia">
             <h3 className="text-base font-bold">{due.kind === "sena" ? "Transferí la seña" : due.kind === "total" ? "Transferí el total de tu pedido" : "Completá el pago de tu pedido"}</h3>
             <p className="mt-2 text-2xl font-extrabold" data-testid="importe-transferir">{formatARS(due.amountMinor)}</p>
             <dl className="mt-3 space-y-2 text-sm">

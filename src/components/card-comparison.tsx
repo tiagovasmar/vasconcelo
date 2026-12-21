@@ -29,7 +29,7 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
   const [picked, setPicked] = useState<number[]>([]);
   const [target, setTarget] = useState("");
   const [registering, setRegistering] = useState<number | null>(null);
-  const [form, setForm] = useState({ description: "", category: "general", date: todayYmd(), amount: "", note: "" });
+  const [form, setForm] = useState({ description: "", category: "general", date: todayYmd(), note: "" });
   const exp = new Map(expenses.map((e) => [e.id, e]));
 
   async function act(body: Record<string, unknown>, ok: string) {
@@ -98,7 +98,7 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
               <td className="px-3 py-2"><label className="flex gap-2"><input type="checkbox" className="mt-1 size-4" checked={picked.includes(c.id)} onChange={(ev) => setPicked((p) => ev.target.checked ? [...p, c.id] : p.filter((x) => x !== c.id))} aria-label={`Elegir ${c.description} para vincular`} /><ChargeCell c={c} /></label></td>
               <td className="space-y-2 px-3 py-2"><Chip state={sug.length ? "sugerido" : "solo_tarjeta"} />
                 <div className="flex flex-wrap gap-1">
-                  {c.amountMinor > 0 && ["consumo", "cuota", "impuesto", "comision"].includes(c.kind) && <button type="button" className={btn} disabled={busy} onClick={() => { setRegistering(c.id); setForm({ description: c.description, category: "general", date: c.occurredOn, amount: "", note: "" }); }}>Registrar este gasto</button>}
+                  {c.amountMinor > 0 && ["consumo", "cuota", "impuesto", "comision"].includes(c.kind) && <button type="button" className={btn} disabled={busy} onClick={() => { setRegistering(c.id); setForm({ description: c.description, category: "general", date: c.occurredOn, note: "" }); }}>Registrar este gasto</button>}
                   <button type="button" className={btn} disabled={busy} onClick={() => { const note = window.prompt("Nota (opcional): por qué es personal o no del negocio") ?? ""; void act({ action: "flags", chargeId: c.id, personal: true, note }, "Marcado como personal; sigue visible."); }}>Personal / no del negocio</button>
                   <button type="button" className={btn} disabled={busy} onClick={() => act({ action: "flags", chargeId: c.id, discard: true, discardReason: "Fila duplicada" }, "Fila descartada (queda en el historial).")}>Descartar duplicada</button>
                 </div>
@@ -108,10 +108,8 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
                   <label className="mt-1 block">Categoría<select className="block min-h-9 w-full rounded border border-ink/30" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{[["general", "Gastos generales"], ["publicidad", "Publicidad"], ["mercaderia", "Mercadería"], ["envio", "Envíos"], ["impuestos", "Impuestos"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
                   <label className="mt-1 block">Fecha<input type="date" className="block min-h-9 rounded border border-ink/30 px-1.5" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
                   <p className="mt-1">Importe: <b>{fmt(c.amountMinor, c.currency)}</b> (el del cargo)</p>
-                  {c.currency === "USD" && <label className="mt-1 block">Equivalente en pesos<input className="block min-h-9 rounded border border-ink/30 px-1.5" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="12.450,50" /></label>}
                   <div className="mt-2 flex gap-2"><button type="button" className="min-h-9 rounded bg-emerald px-3 font-semibold text-paper disabled:opacity-50" disabled={busy || !form.description.trim()} onClick={async () => {
-                    const ars = c.currency === "USD" ? Math.round(Number(form.amount.replace(/\./g, "").replace(",", ".")) * 100) : null;
-                    if (await act({ action: "register_expense", chargeId: c.id, description: form.description, category: form.category, spentAt: Date.parse(`${form.date}T12:00:00-03:00`), amountMinor: ars }, "Gasto registrado y vinculado.")) setRegistering(null);
+                    if (await act({ action: "register_expense", chargeId: c.id, description: form.description, category: form.category, spentAt: Date.parse(`${form.date}T12:00:00-03:00`) }, "Gasto registrado y vinculado.")) setRegistering(null);
                   }}>Confirmar y registrar</button><button type="button" className="underline" onClick={() => setRegistering(null)}>Cancelar</button></div>
                 </div>}
               </td>

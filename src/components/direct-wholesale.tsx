@@ -1,5 +1,7 @@
 "use client";
 
+import { StoreSignature } from "./store-signature";
+import { aliases, holder } from "@/content/wholesale-bank";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DirectCategory, DirectGroup, DirectQuote } from "@/features/mayorista/directo";
@@ -256,14 +258,14 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
     <div className="min-h-screen bg-paper pb-28 text-ink lg:pb-0" data-testid="landing-mayorista">
       {preview && <p className="bg-vermilion px-4 py-2.5 text-center text-sm font-bold text-paper" data-testid="aviso-vista-previa">Vista previa del administrador: incluye precios en borrador y fichas pendientes de cotización. Los clientes solo ven los productos visibles con precio publicado. Desde acá no se puede comprar.</p>}
       {/* Barra superior */}
-      <div className="bg-ink text-paper">
+      <div className="store-mast">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-2.5 sm:px-8">
-          <p className="flex items-baseline gap-2 leading-none"><span className="display text-[1.55rem] italic tracking-wide">{brand}</span><span className="eyebrow text-[.62rem] text-gold">Mayoristas</span></p>
+          <Link href="/" aria-label="Vasconcelo, inicio"><StoreSignature name={brand} subtitle="Mayoristas" /></Link>
           <nav aria-label="Secciones" className="flex items-center gap-1 text-sm font-semibold">
             <a href="#como-funciona" className="hidden min-h-10 items-center px-3 hover:text-gold sm:inline-flex">Cómo funciona</a>
             <a href="#preguntas" className="hidden min-h-10 items-center px-3 hover:text-gold sm:inline-flex">Preguntas</a>
             {last && !done
-              ? <Link href={last.trackingPath} className="inline-flex min-h-10 items-center rounded-full border border-paper/40 px-3 text-xs font-bold" data-testid="ultimo-pedido">Mi pedido {last.reference}</Link>
+              ? <Link href={last.trackingPath} className="inline-flex min-h-11 items-center rounded-md border border-gold/60 px-2 text-xs font-bold text-gold" data-testid="ultimo-pedido">Mi pedido {last.reference}</Link>
               : <a href="#preguntas" className="inline-flex min-h-10 items-center px-2 text-xs font-bold sm:hidden">Preguntas</a>}
           </nav>
         </div>
@@ -824,7 +826,12 @@ function OrderDone({ done, onWhatsapp }: { done: Extract<Done, { kind: "pedido" 
 
       <div className="mt-5 rounded-xl bg-white p-4 text-ink" data-testid="monto-a-confirmar">
         <p className="font-extrabold">Todavía no transfieras.</p>
-        <p className="mt-1 text-sm">Cuando recibamos el mensaje, revisamos disponibilidad y monto. Al aprobar tu pedido vas a ver en tu seguimiento la seña del 10% en pesos, el alias y dónde subir el comprobante.</p>
+        <p className="mt-1 text-sm">Cuando recibamos el mensaje, revisamos disponibilidad y monto. Al aprobar tu pedido vas a ver en tu seguimiento la seña del 10% y dónde subir el comprobante. Confirmá la moneda antes de pagar.</p>
+        <p className="mt-3 text-sm font-bold">{holder}</p>
+        {Object.entries(aliases).map(([currency, alias]) => <div key={currency} className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 py-2">
+          <div><small>{currency === "ARS" ? "Pesos" : "Dólares"} · {currency}</small><strong className="block">{alias}</strong></div>
+          <CopyButton label={"Copiar " + currency} text={alias} className="min-h-11 rounded-lg bg-emerald px-3 text-sm font-bold text-paper" />
+        </div>)}
       </div>
 
       <p className="mt-4 text-sm">Tu seguimiento (estado, pagos y comprobantes) es privado: <Link href={done.trackingPath} className="font-bold underline" data-testid="ver-seguimiento">abrir seguimiento</Link>.</p>

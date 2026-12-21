@@ -500,7 +500,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4" data-testid="form-compra">
+    <form onSubmit={submit} className="scroll-mt-24 space-y-4" data-testid="form-compra">
       {prefill && !draft && <p className="rounded-lg bg-emerald/10 p-3 text-sm" data-testid="borrador-desde-lista">
         Borrador precargado desde la lista de compra ({prefill.orders.length} {prefill.orders.length === 1 ? "pedido" : "pedidos"}). Completá proveedor, moneda, cotización, precios y gastos.
         Podés sumar artículos para stock propio u otros pedidos. Al guardar, cada pedido muestra la asignación sugerida para que la revises y confirmes: guardar no marca nada como asignado.
@@ -538,7 +538,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         <input type="checkbox" className="mt-0.5 size-5 accent-emerald" checked={ownStock} onChange={(e) => setOwnStock(e.target.checked)} />
         <span><b>Todo para stock propio</b><span className="block mt-1">Asigna los productos del catálogo a Próximamente. Si también comprás para clientes, dejalo sin marcar y repartí las unidades al guardar.</span></span>
       </label>}
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div id="compra-manual" className="grid scroll-mt-24 gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">
           {managed && !draft && <label className={lbl}>Nombre de la compra (opcional)<input value={purchaseName} onChange={(e) => setPurchaseName(e.target.value)} maxLength={90} placeholder="Ej. Reposición diciembre" className={field} /></label>}
           <label htmlFor="c-prov" className={lbl}>Proveedor</label>
@@ -591,14 +591,14 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         </>}
         {!aiMode && items.map((it, i) => (
           <div key={i} className={rowErrors[i] ? "rounded-lg border-2 border-vermilion bg-vermilion/5 p-2" : undefined} data-testid={rowErrors[i] ? "renglon-con-error" : undefined}>
-          <div className="grid gap-2 sm:grid-cols-[3fr_1fr_1fr_auto]">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_auto] items-end gap-2 sm:grid-cols-[3fr_1fr_1fr_auto] [&>div]:min-w-0 [&>div:first-child]:col-span-full sm:[&>div:first-child]:col-span-1">
             <div><label htmlFor={`c-p-${i}`} className="sr-only">Producto {i + 1}</label><input id={`c-p-${i}`} type="search" list={productList} autoComplete="off" placeholder="Escribí un nombre o SKU" aria-invalid={rowErrors[i] ? true : undefined} aria-describedby={rowErrors[i] ? `c-err-${i}` : undefined} value={it.search ?? productOptions.find((p) => p.value === it.productId)?.label ?? ""} onChange={(e) => {
               const search = e.target.value;
               const match = productOptions.find((p) => p.label === search || p.value === search);
               setItem(i, { search: match?.label ?? search, productId: match?.value ?? "" });
             }} className={field} /></div>
-            <div><label htmlFor={`c-q-${i}`} className="sr-only">Cantidad {i + 1}</label><input id={`c-q-${i}`} inputMode="numeric" placeholder="Cantidad" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })} className={field} /></div>
-            <div><label htmlFor={`c-pr-${i}`} className="sr-only">Precio unitario {i + 1}</label><input id={`c-pr-${i}`} inputMode="decimal" placeholder={`Precio (${currency})`} value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} className={field} /></div>
+            <div><label htmlFor={`c-q-${i}`} className="text-xs sm:sr-only">Cantidad<span className="sr-only"> {i + 1}</span></label><input id={`c-q-${i}`} inputMode="numeric" placeholder="Cantidad" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })} className={field} /></div>
+            <div><label htmlFor={`c-pr-${i}`} className="text-xs sm:sr-only">Precio unitario<span className="sr-only"> {i + 1}</span></label><input id={`c-pr-${i}`} inputMode="decimal" placeholder={`Precio (${currency})`} value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} className={field} /></div>
             <button type="button" disabled={items.length <= 1} onClick={() => {
               setItems((a) => a.filter((_, k) => k !== i));
               setRowErrors((errors) => Object.fromEntries(Object.entries(errors).flatMap(([k, v]) => Number(k) === i ? [] : [[Number(k) > i ? Number(k) - 1 : Number(k), v]])));

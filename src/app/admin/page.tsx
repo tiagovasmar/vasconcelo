@@ -36,6 +36,13 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const pendingCosts = report.totals.pendingCostRows;
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${month}-01T00:00:00Z`));
+  const total = todaySales.reduce((sum,r)=>sum+r.revenueMinor,0);
+  const sales = report.rows.filter(r=>r.kind==="venta" && r.day<=today);
+  const days = Array.from({length: Math.min(7,Number(today.slice(-2)))}, (_,i)=>Number(today.slice(-2))-i).reverse().map(day=>{
+    const key = month+"-"+String(day).padStart(2,"0");
+    return {day, amount:sales.filter(r=>r.day===key).reduce((sum,r)=>sum+r.revenueMinor,0)};
+  });
+  const peak = Math.max(1,...days.map(d=>d.amount));
   const pending = [
     { icon: "wholesale", label: "Solicitud de pedido mayorista", n: null, action: "Revisar solicitudes", href: "/admin/mayoristas/solicitud-de-pedido" },
     { icon: "receipt", label: "Comprobantes por revisar", n: receipt?.n ?? 0, action: "Revisar comprobantes", href: receipt ? `/admin/pedidos/${receipt.id}#comprobantes` : "/admin/facturacion#comprobantes" },
@@ -45,30 +52,45 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   ];
   return (
     <div className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6 sm:py-8">
-      <p className="eyebrow text-emerald">Centro de operaciones</p>
-      <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-4xl">Qué necesita atención</h1>
-      <p className="mt-2 text-sm text-ink/75">Accesos directos para resolver los pendientes de la tienda.</p>
-      <section className="mt-4 rounded-2xl bg-emerald p-4 text-white sm:p-5">
-        <h2 className="font-bold">Hoy · {today.split("-").reverse().join("/")}</h2>
-        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="flex items-center justify-between gap-2">
+        <div><p className="text-xs font-semibold first-letter:uppercase text-emerald">{new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(today+"T12:00:00Z"))}</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Mi tienda</h1></div>
+        <Link href="/admin/ventas" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald px-3 text-sm font-bold text-white shadow-sm hover:bg-ink sm:px-5"><span aria-hidden className="text-xl">+</span>Registrar venta</Link>
+      </div>
+      <section aria-label="Resumen de ventas" className="mt-4 grid gap-3 md:grid-cols-[1.1fr_1fr]">
+        <Link href="/admin/ventas/todas" prefetch={false} className="flex items-end justify-between gap-4 rounded-xl bg-gradient-to-br from-emerald to-[#062e26] p-5 text-white sm:p-6">
+          <div className="my-auto">
+            <h2 className="text-sm font-semibold text-[#edd397]">Ventas de {monthLabel.split(" ")[0]} ↗</h2>
+            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums lg:text-3xl">{formatARS(sales.reduce((sum,r)=>sum+r.revenueMinor,0))}</p>
+            <p className="mt-1 text-xs text-white/80">{sales.length} {sales.length===1?"venta":"ventas"} · Hasta hoy</p>
+          </div>
+          <div className="my-auto flex w-[38%] max-w-48 justify-end gap-1 sm:gap-2" aria-label="Importe por día">
+            {days.map(d=><div key={d.day} title={"Día "+d.day+" · "+formatARS(d.amount)} className="flex min-w-0 flex-1 flex-col items-center gap-1 text-[10px] text-white/80">
+              <span className="flex h-16 w-full max-w-4 items-end rounded-sm bg-white/10"><span className="w-full rounded-sm bg-[#e2c37e]" style={{height:100*d.amount/peak+"%"}}/></span>
+              {d.day}<span className="sr-only">{formatARS(d.amount)}</span>
+            </div>)}
+          </div>
+        </Link>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-ink/10 bg-ink/10">
           {[
+            ["Vendido hoy",formatARS(total),"/admin/ventas/todas"],
             ["Ventas de hoy",String(todaySales.length),"/admin/ventas/todas"],
-            ["Importe de ventas",formatARS(todaySales.reduce((n,r)=>n+r.revenueMinor,0)),"/admin/ventas/todas"],
-            ["Ganancia con costo conocido",formatARS(todayRows.reduce((n,r)=>n+(r.costPending?0:r.profitMinor??0),0)),"/admin/costos"],
+            ["Hoy · Ganancia con costo conocido",formatARS(todayRows.reduce((n,r)=>n+(r.costPending?0:r.profitMinor??0),0)),"/admin/costos"],
             ["Sin costo este mes",String(pendingCosts),"/admin/costos"],
-          ].map(([label,value,href])=><Link key={label} prefetch={false} href={href} className="flex flex-col"><b className="text-xl tabular-nums sm:text-2xl">{value}</b><span className="text-xs text-white/85">{label} ↗</span></Link>)}
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-white/20 pt-3">
-          {[["Presupuesto rápido","ventas/presupuesto"],["Rentabilidad","productos/rentabilidad"],["Control físico","productos/control"],["Métricas","marketing/metricas"],["Historias y collages","marketing/historias"]].map(([title,url])=><Link prefetch={false} key={url} href={"/admin/"+url} className="rounded-lg bg-white px-3 py-3 text-sm font-semibold text-emerald">{title}</Link>)}
+          ].map(([label,value,href])=><Link key={label} prefetch={false} href={href} className="flex flex-col justify-center bg-white px-3 py-2.5 hover:bg-[#f1f8f5] sm:px-4"><span className="text-xs text-ink/70">{label}</span><b className="text-lg tracking-tight text-emerald tabular-nums">{value}</b></Link>)}
         </div>
       </section>
-      {alerts.length > 0 && <section className="mt-5 grid gap-2" aria-labelledby="h-colgado" data-testid="avisos-pendientes">
-        <h2 id="h-colgado" className="text-sm font-bold uppercase tracking-wide text-ink/70">Se está quedando colgado</h2>
-        {alerts.map((a) => <article key={a.id} data-testid={`aviso-${a.id}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 sm:p-4 ${a.tone === "alerta" ? "border-vermilion/40 bg-vermilion/5" : "border-gold bg-gold/15"}`}>
+      <nav aria-label="Accesos rápidos" className="mt-3 flex flex-wrap gap-2">
+        {[["Control físico","productos/control","products"],["Presupuesto rápido","ventas/presupuesto","receipt"],["Rentabilidad","productos/rentabilidad","accounting"],["Métricas","marketing/metricas","operations"],["Historias y collages","marketing/historias","promotions"]].map(([title,url,icon])=><Link prefetch={false} key={url} href={"/admin/"+url} className="inline-flex min-h-11 grow items-center justify-center gap-2 rounded-lg border border-emerald/15 bg-white px-2 text-xs font-semibold text-emerald hover:border-emerald sm:text-sm"><AdminIcon name={icon as AdminIconName}/>{title}</Link>)}
+      </nav>
+      <section className="mt-5 grid gap-2" aria-labelledby="h-colgado" data-testid="avisos-pendientes">
+        <h2 id="h-colgado" className="text-lg font-bold tracking-tight">Qué necesita atención</h2>
+        {!alerts.length && <p className="text-sm text-emerald">Sin avisos prioritarios.</p>}
+        {alerts.map((a) => <article key={a.id} data-testid={`aviso-${a.id}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border-l-4 bg-white p-3 sm:p-4 ${a.tone === "alerta" ? "border-vermilion/70" : "border-gold"}`}>
           <div className="min-w-0 flex-1"><p className="font-semibold"><span className="mr-2 inline-grid min-w-7 place-items-center rounded-full bg-ink px-2 text-sm text-paper tabular-nums">{a.n}</span>{a.title}</p><p className="mt-1 text-sm text-ink/75">{a.detail}</p></div>
-          <Link href={a.href} prefetch={false} className="inline-flex min-h-11 items-center rounded-lg bg-ink px-4 text-sm font-semibold text-paper hover:bg-emerald">{a.action} →</Link>
+          <Link href={a.href} prefetch={false} className="inline-flex min-h-11 items-center rounded-lg bg-emerald/10 px-4 text-sm font-semibold text-emerald hover:bg-emerald hover:text-white">{a.action} →</Link>
         </article>)}
-      </section>}
+      </section>
       <section className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Secciones del administrador">
         {adminSections.filter((section) => section.label !== "Inicio").map((section) => <Link key={section.label} href={adminHref(section.links[0][0])} prefetch={false} className="rounded-xl border border-ink/15 bg-white p-4 hover:border-emerald/50"><span className="flex items-center gap-2 font-semibold text-emerald"><AdminIcon name={section.icon} />{section.label}</span><p className="mt-2 text-sm text-ink/75">{section.description}</p></Link>)}
       </section>

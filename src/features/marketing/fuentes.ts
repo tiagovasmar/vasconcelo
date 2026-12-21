@@ -1,3 +1,4 @@
+import { publicUpcoming } from "@/features/importaciones/public-upcoming";
 import "server-only";
 import type { Db } from "@/db/client";
 import { listAllProducts } from "@/features/catalog/data";
@@ -95,9 +96,11 @@ export async function loadRequestedItems(db: Db, fx: EffectiveRate, req: { singl
 }
 
 /** Productos para el selector de la izquierda (lo que se puede sumar a la campaña). */
+function stockRank(item: StoryItem) { return item.source === "demo" ? 3 : item.status === "disponible" ? 0 : item.status === "proximamente" ? 1 : 2; }
 export async function loadCandidates(db: Db, fx: EffectiveRate): Promise<StoryItem[]> {
-  const [s, p, d] = await Promise.all([singlesSource.list(db, fx), catalogSource.list(db, fx), demoSource.list(db, fx)]);
-  return [...d, ...s, ...p];
+  const [s, p, d, upcoming] = await Promise.all([singlesSource.list(db, fx), catalogSource.list(db, fx), demoSource.list(db, fx), publicUpcoming()]);
+  for (const item of p) if (item.status !== "disponible" && upcoming.has(item.id)) item.status = "proximamente";
+  return [...p, ...s, ...d].sort((a,b) => stockRank(a) - stockRank(b));
 }
 
 /** Vuelve a leer productos guardados en una campaña ([{source,id}]). */

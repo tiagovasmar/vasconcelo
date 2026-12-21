@@ -54,7 +54,7 @@ function deliveryPayload(d: DeliveryDraft) {
 export type CartInfoTexts = { pickupNotice: string; payOnDelivery: string };
 const defaultInfo: CartInfoTexts = { pickupNotice: PICKUP_NOTICE, payOnDelivery: PAY_ON_DELIVERY_NOTICE };
 
-export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappConfigured: boolean; info?: CartInfoTexts }) {
+export function CartView({ walletEnabled = false, whatsappConfigured, info = defaultInfo }: { walletEnabled?: boolean; whatsappConfigured: boolean; info?: CartInfoTexts }) {
   const cart = useCart();
   const { user } = useAccount();
   const prefilled = useRef(false);
@@ -141,6 +141,7 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
   const encargoView = view.filter((v) => v.item.mode === "encargo");
   const mixed = stockView.length > 0 && encargoView.length > 0;
   /** Compra de stock propio por transferencia: se finaliza como en una tienda (total, alias y comprobante); WhatsApp queda solo para dudas. */
+  const [walletChoice, setWalletChoice] = useState(false);
   const storeCheckout = cart.payment === "transferencia" && stockView.length > 0 && encargoView.length === 0;
   const subtotal = stockView.reduce((n, v) => n + (v.line?.status === "unavailable" || v.line?.status === "retired" || v.line?.status === "out_of_stock" || v.line?.status === "pending_commercial" ? 0 : unitOf(v) * v.item.quantity), 0);
   const units = stockView.reduce((n, v) => n + v.item.quantity, 0);
@@ -151,6 +152,7 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
   const comboOff = sp?.comboDiscountMinor ?? 0;
   const totalFinal = sp ? sp.totalMinor : subtotal;
   const promotionOff = sp?.promotionDiscountMinor ?? 0;
+  const wallet = walletEnabled && walletChoice && storeCheckout;
   const couponError = validation.fresh ? validation.data?.couponError : null;
   const anyOff = comboOff + promotionOff > 0;
   const pricedOf = (id: string) => sp?.lines.find((l) => l.productId === id);
@@ -299,8 +301,8 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
     try {
       // Con plazo máximo, pero SIN reintento automático: es una escritura. Si se corta la respuesta, la consulta pudo haberse guardado; al reintentar a mano se manda
       // la MISMA clave de idempotencia (mientras el contenido no cambie) y el servidor devuelve la consulta ya guardada en lugar de crear otra.
-      const res = await requestJson<{ reference?: string; error?: { code?: string; message?: string; details?: unknown } }>("/api/inquiries", {
-        method: "POST", headers: { "Content-Type": "application/json" }, timeoutMs: SUBMIT_TIMEOUT_MS,
+      const res = await requestJson<{ checkoutUrl?: string; reference?: string; error?: { code?: string; message?: string; details?: unknown } }>("/api/inquiries", {
+        method: "POST", headers: { "Content-Type": "application/json", ...(wallet ? { "x-checkout": "wallet" } : {}) }, timeoutMs: SUBMIT_TIMEOUT_MS,
         body: JSON.stringify({ couponCode: cart.couponCode, items: itemsPayload, delivery: parsed.data, payment: cart.payment, contactName: normalizeName(cart.contactName), contactPhone: cart.contactPhone.trim() || undefined, ...(sp ? { expectedTotalMinor: sp.totalMinor } : {}), idempotencyKey: key }),
       });
       const data = res.data;
@@ -309,7 +311,8 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
         trackMeta("Lead", { ...metaCartData(cart.items.filter((i) => i.mode === "buy")), ...(sp ? { value: sp.totalMinor / 100 } : {}) }, `lead:${data.reference}`, true);
         // «Comprar ya»: lo comprado no vuelve al carrito; reaparece el carrito que había antes.
         if (cart.stash) cartActions.finishBuyNow();
-        router.push(storeCheckout ? `/carrito/consulta/${data.reference}` : `/carrito/consulta/${data.reference}?abrir=1`);
+        if (wallet && data.checkoutUrl) { window.location.assign(data.checkoutUrl); return; }
+        router.push(wallet ? "/carrito/consulta/" + data.reference + "?mp=fallo" : storeCheckout ? `/carrito/consulta/${data.reference}` : `/carrito/consulta/${data.reference}?abrir=1`);
         return; // el carrito se conserva
       }
       const err = data?.error;
@@ -456,15 +459,19 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
           {delivery.method === "moto" && <p className="mt-2 text-sm">{info.payOnDelivery} Confirmá la cobertura por WhatsApp.</p>}
           <fieldset className="mt-4 space-y-2" aria-describedby={show("payment") ? "err-payment" : undefined}>
             <legend className="sr-only">Método de pago</legend>
+            {walletEnabled && stockView.length > 0 && !encargoView.length && <label className="flex min-h-12 cursor-pointer items-center gap-3 border border-ink/30 bg-white p-3 text-sm has-checked:bg-gold/30">
+              <input type="radio" name="pago" value="wallet" checked={wallet} onChange={() => { setWalletChoice(true); cartActions.setPayment("transferencia"); touch("payment"); }} className="h-5 w-5 accent-emerald" />
+              <span><b className="block">Mercado Pago</b>Solo dinero en cuenta · Envío aparte</span>
+            </label>}
             {paymentMethods.map((m) => (
-              <label key={m.id} className={`flex min-h-12 cursor-pointer items-center gap-3 border p-3 text-sm ${cart.payment === m.id ? "border-ink bg-gold/30" : "border-ink/30 bg-white"}`}>
-                <input type="radio" name="pago" value={m.id} checked={cart.payment === m.id} onChange={() => { cartActions.setPayment(m.id); touch("payment"); }} className="h-5 w-5 accent-[#0b4032]" />
-                <span><b className="block">{m.label}</b>{m.id === "transferencia" && stockView.length > 0 && encargoView.length === 0 ? <span className="text-ink/70" data-testid="ayuda-transferencia">Pagás al finalizar: te mostramos el total y el alias, y subís el comprobante.</span> : m.id === "efectivo" ? <span className="text-ink/70">Al retirar o recibir. Lo coordinamos por WhatsApp.</span> : null}</span>
+              <label key={m.id} className={`flex min-h-12 cursor-pointer items-center gap-3 border p-3 text-sm ${!wallet && cart.payment === m.id ? "border-ink bg-gold/30" : "border-ink/30 bg-white"}`}>
+                <input type="radio" name="pago" value={m.id} checked={!wallet && cart.payment === m.id} onChange={() => { setWalletChoice(false); cartActions.setPayment(m.id); touch("payment"); }} className="h-5 w-5 accent-[#0b4032]" />
+                <span><b className="block">{m.label}</b>{m.id === "transferencia" && stockView.length > 0 && encargoView.length === 0 ? <span className="text-ink/70" data-testid="ayuda-transferencia">Transferí al alias y subí el comprobante.</span> : m.id === "efectivo" ? <span className="text-ink/70">Al retirar o recibir. Lo coordinamos por WhatsApp.</span> : null}</span>
               </label>
             ))}
             {show("payment") && <p id="err-payment" role="alert" className="text-sm font-semibold text-vermilion">{errors.payment}</p>}
           </fieldset>
-          <p className="mt-2 text-xs text-ink/65">{storeCheckout ? "No se cobra nada en esta web ni te pedimos datos de tu tarjeta o banco: transferís desde tu banco al alias de la tienda." : "El pago se acuerda con la tienda en el chat. No se cobra nada en esta web ni te pedimos datos bancarios."}</p>
+
         </section>
         <p className="text-sm">¿Ya tenés cuenta? <Link href="/cuenta" className="font-semibold underline">Iniciá sesión</Link> (opcional: podés consultar como invitado).</p>
       </div>
@@ -472,12 +479,13 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
       <aside id="resumen" className="scroll-mt-4 space-y-4 sm:space-y-6 lg:sticky lg:top-4" aria-label="Resumen del pedido">
         <section className="border border-emerald/40 bg-emerald/10 p-5 sm:p-6" aria-labelledby="resumen-title">
           <h2 id="resumen-title" className="display text-3xl normal-case">Resumen del pedido</h2>
-          <form className="mt-4" onSubmit={(e) => { e.preventDefault(); cartActions.setCouponCode(String(new FormData(e.currentTarget).get("coupon") ?? "")); }}>
-            <label htmlFor="cart-coupon" className="text-sm font-semibold">Cupón de descuento</label>
+          <details open={Boolean(cart.couponCode || couponError)}><summary className="cursor-pointer py-3 text-sm font-semibold">Cupón de descuento</summary>
+          <form onSubmit={(e) => { e.preventDefault(); cartActions.setCouponCode(String(new FormData(e.currentTarget).get("coupon") ?? "")); }}>
+            <label htmlFor="cart-coupon" className="sr-only">Cupón de descuento</label>
             <div className="mt-1 flex flex-wrap gap-2"><input key={cart.couponCode} id="cart-coupon" name="coupon" defaultValue={cart.couponCode} maxLength={32} pattern="[A-Za-z0-9_-]{3,32}" placeholder="Ingresá tu código" className="min-h-11 min-w-0 flex-1 border border-ink/30 bg-white px-3 uppercase" /><button type="submit" className="min-h-11 bg-ink px-4 text-white">Aplicar</button>{cart.couponCode && <button type="button" onClick={() => cartActions.setCouponCode("")} className="min-h-11 px-2 underline">Quitar</button>}</div>
             {couponError && <p role="alert" className="mt-2 text-sm text-vermilion">{couponError} Podés quitarlo para continuar.</p>}
             {validation.fresh && validation.data?.couponNotice && <p role="status" className="mt-2 text-sm">{validation.data.couponNotice}</p>}
-          </form>
+          </form></details>
           {stockView.length > 0 ? (
             <div className="mt-4 space-y-3 text-base" data-testid="resumen-grupos">
               <section aria-labelledby="res-productos" className="rounded-md bg-white/70 p-3">
@@ -527,7 +535,7 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
           <dl className="mt-3 space-y-1 border-t border-ink/15 pt-3 text-sm">
             <div className="flex justify-between gap-3"><dt className="text-ink/65">Nombre y apellido</dt><dd className="text-right font-semibold" data-testid="resumen-nombre">{normalizeName(cart.contactName) || "Falta completar"}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-ink/65">Entrega</dt><dd className="text-right font-semibold" data-testid="resumen-entrega">{delivery.method === "andreani" ? "Andreani" : delivery.method === "moto" ? "Moto CABA/AMBA" : delivery.method === "retiro" ? `Retiro en ${PICKUP_ADDRESS}` : "Sin elegir"}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-ink/65">Pago</dt><dd className="text-right font-semibold" data-testid="resumen-pago">{paymentMethods.find((p) => p.id === cart.payment)?.label ?? "Sin elegir"}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-ink/65">Pago</dt><dd className="text-right font-semibold" data-testid="resumen-pago">{wallet ? "Mercado Pago" : paymentMethods.find((p) => p.id === cart.payment)?.label ?? "Sin elegir"}</dd></div>
           </dl>
 
           {blocking.length > 0 && <p role="alert" className="mt-4 text-sm font-semibold text-vermilion">Resolvé los avisos del carrito para continuar.</p>}
@@ -538,11 +546,11 @@ export function CartView({ whatsappConfigured, info = defaultInfo }: { whatsappC
             </div>
           )}
           <button id="cta-continuar" type="button" onClick={submit} disabled={!canContinue} aria-describedby="cta-nota" className="mt-5 flex min-h-14 w-full items-center justify-center gap-2 bg-emerald px-6 text-lg font-bold text-paper hover:bg-emerald-2 disabled:cursor-not-allowed disabled:opacity-50">
-            {submitting ? (storeCheckout ? "Registrando tu compra…" : "Preparando tu consulta…") : storeCheckout ? "Finalizar compra" : stockView.length === 0 && encargoView.length > 0 ? "Consultar por encargo por WhatsApp" : "Continuar por WhatsApp"}
+            {submitting ? (storeCheckout ? "Registrando tu compra…" : "Preparando tu consulta…") : wallet ? "Pagar con Mercado Pago" : storeCheckout ? "Finalizar compra" : stockView.length === 0 && encargoView.length > 0 ? "Consultar por encargo por WhatsApp" : "Continuar por WhatsApp"}
           </button>
           {attempted && !formOk && canContinue && <p role="alert" className="mt-2 text-sm font-semibold text-vermilion" data-testid="faltan-datos">{errors.contactName ? "Completá tu nombre y apellido para continuar." : errors.payment && deliveryOk ? "Elegí cómo preferís pagar para continuar." : "Completá los datos de entrega para continuar."}</p>}
           <p id="cta-nota" className="mt-3 text-center text-sm">
-            {storeCheckout ? "Al finalizar ves el total, el alias para transferir y dónde subir el comprobante." : whatsappConfigured ? "Se abrirá el chat con tu pedido listo. Solo tenés que enviarlo." : "Modo demostración: se prepara tu consulta y verás el mensaje para copiarlo; todavía no hay un chat configurado."}
+            {wallet ? "Usá solo dinero en cuenta y volvé para subir el comprobante." : storeCheckout ? "Al finalizar ves el total, el alias para transferir y dónde subir el comprobante." : whatsappConfigured ? "Se abrirá el chat con tu pedido listo. Solo tenés que enviarlo." : "Modo demostración: se prepara tu consulta y verás el mensaje para copiarlo; todavía no hay un chat configurado."}
           </p>
           <p className="mt-2 text-center text-xs text-ink/65">{storeCheckout ? "Apartamos tu pedido cuando subís el comprobante; el pago queda confirmado cuando verificamos el ingreso." : "Abrir WhatsApp no confirma pago, reserva ni venta. Disponibilidad y pago sujetos a confirmación."}</p>
         </section>

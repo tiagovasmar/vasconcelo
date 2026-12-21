@@ -13,9 +13,9 @@ import { getUser } from "@/server/session";
 export const metadata: Metadata = { title: "Tu consulta", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-export default async function ConsultaPage({ params, searchParams }: { params: Promise<{ ref: string }>; searchParams: Promise<{ abrir?: string }> }) {
+export default async function ConsultaPage({ params, searchParams }: { params: Promise<{ ref: string }>; searchParams: Promise<{ abrir?: string; mp?: string }> }) {
   const { ref } = await params;
-  const { abrir } = await searchParams;
+  const { abrir, mp } = await searchParams;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const user = await getUser();
   // Solo quien la preparó (la sesión de invitado o la cuenta) puede verla: la referencia sola no da acceso.
@@ -30,7 +30,7 @@ export default async function ConsultaPage({ params, searchParams }: { params: P
 
   return (
     <ConsultaDetail
-      tracking={view ? <OrderTracking view={view} whatsappNumber={await getWhatsappNumber()} /> : null}
+      tracking={view ? <OrderTracking walletReturn={mp === "regreso" || mp === "fallo" ? mp : undefined} view={view} whatsappNumber={await getWhatsappNumber()} /> : null}
       inquiry={inquiry}
       payFirst={payFirst}
       // Con transferencia de stock propio, primero se ven el importe, el alias y la carga del comprobante: el chat no se abre solo (el botón sigue a mano).

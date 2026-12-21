@@ -12,8 +12,9 @@ const bad = "border-vermilion bg-vermilion/10";
  * Carga de filas del resumen: subir capturas (respaldo privado), pegar la tabla o subir el CSV, revisar el borrador y guardar.
  * Nada se guarda hasta «Guardar filas». Los datos dudosos quedan resaltados y vacíos: nunca se completa un importe por aproximación.
  */
-export function CardImport({ cycleId }: { cycleId: string }) {
+export function CardImport({ cycleId, simulated, children }: { cycleId: string; simulated?: boolean; children?: React.ReactNode }) {
   const router = useRouter();
+  const [panel,setPanel] = useState<"manual"|"tabla"|null>(null);
   const [text, setText] = useState("");
   const [rows, setRows] = useState<DraftRow[]>([]);
   const [dups, setDups] = useState<number[]>([]);
@@ -35,17 +36,22 @@ export function CardImport({ cycleId }: { cycleId: string }) {
     key.current = newKey();
     setRows((old) => old.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   }
+  const [uploading, setUploading] = useState("");
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     const out: string[] = [];
-    for (const file of Array.from(files)) {
+    const batch = Array.from(files);
+    for (const file of batch) {
+      setUploading("Subiendo " + (out.length+1) + " de " + batch.length);
+      try {
       const form = new FormData();
       form.set("cycleId", cycleId); form.set("file", file);
       const res = await fetch("/api/admin/contabilidad/tarjetas", { method: "POST", body: form });
       const data = await res.json().catch(() => null);
       out.push(res.ok ? `${file.name}: ${data?.duplicate ? "ya estaba subida (no se duplicó)" : "guardada en privado"}` : `${file.name}: ${data?.error?.message ?? "no se pudo subir"}`);
+      } catch { out.push(file.name + ": error de conexión, volvé a subirlo"); }
     }
-    setUploads(out);
+    setUploading(""); setUploads(out);
     router.refresh();
   }
   const invalid = rows.map((r) => !parseArDate(r.occurredOn) || r.amountMinor === null || !r.description.trim());
@@ -70,40 +76,47 @@ export function CardImport({ cycleId }: { cycleId: string }) {
   }
 
   return <section className="mt-6 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="h-cargar" data-testid="cargar-resumen">
-    <h2 id="h-cargar" className="text-lg font-semibold">Cargar el resumen</h2>
-    <div className="mt-3 grid gap-4 lg:grid-cols-2">
-      <div>
-        <p className="text-sm font-semibold">1. Capturas o PDF del resumen (respaldo privado)</p>
-        <input type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" className="mt-1 block text-sm" onChange={(e) => upload(e.target.files)} aria-label="Subir capturas del resumen" />
-        <p className="mt-1 text-xs text-ink/70">Quedan guardadas en privado. Para que la IA proponga los asientos, usá «Leer con IA» en la bandeja de abajo. Una captura repetida no se duplica.</p>
-        {uploads.length > 0 && <ul className="mt-1 text-xs" role="status">{uploads.map((u) => <li key={u}>{u}</li>)}</ul>}
+    <h2 id="h-cargar" className="text-lg font-semibold">Cargar gastos y resumen</h2>
+    <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap gap-2 text-sm font-semibold">
+        <label className="flex min-h-11 items-center rounded-lg bg-emerald px-4 text-white cursor-pointer focus-within:ring-2">
+          {uploading || "Subir fotos o PDF"}
+          <input type="file" disabled={!!uploading} multiple accept="image/png,image/jpeg,image/webp,application/pdf" className="sr-only" onChange={(e) => { void upload(e.target.files); e.target.value=""; }} aria-label="Subir capturas del resumen" />
+        </label>
+        <button type="button" className="min-h-11 rounded-lg border border-emerald px-3 text-emerald aria-expanded:bg-emerald/10" aria-expanded={panel==="manual"} onClick={()=>setPanel(panel==="manual"?null:"manual")}>+ Registrar gasto</button>
+        <button type="button" className="min-h-11 rounded-lg border border-ink/30 px-3 aria-expanded:bg-ink/5" aria-expanded={panel==="tabla"} onClick={()=>setPanel(panel==="tabla"?null:"tabla")}>Importar CSV o pegar tabla</button>
       </div>
       <div>
-        <p className="text-sm font-semibold">2. Pegá la tabla o subí el CSV</p>
+        <p className="mt-1 text-xs text-ink/70">{simulated ? "Prueba local sin lectura real de imágenes. Los archivos quedan como respaldo. Para probar con tus datos, usá el formulario o CSV." : "Podés subir varios comprobantes y leerlos juntos con IA."}</p>
+        {uploads.length > 0 && <details open={uploads.some(u=>!u.includes("guardada en privado") && !u.includes("ya estaba subida")) || undefined}><summary>Resultado de la carga ({uploads.length})</summary><ul className="mt-1 text-xs" role="status">{uploads.map((u) => <li key={u}>{u}</li>)}</ul></details>}
+      </div>
+      <div hidden={panel!=="manual"}>{children}</div>
+      <div hidden={panel!=="tabla"}>
+        <p className="text-sm">Importá cargos para comparar con tus gastos registrados.</p>
         <textarea className="mt-1 block min-h-28 w-full rounded-md border border-ink/40 bg-white p-2 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder={"05/12/2026;META ADS;52.000,00\n…"} aria-label="Filas del resumen" />
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
           <button type="button" className="min-h-11 rounded-lg bg-ink px-4 font-semibold text-paper" onClick={() => load(text)}>Armar borrador</button>
           <label className="cursor-pointer underline">Subir CSV<input type="file" accept=".csv,text/csv,text/plain" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const t = await f.text(); setText(t); load(t); } }} /></label>
           <a href="/api/admin/contabilidad/tarjetas/plantilla" className="underline">Descargar plantilla CSV</a>
         </div>
-        <p className="mt-1 text-xs text-ink/70">Formato argentino: 05/12/2026 y 12.450,50. Columnas: fecha, presentación, concepto, comercio, cuota (02/06), importe, moneda, tipo.</p>
+        <p className="mt-1 text-xs text-ink/70">Pegá fecha, concepto e importe separados por punto y coma. Podés agregar ARS o USD al final. Para más columnas, usá la plantilla.</p>
       </div>
     </div>
     {rows.length > 0 && <div className="mt-4">
-      <p className="text-sm font-semibold">3. Revisá el borrador ({rows.length} filas). Lo resaltado en rojo falta o es dudoso.</p>
+      <p className="text-sm font-semibold">Revisá el borrador ({rows.length} {rows.length===1?"fila":"filas"}). Lo resaltado en rojo falta o es dudoso.</p>
       <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[1100px] text-sm" data-testid="borrador-filas">
         <thead><tr className="text-left text-xs text-ink/70"><th>Fecha</th><th>Presentación</th><th>Concepto original</th><th>Comercio</th><th>Cuota</th><th>Importe</th><th>Moneda</th><th>Tipo</th><th></th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={`${gen}-${i}`} className={dups.includes(i) ? "bg-gold/20" : ""}>
-          <td className="p-0.5"><input type="date" className={`${cell} ${!r.occurredOn ? bad : "border-ink/30"}`} value={r.occurredOn} onChange={(e) => edit(i, { occurredOn: e.target.value })} aria-label={`Fecha fila ${i + 1}`} /></td>
-          <td className="p-0.5"><input type="date" className={`${cell} ${r.doubts.includes("presentación") ? bad : "border-ink/30"}`} value={r.postedOn} onChange={(e) => edit(i, { postedOn: e.target.value })} aria-label={`Presentación fila ${i + 1}`} /></td>
-          <td className="p-0.5"><input className={`${cell} ${!r.description.trim() || r.doubts.includes("número enmascarado") ? bad : "border-ink/30"}`} value={r.description} maxLength={200} onChange={(e) => edit(i, { description: e.target.value })} aria-label={`Concepto fila ${i + 1}`} /></td>
-          <td className="p-0.5"><input className={`${cell} border-ink/30`} value={r.merchant} maxLength={120} onChange={(e) => edit(i, { merchant: e.target.value })} aria-label={`Comercio fila ${i + 1}`} /></td>
-          <td className="p-0.5"><input className={`${cell} w-16 ${r.doubts.includes("cuota") ? bad : "border-ink/30"}`} value={r.installmentNo ? `${r.installmentNo}/${r.installmentTotal}` : ""} placeholder="—" onChange={(e) => { const m = /^(\d{1,2})\/(\d{1,2})$/.exec(e.target.value.trim()); edit(i, { installmentNo: m ? Number(m[1]) : null, installmentTotal: m ? Number(m[2]) : null }); }} aria-label={`Cuota fila ${i + 1}`} /></td>
-          <td className="p-0.5"><input className={`${cell} w-28 text-right ${r.amountMinor === null ? bad : "border-ink/30"}`} defaultValue={r.amountMinor === null ? "" : (r.amountMinor / 100).toLocaleString("es-AR", { minimumFractionDigits: 2 })} placeholder={r.amountText ? `¿${r.amountText}?` : "Escribilo"} onBlur={(e) => { const a = parseArAmount(e.target.value); edit(i, { amountMinor: a.minor, doubts: r.doubts.filter((d) => d !== "importe").concat(a.doubtful ? ["importe"] : []) }); }} aria-label={`Importe fila ${i + 1}`} /></td>
-          <td className="p-0.5"><select className={`${cell} border-ink/30`} value={r.currency} onChange={(e) => edit(i, { currency: e.target.value as "ARS" | "USD" })} aria-label={`Moneda fila ${i + 1}`}><option>ARS</option><option>USD</option></select></td>
-          <td className="p-0.5"><select className={`${cell} border-ink/30`} value={r.kind} onChange={(e) => edit(i, { kind: e.target.value as ChargeKind })} aria-label={`Tipo fila ${i + 1}`}>{Object.entries(CHARGE_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-          <td className="p-0.5 text-xs">
-            {dups.includes(i) ? <span className="flex flex-col gap-1"><b>Ya está en el ciclo</b>
+          <td data-heading="Fecha" className="p-0.5"><input type="date" className={`${cell} ${!r.occurredOn ? bad : "border-ink/30"}`} value={r.occurredOn} onChange={(e) => edit(i, { occurredOn: e.target.value })} aria-label={`Fecha fila ${i + 1}`} /></td>
+          <td data-heading="Presentación" className="p-0.5"><input type="date" className={`${cell} ${r.doubts.includes("presentación") ? bad : "border-ink/30"}`} value={r.postedOn} onChange={(e) => edit(i, { postedOn: e.target.value })} aria-label={`Presentación fila ${i + 1}`} /></td>
+          <td data-heading="Concepto original" className="p-0.5"><input className={`${cell} ${!r.description.trim() || r.doubts.includes("número enmascarado") ? bad : "border-ink/30"}`} value={r.description} maxLength={200} onChange={(e) => edit(i, { description: e.target.value })} aria-label={`Concepto fila ${i + 1}`} /></td>
+          <td data-heading="Comercio" className="p-0.5"><input className={`${cell} border-ink/30`} value={r.merchant} maxLength={120} onChange={(e) => edit(i, { merchant: e.target.value })} aria-label={`Comercio fila ${i + 1}`} /></td>
+          <td data-heading="Cuota" className="p-0.5"><input className={`${cell} w-16 ${r.doubts.includes("cuota") ? bad : "border-ink/30"}`} value={r.installmentNo ? `${r.installmentNo}/${r.installmentTotal}` : ""} placeholder="—" onChange={(e) => { const m = /^(\d{1,2})\/(\d{1,2})$/.exec(e.target.value.trim()); edit(i, { installmentNo: m ? Number(m[1]) : null, installmentTotal: m ? Number(m[2]) : null }); }} aria-label={`Cuota fila ${i + 1}`} /></td>
+          <td data-heading="Importe" className="p-0.5"><input className={`${cell} w-28 text-right ${r.amountMinor === null ? bad : "border-ink/30"}`} defaultValue={r.amountMinor === null ? "" : (r.amountMinor / 100).toLocaleString("es-AR", { minimumFractionDigits: 2 })} placeholder={r.amountText ? `¿${r.amountText}?` : "Escribilo"} onBlur={(e) => { const a = parseArAmount(e.target.value); edit(i, { amountMinor: a.minor, doubts: r.doubts.filter((d) => d !== "importe").concat(a.doubtful ? ["importe"] : []) }); }} aria-label={`Importe fila ${i + 1}`} /></td>
+          <td data-heading="Moneda" className="p-0.5"><select className={`${cell} border-ink/30`} value={r.currency} onChange={(e) => edit(i, { currency: e.target.value as "ARS" | "USD" })} aria-label={`Moneda fila ${i + 1}`}><option>ARS</option><option>USD</option></select></td>
+          <td data-heading="Tipo" className="p-0.5"><select className={`${cell} border-ink/30`} value={r.kind} onChange={(e) => edit(i, { kind: e.target.value as ChargeKind })} aria-label={`Tipo fila ${i + 1}`}>{Object.entries(CHARGE_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+          <td data-heading="" className="p-0.5 text-xs">
+            {dups.includes(i) ? <span className="flex flex-col gap-1"><b>Duplicado a confirmar</b>
               <label><input type="radio" name={`dup-${i}`} checked={choice[i] === "skip"} onChange={() => setChoice((c) => ({ ...c, [i]: "skip" }))} /> No importar</label>
               <label><input type="radio" name={`dup-${i}`} checked={choice[i] === "keep"} onChange={() => setChoice((c) => ({ ...c, [i]: "keep" }))} /> Es otro cargo real (gemelo)</label>
             </span> : <button type="button" className="underline" onClick={() => { setRows((old) => old.filter((_, j) => j !== i)); setGen((g) => g + 1); }}>Quitar</button>}

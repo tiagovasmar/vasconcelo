@@ -24,7 +24,7 @@ export type FxRow = typeof fxSettings.$inferSelect;
 export type Actor = { id: string; email: string };
 export type FetchLike = (url: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
-async function ensureRow(db: Db, now: number): Promise<FxRow> {
+async function ensureRow(db: Pick<Db, "select" | "insert">, now: number): Promise<FxRow> {
   const [row] = await db.select().from(fxSettings).where(eq(fxSettings.id, 1));
   if (row) return row;
   await db.insert(fxSettings).values({ id: 1, mode: "auto", updatedAt: now }).onConflictDoNothing();
@@ -44,7 +44,7 @@ const storedOf = (r: FxRow): FxStoredState => ({
 });
 
 /** Cotización vigente (con su estado y antigüedad). No hace red; para renovarla si venció ver `currentRate`. */
-export async function getEffectiveRate(db: Db, now = Date.now()): Promise<EffectiveRate> {
+export async function getEffectiveRate(db: Pick<Db, "select" | "insert">, now = Date.now()): Promise<EffectiveRate> {
   return evaluateRate(storedOf(await ensureRow(db, now)), now);
 }
 

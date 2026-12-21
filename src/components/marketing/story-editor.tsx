@@ -50,7 +50,7 @@ const defaultColor = (t: TemplateId) => (t === "grupos" ? "#e8e5db" : "#1f4fa0")
 const FORMAT_ORDER: StoryFormat[] = ["historia", "publicacion", "cuadrado"];
 const ORDER_LABEL: Record<OrderMode, string> = { "precio-asc": "Precio: menor a mayor", "precio-desc": "Precio: mayor a menor", recientes: "Más recientes", personalizado: "Personalizado", destacados: "Destacados primero" };
 const PRICE_LABEL: Record<PriceMode, string> = { usd: "Dólares", ars: "Pesos", ambas: "Dólares y pesos", ninguno: "Sin precio" };
-const STATUS_LABEL: Record<StoryItem["status"], string> = { disponible: "Disponible", proximamente: "Próximamente", reservado: "Reservado", vendido: "Vendido", agotado: "Agotado", "sin-confirmar": "Sin confirmar", borrador: "Borrador" };
+const STATUS_LABEL: Record<StoryItem["status"], string> = { disponible: "En stock", proximamente: "Próximamente", reservado: "Reservado", vendido: "Vendido", agotado: "Agotado", "sin-confirmar": "Sin confirmar", borrador: "Borrador" };
 const ACCESIBLE_TITLES = ["EMPEZÁ TU COLECCIÓN", "TU PRIMERA CARTA GRADEADA", "SINGLES PARA TODOS LOS PRESUPUESTOS"];
 
 const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -419,7 +419,8 @@ export function StoryEditor(props: Props) {
 
   const o = story?.overrides ?? {};
   const firstItem = story ? itemMap.get(story.itemKeys[0] ?? "") : undefined;
-  const filteredPool = pool.filter((p) => !search || `${p.title} ${p.characterName ?? ""} ${p.setName ?? ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 40);
+  const rank = (p: StoryItem) => p.source === "demo" ? 3 : p.status === "disponible" ? 0 : p.status === "proximamente" ? 1 : 2;
+  const filteredPool = pool.filter((p) => !search || `${p.title} ${p.characterName ?? ""} ${p.setName ?? ""}`.toLowerCase().includes(search.toLowerCase())).sort((a,b) => rank(a)-rank(b));
   const check = (label: string, key: keyof StoryOverrides, def = true) => (
     <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={o[key] === undefined ? def : Boolean(o[key])} onChange={(e) => patch({ [key]: e.target.checked })} className="size-4 accent-emerald" />{label}</label>
   );
@@ -441,7 +442,7 @@ export function StoryEditor(props: Props) {
             {i.imageSrc ? <img src={photos[i.key] && !("error" in photos[i.key]) ? (photos[i.key] as PreparedPhoto).src : i.imageSrc} alt="" className="h-12 w-8 shrink-0 object-contain" /> : <span className="h-12 w-8 shrink-0 rounded bg-ink/10" />}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{i.characterName ?? i.title}</span>
-              <span className="block truncate text-xs text-ink/70">{itemLine(i)}{i.status !== "disponible" ? ` · ${STATUS_LABEL[i.status]}` : ""}</span>
+              <span className="block truncate text-xs text-ink/70">{itemLine(i)}{` · ${STATUS_LABEL[i.status]}`}</span>
             </span>
             <span className="flex shrink-0 flex-col">
               <button type="button" onClick={() => toggleFeatured(i.key)} aria-pressed={settings.featuredKeys.includes(i.key)} aria-label={`Destacar ${i.title}`} className={`size-7 rounded text-base ${settings.featuredKeys.includes(i.key) ? "text-gold" : "text-ink/30"}`}>★</button>
@@ -461,7 +462,7 @@ export function StoryEditor(props: Props) {
         <ul className="mt-2 max-h-64 space-y-1 overflow-auto">
           {filteredPool.map((p) => (
             <li key={p.key}><button type="button" onClick={() => addItem(p)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-paper">
-              <span className="min-w-0 truncate">{p.source === "demo" ? "DEMO · " : p.source === "single" ? "Single · " : `${p.kindLabel} · `}{p.characterName ?? p.title}</span><span aria-hidden="true">＋</span>
+              <span className="min-w-0 flex-1 break-words">{p.source === "demo" ? "DEMO · " : p.source === "single" ? "Single · " : `${p.kindLabel} · `}{p.characterName ?? p.title}</span><span className={p.status==="disponible"?"rounded bg-emerald/10 px-1.5 py-1 text-xs font-bold text-emerald":"rounded bg-paper px-1.5 py-1 text-xs"}>{STATUS_LABEL[p.status]}</span><span aria-hidden="true">＋</span>
             </button></li>
           ))}
           {!filteredPool.length && <li className="px-2 py-1 text-xs text-ink/70">No hay más productos para sumar.</li>}
