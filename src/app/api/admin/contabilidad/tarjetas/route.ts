@@ -1,5 +1,6 @@
 import { getDb } from "@/db/client";
 import { reviewCharge, confirmMatch, createCard, createCycle, importCharges, registerExpenseFromCharge, rejectSuggestion, setChargeFlags, undoMatch, updateCycleTotals, uploadCycleFile } from "@/features/contabilidad/tarjetas";
+import { deleteCycle, previewCycleDeletion } from "@/features/contabilidad/borrar-ciclo";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
 import { adminFromRequest } from "@/server/admin";
@@ -49,6 +50,8 @@ export async function POST(req: Request) {
       case "review": return reviewCharge(db, b);
       case "flags": return setChargeFlags(db, b);
       case "register_expense": return registerExpenseFromCharge(db, b, user.email);
+      case "delete_cycle_preview": return previewCycleDeletion(db, b);
+      case "delete_cycle": return deleteCycle(db, b);
       default: throw new SaleError(400, "invalid_input", "Acción desconocida.");
     }
   }, { limit: 120, bodyLimit: 400_000 });

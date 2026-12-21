@@ -103,6 +103,17 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin serv
 - **Los archivos del ciclo `CI-4610B8C725` que quedaron sin fila** se recuperan solos al volver a subirlos: se reutiliza el objeto que ya está en el almacén.
 - **Pruebas:** `tests/tarjeta-subida.test.ts` (7): misma captura en dos ciclos, reintentos y cargas simultáneas sin duplicar, respuesta «Duplicate» de Supabase, formatos de WhatsApp, mensajes de rechazo y llegada de los mismos bytes al lector de IA. Vista local con IA real (`vista-tarjetas-ia-real-3320`, archivos ficticios): carga individual, siete archivos seguidos, reintento tras un corte simulado y «Leer todos con IA» con Claude Haiku 5.5 (6 de 6 leídos; los movimientos repetidos entre capturas quedaron como «Duplicado a confirmar»).
 
+## 5 quater. Eliminar un ciclo de tarjeta (21/12/2026)
+
+- Botón «Eliminar ciclo» en la lista de tarjetas y al pie de cada ciclo. Primero muestra qué se borra y qué queda; recién después pide «Sí, eliminar ciclo».
+- **Se borra:** el ciclo, sus archivos (también del almacén privado), las lecturas y propuestas de IA, las filas importadas y sus vínculos. La tarjeta y los otros ciclos no se tocan.
+- **Gastos de Contabilidad creados desde el ciclo:**
+  - los que siguen en el balance **quedan** en Contabilidad, sin anularse (se avisa cuáles);
+  - los que ya se habían **quitado del balance** desde el ciclo se borran con él. La marca que los excluía vive en el ciclo y sin ella volverían a sumar. El balance no cambia.
+- Si un gasto quitado está usado en una compra o vinculado en otro ciclo, no se borra nada y se explica qué revisar.
+- Es una sola transacción; reintentar sobre un ciclo ya borrado no da error. Los archivos se borran del almacén después de confirmar en la base.
+- **Pruebas:** `tests/tarjeta-eliminar-ciclo.test.ts` (3), que comprueban el balance y los resultados idénticos antes y después. Vista local (`vista-tarjetas-3321`): ciclo ficticio con 3 propuestas confirmadas, eliminado, y los 3 gastos siguen en Movimientos.
+
 ## Migración 0030
 - Es solo aditiva: tablas de líneas de despacho, contenido de tienda (`admin_settings`), cobros, comprobantes, planes de cobro, cuentas, detalles de gastos, transferencias, tarjetas, ciclos, archivos, importaciones, cargos y vínculos.
 - Al final crea las cuentas por defecto con `ON CONFLICT DO NOTHING`, habilita RLS y quita permisos a `anon`/`authenticated`.

@@ -8,6 +8,7 @@ import { AdminForm } from "@/components/admin-form";
 import { CardComparison, type CmpCharge, type CmpExpense } from "@/components/card-comparison";
 import { CardAiInbox, type AiFile, type AiProposal, type AiReadingTotal } from "@/components/card-ai-inbox";
 import { CardImport } from "@/components/card-import";
+import { CardCycleDelete } from "@/components/card-cycle-delete";
 import { getDb } from "@/db/client";
 import { readerStatus } from "@/features/contabilidad/lector-ia";
 import { cycleAiInbox } from "@/features/contabilidad/lectura-ia";
@@ -104,6 +105,10 @@ export default async function CicloTarjeta({ params }: { params: Promise<{ ciclo
         <summary id="h-comparacion" className="cursor-pointer font-semibold">Comparar con gastos registrados</summary>
         <p className="mt-1 text-xs text-ink/75">Las sugerencias usan moneda, importe, cercanía de fecha y concepto, y muestran el motivo. Lo ambiguo queda pendiente hasta que elijas. Una línea de la tarjeta se vincula a un solo gasto; un gasto puede reunir varias líneas (por ejemplo cuotas) y se ve la suma.</p>
         <CardComparison cycleId={cycle.id} charges={charges} expenses={expenses} suggestions={cmp.suggestions} />
+      </details>
+      <details className="mt-8 rounded-lg border border-vermilion/30 bg-white p-4"><summary className="cursor-pointer font-semibold">Eliminar este ciclo</summary>
+        <p className="mt-1 text-sm text-ink/75">Para un ciclo creado con fechas equivocadas o repetido. Antes de borrar se muestra qué se elimina y qué queda en Contabilidad.</p>
+        <CardCycleDelete cycleId={cycle.id} afterDelete="list" label={`ciclo ${d(cycle.startsOn)} al ${d(cycle.endsOn)}`} />
       </details>
     </div>
   );
