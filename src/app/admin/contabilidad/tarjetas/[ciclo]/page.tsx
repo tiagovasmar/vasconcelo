@@ -34,7 +34,7 @@ export default async function CicloTarjeta({ params }: { params: Promise<{ ciclo
   const aiFiles: AiFile[] = cmp.files.filter((f) => readable.has(f.contentType)).map((f) => {
     const mine = inbox.readings.filter((r) => r.fileId === f.id);
     const ok = mine.filter((r) => r.status === "ok" && r.supersededAt === null).at(-1);
-    return { id: f.id, filename: f.filename, lastError: mine.at(-1)?.status === "error" ? mine.at(-1)!.error : null,
+    return { id: f.id, filename: f.filename, createdAt: f.createdAt, contentType: f.contentType, lastError: mine.at(-1)?.status === "error" ? mine.at(-1)!.error : null,
       reading: ok ? { id: ok.id, createdAt: ok.createdAt, model: ok.model, notes: ok.notes, proposals: inbox.proposals.filter((p) => p.readingId === ok.id).length } : null };
   });
   // Gasto ya registrado con el mismo importe y fecha cercana (±3 días): avisa para no cargarlo dos veces en los costos.

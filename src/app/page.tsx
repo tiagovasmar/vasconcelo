@@ -1,3 +1,6 @@
+import { desc, eq, sql } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { sales, saleLines } from "@/db/schema";
 import Link from "next/link";
 import { catalogGames, catalogHref, gameLabel } from "@/content/games";
 import { GameIcon } from "@/components/game-icons";
@@ -43,11 +46,26 @@ function ArrowLink({ href, children, className = "" }: { href: string; children:
 /** Precio, stock y visibilidad salen de la base (panel /admin): la página se arma en cada pedido, no se prerenderiza. */
 export const dynamic = "force-dynamic";
 
+async function bestSellers() {
+  const units = sql<number>`sum(${saleLines.quantity})`;
+  try {
+    return await getDb().select({ id: saleLines.productId })
+      .from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId))
+      .where(eq(sales.status, "registrada")).groupBy(saleLines.productId)
+      .orderBy(desc(units), saleLines.productId);
+  } catch {
+    console.warn("Inicio: ranking de ventas temporalmente no disponible.");
+    return [];
+  }
+}
+
 export default async function Home() {
-  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections, homeCarousel }, content] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce(), storeContentOnce()]);
+  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections, homeCarousel }, content, ranking] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce(), storeContentOnce(), bestSellers()]);
   const contact = resolvedContact(content);
   const products = allProducts.filter((product) => (product.game ?? "pokemon") === "pokemon");
   const enStock = allInStock;
+  const byId = new Map(enStock.map(p => [p.id, p]));
+  const popular = ranking.flatMap(({ id }) => byId.get(id) ?? []).slice(0, 4);
   const upcoming = allProducts.filter((product) => incoming.has(product.id));
   // Un banner por colección que exista en el catálogo.
   const bannersById = new Map(banners.map((banner) => [banner.expansionId, banner]));
@@ -102,24 +120,27 @@ export default async function Home() {
   return (
     <div className="home-motion">
       <h1 className="sr-only">Productos sellados de Pokémon, One Piece, Dragon Ball y Disney Lorcana</h1>
+      {homeSections.inStock && enStock.length > 0 && <Link href="/sellados?juego=todos&disp=stock" data-testid="stock-inmediato" className="flex min-h-11 items-center justify-center gap-2 bg-gold px-3 py-2 text-center text-xs font-bold text-ink transition-colors hover:bg-paper sm:text-sm">
+        <span className="size-2 rounded-full bg-emerald" />{enStock.length} {enStock.length === 1 ? "producto disponible" : "productos disponibles"} · Ver stock para entrega inmediata <ArrowIcon className="size-4 shrink-0" />
+      </Link>}
       {homeCarousel.placement === "top" && carousel}
       {/* Grupo de WhatsApp e Instagram justo debajo del banner (pedido del dueño, 05/12): invita a sumarse antes de recorrer el catálogo. */}
-      {homeSections.community && <section aria-labelledby="whatsapp-group-title" className="border-y border-gold/30 bg-emerald text-paper" data-testid="grupo-whatsapp">
+      {homeSections.community && <section aria-labelledby="whatsapp-group-title" className="community-band text-paper" data-testid="grupo-whatsapp">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
           <div className="flex min-w-0 items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper/10 text-gold" aria-hidden="true"><ChatIcon /></span>
             <div className="min-w-0">
-              <h2 id="whatsapp-group-title" className="text-xl font-semibold leading-tight tracking-tight sm:text-2xl">Sumate al grupo de Vasconcelo</h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-paper/85">Enterate de ofertas limitadas, sorteos, cupones y novedades.</p>
+              <h2 id="whatsapp-group-title" className="text-xl font-semibold leading-tight tracking-tight sm:text-2xl">Sumate al grupo de WhatsApp</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-paper/85">Descuentos extra sobre los precios de la web, sorteos y novedades.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <a href={whatsappGroupUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 text-center text-sm font-bold text-ink transition hover:bg-paper focus-visible:outline-paper" data-testid="unirse-grupo-whatsapp">
-              Unirme al grupo de WhatsApp<ArrowIcon className="h-4 w-4 shrink-0" />
+              Unirme al grupo<span className="sr-only"> de WhatsApp</span><ArrowIcon className="h-4 w-4 shrink-0" />
               <span className="sr-only"> (se abre en una pestaña nueva)</span>
             </a>
             {instagram && <a href={`https://www.instagram.com/${instagram}/`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg border border-paper/60 px-4 py-3 text-center text-sm font-bold text-paper transition hover:bg-paper hover:text-emerald focus-visible:outline-paper">
-              <InstagramIcon /> Escribinos por Instagram<span className="sr-only"> (se abre en una pestaña nueva)</span>
+              <InstagramIcon /> Instagram<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </a>}
           </div>
         </div>
@@ -165,6 +186,15 @@ export default async function Home() {
           </div>
         </section>
       ))}
+
+      {homeSections.inStock && popular.length > 0 && <section data-testid="mas-vendidos" aria-labelledby="top-sales" className="border-b border-ink/10 bg-paper">
+        <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8">
+          <p className="eyebrow kicker text-emerald">En stock · Por unidades vendidas</p>
+          <h2 id="top-sales" className="title-rule mt-2 text-2xl font-semibold sm:text-3xl">Los más vendidos</h2>
+          <ol className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">{popular.map((p, index) =>
+            <li key={p.id}><span className="mb-1 inline-block rounded-md bg-emerald px-2 text-sm font-bold text-gold">#{index + 1}</span><ProductCard product={p} lowPriority /></li>)}</ol>
+        </div>
+      </section>}
 
       {homeSections.upcoming && upcoming.length > 0 && <section aria-labelledby="upcoming-title" className="border-b border-ink/10 bg-white" data-testid="home-proximamente">
         <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">

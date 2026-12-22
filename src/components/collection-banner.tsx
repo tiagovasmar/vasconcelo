@@ -37,7 +37,7 @@ export function CollectionBanner({ banner: b, as: H = "h2", priority = false, lo
   const flip = b.layout.flip;
   // Si una imagen no se puede descargar: el arte principal conserva su recuadro (fondo del banner) con el mismo texto alternativo; la caja y el sobre, que son adornos con posición absoluta, dejan solo su texto alternativo.
   const img = (i: typeof b.art | undefined, props: { className: string; sizes: string; style?: CSSProperties }, principal = false) => i && loadImages
-    ? <SafeImage src={i.src} alt={i.alt} width={i.width} height={i.height} priority={priority} loading={priority ? undefined : "eager"} sizes={props.sizes} className={props.className} style={props.style} fallback={principal ? <div role="img" aria-label={i.alt} className={props.className} /> : <span className="sr-only">{i.alt}</span>} />
+    ? <SafeImage src={i.src} alt={i.alt} width={i.width} height={i.height} priority={priority && principal} loading={priority && principal ? undefined : "eager"} sizes={props.sizes} className={props.className} style={props.style} fallback={principal ? <div role="img" aria-label={i.alt} className={props.className} /> : <span className="sr-only">{i.alt}</span>} />
     : null;
   // La caja se dimensiona por su forma: las cajas altas (p. ej. MEGA Dream ex) ocupan menos ancho para no tapar el arte.
   const boxWidth = b.box ? `${Math.round(Math.min(37, Math.max(22, (b.box.width / b.box.height) * 24)))}%` : undefined;
@@ -59,7 +59,7 @@ export function CollectionBanner({ banner: b, as: H = "h2", priority = false, lo
         </g>
       </svg>
 
-      <div className={`mx-auto grid max-w-[1440px] gap-2 px-4 pt-3 sm:gap-3 sm:px-8 sm:pt-4 lg:items-center lg:gap-6 lg:pt-8 ${bottomSpace ? "pb-[3.75rem] sm:pb-24 lg:pb-24" : "pb-10 sm:pb-14 lg:pb-16"} ${flip ? "lg:grid-cols-[minmax(0,1.18fr)_minmax(0,.82fr)]" : "lg:grid-cols-[minmax(0,.82fr)_minmax(0,1.18fr)]"}`}>
+      <div className={`mx-auto grid max-w-[1440px] gap-2 px-4 pt-3 sm:gap-3 sm:px-8 sm:pt-4 lg:items-center lg:gap-6 lg:pt-8 ${bottomSpace ? "pb-[4.6rem] sm:pb-20" : "pb-10 sm:pb-14 lg:pb-16"} ${flip ? "lg:grid-cols-[minmax(0,1.18fr)_minmax(0,.82fr)]" : "lg:grid-cols-[minmax(0,.82fr)_minmax(0,1.18fr)]"}`}>
         <div className={`order-2 ${flip ? "lg:order-2" : "lg:order-1"}`}>
           <p className="eyebrow kicker text-gold">{b.gameLabel ?? "Pokémon TCG"} · {b.code}<span className="max-sm:hidden"> · Edición japonesa</span></p>
           <H id={titleId} className={`display mt-2 sm:mt-3 [text-shadow:0_3px_0_rgba(0,0,0,.4)] ${size}`}>{lines.map((l, i) => <span key={i} className="block">{l}</span>)}</H>
@@ -67,8 +67,8 @@ export function CollectionBanner({ banner: b, as: H = "h2", priority = false, lo
           <p className="mt-1.5 max-w-md text-[.8125rem] leading-snug text-paper/90 max-sm:line-clamp-2 sm:mt-3 sm:text-base sm:leading-relaxed">{b.tagline}</p>
           {meta}
           <div className="mt-3 flex gap-2 sm:mt-6 sm:flex-wrap sm:gap-3">
-            <Link href={prod} className="btn-cut btn-cut-gold max-sm:flex-1 max-sm:!px-3">{b.ctaText || "Ver productos"} <ArrowIcon /></Link>
-            <Link href={gal} className="btn-cut btn-cut-line max-sm:flex-1 max-sm:!px-3"><span>{b.officialGallery ? "Ver cartas" : <>Galería<span className="sr-only sm:not-sr-only"> de cartas</span></>}</span> <ArrowIcon /></Link>
+            <Link prefetch={false} href={prod} className="btn-cut btn-cut-gold max-sm:flex-1 max-sm:!px-3">{b.ctaText || "Ver productos"} <ArrowIcon /></Link>
+            <Link prefetch={false} href={gal} className="btn-cut btn-cut-line max-sm:flex-1 max-sm:!px-3"><span>{b.officialGallery ? "Ver cartas" : <>Galería<span className="sr-only sm:not-sr-only"> de cartas</span></>}</span> <ArrowIcon /></Link>
           </div>
         </div>
 
@@ -76,12 +76,12 @@ export function CollectionBanner({ banner: b, as: H = "h2", priority = false, lo
           <div className="hero-glow relative mx-auto w-full max-w-[640px] pb-4 max-sm:max-w-[80%] sm:pb-8">
             <div className={`hero-panel relative w-[88%] p-[3px] ${flip ? "hero-panel-flip mr-[6%] ml-auto" : "ml-[6%]"}`}>
               <div className={`hero-panel-in relative overflow-hidden bg-ink ${flip ? "hero-panel-flip" : ""}`} style={{ aspectRatio: b.art.frame?.ratio ?? `${b.art.width} / ${b.art.height}` }}>
-                {img(b.art, { className: "absolute inset-0 h-full w-full object-cover", sizes: "(min-width:1024px) 560px, 90vw", style: { objectPosition: b.art.frame?.position, scale: b.art.frame?.scale } }, true)}
+                {img(b.art, { className: "absolute inset-0 h-full w-full object-cover", sizes: "(min-width: 700px) 560px, (min-width: 640px) 520px, calc(91.5vw - 28px)", style: { objectPosition: b.art.frame?.position, scale: b.art.frame?.scale } }, true)}
                 <div className="absolute inset-0 bg-[linear-gradient(100deg,rgba(3,8,12,.45),transparent_35%)]" aria-hidden="true" />
               </div>
             </div>
-            {b.booster && img(b.booster, { className: `absolute -bottom-1 w-[19%] ${b.booster.opaque ? "rounded-[3px] ring-1 ring-gold/70 " : ""}drop-shadow-[0_10px_16px_rgba(0,0,0,.55)] ${flip ? "right-0 rotate-[8deg] sm:right-[1%]" : "left-0 -rotate-[8deg] sm:left-[1%]"}`, sizes: "(min-width:1024px) 130px, 22vw" })}
-            {b.box && img(b.box, { style: { width: boxWidth }, className: `absolute -bottom-2 ${b.box.opaque ? "rounded-[3px] ring-1 ring-gold/70 " : ""}drop-shadow-[0_12px_18px_rgba(0,0,0,.55)] ${flip ? "left-0 -rotate-[3deg]" : "right-0 rotate-[3deg]"}`, sizes: "(min-width:1024px) 230px, 38vw" })}
+            {b.booster && img(b.booster, { className: `absolute -bottom-1 w-[19%] ${b.booster.opaque ? "rounded-[3px] ring-1 ring-gold/70 " : ""}drop-shadow-[0_10px_16px_rgba(0,0,0,.55)] ${flip ? "right-0 rotate-[8deg] sm:right-[1%]" : "left-0 -rotate-[8deg] sm:left-[1%]"}`, sizes: "(min-width: 640px) 122px, calc(15.2vw - 4px)" })}
+            {b.box && img(b.box, { style: { width: boxWidth }, className: `absolute -bottom-2 ${b.box.opaque ? "rounded-[3px] ring-1 ring-gold/70 " : ""}drop-shadow-[0_12px_18px_rgba(0,0,0,.55)] ${flip ? "left-0 -rotate-[3deg]" : "right-0 rotate-[3deg]"}`, sizes: "(min-width: 640px) 238px, calc(29.6vw - 8px)" })}
           </div>
         </div>
       </div>

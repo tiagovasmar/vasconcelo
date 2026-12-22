@@ -83,19 +83,24 @@ export async function readFileWithAi(db: Db, body: unknown, email: string, reade
   if (!data) throw new SaleError(404, "not_found", "No encontré el archivo en el almacén privado.");
 
   const id = `IA-${randomBytes(6).toString("hex").toUpperCase()}`;
+  async function checkFile(tx: Parameters<typeof lockKey>[0]) {
+    await lockKey(tx, "card-ai-file:" + v.fileId);
+    const [live] = await tx.select().from(cardCycleFiles).where(eq(cardCycleFiles.id, v.fileId));
+    if (!live || live.createdAt !== file.createdAt) throw new SaleError(409, "order_rule", "El archivo cambió durante la lectura. Volvé a abrir el resumen.");
+  }
   const base = { id, cycleId: v.cycleId, fileId: v.fileId, provider: AI_PROVIDER, createdAt: Date.now(), createdByEmail: email };
   let result;
   try {
     result = await reader({ data, contentType: file.contentType, filename: file.filename, cycle: { startsOn: cycle!.startsOn, endsOn: cycle!.endsOn } });
   } catch (e) {
     const message = e instanceof ReaderError ? e.message : "No se pudo leer el archivo con IA. Reintentá o cargá las filas a mano.";
-    await db.insert(cardAiReadings).values({ ...base, model: "—", status: "error", error: message });
+    await db.transaction(async tx => { await checkFile(tx); await tx.insert(cardAiReadings).values({ ...base, model: "—", status: "error", error: message }); });
     throw new SaleError(e instanceof ReaderError && e.code === "not_configured" ? 503 : 502, e instanceof ReaderError && e.code === "not_configured" ? "not_configured" : "provider_error", message);
   }
   const rows = result.output.is_financial_document ? normalizeOutput(result.output) : [];
   const notes = clip([result.output.is_financial_document ? null : "El lector indicó que el archivo no parece un resumen ni un comprobante de gasto.", result.output.notes].filter(Boolean).join(" "), 500);
   return db.transaction(async (tx) => {
-    await lockKey(tx, `card-ai-file:${v.fileId}`);
+    await checkFile(tx);
     const now = Date.now();
     const olds = await tx.select({ id: cardAiReadings.id }).from(cardAiReadings).where(and(eq(cardAiReadings.fileId, v.fileId), isNull(cardAiReadings.supersededAt)));
     if (olds.length && !v.force) {

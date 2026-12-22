@@ -120,10 +120,16 @@ export async function openStockTransfer(db: Db, inquiryId: string, now = Date.no
     await trackLock(tx, inquiryId);
     const [existing] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
     if (existing) return existing.agreedMinor;
-    await ensureTrack(tx, inquiryId, now, { agreedMinor: total, text: wallet ? "Recibimos tu pedido. Si pagaste por Mercado Pago, subí el comprobante sin volver a transferir." : "Recibimos tu pedido. Transferí el total y subí el comprobante: revisamos el pago y te confirmamos por WhatsApp." });
-    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: null, internalText: `Importe tomado de la consulta al crear el pedido (${wallet ? "eligió Mercado Pago · verificar dinero en cuenta y referencia antes de confirmar" : "transferencia"}): ${formatARS(total)}. El envío se coordina aparte.`, occurredAt: now, createdAt: now, actorEmail: null });
+    await ensureTrack(tx, inquiryId, now, { agreedMinor: total, text: wallet ? "Recibimos tu pedido. Si pagaste con Mercado Pago, el pago se confirma solo cuando se acredita." : "Recibimos tu pedido. Transferí el total y subí el comprobante: revisamos el pago y te confirmamos por WhatsApp." });
+    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: null, internalText: `Importe tomado de la consulta al crear el pedido (${wallet ? "eligió Mercado Pago · el cobro se confirma solo al acreditarse" : "transferencia"}): ${formatARS(total)}. El envío se coordina aparte.`, occurredAt: now, createdAt: now, actorEmail: null });
     return total;
   });
+}
+
+/** Si el cliente ya subió un comprobante que no fue rechazado. */
+export async function hasReceipts(db: Db, inquiryId: string): Promise<boolean> {
+  const rows = await db.select({ status: paymentReceipts.status }).from(paymentReceipts).where(eq(paymentReceipts.inquiryId, inquiryId));
+  return rows.some((r) => r.status !== "rechazado");
 }
 
 /* ---------- Progreso por artículo (entregas parciales) ---------- */

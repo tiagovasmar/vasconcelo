@@ -77,17 +77,17 @@
     "origin": "https://ebicollectibles.com/assets/blog/cm1c/pack-jumbo.webp"
   },
   "sb01": {
-    "src": "/images/products/vasconcelo-dic/sb01.webp",
+    "src": "/images/products/vasconcelo-dic/sb01-sin-fondo.webp",
     "width": 300,
     "height": 300,
-    "opaque": true,
+    "opaque": false,
     "origin": "https://samuraiswordtokyojp.com/wp-content/uploads/2026/12/sb01-dragon-ball-box-sst-3-600x600-1-300x300.webp"
   },
   "sb02": {
-    "src": "/images/products/vasconcelo-dic/sb02.webp",
+    "src": "/images/products/vasconcelo-dic/sb02-sin-fondo.webp",
     "width": 300,
     "height": 300,
-    "opaque": true,
+    "opaque": false,
     "origin": "https://samuraiswordtokyojp.com/wp-content/uploads/2026/12/sb02-dragon-ball-box-sst-4-600x600-1-300x300.webp"
   },
   "026": {
@@ -105,17 +105,17 @@
     "origin": "https://ebicollectibles.com/assets/blog/cm1c/081.webp"
   },
   "fb11": {
-    "src": "/images/products/vasconcelo-dic/fb11.webp",
+    "src": "/images/products/vasconcelo-dic/fb11-sin-fondo.webp",
     "width": 300,
     "height": 300,
-    "opaque": true,
+    "opaque": false,
     "origin": "https://samuraiswordtokyojp.com/wp-content/uploads/2026/12/fb11-dragon-ball-box-sst-1-300x300.webp"
   },
   "fb12": {
-    "src": "/images/products/vasconcelo-dic/fb12.webp",
+    "src": "/images/products/vasconcelo-dic/fb12-sin-fondo.webp",
     "width": 300,
     "height": 300,
-    "opaque": true,
+    "opaque": false,
     "origin": "https://samuraiswordtokyojp.com/wp-content/uploads/2026/12/fb12-dragon-ball-box-sst-1-300x300.webp"
   }
 }

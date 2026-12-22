@@ -57,7 +57,8 @@ export class SupabasePrivateReceiptStore implements ReceiptStore {
     return Buffer.from(await res.arrayBuffer());
   }
   async remove(key: string): Promise<void> {
-    await this.fetchFn(this.url(key), { method: "DELETE", headers: authHeaders(this.cfg.key) });
+    const res = await this.fetchFn(this.url(key), { method: "DELETE", headers: authHeaders(this.cfg.key) });
+    if (!res.ok && res.status !== 404) throw new StorageError(502, "storage_error", `El almacenamiento rechazó el borrado (HTTP ${res.status}).`);
   }
 }
 
@@ -83,8 +84,8 @@ export class LocalReceiptStore implements ReceiptStore {
   async remove(key: string): Promise<void> {
     try {
       fs.unlinkSync(/*turbopackIgnore: true*/ path.join(localDir(), path.basename(key)));
-    } catch {
-      /* ya no estaba */
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new StorageError(502, "storage_error", "No se pudo borrar el archivo privado. Revisá los permisos del servidor.");
     }
   }
 }

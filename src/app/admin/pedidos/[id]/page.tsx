@@ -35,6 +35,7 @@ import { attributionFor, describeDirectDelivery, directTrackingPath } from "@/fe
 import { describeDelivery } from "@/features/inquiries/message";
 import { paymentLabelOf } from "@/features/sales/service";
 import { CopyButton } from "@/components/copy-button";
+import { WALLET_REVIEW } from "@/features/pedidos/pago-mercadopago";
 import { stockStateFor } from "@/features/pedidos/stock-comprobante";
 import { boughtProgress, emptyWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { AdminWholesaleDelivery } from "@/components/admin-wholesale-delivery";
@@ -83,7 +84,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const pay = summarizePayments({ agreedMinor: shippingPending ? null : agreedWithShipping, ...totals });
   const stageOptions = stagesFor(kind).map((s) => ({ value: s, label: STAGE_LABEL[s] }));
   const pendingReceipts = receipts.filter((r) => r.status === "pendiente_revision");
-  const stockState = i.orderKind !== "mayorista" && i.paymentPreference === "transferencia" && receipts.length > 0 ? await stockStateFor(getDb(), id) : null;
+  const stockState = i.orderKind !== "mayorista" && i.paymentPreference === "transferencia" && (receipts.length > 0 || payments.some((p) => p.method === "mercadopago")) ? await stockStateFor(getDb(), id) : null;
   const allRejected = receipts.length > 0 && receipts.every((r) => r.status === "rechazado");
   const avg = await averageCosts(db, [...new Set(items.map((x) => x.productId))]);
   const refunded = refunds.reduce((n, r) => n + r.amountMinor, 0);
@@ -438,12 +439,13 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         </>}
       </section>}
       {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return describeDelivery(JSON.parse(i.deliveryJson)); } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
+      {events.filter((e) => e.internalText?.startsWith(WALLET_REVIEW)).map((e) => <p key={e.id} className="mt-2 border-l-4 border-vermilion bg-vermilion/10 p-3 text-sm" data-testid="admin-mercadopago-revisar"><b>Mercado Pago, para revisar.</b> {e.internalText!.slice(e.internalText!.indexOf(": ") + 2)}</p>)}
       {stockState && <p className={`mt-2 border-l-4 p-3 text-sm ${"failed" in stockState || allRejected ? "border-vermilion bg-vermilion/10" : "border-emerald bg-emerald/10"}`} data-testid="admin-stock-comprobante">
         {"failed" in stockState
-          ? <><b>Stock sin descontar.</b> {stockState.failed.replace(/^No se pudo descontar el stock al recibir el comprobante \S+: /, "")} Revisá el stock y, si podés cumplir, registrá la venta desde la consulta.</>
+          ? <><b>Stock sin descontar.</b> {stockState.failed.replace(/^No se pudo descontar el stock al recibir .+? \S+: /, "")} Revisá el stock y, si podés cumplir, registrá la venta desde la consulta.</>
           : allRejected
           ? <><b>Rechazaste el comprobante, pero el stock sigue descontado</b> por la venta <Link href={`/admin/ventas/${stockState.saleId}`} className="font-mono underline">{stockState.saleId}</Link>. Si el pedido no se concreta, anulá esa venta y el stock vuelve.</>
-          : <><b>Stock descontado</b> {stockState.auto ? "al recibir el comprobante" : ""} · venta <Link href={`/admin/ventas/${stockState.saleId}`} className="font-mono underline">{stockState.saleId}</Link>. El pago se confirma aparte, abajo.</>}
+          : <><b>Stock descontado</b> {stockState.wallet ? "al acreditarse el pago de Mercado Pago" : stockState.auto ? "al recibir el comprobante" : ""} · venta <Link href={`/admin/ventas/${stockState.saleId}`} className="font-mono underline">{stockState.saleId}</Link>.{stockState.wallet ? "" : " El pago se confirma aparte, abajo."}</>}
       </p>}
       {attribution && <section className={card} aria-labelledby="origen-pedido" data-testid="admin-origen-directo">
         <h2 id="origen-pedido" className={h2}>Origen: landing mayorista directa</h2>

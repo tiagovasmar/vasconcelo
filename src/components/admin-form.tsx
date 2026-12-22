@@ -37,7 +37,7 @@ export const todayYmd = (): string => new Intl.DateTimeFormat("sv-SE", { timeZon
 export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submit, ok = "Guardado.", compact = false, confirmText, idempotent = true, resetAfterSave = true, testId, preview, secondary }: {
   endpoint: string; method?: "POST" | "PATCH" | "PUT"; fixed?: Record<string, unknown>; fields: FormField[]; submit: string; ok?: string; compact?: boolean; confirmText?: string; idempotent?: boolean; resetAfterSave?: boolean; testId?: string;
   /** Campos con valor por defecto que casi nunca cambian: van en un desplegable cerrado antes del botón, con su valor actual a la vista. Se envían igual. */
-  secondary?: { names: string[]; summary: (values: Readonly<Record<string, string | boolean>>) => string };
+  secondary?: { names: string[]; summary: string | ((values: Readonly<Record<string, string | boolean>>) => string) };
   preview?: (values: Readonly<Record<string, string | boolean>>, update: (patch: Record<string, string>) => void) => React.ReactNode;
 }) {
   const router = useRouter();
@@ -120,7 +120,7 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
     <form onSubmit={onSubmit} className={compact ? "flex flex-wrap items-end gap-3" : "grid gap-3 sm:grid-cols-2"} data-testid={testId}>
       {fields.filter((f) => !secondary?.names.includes(f.name)).map(renderField)}
       {secondary && <details className={compact ? "w-full" : "sm:col-span-2"} data-testid="form-mas-datos">
-        <summary className="cursor-pointer py-1 text-sm"><span className="font-semibold underline">Más datos</span> <span className="text-ink/75">· {secondary.summary(values)}</span></summary>
+        <summary className="cursor-pointer py-1 text-sm"><span className="font-semibold underline">Más datos</span> <span className="text-ink/75">· {typeof secondary.summary === "string" ? secondary.summary : secondary.summary(values)}</span></summary>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">{fields.filter((f) => secondary.names.includes(f.name)).map(renderField)}</div>
       </details>}
       {preview?.(values, (patch) => setValues((current) => ({ ...current, ...patch })))}
@@ -133,7 +133,7 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
 }
 
 /** Botón de una sola acción (reintentar, anular, avisar…): misma clave por intento, confirmación opcional. */
-export function AdminButton({ endpoint, body, label, ok = "Listo.", confirmText, method = "POST", danger = false }: { endpoint: string; body: Record<string, unknown>; label: string; ok?: string; confirmText?: string; method?: "POST" | "PATCH"; danger?: boolean }) {
+export function AdminButton({ endpoint, body, label, ok = "Listo.", confirmText, method = "POST", danger = false, primary = false }: { endpoint: string; body: Record<string, unknown>; label: string; ok?: string; confirmText?: string; method?: "POST" | "PATCH"; danger?: boolean; primary?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -157,7 +157,7 @@ export function AdminButton({ endpoint, body, label, ok = "Listo.", confirmText,
   }
   return (
     <span className="inline-flex flex-col">
-      <button type="button" onClick={run} disabled={busy} className={`min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 ${danger ? "border border-vermilion text-vermilion hover:bg-vermilion/10" : "border border-ink/40 hover:bg-paper"}`}>{busy ? "…" : label}</button>
+      <button type="button" onClick={run} disabled={busy} className={`min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 ${danger ? "border border-vermilion text-vermilion hover:bg-vermilion/10" : primary ? "bg-emerald px-5 text-paper hover:bg-ink" : "border border-ink/40 hover:bg-paper"}`}>{busy ? "…" : label}</button>
       {msg && <span role={msg.ok ? "status" : "alert"} className={`mt-1 text-xs font-semibold ${msg.ok ? "text-emerald" : "text-vermilion"}`}>{msg.text}</span>}
     </span>
   );

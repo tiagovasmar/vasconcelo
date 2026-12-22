@@ -51,10 +51,10 @@ function Marco({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
   return (
     <div className="fixed inset-0 z-[120]" data-testid="cart-drawer-cargando" data-estado={failed ? "error" : "cargando"}>
       <div className="absolute inset-0 bg-ink/60" onClick={() => cartDrawer.close()} aria-hidden="true" data-testid="cart-drawer-fondo" />
-      <aside ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title" aria-busy={!failed} className="absolute inset-y-0 right-0 flex h-dvh w-full max-w-[26rem] flex-col bg-paper shadow-[-12px_0_32px_rgba(18,23,21,.35)]">
-        <header className="flex items-center justify-between gap-3 border-b border-ink/20 bg-white/60 px-4 py-3">
-          <h2 id="cart-drawer-title" ref={titleRef} tabIndex={-1} className="display text-3xl normal-case outline-none">Tu carrito{units > 0 && <span className="ml-2 text-lg text-ink/60">({units})</span>}</h2>
-          <button type="button" onClick={() => cartDrawer.close()} aria-label="Cerrar el carrito" className="flex h-11 w-11 items-center justify-center text-3xl leading-none hover:bg-gold" data-testid="cart-drawer-cerrar">×</button>
+      <aside ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title" aria-busy={!failed} className="cart-drawer-panel absolute inset-y-0 right-0 flex h-dvh w-full max-w-[26rem] flex-col bg-paper shadow-[-12px_0_32px_rgba(18,23,21,.35)]">
+        <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-2">
+          <h2 id="cart-drawer-title" ref={titleRef} tabIndex={-1} className="display mr-auto text-3xl uppercase outline-none">Tu carrito{units > 0 && <span className="ml-2 text-lg text-ink/60">({units})</span>}</h2>
+          <button type="button" onClick={() => cartDrawer.close()} aria-label="Cerrar el carrito" className="order-2 flex h-11 w-11 items-center justify-center text-3xl leading-none hover:bg-gold" data-testid="cart-drawer-cerrar">×</button>
         </header>
         {failed ? (
           <div className="px-4 py-6 text-sm" role="alert" data-testid="cart-drawer-error">

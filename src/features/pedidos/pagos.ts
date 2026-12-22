@@ -147,7 +147,7 @@ export const PaymentSchema = z.object({
   kind: z.enum(["sena", "saldo", "pago_total", "otro"], { error: "Elegí el tipo de pago." }),
   currency: z.enum(["ARS", "USD"]).default("ARS"),
   amountMinor: z.number({ error: "Escribí el importe recibido." }).int().positive("El importe debe ser mayor que cero.").max(1_000_000_000_00),
-  method: z.enum(["transferencia", "efectivo", "otro"], { error: "Elegí el medio de pago." }),
+  method: z.enum(["transferencia", "efectivo", "mercadopago", "otro"], { error: "Elegí el medio de pago." }),
   paidAt: DATE,
   receiptId: z.string().min(1).max(40).nullish().transform((v) => v ?? null),
   internalNote: TEXT(500),

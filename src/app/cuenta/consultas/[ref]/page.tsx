@@ -31,6 +31,7 @@ export default async function ConsultaDeCuenta({ params }: { params: Promise<{ r
       tracking={view ? <OrderTracking view={view} whatsappNumber={await getWhatsappNumber()} /> : null}
       inquiry={inquiry}
       payFirst={stockTransferPhase(view)}
+      paidWithWallet={Boolean(view?.payments.some((p) => p.method === "mercadopago"))}
       autoOpen={false}
       links={[
         { href: "/cuenta/consultas", label: "← Mis consultas" },

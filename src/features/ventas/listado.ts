@@ -1,11 +1,11 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { customers, inquiries, inquiryLines, inquirySales, orderPayments, orderTracks, saleLines, sales } from "@/db/schema";
+import { customers, inquiries, inquiryLines, inquirySales, orderPayments, orderTracks, saleLines, salePayments, sales } from "@/db/schema";
 import type { AccountingPeriod } from "@/features/contabilidad/period";
 import { profitReport, type ProfitRow } from "@/features/costos/service";
 
 /**
- * Listado único de ventas «tipo tienda online»: ventas registradas, pedidos con importe acordado, ventas agendadas y compras web por transferencia
+ * Listado único de ventas «tipo tienda online»: ventas registradas, pedidos con importe acordado, ventas agendadas y, por separado, consultas web por transferencia
  * que todavía esperan el pago. No calcula nada nuevo: cobrado y pendiente salen de `profitReport` (la misma fuente que Facturación y Contabilidad),
  * así los números coinciden en todas las pantallas.
  */
@@ -64,11 +64,11 @@ export async function salesListing(db: Db, period: AccountingPeriod, filters: Sa
       .innerJoin(inquiries, eq(inquiries.id, inquirySales.inquiryId)).where(and(inArray(inquirySales.saleId, saleIds), eq(inquirySales.active, true))),
     db.select({ id: orderTracks.inquiryId, name: inquiries.contactName, customerId: inquiries.customerId, agreed: orderTracks.agreedMinor, agreedUsd: orderTracks.agreedUsdMinor })
       .from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId)).where(inArray(orderTracks.inquiryId, orderIds)),
-    db.select({ s: sales, customer: customers.name, day: sql<string>`coalesce(${sales.scheduledFor}, ${sales.soldOn})` }).from(sales).leftJoin(customers, eq(customers.id, sales.customerId))
+    db.select({ s: sales, paid: sql<number>`(select coalesce(sum(${salePayments.amountMinor}),0) from ${salePayments} where ${salePayments.saleId} = ${sales.id} and ${salePayments.status} = 'confirmado')`.mapWith(Number), customer: customers.name, day: sql<string>`coalesce(${sales.scheduledFor}, ${sales.soldOn})` }).from(sales).leftJoin(customers, eq(customers.id, sales.customerId))
       .where(and(eq(sales.status, "agendada"), sql`${sales.totalMinor} > 0`)),
     // Compra web de stock propio por transferencia que todavía no subió el comprobante (sin venta vinculada) y sin pagos confirmados.
     db.select({ i: inquiries, t: orderTracks }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
-      .where(and(eq(orderTracks.kind, "stock"), isNull(orderTracks.cancelledAt), ne(orderTracks.stage, "entregado"),
+      .where(and(eq(orderTracks.kind, "stock"), ne(inquiries.crmStatus, "no_concretada"), isNull(orderTracks.cancelledAt), ne(orderTracks.stage, "entregado"),
         sql`not exists (select 1 from ${inquirySales} where ${inquirySales.inquiryId} = ${orderTracks.inquiryId} and ${inquirySales.active})`,
         sql`not exists (select 1 from ${orderPayments} where ${orderPayments.inquiryId} = ${orderTracks.inquiryId} and ${orderPayments.status} = 'confirmado')`)),
   ]);
@@ -101,16 +101,18 @@ export async function salesListing(db: Db, period: AccountingPeriod, filters: Sa
       currency: usd ? "USD" : "ARS", subtotal: usd ? Math.round(r.revenueMinor * ratio) : r.revenueMinor, outstanding: Math.round(r.outstandingMinor * ratio),
       state: stateOf(base), payHref: `/admin/pedidos/${r.ref}#admin-pago`, quickCollect: false };
   });
-  for (const { s, customer, day } of scheduled) {
+  for (const { s, customer, day, paid } of scheduled) {
+    const due = Math.max(0, s.totalMinor - paid);
     const usd = s.totalUsdMinor && s.totalMinor > 0 ? s.totalUsdMinor : null;
     rows.push({ ref: s.id, href: `/admin/ventas/${s.id}`, source: "agendada", channel: "minorista", day: day ?? arDay.format(s.createdAt), at: s.createdAt, customer: customer ?? s.customerContact, customerId: s.customerId,
-      items: itemsOf(schedLines.filter((l) => l.saleId === s.id)), currency: usd ? "USD" : "ARS", subtotal: usd ?? s.totalMinor, subtotalArs: s.totalMinor, collectedArs: 0,
-      outstandingArs: s.totalMinor, outstanding: usd ?? s.totalMinor, state: "agendada", payHref: `/admin/ventas/${s.id}`, quickCollect: false, costPending: false });
+      items: itemsOf(schedLines.filter((l) => l.saleId === s.id)), currency: usd ? "USD" : "ARS", subtotal: usd ?? s.totalMinor, subtotalArs: s.totalMinor, collectedArs: paid,
+      outstandingArs: due, outstanding: usd ? Math.round(due * usd / s.totalMinor) : due, state: due ? "agendada" : "cobrada", payHref: `/admin/ventas/${s.id}`, quickCollect: false, costPending: false });
   }
+  const inquiriesOnly: SaleListRow[] = [];
   for (const { i } of webOrders) {
     const total = Math.max(0, i.subtotalMinor - i.discountMinor - i.comboDiscountMinor - i.promotionDiscountMinor);
     if (total <= 0) continue;
-    rows.push({ ref: i.id, href: `/admin/pedidos/${i.id}`, source: "web", channel: "minorista", day: arDay.format(i.createdAt), at: i.createdAt, customer: i.contactName, customerId: i.customerId,
+    inquiriesOnly.push({ ref: i.id, href: `/admin/pedidos/${i.id}`, source: "web", channel: "minorista", day: arDay.format(i.createdAt), at: i.createdAt, customer: i.contactName, customerId: i.customerId,
       items: itemsOf(orderLines.filter((l) => l.inquiryId === i.id)), currency: "ARS", subtotal: total, subtotalArs: total, collectedArs: 0, outstandingArs: total, outstanding: total,
       state: "esperando_pago", payHref: `/admin/pedidos/${i.id}#comprobantes`, quickCollect: false, costPending: false });
   }
@@ -123,6 +125,7 @@ export async function salesListing(db: Db, period: AccountingPeriod, filters: Sa
   const list = rows.filter((r) => inPeriod(r.day, period) && matches(r) && (filters.cobro !== "cobradas" || r.state === "cobrada") && (filters.cobro !== "pendientes" || r.state !== "cobrada"));
   const sum = (rs: SaleListRow[], cur: "ARS" | "USD", f: (r: SaleListRow) => number) => rs.filter((r) => r.currency === cur).reduce((n, r) => n + f(r), 0);
   return {
+    webInquiries: inquiriesOnly.filter(r => matches(r) && inPeriod(r.day, period)).sort((a,b) => b.at - a.at),
     toCollect,
     rows: list,
     totals: {

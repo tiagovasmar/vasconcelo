@@ -6,7 +6,7 @@ import { productAudit, productOverrides, saleLines, sales, stockMovements } from
 import { loadOverrides, saveProductChange } from "@/features/catalog/overrides";
 import { createInquiry, hashToken } from "@/features/inquiries/service";
 import { accountingOverview, markExpensePaid, registerExpense, reservedSalesToCollect } from "@/features/contabilidad/service";
-import { completeScheduledSale, listMovements, listSales, moveStock, previewSale, registerSale, SaleError, voidSale } from "@/features/sales/service";
+import { editReservation, loadSale, soldUnits, completeScheduledSale, listMovements, listSales, moveStock, previewSale, registerSale, SaleError, voidSale } from "@/features/sales/service";
 import type { EffectiveRate } from "@/features/fx/convert";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
@@ -50,6 +50,31 @@ it("muestra un gasto pendiente hasta confirmar el pago y lo imputa al mes del pa
 });
 
 describe("registrar una venta", () => {
+  it("edita solo reservas, ajusta diferencias y cuenta por la fecha de cierre", async () => {
+    const sku="storm-sobre", box="storm-caja";
+    const stock=(await stockOf(sku))!, cajas=(await stockOf(box))!;
+    const {sale:s}=await reg(sale([{productId:sku,quantity:1,price:9000}],{paymentMethod:"pendiente",scheduledFor:"2026-11-16"}));
+    const changes={revision:s.revision,scheduledFor:"2026-12-01",items:[{productId:sku,quantity:2,unitPriceMinor:800000},{productId:box,quantity:1,unitPriceMinor:2300000}]};
+    expect(await soldUnits(db,{})).toEqual([]);
+    await editReservation(db,s.id,changes,actor);
+    expect(await stockOf(sku)).toBe(stock-2);
+    expect(await stockOf(box)).toBe(cajas-1);
+    expect((await loadSale(db,s.id))?.totalMinor).toBe(3900000);
+    await expect(editReservation(db,s.id,changes,actor)).rejects.toMatchObject({status:409});
+    const revision=(await loadSale(db,s.id))!.revision;
+    await expect(editReservation(db,s.id,{...changes,revision,items:[{...changes.items[0],quantity:999}]},actor)).rejects.toMatchObject({status:409});
+    expect(await stockOf(box)).toBe(cajas-1);
+    await editReservation(db,s.id,{...changes,revision,items:[changes.items[0]]},actor);
+    expect(await stockOf(box)).toBe(cajas);
+    const soldAt=Date.parse("2026-12-01T12:00:00Z");
+    await completeScheduledSale(db,s.id,{paymentMethod:"efectivo",soldAt},soldAt);
+    await expect(editReservation(db,s.id,changes,actor)).rejects.toMatchObject({status:409});
+    expect(await soldUnits(db,{from:"2026-11-01",to:"2026-11-30"})).toMatchObject([{units:2,selected:0}]);
+    expect(await soldUnits(db,{from:"2026-12-01",to:"2026-12-31"})).toMatchObject([{units:2,selected:2}]);
+    await voidSale(db,s.id,"Anulación de prueba",actor);
+    expect(await soldUnits(db,{})).toEqual([]);
+    expect(await stockOf(sku)).toBe(stock);
+  });
   it("conserva los dólares, congela la cotización y contabiliza en pesos al cobrar una entrega", async () => {
     const before = (await stockOf("storm-sobre"))!;
     const body = {

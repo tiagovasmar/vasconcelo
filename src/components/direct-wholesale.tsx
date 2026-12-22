@@ -1,9 +1,10 @@
 "use client";
 
+import { Flag } from "./language-badge";
 import { StoreSignature } from "./store-signature";
 import { aliases, holder } from "@/content/wholesale-bank";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DirectCategory, DirectGroup, DirectQuote } from "@/features/mayorista/directo";
 import { DIRECT_DELIVERY_LABEL, DIRECT_DELIVERY_METHODS, type DirectDeliveryMethod } from "@/features/mayorista/directo-cliente";
 import { quote, tierFor, type WholesaleRow, type WholesaleRules } from "@/features/mayorista/calc";
@@ -137,9 +138,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
 
   const unitFor = useCallback((c: DirectCard, n: number) => {
     const basis = rules?.combine === "pedido" ? Math.max(units, n) : n;
-    const tiers = c.tiers.map((t) => ({ minQty: t.minQty, unitPriceUsdMinor: t.unitUsdMinor }));
-    const t = tierFor(tiers, Math.max(basis, 1)) ?? null;
-    return t ? c.tiers.find((x) => x.minQty === t.minQty) ?? null : null;
+    return cardTier(c,basis);
   }, [rules, units]);
 
   /* Cotización del servidor (la que vale): se pide con una pausa breve cada vez que cambia el surtido. */
@@ -273,27 +272,27 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
 
       {/* Banner y explicación: se ocultan durante el checkout, que ocupa la pantalla. */}
       {!checkout && <>
-      <header className="relative overflow-hidden bg-emerald text-paper">
+      <header className="trade-hero relative overflow-hidden bg-emerald text-paper">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[.5] [background:radial-gradient(60%_80%_at_85%_40%,rgba(212,184,114,.28),transparent_60%),repeating-linear-gradient(115deg,rgba(243,240,231,.045)_0_2px,transparent_2px_26px)]" />
         <div className="relative mx-auto grid max-w-[1280px] gap-4 px-4 pb-6 pt-6 sm:px-8 md:grid-cols-[1.05fr_.95fr] md:items-center md:gap-8 md:pb-12 md:pt-12">
           <div className="min-w-0">
             <p className="eyebrow text-gold">Pokémon · One Piece · Dragon Ball</p>
-            <h1 className="display mt-2 text-[clamp(2.9rem,13vw,4.6rem)] leading-[.86] md:text-[clamp(3.2rem,5.6vw,5rem)]">
-              <span className="block text-transparent [-webkit-text-stroke:2px_var(--color-gold)]">Armá tu pedido</span>
+            <h1 className="display mt-2 text-[clamp(2.9rem,13vw,4.6rem)] leading-[1.02] md:text-[clamp(3.2rem,5.6vw,5rem)]">
+              <span className="block text-gold">Armá tu pedido</span>
               <span className="block">mayorista</span>
             </h1>
-            <p className="mt-4 max-w-xl text-[1.05rem] leading-snug text-paper/90 sm:text-lg">Combiná cajas japonesas y chinas para tu tienda. Elegí el surtido, reservá con el {pct}% y pagá el saldo al recibir.</p>
-            <p className="mt-3 inline-flex max-w-xl rounded-lg bg-gold px-3 py-2 text-sm font-extrabold text-ink" data-testid="solo-por-encargo">Venta mayorista únicamente por encargo: no hay stock para entrega inmediata. Pedimos tu surtido al proveedor cuando confirmás la seña.</p>
-            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-              <a href="#catalogo" className="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-gold px-6 text-lg font-extrabold text-ink shadow-[0_5px_0_rgba(0,0,0,.28)] transition hover:-translate-y-0.5 hover:bg-paper" data-testid="cta-catalogo">Ver cajas y precios <span aria-hidden="true">→</span></a>
-              <a href="#como-funciona" className="hidden min-h-13 items-center justify-center rounded-lg border border-paper/40 px-5 font-bold hover:bg-paper/10 sm:inline-flex">Cómo funciona la seña</a>
+            <p className="mt-4 max-w-xl text-[1.05rem] leading-snug text-paper/90 sm:text-lg">Combiná cajas japonesas y chinas de distintos juegos. Reservá con el {pct}% y pagá el saldo al recibir.</p>
+            <p className="trade-notice" data-testid="solo-por-encargo"><b>Solo por encargo.</b> Pedimos las cajas al proveedor al confirmar la seña. Sin entrega inmediata.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <a href="#catalogo" className="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-gold px-4 text-sm font-extrabold text-ink shadow-[0_5px_0_rgba(0,0,0,.28)] transition hover:-translate-y-0.5 hover:bg-paper" data-testid="cta-catalogo">Ver cajas y precios <span aria-hidden="true">→</span></a>
+              <a href="#como-funciona" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-paper/40 px-3 text-sm font-bold hover:bg-paper/10">Ver la seña</a>
             </div>
-            <p className="mt-3 text-sm font-semibold text-paper/85">Mínimo {minText} en total, combinables · Únicamente por encargo · Buenos Aires: entrega estimada en 10–14 días desde la confirmación</p>
+
           </div>
           {hero.length >= 2 && (
-            <div className="relative mx-auto w-full max-w-[560px]" aria-hidden="true">
+            <div className="trade-art relative mx-auto w-full max-w-[560px]" aria-hidden="true">
               {/* Góndola: las cajas apoyadas sobre una misma base, con un leve solapamiento. */}
-              <div className="relative flex h-[150px] items-end justify-center sm:h-[230px] md:h-[360px]">
+              <div className="relative flex h-[150px] items-end justify-center sm:h-[230px] md:h-[clamp(220px,24vw,320px)]">
                 {hero.map((h, i) => {
                   const tilt = ["-rotate-[4deg]", "rotate-[2deg]", "-rotate-[2deg]", "rotate-[4deg]"][i];
                   const z = ["z-10", "z-30", "z-20", "z-10"][i];
@@ -311,16 +310,16 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
           )}
         </div>
         {/* Datos clave, numerados */}
-        <dl className="relative grid grid-cols-2 border-t border-paper/15 bg-ink/35 md:grid-cols-4" data-testid="datos-clave">
+        <dl className="trade-facts" data-testid="datos-clave">
           {[
-            ["Mínimo", minText, "en total, combinables entre juegos"],
-            ["Precios", "En USD", "hasta 9 cajas · 10+ se negocia"],
-            ["Seña", `${pct}% para reservar`, "por transferencia"],
-            ["Entrega", "10–14 días", "en Buenos Aires"],
+            ["Mínimo", minText, "Combiná distintos juegos"],
+            ["Precios", "En dólares", "Desde 10 cajas, consultanos"],
+            ["Seña", `${pct}% del total`, "Por transferencia"],
+            ["Entrega", "10–14 días", "Estimado en Buenos Aires desde la confirmación"],
           ].map(([k, v, d], i) => (
-            <div key={k} className={`px-4 py-3 sm:px-8 md:py-4 ${i % 2 ? "border-l border-paper/15" : ""} ${i >= 2 ? "border-t border-paper/15 md:border-t-0" : ""} ${i === 2 ? "md:border-l" : ""}`}>
-              <dt className="eyebrow text-[.6rem] text-gold"><span className="text-vermilion-bright">0{i + 1}</span> / {k}</dt>
-              <dd className="mt-0.5 text-lg font-extrabold leading-tight">{v}</dd>
+            <div key={k} className="min-w-0">
+              <dt className="eyebrow text-[.6rem] text-gold"><span className="sr-only">0{i + 1}</span>{k}</dt>
+              <dd className="my-1 text-base font-extrabold leading-tight lg:text-lg">{v}</dd>
               <dd className="text-xs text-paper/75">{d}</dd>
             </div>
           ))}
@@ -332,7 +331,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-8 md:py-12">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 id="como-titulo" className="display text-[clamp(2rem,7vw,3.4rem)] normal-case">Cómo es el pedido</h2>
-            <p className="max-w-md text-sm text-ink/75">Sin cuenta y <b>únicamente por encargo</b>: elegís las cajas, reservás con la seña, las pedimos al proveedor y coordinamos la entrega por WhatsApp.</p>
+            <p className="text-sm font-semibold text-emerald">Sin cuenta · Coordinamos por WhatsApp</p>
           </div>
           <ol className="mt-6 grid gap-px overflow-hidden rounded-xl border border-ink/15 bg-ink/15 sm:grid-cols-2 lg:grid-cols-4">
             {[
@@ -348,12 +347,14 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
               </li>
             ))}
           </ol>
-          <div className="mt-4 grid gap-3 rounded-xl bg-emerald p-5 text-paper md:grid-cols-[auto_1fr] md:items-center md:gap-8" data-testid="explicacion-sena">
-            <p className="display text-3xl normal-case text-gold">La seña, en simple</p>
-            <div className="grid gap-3 text-sm sm:grid-cols-3">
-              <p><b className="block text-base text-gold">Es el {pct}% del total confirmado</b>Se descuenta del total: no es un costo extra.</p>
-              <p><b className="block text-base text-gold">Se paga en pesos, por transferencia</b>Con la cotización del día en que confirmamos tu pedido. Subís el comprobante en tu seguimiento y el pago queda en revisión hasta que lo confirmamos.</p>
-              <p><b className="block text-base text-gold">Ejemplo: pedido de USD 1.000</b>Seña USD 100 (en pesos) al confirmar y USD 900 al recibir.</p>
+          <div className="deposit-panel" data-testid="explicacion-sena">
+            <div><h3 className="display text-3xl text-gold">Cómo funciona la seña</h3>
+              <p>El {pct}% se descuenta del total confirmado. Transferí en pesos con la cotización del día de la confirmación y subí el comprobante al seguimiento para que lo revisemos.</p>
+            </div>
+            <div className="deposit-example">
+              <p>Ejemplo de pedido <strong>USD 1.000</strong></p>
+              <div aria-hidden="true" style={{background: "linear-gradient(to right,#edcc81 "+pct+"%,#ffffff40 "+pct+"%)"}}/>
+              <dl><div><dt>Seña en pesos</dt><dd>USD {pct*10}</dd></div><div><dt>Saldo al recibir</dt><dd>USD {1000-pct*10}</dd></div></dl>
             </div>
           </div>
         </div>
@@ -493,56 +494,12 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                     <h3 className="display text-[1.55rem] normal-case leading-none">{s.series}</h3>
                     <span className="text-xs font-semibold tabular-nums text-ink/60">{plural(s.items.length, "producto", "productos")}</span>
                   </div>
-                  <ul className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-3 lg:grid-cols-4" data-testid="grilla-mayorista">
-                    {s.items.map((c) => {
+                  <ul className="mt-3 grid" data-testid="grilla-mayorista">
+                    {s.items.map(c => {
                       const n = qty[c.productId] ?? 0;
-                      const tier = unitFor(c, Math.max(n, 1)) ?? c.tiers[0];
-                      const first = c.tiers[0];
-                      const reached = !first || (rules?.combine === "pedido" ? Math.max(units, n) : n) >= first.minQty;
-                      const buyable = !preview && c.priceState === "publicado" && Boolean(first);
-                      const cat = CATEGORIES.find((k) => k.id === c.category)!;
-                      return (
-                        <li key={c.productId} className={`group relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-white ring-1 transition ${n > 0 ? "ring-2 ring-emerald" : "ring-ink/10 hover:ring-ink/30"}`} data-testid="ficha-mayorista">
-                          <div className="hidden items-center justify-between gap-2 px-2.5 pt-2.5 sm:flex sm:px-3.5 sm:pt-3">
-                            <p className="eyebrow truncate text-[.58rem] sm:text-[.62rem]"><span className="text-vermilion">{String(index.get(c.productId) ?? 0).padStart(2, "0")}</span> / {cat.one}</p>
-                            {c.code && <span className="shrink-0 rounded bg-ink px-1.5 py-0.5 font-mono text-[.65rem] font-bold text-paper">{c.code}</span>}
-                          </div>
-                          <div className="relative mx-1 mt-1 aspect-square overflow-hidden rounded-lg bg-[radial-gradient(circle_at_50%_45%,#fff,var(--color-paper-2))] sm:mx-3.5 sm:mt-2">
-                            {c.image ? <SafeImage src={c.image.src} alt={c.image.alt} fill sizes="(min-width: 1024px) 260px, 30vw" className="object-contain p-1.5 transition duration-300 group-hover:scale-[1.04] sm:p-4" fallback={<span className="block h-full w-full" />} /> : <span className="grid h-full place-items-center text-xs text-ink/60">Sin foto</span>}
-                            {n > 0 && <span className="absolute left-1 top-1 rounded-full bg-emerald px-1.5 py-0.5 text-[.62rem] font-extrabold text-gold sm:left-1.5 sm:top-1.5 sm:px-2 sm:text-[.7rem]">× {n}<span className="hidden sm:inline"> en el carrito</span></span>}
-                            {c.priceState !== "publicado" && <span className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-[.65rem] font-extrabold uppercase tracking-wide ${c.priceState === "borrador" ? "bg-gold text-ink" : "bg-vermilion text-paper"}`} data-testid="estado-precio">{c.priceState === "borrador" ? "Borrador" : "Sin cotizar"}</span>}
-                          </div>
-                          <div className="flex min-w-0 flex-1 flex-col px-1.5 pb-1.5 pt-1.5 sm:px-3.5 sm:pb-3.5 sm:pt-2.5">
-                            <h4 className="text-[.74rem] font-extrabold leading-tight [overflow-wrap:anywhere] sm:text-[.95rem]">{c.collection}</h4>
-                            <p className="mt-0.5 text-[.62rem] leading-snug text-ink/70 sm:text-[.82rem]">{formatOf(c)}</p>
-                            {c.englishSets && <p className="mt-1.5 hidden w-fit rounded-md sm:block bg-emerald/10 px-1.5 py-1 text-[.7rem] leading-snug text-ink" data-testid="coleccion-en-ingles"><span className="font-bold">Referencia en inglés</span> · {c.englishSets}</p>}
-                            <p className="mt-1 flex flex-wrap gap-0.5 text-[.56rem] font-bold sm:mt-1.5 sm:gap-1 sm:text-[.7rem]">
-                              <span className="rounded bg-paper-2 px-1 py-0.5 sm:px-1.5">{c.languageName}</span>
-                              {c.boosters && !/sobres?/i.test(formatOf(c)) && <span className="hidden rounded bg-paper-2 px-1.5 py-0.5 sm:inline">{c.boosters} sobres</span>}
-                              {!c.countsForMinimum && <span className="rounded bg-gold/35 px-1.5 py-0.5">No suma cajas al mínimo</span>}
-                            </p>
-                            <div className="mt-1.5 border-t border-dashed border-ink/15 pt-1.5 sm:mt-2.5 sm:pt-2">
-                              <p className="flex flex-wrap items-baseline gap-x-1.5">
-                                <span className="text-[.98rem] font-extrabold leading-none tabular-nums text-emerald sm:text-[1.45rem]" data-testid="precio-unidad">{tier ? usd(tier.unitUsdMinor) : "Precio a cotizar"}</span>
-                                <span className="text-[.6rem] font-semibold text-ink/60 sm:text-[.7rem]">c/u</span>
-                              </p>
-                              {tier?.unitArsMinor != null && <p className="mt-0.5 text-[.58rem] text-ink/55 sm:text-[.7rem]" data-testid="precio-pesos">≈ {formatARS(tier.unitArsMinor)} hoy</p>}
-                              {first && (c.tiers.every((t) => t.unitUsdMinor === first.unitUsdMinor)
-                                ? <p className="mt-1 text-[.62rem] text-ink/75 sm:text-xs" data-testid="precio-fijo-mayorista">{first.minQty === 1 ? "Mismo precio unitario por cantidad" : `Precio válido desde ${first.minQty} unidades`}</p>
-                                : <dl className="mt-1.5 space-y-0.5 rounded-md bg-paper-2 px-1.5 py-1 text-[.62rem] tabular-nums sm:px-2 sm:text-xs" aria-label="Precios por cantidad" data-testid="tramos-mayoristas">
-                                  {c.tiers.map((t) => <div key={t.minQty} className="flex flex-wrap justify-between gap-x-1"><dt>{t.minQty}+ un.</dt><dd className="font-semibold">{usd(t.unitUsdMinor)}</dd></div>)}
-                                </dl>)}
-                              {first && first.minQty > 1 && n > 0 && !reached && <p className="mt-1 text-[.7rem] font-semibold text-vermilion">Este precio rige desde {first.minQty} unidades.</p>}
-                            </div>
-                            <div className="mt-auto grid gap-1.5 pt-1.5 sm:pt-2.5" data-testid="acciones-ficha">
-                              {buyable ? (n > 0
-                                ? <Stepper value={n} label={c.title} onChange={(v) => setLine(c.productId, v)} compact />
-                                : <button type="button" onClick={() => addToCart(c.productId)} className="flex min-h-10 w-full items-center justify-center rounded-lg bg-ink px-1 text-[.72rem] font-extrabold text-paper transition hover:bg-emerald sm:min-h-11 sm:px-2 sm:text-sm" aria-label={`Agregar ${c.title} al carrito`} data-testid="agregar-carrito"><span className="sm:hidden">Agregar</span><span className="hidden sm:inline">Agregar al carrito</span></button>
-                              ) : <p className="rounded-lg bg-paper-2 px-1 py-1.5 text-center text-[.6rem] font-semibold text-ink/70 sm:px-2 sm:py-2 sm:text-[.72rem]" data-testid="no-comprable">{c.priceState === "pendiente" ? "Pendiente de cotización" : c.priceState === "borrador" ? "Precio en borrador: no visible para clientes" : "Vista previa"}</p>}
-                            </div>
-                          </div>
-                        </li>
-                      );
+                      return <TradeCard key={c.productId} c={c} n={n} number={index.get(c.productId) ?? 0}
+                        basis={rules?.combine==="pedido" ? Math.max(n,units) : n}
+                        preview={preview} setLine={setLine} addToCart={addToCart} />;
                     })}
                   </ul>
                 </section>
@@ -645,7 +602,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
           <button type="button" onClick={() => setSheet(true)} className="flex w-full items-center gap-3 rounded-2xl bg-emerald py-2.5 pl-2.5 pr-3.5 text-left text-paper shadow-[0_10px_30px_rgba(11,64,50,.45)] ring-1 ring-gold/25" data-testid="barra-resumen" aria-label={`Ver carrito: ${plural(boxes, "caja", "cajas")}${lines.length ? `, total ${usd(totalUsd)}` : ""}`}>
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-paper/10" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>
-              {boxes > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[.68rem] font-extrabold tabular-nums text-ink">{boxes}</span>}
+              {boxes > 0 && <span key={boxes} className="trade-added absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[.68rem] font-extrabold tabular-nums text-ink">{boxes}</span>}
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
@@ -654,7 +611,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
               </span>
               {minUsd !== null && <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-paper/15"><span className="block h-full rounded-full bg-gold transition-[width]" style={{ width: `${Math.min(100, progress * 100)}%` }} /></span>}
               <span className="mt-1 flex items-center justify-between gap-2 text-[.72rem] text-paper/80">
-                <span className="truncate">{lines.length ? (missing ? missingText : "Mínimo alcanzado") : `Mínimo ${minText}`}</span>
+                <span className="min-w-0 leading-tight">{lines.length ? (missing ? missingText : "Mínimo alcanzado") : `Mínimo ${minText}`}</span>
                 <span className="shrink-0 font-semibold text-paper">Ver carrito ›</span>
               </span>
             </span>
@@ -860,7 +817,7 @@ function BackToTop({ raised }: { raised: boolean }) {
     <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
       className={`fixed left-3 z-40 flex min-h-11 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-bold text-paper shadow-[0_6px_20px_rgba(0,0,0,.3)] hover:bg-emerald lg:bottom-6 lg:left-6 ${raised ? "bottom-[6.4rem]" : "bottom-4"}`}
       data-testid="volver-inicio">
-      <span aria-hidden="true">↑</span> Volver al inicio
+      <span aria-hidden="true">↑</span><span className="sr-only lg:not-sr-only">Volver al inicio</span>
     </button>
   );
 }
@@ -877,3 +834,65 @@ function WhatsAppBubble({ href, raised }: { href: string; raised: boolean }) {
     </a>
   );
 }
+
+function cardTier(c:DirectCard,basis:number){
+    const tiers = c.tiers.map((t) => ({ minQty: t.minQty, unitPriceUsdMinor: t.unitUsdMinor }));
+    const t = tierFor(tiers, Math.max(basis, 1)) ?? null;
+    return t ? c.tiers.find((x) => x.minQty === t.minQty) ?? null : null;
+}
+
+const TradeCard = memo(function TradeCard({c, n, basis, number, preview, setLine, addToCart}: {
+  c: DirectCard; n: number; basis: number; number: number; preview: boolean;
+  setLine: (id:string,n:number)=>void; addToCart:(id:string)=>void;
+}){
+  const tier = cardTier(c,basis) ?? c.tiers[0];
+  const first = c.tiers[0];
+  const reached = !first || basis >= first.minQty;
+  const buyable = !preview && c.priceState === "publicado" && Boolean(first);
+  const cat = CATEGORIES.find((k) => k.id === c.category)!;
+  return (
+    <li data-selected={n>0} className={`group relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-white ring-1 transition ${n > 0 ? "ring-2 ring-emerald" : "ring-ink/10 hover:ring-ink/30"}`} data-testid="ficha-mayorista">
+      <div className="trade-code flex items-center justify-between">
+        <p className="eyebrow flex min-w-0 items-center gap-1.5 truncate text-[.58rem] sm:text-[.62rem]" title={c.languageName}>
+          {c.language === "ja" || c.language === "zh" || c.language === "en" || c.language === "es"
+            ? <><Flag language={c.language} /><span className="sr-only">{c.languageName}</span></>
+            : c.language !== "na" && <span>{c.language}</span>}
+          <span className="hidden sm:inline">{String(number).padStart(2, "0")} / {cat.one}</span></p>
+        {c.code && <span className="shrink-0 rounded bg-ink px-1.5 py-0.5 font-mono text-[.65rem] font-bold text-paper">{c.code}</span>}
+      </div>
+      <div className="trade-photo relative overflow-hidden">
+        {c.image ? <SafeImage src={c.image.src} alt={c.image.alt} fill sizes="(min-width: 1280px) 226px, (min-width: 640px) 28vw, 30vw" className="object-contain p-1.5 transition duration-300 group-hover:scale-[1.04] sm:p-4" fallback={<span className="block h-full w-full" />} /> : <span className="grid h-full place-items-center text-xs text-ink/60">Sin foto</span>}
+        {n > 0 && <span key={n} className="trade-added absolute left-1 top-1 rounded-full bg-emerald px-1.5 py-0.5 text-[.62rem] font-extrabold text-gold sm:left-1.5 sm:top-1.5 sm:px-2 sm:text-[.7rem]">× {n}<span className="hidden sm:inline"> en el carrito</span></span>}
+        {c.priceState !== "publicado" && <span className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-[.65rem] font-extrabold uppercase tracking-wide ${c.priceState === "borrador" ? "bg-gold text-ink" : "bg-vermilion text-paper"}`} data-testid="estado-precio">{c.priceState === "borrador" ? "Borrador" : "Sin cotizar"}</span>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col p-1.5 sm:p-3">
+        <h4 className="text-sm font-extrabold leading-tight [overflow-wrap:anywhere] sm:text-[.95rem]">{c.collection}</h4>
+        <p className="mt-0.5 text-xs leading-snug text-ink/70 sm:text-[.82rem]">{formatOf(c)}</p>
+        {c.englishSets && <p className="mt-1.5 hidden w-fit rounded-md sm:block bg-emerald/10 px-1.5 py-1 text-[.7rem] leading-snug text-ink" data-testid="coleccion-en-ingles"><span className="font-bold">Referencia en inglés</span> · {c.englishSets}</p>}
+        <p className="mt-1 flex flex-wrap gap-0.5 empty:hidden text-[.56rem] font-bold sm:mt-1.5 sm:gap-1 sm:text-[.7rem]">
+          {c.boosters && !/sobres?/i.test(formatOf(c)) && <span className="hidden rounded bg-paper-2 px-1.5 py-0.5 sm:inline">{c.boosters} sobres</span>}
+          {!c.countsForMinimum && <span className="rounded bg-gold/35 px-1.5 py-0.5">No suma cajas al mínimo</span>}
+        </p>
+        <div className="trade-price">
+          <p className="flex flex-wrap items-baseline gap-x-1.5">
+            <span className="text-[.98rem] font-extrabold leading-none tabular-nums text-emerald sm:text-[1.45rem]" data-testid="precio-unidad">{tier ? usd(tier.unitUsdMinor) : "Precio a cotizar"}</span>
+            <span className="hidden font-semibold text-ink/60 sm:inline sm:text-[.7rem]">c/u</span>
+          </p>
+          {tier?.unitArsMinor != null && <p className="mt-0.5 text-[.58rem] text-ink/55 sm:text-[.7rem]" data-testid="precio-pesos">≈ {formatARS(tier.unitArsMinor)}<span className="hidden sm:inline"> hoy</span></p>}
+          {first && (c.tiers.every((t) => t.unitUsdMinor === first.unitUsdMinor)
+            ? <p className="mt-1 text-[.62rem] text-ink/75 sm:text-xs" data-testid="precio-fijo-mayorista">{first.minQty === 1 ? <>Precio fijo<span className="hidden sm:inline"> por unidad</span></> : `Precio válido desde ${first.minQty} unidades`}</p>
+            : <dl className="mt-1.5 space-y-0.5 rounded-md bg-paper-2 px-1.5 py-1 text-[.62rem] tabular-nums sm:px-2 sm:text-xs" aria-label="Precios por cantidad" data-testid="tramos-mayoristas">
+              {c.tiers.map((t) => <div key={t.minQty} data-current={tier===t} className="flex flex-wrap justify-between gap-x-1"><dt>{t.minQty}+<span className="hidden sm:inline"> un.</span></dt><dd className="font-semibold">{usd(t.unitUsdMinor)}</dd></div>)}
+            </dl>)}
+          {first && first.minQty > 1 && n > 0 && !reached && <p className="mt-1 text-[.7rem] font-semibold text-vermilion">Este precio rige desde {first.minQty} unidades.</p>}
+        </div>
+        <div className="grid gap-1.5 pt-1.5 sm:pt-2.5" data-testid="acciones-ficha">
+          {buyable ? (n > 0
+            ? <Stepper value={n} label={c.title} onChange={(v) => setLine(c.productId, v)} compact />
+            : <button type="button" onClick={() => addToCart(c.productId)} className="flex min-h-10 w-full items-center justify-center rounded-lg bg-ink px-1 text-[.72rem] font-extrabold text-paper transition hover:bg-emerald sm:min-h-11 sm:px-2 sm:text-sm" aria-label={`Agregar ${c.title} al carrito`} data-testid="agregar-carrito"><span className="sm:hidden">Agregar</span><span className="hidden sm:inline">Agregar al carrito</span></button>
+          ) : <p className="rounded-lg bg-paper-2 px-1 py-1.5 text-center text-[.6rem] font-semibold text-ink/70 sm:px-2 sm:py-2 sm:text-[.72rem]" data-testid="no-comprable">{c.priceState === "pendiente" ? "Pendiente de cotización" : c.priceState === "borrador" ? "Precio en borrador: no visible para clientes" : "Vista previa"}</p>}
+        </div>
+      </div>
+    </li>
+  );
+});

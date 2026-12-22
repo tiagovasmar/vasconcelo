@@ -1,3 +1,5 @@
+import { CollectionPick } from "@/components/collection-pick";
+import { envWhatsappNumber } from "@/features/inquiries/config";
 import { resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 import { PreorderForm } from "@/components/preorder-form";
 import { preorderOffers } from "@/features/importaciones/preorders";
@@ -102,6 +104,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   });
 
   const contact = resolvedContact(await storeContentOnce());
+  const whatsapp = contact.whatsappNumber ?? envWhatsappNumber() ?? "5491130671854";
+  const ask = (text: string) => "https://wa.me/" + whatsapp + "?text=" + encodeURIComponent(text);
   const [related, incoming, offers] = await Promise.all([
     relatedProducts(product, 4),
     preview || product.addonOnly ? Promise.resolve(undefined) : publicUpcoming(product.id).then((items) => items.get(product.id)),
@@ -159,13 +163,18 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             )}
           </div>
 
-          <div className="lg:col-start-2 lg:row-start-2">
+          <div className="min-w-0 lg:col-start-2 lg:row-start-2">
             <Price product={product} size="page" />
             {accessory ? hasPrice && (
               <p className="mt-1 text-sm font-semibold text-ink/80" data-testid="pack-info">Precio por pack de {product.packSize} unidades. Cada compra incluye {product.packSize} unidades. Precio fijo en pesos.</p>
             ) : <FxNote className="mt-1" />}
             <PricePerBooster product={product} className="mt-1" />
             <StockBadge product={product} size="page" className="mt-1.5 sm:mt-2" catalogStatus={catalogAvailability(product, Boolean(incoming))} />
+            {isInStock(product) && <aside data-testid="estimacion-envio" className="mt-3 rounded-lg border border-emerald/20 bg-emerald/5 px-3 py-2 text-sm">
+              <p className="font-bold text-emerald">Correo · $4.000 a $8.000 aprox.</p>
+              <p>2 a 5 días hábiles desde el despacho, según la zona. Retiro gratis en Ramos Mejía.</p>
+              <a className="inline-flex min-h-9 items-center font-semibold underline" href={ask("¡Hola! Quiero cotizar el envío de " + product.title + " (" + product.sku + "). Mi código postal es ")} target="_blank" rel="noreferrer">Consultar costo exacto por WhatsApp ↗</a>
+            </aside>}
             <ProductFacts product={product} expansions={expansions} className="mt-3" />
             {(state === "available" || !offers.length) && <AddToCartPanel productId={product.id} title={product.title} imageSrc={product.images[0] && hasAsset(product.images[0].src) ? product.images[0].src : null} priceMinor={product.priceMinor ?? 0} max={maxFor(product)} state={state} stockKnown={isInStock(product)} orderOnly={Boolean(product.orderOnly)} packSize={product.packSize ?? null} addons={addons} />}
             {(incoming || offers.length > 0) && <aside className="my-4 rounded-xl border border-emerald/30 bg-emerald/10 p-4 text-sm">
@@ -174,11 +183,16 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               {offers.map((offer) => <PreorderForm key={offer.parcelId} {...offer} productPath={`/productos/${product.slug}`} />)}
               {incoming && <Link href="/proximamente" className="mt-2 inline-block font-semibold underline">Ver próximamente</Link>}
             </aside>}
+            {state === "soldout" && !product.retired && <div className="mt-3 rounded-lg border border-emerald/20 bg-emerald/5 p-3">
+              <a data-testid="aviso-whatsapp" className="flex min-h-11 items-center justify-center rounded-lg bg-emerald px-3 text-sm font-bold text-white" target="_blank" rel="noreferrer" href={ask("¡Hola! ¿Me avisás por WhatsApp cuando vuelva " + product.title + " (" + product.sku + ")? Gracias.")}>Pedí un aviso por WhatsApp ↗</a>
+              <p className="mt-1 text-xs">Enviá el mensaje en el chat. Te avisamos si ingresa, sin reservar stock.</p>
+            </div>}
             {product.stockQuantity === 0 && !product.retired && <RestockNotify productId={product.id} title={product.title} />}
+            {product.language === "ja" && (product.kind === "box" || product.kind === "booster") && <CollectionPick groups={groups} expansionIds={product.expansionIds} />}
             <FavoriteButton productId={product.id} title={product.title} withLabel className="mt-2 min-h-11 sm:mt-3 border border-ink/40 bg-white px-4 text-sm font-semibold hover:bg-gold" />
             <section className="mt-3 space-y-1 rounded-lg border border-ink/15 bg-white p-3 text-sm text-ink/80 sm:mt-4" data-testid="entrega" aria-label="Entrega y retiro">
               <p><b>Retiro coordinado en Ramos Mejía.</b> Retiro en {contact.pickupAddress}.{contact.hours && ` Horario: ${contact.hours}.`} {contact.pickupNote}</p>
-              <p><b>Envíos.</b> {contact.shippingText} Consultá el costo por WhatsApp.</p>
+              <p><b>Envíos.</b> {contact.shippingText}</p>
               <p>{contact.payOnDelivery}</p>
             </section>
 

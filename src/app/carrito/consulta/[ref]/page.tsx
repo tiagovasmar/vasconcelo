@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { ConsultaDetail } from "@/components/consulta-detail";
 import { OrderTracking } from "@/components/order-tracking";
 import { getWhatsappNumber } from "@/features/inquiries/config";
 import { customerOrderView, stockTransferPhase } from "@/features/pedidos/service";
+import { flushQuietly } from "@/features/avisos/outbox";
+import { settleWalletOrder } from "@/features/pedidos/pago-mercadopago";
 import { getDb } from "@/db/client";
 import { getInquiryFor, hashToken } from "@/features/inquiries/service";
 import { SESSION_COOKIE } from "@/server/http";
@@ -24,15 +27,24 @@ export default async function ConsultaPage({ params, searchParams }: { params: P
     userId: user?.id,
   });
   if (!inquiry) notFound();
-  const view = await customerOrderView(getDb(), ref);
+  const back = mp === "regreso" || mp === "fallo" ? mp : undefined;
+  let view = await customerOrderView(getDb(), ref);
+  // Volvió de Mercado Pago: se comprueba el pago en su API sin esperar el aviso (idempotente). El parámetro de la dirección no prueba nada.
+  if (back && (stockTransferPhase(view) ?? "pagado") !== "pagado") {
+    await settleWalletOrder(getDb(), ref);
+    view = await customerOrderView(getDb(), ref);
+    if (view?.payments.length) after(() => flushQuietly(getDb()));
+  }
   if (view?.preorder && user) redirect(`/cuenta/consultas/${ref}`);
   const payFirst = stockTransferPhase(view);
 
   return (
     <ConsultaDetail
-      tracking={view ? <OrderTracking walletReturn={mp === "regreso" || mp === "fallo" ? mp : undefined} view={view} whatsappNumber={await getWhatsappNumber()} /> : null}
+      tracking={view ? <OrderTracking walletReturn={back} view={view} whatsappNumber={await getWhatsappNumber()} /> : null}
       inquiry={inquiry}
       payFirst={payFirst}
+      walletReturn={back}
+      paidWithWallet={Boolean(view?.payments.some((p) => p.method === "mercadopago"))}
       // Con transferencia de stock propio, primero se ven el importe, el alias y la carga del comprobante: el chat no se abre solo (el botón sigue a mano).
       autoOpen={abrir === "1" && !payFirst}
       links={[

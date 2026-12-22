@@ -43,7 +43,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
     return <AdminShoppingList selected={[...new Set(selected)]} draft={get("borrador") === "1"} />;
   }
   if (get("vista") === "miami") return <AdminMiamiLegs selectedPurchase={get("compra")} />;
-  if (get("vista") === "despachos") return <AdminPurchaseDispatches selectedPurchase={get("compra")} showCustomerDispatches={get("clientes") === "1"} />;
+  if (get("vista") === "despachos") return <AdminPurchaseDispatches selectedPurchase={get("compra")} showCustomerDispatches={get("clientes") === "1"} creating={get("nuevo") === "1"} />;
   const q = get("q").trim().toLowerCase();
   const supplier = get("proveedor").trim().toLowerCase();
   const from = get("desde");

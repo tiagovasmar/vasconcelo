@@ -29,10 +29,12 @@ const zhAll = all.filter((p) => p.language === "zh" && !collectibleIds.has(p.id)
 // cuenta como ficha del lote, pero precio, fotos y textos se prueban con la tanda nueva.
 const REDEFINED = new Set(["zh-baoshibao-vol6-caja"]);
 const zh = zhAll.filter((p) => p.createdAt === "2026-10-13" || REDEFINED.has(p.id));
-const zhLater = zhAll.filter((p) => !zh.includes(p));
+const zhLater = zhAll.filter((p) => !zh.includes(p) && p.id !== "cm1c-caja");
 /** Fichas chinas publicadas (sin las retiradas). */
 const zhPub = zh.filter((p) => p.active);
-const zhExp = realCatalog.expansions.filter((e) => e.language === "zh" && !["zh-black-bolt", "zh-white-flare"].includes(e.id));
+const zhExp = realCatalog.expansions.filter((e) => e.language === "zh" && !["zh-black-bolt", "zh-white-flare", "cm1c"].includes(e.id));
+/** CM1C (18/12/2026): lanzamiento futuro por encargo, sin precio todavía. Se prueba aparte al final del archivo. */
+const cm1c = realCatalog.expansions.find((e) => e.id === "cm1c")!;
 const pub = (p: string) => path.join(process.cwd(), "public", p.replace(/^\//, ""));
 const f = (q: Record<string, string>) => filterProducts(all, realCatalog.expansions, parseQuery(q));
 const count = (kind: string) => zhPub.filter((p) => p.kind === kind).length;
@@ -220,13 +222,13 @@ describe("catálogo chino: búsqueda y filtros", () => {
   it("idioma, formato y colección", () => {
     // Conteos públicos al 05/12/2026: incluyen las cajas chinas Slim/Jumbo/Gem Pack (24/11/2026) y las japonesas del 24 al 30/11/2026.
     // Los borradores del 02/12/2026 están inactivos y no cuentan.
-    expect(f({ idioma: "zh" })).toHaveLength(57);
+    expect(f({ idioma: "zh" })).toHaveLength(58);
     expect(f({ idioma: "ja" })).toHaveLength(29); // 22 + siete cajas del 24 al 30/11/2026
     expect(f({ formato: "kit" })).toHaveLength(5);
     expect(f({ formato: "especial" })).toHaveLength(12);
     expect(f({ formato: "ilustraciones" })).toHaveLength(2);
-    expect(f({ formato: "caja", idioma: "zh" })).toHaveLength(21);
-    expect(f({ formato: "caja" })).toHaveLength(42);
+    expect(f({ formato: "caja", idioma: "zh" })).toHaveLength(22);
+    expect(f({ formato: "caja" })).toHaveLength(43);
     expect(f({ formato: "sobre" })).toHaveLength(24); // 8 japoneses + 16 chinos
     // el sobre de 20 cartas fue retirado; queda el de 5 y la caja Slim del 24/11/2026
     expect(f({ expansion: "zh-gongzhu-rongguang" }).map((p) => p.id).sort()).toEqual(["zh-gongzhu-rongguang-slim-caja", "zh-gongzhu-rongguang-sobre-5"]);
@@ -240,8 +242,8 @@ describe("catálogo chino: búsqueda y filtros", () => {
     expect(f({ q: "ogerpon" })).toHaveLength(2);
     expect(f({ q: "storm" })).toHaveLength(2); // sigue encontrando las japonesas
   });
-  it("paginación: 86 sellados públicos en 8 páginas, accesorios solo como adicionales", () => {
-    expect(f({})).toHaveLength(86);
+  it("paginación: 87 sellados públicos en 8 páginas, accesorios solo como adicionales", () => {
+    expect(f({})).toHaveLength(87);
     expect(Math.ceil(f({}).length / 12)).toBe(8);
   });
 });
@@ -266,7 +268,7 @@ const CJK = /[\u3400-\u9fff]/;
 
 describe("catálogo chino: nombre principal en inglés, nombres anteriores como alias", () => {
   it("el nombre de cada colección es el inglés (sin caracteres chinos), el original queda aparte y la denominación está rotulada", () => {
-    for (const e of zhExp) {
+    for (const e of [...zhExp, cm1c]) {
       expect(e.name, e.id).not.toMatch(CJK);
       expect(e.originalName, e.id).toMatch(CJK);
       expect(e.nameInfo, e.id).toBeDefined();
@@ -275,7 +277,7 @@ describe("catálogo chino: nombre principal en inglés, nombres anteriores como 
       expect(e.summary, e.id).toMatch(/NO un nombre oficial|nombre oficial impreso/);
     }
     // ninguna colección china, salvo 30th Celebration (impreso en el envase), se presenta como oficial
-    expect(zhExp.filter((e) => e.nameInfo!.kind === "official").map((e) => e.id)).toEqual(["zh-30-zhounian"]);
+    expect([...zhExp, cm1c].filter((e) => e.nameInfo!.kind === "official").map((e) => e.id)).toEqual(["zh-30-zhounian"]);
   });
   it("el título principal es «nombre inglés · formato en español» y no empieza con caracteres chinos", () => {
     for (const p of zh) {
@@ -417,4 +419,14 @@ describe("catálogo chino: tandas posteriores del dueño (24/11/2026 y borradore
       expect(f({ q: p.sku }).map((x) => x.id), p.id).not.toContain(p.id);
     }
   });
+});
+
+it("CM1C: por encargo, sin precio inventado ni stock, con sus 11 cartas reveladas y solo en caja Slim de 15 sobres", () => {
+  const p = all.find((x) => x.id === "cm1c-caja")!;
+  expect(p).toMatchObject({ active: true, orderOnly: true, language: "zh", region: "CN", priceMinor: null, priceUsdMinor: null, stockQuantity: 0, expansionIds: ["cm1c"] });
+  expect(p.contents.map((c) => c.quantity)).toEqual([15, 5]);
+  expect(isPurchasable(p)).toBe(false);
+  expect(cm1c).toMatchObject({ cardListStatus: "partial", releaseDate: "2027-01-15" });
+  expect(cm1c.cards).toHaveLength(11);
+  expect(p.images.every((i) => fs.existsSync(pub(i.src)))).toBe(true);
 });

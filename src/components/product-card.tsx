@@ -62,7 +62,8 @@ export async function ProductCard({ product: p, index, lowPriority = false, upco
             {kindLabel[p.kind].toUpperCase()}
           </p>
           <div className={`img-hover flex h-full w-full items-center justify-center px-1.5 pb-1.5 ${low ? "pt-4" : "pt-1.5"}`}>
-            <ProductImage product={p} lowPriority={lowPriority} className={vertical ? "h-[96%] w-[94%] object-contain" : "h-[90%] w-[92%] object-contain"} />
+            <ProductImage product={p} lowPriority={lowPriority}
+              sizes={vertical ? "(min-width: 640px) 210px, 128px" : "(min-width: 1024px) 300px, (min-width: 640px) 40vw, calc(46vw - 23px)"} className={vertical ? "h-[96%] w-[94%] object-contain" : "h-[90%] w-[92%] object-contain"} />
           </div>
         </Link>
         <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3">

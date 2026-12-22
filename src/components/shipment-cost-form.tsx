@@ -37,13 +37,14 @@ export function ShipmentCostForm({ shipment: s, leg, suggest }: { shipment: Ship
   return <>
   {suggest && <p className="mb-2 rounded-md bg-gold/25 p-2 text-sm" data-testid="sugerencia-factura">Completamos envío e impuestos con los de la compra <b>{suggest.source}</b> (factura), con su cotización. Revisalos y tocá guardar.</p>}
   <AdminForm key={`${s.updatedAt}`} endpoint="/api/admin/envios" fixed={{ action: "costs", shipmentId: s.id }} fields={[
-    { name: "freightCurrency", label: leg === "miami" ? "Moneda del envío a Miami" : "Moneda del envío a Argentina", type: "select", required: true, options: CURRENCIES, defaultValue: f.currency },
-    { name: "freightAmountMinor", label: "Costo del envío (en esa moneda)", type: "usd", placeholder: "0", defaultValue: amount(f.original), help: "Vacío = pendiente." },
-    { name: "freightRateText", label: "Cotización del envío (pesos por 1 unidad de esa moneda)", defaultValue: rate(f.rate), help: "Para yenes escribí los pesos por yen (ej. 9,15). En dólares, si la dejás vacía se usa la cotización vigente de la tienda. En pesos no hace falta." },
-    { name: "customsCurrency", label: leg === "miami" ? "Moneda de los impuestos del tramo a Miami" : "Moneda de impuestos y aduana", type: "select", required: true, options: CURRENCIES, defaultValue: customsCurrency },
-    { name: "customsAmountMinor", label: leg === "miami" ? "Impuestos del tramo a Miami" : "Impuestos y aduana en Argentina", type: "usd", placeholder: "0", defaultValue: sc ? amount(sc.amountMinor) : amount(s.customsOriginalMinor ?? s.customsMinor),
-      help: leg === "miami" ? "Vacío = pendiente; 0 si no pagaste impuestos." : "Si este tramo no paga impuestos (por ejemplo, Miami → Argentina), escribí 0. Vacío = pendiente." },
-    { name: "customsRateText", label: "Cotización de los impuestos (pesos por 1 unidad)", defaultValue: customsCurrency === "ARS" ? "" : rate(sc ? sc.rate10k : s.customsRate10k), help: "Solo si los impuestos no se pagaron en pesos." },
-  ]} submit={leg === "miami" ? "Guardar costos del tramo a Miami" : "Guardar costos del despacho"} />
+    { name: "freightCurrency", label: "Moneda del envío", type: "select", required: true, options: CURRENCIES, defaultValue: f.currency },
+    { name: "freightAmountMinor", label: "Costo del envío", type: "usd", placeholder: "0", defaultValue: amount(f.original), help: "Vacío = pendiente." },
+    { name: "freightRateText", label: "Pesos por 1 dólar o 1 yen del envío", defaultValue: rate(f.rate), help: "En dólares, vacío = cotización de la tienda. En yenes es obligatoria (ej. 9,15)." },
+    { name: "customsCurrency", label: "Moneda de los impuestos", type: "select", required: true, options: CURRENCIES, defaultValue: customsCurrency },
+    { name: "customsAmountMinor", label: leg === "miami" ? "Impuestos" : "Impuestos y aduana", type: "usd", placeholder: "0", defaultValue: sc ? amount(sc.amountMinor) : amount(s.customsOriginalMinor ?? s.customsMinor),
+      help: "Escribí 0 si no pagaste. Vacío = pendiente." },
+    { name: "customsRateText", label: "Pesos por 1 dólar o 1 yen de los impuestos", defaultValue: customsCurrency === "ARS" ? "" : rate(sc ? sc.rate10k : s.customsRate10k), help: "Solo si los impuestos no se pagaron en pesos." },
+  ]} secondary={{ names: ["freightRateText", "customsRateText"], summary: "cotizaciones (obligatoria si pagaste en yenes)" }}
+    submit="Guardar costos" />
   </>;
 }

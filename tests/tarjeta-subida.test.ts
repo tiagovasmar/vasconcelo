@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cardCycleFiles } from "@/db/schema";
 import { readFileWithAi } from "@/features/contabilidad/lectura-ia";
 import type { StatementReader } from "@/features/contabilidad/lector-ia";
-import { createCard, createCycle, sniffCardFileType, uploadCycleFile } from "@/features/contabilidad/tarjetas";
+import { deleteCardFile, readCycleFile, createCard, createCycle, sniffCardFileType, uploadCycleFile } from "@/features/contabilidad/tarjetas";
 import { SupabasePrivateReceiptStore } from "@/server/receipt-store";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
@@ -36,6 +36,19 @@ async function cycle() {
 }
 
 describe("subida de capturas del resumen", () => {
+  it("borra solo el adjunto elegido y protege una nueva carga de una eliminación vieja", async () => {
+    const cycleId=await cycle(),other=await cycle();
+    const image=file(JPEG,"foto.jpeg","image/jpeg");
+    const {fileId}=await uploadCycleFile(db,cycleId,image);
+    const second=await uploadCycleFile(db,other,image);
+    const createdAt=(await readCycleFile(db,fileId))!.file.createdAt;
+    const input={cycleId,fileId,createdAt};
+    await deleteCardFile(db,input);
+    expect(await readCycleFile(db,fileId)).toBeFalsy();
+    expect((await readCycleFile(db,second.fileId))?.data).toBeTruthy();
+    await uploadCycleFile(db,cycleId,image);
+    await expect(deleteCardFile(db,input)).rejects.toMatchObject({status:409});
+  });
   it("la misma captura se puede subir a dos ciclos distintos (causa del «no se pudo subir»)", async () => {
     const a = await cycle();
     const { cardId } = await createCard(db, { alias: "Visa negocio", last4: "4242" });

@@ -46,6 +46,9 @@ export default async function Singles({ searchParams }: { searchParams: Promise<
             <label htmlFor="s-q" className={lab}>Pokémon, personaje o carta</label>
             <input id="s-q" name="q" type="search" defaultValue={f.q ?? ""} placeholder="Ej.: Mewtwo, Dragonair, 151…" className={sel} />
           </div>
+          <input type="checkbox" id="singles-more" className="peer sr-only sm:hidden" defaultChecked={filtered} aria-controls="singles-options" />
+          <label htmlFor="singles-more" className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-emerald text-sm font-bold text-emerald peer-checked:bg-emerald peer-checked:text-white peer-focus-visible:ring-2 sm:hidden">Filtros y orden</label>
+          <div id="singles-options" className="col-span-2 hidden grid-cols-2 gap-3 peer-checked:grid sm:contents sm:peer-checked:contents">
           {opts.franquicias.length > 1 && <div><label htmlFor="s-fr" className={lab}>Franquicia</label><select id="s-fr" name="franquicia" defaultValue={f.franquicia ?? ""} className={sel}><option value="">Todas</option>{opts.franquicias.map((x) => <option key={x}>{x}</option>)}</select></div>}
           <div><label htmlFor="s-id" className={lab}>Idioma</label><select id="s-id" name="idioma" defaultValue={f.idioma ?? ""} className={sel}><option value="">Todos</option>{opts.idiomas.map((x) => <option key={x} value={x}>{langLabel(x)}</option>)}</select></div>
           <div><label htmlFor="s-col" className={lab}>Colección</label><select id="s-col" name="coleccion" defaultValue={f.coleccion ?? ""} className={sel}><option value="">Todas</option>{opts.colecciones.map((x) => <option key={x}>{x}</option>)}</select></div>
@@ -57,8 +60,9 @@ export default async function Singles({ searchParams }: { searchParams: Promise<
           <div><label htmlFor="s-min" className={lab}>Desde USD</label><input id="s-min" name="min" inputMode="decimal" defaultValue={one(sp.min)} className={sel} /></div>
           <div><label htmlFor="s-max" className={lab}>Hasta USD</label><input id="s-max" name="max" inputMode="decimal" defaultValue={one(sp.max)} className={sel} /></div>
           <div><label htmlFor="s-or" className={lab}>Ordenar</label><select id="s-or" name="orden" defaultValue={f.orden} className={sel}><option value="nuevos">Más nuevos</option><option value="precio-asc">Menor precio</option><option value="precio-desc">Mayor precio</option></select></div>
-          <div className="col-span-2 flex items-end gap-3 sm:col-span-1">
-            <button className="min-h-11 flex-1 bg-ink px-5 text-sm font-bold text-paper hover:bg-emerald">Filtrar</button>
+          </div>
+          <div className="flex items-end gap-3 peer-checked:col-span-2 sm:col-span-1 sm:peer-checked:col-span-1">
+            <button className="min-h-11 flex-1 rounded-lg bg-ink px-3 text-sm font-bold text-paper hover:bg-emerald">Buscar</button>
             {filtered && <Link href="/singles" className="min-h-11 py-3 text-sm underline underline-offset-4">Limpiar</Link>}
           </div>
         </form>

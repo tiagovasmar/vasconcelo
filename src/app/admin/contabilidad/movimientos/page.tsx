@@ -1,3 +1,4 @@
+import "./movimientos.css";
 import { ManualExpenseForm } from "@/components/manual-expense-form";
 import Link from "next/link";
 import { AdminForm } from "@/components/admin-form";
@@ -45,13 +46,16 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" });
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8">
+    <div className="cash-page mx-auto max-w-[1380px] px-3 py-5 sm:px-6">
       <p className="eyebrow text-emerald">Contabilidad</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Movimientos</h1>
-      <p className="mt-2 max-w-3xl text-sm text-ink/75">Entradas y salidas de dinero por fecha de cobro o pago. Pesos y dólares van separados. Las transferencias entre cuentas propias mueven saldos pero no son ingreso ni gasto.</p>
+      <p className="hidden md:block mt-2 max-w-3xl text-sm text-ink/75">Por fecha de cobro o pago. Las transferencias propias se muestran aparte del resultado.</p>
       <nav className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold"><Link href="/admin/contabilidad" className="underline">Resumen de contabilidad</Link><Link href="/admin/contabilidad/tarjetas" className="underline">Conciliación de tarjeta</Link><a href="#registrar" className="underline">Registrar gasto o transferencia</a></nav>
 
-      <form action="/admin/contabilidad/movimientos" className="mt-5 flex flex-wrap items-end gap-3 rounded-xl border border-ink/15 bg-white p-4" aria-label="Filtrar movimientos">
+      <div className="cash-tools">
+        <details open={Boolean(error || filters.account || filters.currency || filters.category || filters.origin || q) || undefined}>
+          <summary>Filtros · {mes==="todo"?"Todo el historial":mes?monthLabel.format(new Date(mes+"-01T00:00:00Z")):"Por fecha"}</summary>
+          <form action="/admin/contabilidad/movimientos" className="cash-filters" aria-label="Filtrar movimientos">
         <label className="grid gap-1 text-sm font-semibold">Mes
           <select name="mes" defaultValue={mes ?? ""} className={sel}><option value="">Por fechas →</option><option value="todo">Todo</option>{months.map((m) => <option key={m} value={m}>{monthLabel.format(new Date(`${m}-01T00:00:00Z`))}</option>)}</select>
         </label>
@@ -63,8 +67,11 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
         <label className="grid gap-1 text-sm font-semibold">Origen<select name="origen" defaultValue={filters.origin} className={sel}><option value="">Todos</option>{Object.entries(ORIGIN_LABEL).filter(([k]) => k !== "saldo_inicial").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="grid gap-1 text-sm font-semibold">Buscar<input type="search" name="q" defaultValue={q} className={`${sel} w-44`} /></label>
         <button type="submit" className="min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper">Filtrar</button>
+
+          </form>
+        </details>
         <a href={`/api/admin/contabilidad/movimientos?${query}`} className="inline-flex min-h-11 items-center rounded-lg border border-ink px-4 text-sm font-semibold" data-testid="exportar-csv">Exportar CSV ({list.length})</a>
-      </form>
+      </div>
       {error && <p role="alert" className="mt-2 text-sm text-vermilion">{error}</p>}
 
       <div className="mt-4 grid gap-3 md:grid-cols-2" data-testid="totales-movimientos">
@@ -72,26 +79,29 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
           <h2 className="font-semibold">{cur === "ARS" ? "Pesos (ARS)" : "Dólares (USD)"} · {totals[cur].count} movimientos</h2>
           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
             <dt>Ingresos</dt><dd className="text-right font-semibold tabular-nums text-emerald" data-testid={`ingresos-${cur}`}>{money(totals[cur].income, cur)}</dd>
-            <dt>Egresos</dt><dd className="text-right font-semibold tabular-nums text-vermilion" data-testid={`egresos-${cur}`}>{`−${money(totals[cur].expense, cur)}`}</dd>
-            <dt>Transferencias entre cuentas</dt><dd className="text-right tabular-nums">{money(totals[cur].transfersIn - totals[cur].transfersOut, cur)} <span className="text-xs text-ink/60">(no es resultado)</span></dd>
+            <dt>Egresos</dt><dd className="text-right font-semibold tabular-nums text-vermilion" data-testid={`egresos-${cur}`}>{`${totals[cur].expense?"−":""}${money(totals[cur].expense, cur)}`}</dd>
+            <dt>Transferencias propias</dt><dd className="text-right tabular-nums">{money(totals[cur].transfersIn - totals[cur].transfersOut, cur)}</dd>
             <dt className="font-semibold">Neto</dt><dd className="text-right font-bold tabular-nums" data-testid={`neto-${cur}`}>{money(totals[cur].net, cur)}</dd>
           </dl>
         </article>)}
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-ink/15 bg-white">
-        <table className="w-full min-w-[900px] text-sm" data-testid="tabla-movimientos">
-          <thead><tr className="text-left text-xs text-ink/70"><th className="px-3 py-2">Fecha</th><th>Concepto</th><th>Categoría</th><th>Cuenta</th><th className="pl-3">Moneda</th><th className="text-right">Importe</th><th className="px-3">Origen</th></tr></thead>
-          <tbody className="divide-y divide-ink/10">{list.map((m: Movement) => <tr key={m.id} className={m.transfer ? "bg-paper-2/60" : ""}>
-            <td className="px-3 py-2 whitespace-nowrap">{m.day.split("-").reverse().join("/")}</td>
-            <td className="max-w-[320px]">{m.concept}</td>
-            <td>{CATEGORY_LABEL[m.category] ?? m.category}</td>
-            <td>{accountName.get(m.accountId) ?? m.accountId}</td>
-            <td className="pl-3">{m.currency}</td>
-            <td className={`text-right tabular-nums font-semibold ${m.amountMinor < 0 ? "text-vermilion" : "text-emerald"}`}>{`${m.amountMinor < 0 ? "−" : ""}${money(Math.abs(m.amountMinor), m.currency)}`}</td>
-            <td className="px-3"><Link href={m.href} className="underline">{ORIGIN_LABEL[m.origin]}</Link></td>
-          </tr>)}
-          {!list.length && <tr><td colSpan={7} className="px-3 py-4 text-ink/70">No hay movimientos con esos filtros.</td></tr>}</tbody>
+      <div className="cash-sheet" tabIndex={0} role="region" aria-label="Planilla de movimientos">
+        <table data-testid="tabla-movimientos">
+          <thead><tr>{["#","Fecha","Concepto","Importe","Categoría","Cuenta","Origen"].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
+          <tbody>{list.map((m:Movement,i)=>{
+            const flow=m.transfer || m.origin==="saldo_inicial" ? "neutral" : m.amountMinor<0?"out":"in";
+            return <tr key={m.id} data-flow={flow}>
+              <td>{i+1}</td>
+              <td><time dateTime={m.day}>{m.day.split("-").reverse().join("/")}</time></td>
+              <td><Link href={m.href}>{m.concept}</Link><small>{CATEGORY_LABEL[m.category] ?? m.category} · {accountName.get(m.accountId) ?? m.accountId} · {ORIGIN_LABEL[m.origin]}</small></td>
+              <td>{m.amountMinor<0?"−":m.amountMinor>0?"+":""}<span className="sr-only">{m.currency==="ARS"?"ARS ":""}</span>{money(Math.abs(m.amountMinor),m.currency)}</td>
+              <td>{CATEGORY_LABEL[m.category] ?? m.category}</td>
+              <td>{accountName.get(m.accountId) ?? m.accountId}</td>
+              <td><Link href={m.href} className="underline">{ORIGIN_LABEL[m.origin]} ↗</Link></td>
+            </tr>
+          })}
+          {!list.length && <tr><td colSpan={7}>No hay movimientos con esos filtros.</td></tr>}</tbody>
         </table>
       </div>
       <p className="mt-2 text-xs text-ink/70">Ventas anteriores sin cobros cargados: entran por su total el día de la venta (tarjeta: lo recibido). La cuenta de un registro anterior se deduce de su medio de pago. El CSV exporta esta misma lista con estos mismos totales.</p>

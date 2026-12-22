@@ -8,8 +8,8 @@ import { isListedProduct } from "@/features/catalog/visibility";
 const bandai = realCatalog.products.filter((product) => product.game === "one-piece" || product.game === "dragon-ball");
 
 it("mantiene separadas las ediciones y ofrece las tres variantes japonesas por encargo", () => {
-  // Conteos al 05/12/2026 (ediciones sumadas por el dueño después de la carga inicial); los borradores del 02/12/2026 no se listan.
-  expect(bandai.filter((product) => product.game === "dragon-ball")).toHaveLength(17);
+  // Conteos al 18/12/2026 (ediciones sumadas por el dueño después de la carga inicial; las últimas, FB11, FB12, SB01 y SB02); los borradores del 02/12/2026 no se listan.
+  expect(bandai.filter((product) => product.game === "dragon-ball")).toHaveLength(21);
   expect(bandai.filter((product) => product.game === "one-piece" && isListedProduct(product))).toHaveLength(24);
   expect(bandai.filter((product) => product.draftNote).every((product) => !product.active && !isListedProduct(product))).toBe(true);
   for (const code of ["op-08", "op-17", "eb-05"]) {

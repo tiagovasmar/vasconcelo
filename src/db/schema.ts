@@ -527,3 +527,10 @@ export const inventoryCounts = pgTable("inventory_counts", {
   counted: integer("counted").notNull(),
   createdAt: ms("created_at").notNull(),
 }, t => [index("inventory_counts_latest").on(t.productId, t.createdAt)]).enableRLS();
+
+// Caché pública de referencias, separada de los precios de venta.
+export const marketPicks = pgTable("market_picks", {
+  expansionId: text("expansion_id").primaryKey(),
+  updated: text("updated").notNull(),
+  cards: text("cards").notNull(),
+}).enableRLS();

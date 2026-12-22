@@ -56,9 +56,9 @@ function Line({ item, line, priced, onNavigate }: { item: CartItem; line?: Serve
     pendiente ? "Precio por confirmar. Quitalo del carrito para continuar." : "";
   const sinFoto = <span className="text-[.6rem] font-bold uppercase text-ink/75">{p ? kindLabel[p.kind] : "—"}</span>;
   return (
-    <li className="py-4" data-testid={`drawer-linea-${item.productId}`}>
+    <li className="min-w-0 rounded-xl border border-ink/10 bg-white p-3" data-testid={`drawer-linea-${item.productId}`}>
       <div className="grid grid-cols-[64px_1fr] gap-3">
-        <div className="flex aspect-square items-center justify-center overflow-hidden bg-white">
+        <div className="flex aspect-square items-center justify-center overflow-hidden rounded-md bg-paper p-1">
           {src ? <SafeImage src={src} alt="" width={96} height={96} sizes="64px" className="h-full w-full object-contain" fallback={sinFoto} /> : sinFoto}
         </div>
         <div className="min-w-0">
@@ -124,10 +124,10 @@ export default function CartDrawerPanel() {
         ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title" data-testid="cart-drawer"
         className="cart-drawer-panel absolute inset-y-0 right-0 flex h-dvh w-full max-w-[26rem] flex-col bg-paper shadow-[-12px_0_32px_rgba(18,23,21,.35)]"
       >
-        <header className="flex items-center justify-between gap-2 border-b-2 border-gold bg-emerald px-4 py-2 text-paper">
-          <span className="shrink-0 text-gold [&>svg]:size-12"><CartBasket key={parcel} count={units} added={cartDrawer.parcelIncrement()} /></span>
-          <h2 id="cart-drawer-title" ref={titleRef} tabIndex={-1} className="display mr-auto text-2xl sm:text-3xl normal-case outline-none">Tu carrito{units > 0 && <span className="ml-2 text-lg text-gold" data-testid="drawer-unidades">({units})</span>}</h2>
-          <button type="button" onClick={() => cartDrawer.close()} aria-label="Cerrar el carrito" className="flex h-11 w-11 items-center justify-center text-3xl leading-none hover:bg-gold hover:text-ink">×</button>
+        <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-2">
+          <span className="order-1 shrink-0 text-emerald [&>svg]:size-10"><CartBasket key={parcel} count={units} added={cartDrawer.parcelIncrement()} /></span>
+          <h2 id="cart-drawer-title" ref={titleRef} tabIndex={-1} className="display mr-auto text-3xl uppercase outline-none">Tu carrito{units > 0 && <span className="ml-2 text-lg text-ink/60" data-testid="drawer-unidades">({units})</span>}</h2>
+          <button type="button" onClick={() => cartDrawer.close()} aria-label="Cerrar el carrito" className="order-2 flex h-11 w-11 items-center justify-center text-3xl leading-none hover:bg-gold hover:text-ink">×</button>
         </header>
         <p role="status" aria-live="polite" className="sr-only">{last ? `${last.mode === "encargo" ? "Sumaste por encargo" : "Agregaste"} ${last.quantity} ${last.title}` : ""}</p>
 
@@ -152,12 +152,12 @@ export default function CartDrawerPanel() {
                   <button type="button" onClick={retry} className="mt-1 min-h-11 font-semibold underline">Reintentar</button>
                 </div>
               )}
-              <ul className="divide-y divide-ink/15">
+              <ul className="grid gap-3 py-2">
                 {cart.items.map((item) => <Line key={item.productId} item={item} line={data?.lines[item.productId]} priced={sp?.lines.find((l) => l.productId === item.productId)} onNavigate={leave} />)}
               </ul>
               {stockItems.length > 0 && <CartSuggestions suggestions={data?.suggestions ?? []} combo={data?.combo ?? null} />}
             </div>
-            <footer className="border-t-2 border-ink bg-white/70 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <footer className="shrink-0 border-t border-ink/15 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {stockItems.length > 0 ? (
                 <>
                   {(comboOff + promotionOff > 0) && (
@@ -173,8 +173,8 @@ export default function CartDrawerPanel() {
               ) : (
                 <p className="text-sm font-bold">Consulta por encargo: sin importe todavía.</p>
               )}
-              <p className="mt-1 text-xs text-ink/70">{encargoCount > 0 && stockItems.length > 0 ? "No incluye los productos por encargo. " : ""}Envío a coordinar. Los importes finales los confirma la tienda por WhatsApp.</p>
-              <Link href="/carrito" onClick={leave} data-testid="drawer-continuar" className="mt-3 flex min-h-12 w-full items-center justify-center bg-emerald px-6 text-base font-bold text-paper hover:bg-emerald-2">Continuar con el pedido</Link>
+              <p className="mt-1 text-xs text-ink/70">{encargoCount > 0 && stockItems.length > 0 ? "No incluye los productos por encargo. " : ""}Elegí la entrega y el medio de pago en el siguiente paso.</p>
+              <Link href="/carrito" onClick={leave} data-testid="drawer-continuar" className="btn-cut mt-3 flex min-h-13 w-full items-center justify-between bg-ink px-5 text-base font-bold text-gold hover:bg-emerald">Continuar compra <span aria-hidden="true">→</span></Link>
               <button type="button" onClick={() => cartDrawer.close()} className="mt-1 min-h-11 w-full text-sm font-semibold underline">Seguir comprando</button>
             </footer>
           </>

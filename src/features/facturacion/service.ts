@@ -29,7 +29,7 @@ export function defaultAccountFor(method: string, currency: string) {
   if (currency === "USD") return method === "efectivo" ? "caja-usd" : "banco-usd";
   if (method === "efectivo") return "caja-ars";
   if (method.startsWith("tarjeta")) return "tarjeta-ars";
-  if (method === "transferencia") return "banco-ars";
+  if (method === "transferencia" || method === "mercadopago") return "banco-ars"; // las transferencias entran a la misma cuenta
   return "otros-ars";
 }
 

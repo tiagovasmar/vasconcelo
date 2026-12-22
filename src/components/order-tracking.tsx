@@ -16,7 +16,7 @@ export type DirectOrderExtras = { estimateTotalMinor: number; estimateDepositMin
 
 const day = (ms: number) => new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(ms));
 const kindName = { stock: "Compra", encargo: "Encargo", mayorista: "Pedido mayorista" } as const;
-const methodName: Record<string, string> = { transferencia: "Transferencia", efectivo: "Efectivo", otro: "Otro medio", saldo_a_favor: "Saldo a favor aplicado" };
+const methodName: Record<string, string> = { transferencia: "Transferencia", efectivo: "Efectivo", mercadopago: "Mercado Pago", otro: "Otro medio", saldo_a_favor: "Saldo a favor aplicado" };
 const payKind: Record<string, string> = { sena: "Seña", saldo: "Saldo", pago_total: "Pago total", otro: "Pago" };
 const receiptState: Record<string, string> = { pendiente_revision: "En revisión", aceptado: "Aceptado", rechazado: "No pudimos usarlo" };
 
@@ -82,7 +82,7 @@ export function OrderTracking({ walletReturn, view, whatsappNumber, linkToken, d
   );
   const comprobantes = (
         <div className="min-w-0" data-testid="bloque-comprobantes">
-          {due && walletReturn && <p role="status" className="mb-4 rounded-lg bg-gold/20 p-3 text-sm font-bold">{walletReturn === "fallo" ? "No pudimos confirmar el paso por Mercado Pago. Revisá tu actividad antes de transferir." : "Si ya pagaste con Mercado Pago, subí el comprobante. Si el pago está pendiente, esperá la acreditación. No vuelvas a pagar."}</p>}
+          {due && walletReturn && <p role="status" className="mb-4 rounded-lg bg-gold/20 p-3 text-sm font-bold">{walletReturn === "fallo" ? "No pudimos confirmar el paso por Mercado Pago. Revisá tu actividad antes de transferir." : "Tu pago se confirma solo cuando Mercado Pago lo acredita. No vuelvas a pagar. Si ya se debitó y sigue sin confirmarse, subí el comprobante."}</p>}
           {due && !bank && <p className="mb-4 rounded-lg border-l-4 border-gold bg-gold/15 p-3 text-sm font-semibold" data-testid="sin-datos-bancarios">Todavía no cargamos los datos para transferir. Te los pasamos por WhatsApp: no transfieras a otra cuenta.</p>}
           {due && walletReturn !== "regreso" && bank && <div id="datos-transferencia" className="mb-4 min-w-0 scroll-mt-20 rounded-lg border border-emerald/30 bg-emerald/5 p-4" data-testid="datos-transferencia">
             <h3 className="text-base font-bold">{due.kind === "sena" ? "Transferí la seña" : due.kind === "total" ? "Transferí el total de tu pedido" : "Completá el pago de tu pedido"}</h3>

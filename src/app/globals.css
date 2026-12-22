@@ -127,6 +127,13 @@ a.panel-cut:focus-visible > .panel-cut-in { outline: 3px solid var(--color-emera
 html[data-cart-drawer] { overflow: hidden; }
 @keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.cart-drawer-panel {border-top:4px solid var(--color-gold);background:#f6f2e7;color:#10251d;overflow-y:auto}
+@media(max-width:639px){
+  .cart-drawer-panel{top:auto;height:auto;max-height:92dvh;max-width:none}
+  .cart-drawer-panel>div{min-height:min(170px,36dvh)}
+  @keyframes cart-up{from{transform:translateY(100%)}}
+  @media(prefers-reduced-motion:no-preference){.cart-drawer-panel.cart-drawer-panel{animation-name:cart-up}}
+}
 .cart-drawer-panel { animation: drawer-in .22s cubic-bezier(.2,.7,.2,1) both; }
 .cart-drawer-backdrop { animation: fade-in .2s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .cart-drawer-panel, .cart-drawer-backdrop { animation: none; } }
@@ -149,7 +156,7 @@ html[data-cart-drawer] { overflow: hidden; }
   :where(.home-motion, [data-testid="landing-mayorista"]) :is(button, a, article, li) {
     transition: background-color .2s ease, color .2s ease, border-color .2s ease, box-shadow .24s ease, translate .2s ease, scale .18s ease, transform .25s ease;
   }
-  :where(.home-motion, [data-testid="landing-mayorista"]) :is(article, li, tr[data-testid]) { animation: store-arrive .28s ease-out; }
+  :where(.home-motion, [data-testid="landing-mayorista"]) :is(article, li:not([data-testid="ficha-mayorista"]), tr[data-testid]) { animation: store-arrive .28s ease-out; }
   :where(.home-motion, [data-testid="landing-mayorista"]) :is(button:enabled, a):active { scale: .97; }
   @media (hover:hover) {
     :where(.home-motion, [data-testid="landing-mayorista"]) :is(button:enabled,article,[data-testid="ficha-mayorista"],a[href*="/producto"]):hover { translate: 0 -2px; }
@@ -230,4 +237,125 @@ html[data-cart-drawer] { overflow: hidden; }
   :is(.home-motion .btn-cut svg,[data-testid="cta-catalogo"] span) { transition:translate .22s ease; }
   :is(.home-motion .btn-cut:hover svg,[data-testid="cta-catalogo"]:hover span) { translate:3px 0; }
   :is(.home-motion .btn-cut,[data-testid="cta-catalogo"]):active { translate:0 2px; box-shadow:none; }
+}
+
+.home-motion [data-testid="carrusel"] .hero-cut {clip-path:none;height:100%}
+.slide-nav,.slide-control {display:flex;align-items:center;justify-content:center;color:var(--color-paper)}
+.slide-nav,.slide-pause {position:absolute;bottom:12px;z-index:20;background:#061d1ad9;border:1px solid #ffebbd4d;border-radius:40px}
+.slide-nav {left:50%;translate:-50% 0;gap:4px;padding:2px}
+.slide-control {width:44px;height:44px;border-radius:50%;cursor:pointer}
+.slide-control:hover {background:#ffffff24;color:#f6d797}
+.slide-pause {right:max(12px,3vw);bottom:15px}
+.community-band {background:linear-gradient(108deg,#071f1b,#104d3c 68%,#0b3229);border-top:2px solid #d5b76b}
+.community-band>div {align-items:center;text-align:center;gap:16px;padding-block:23px}
+.community-band>div>div:first-child {align-items:center}
+.community-band>div>div:first-child>span {width:52px;height:52px;box-shadow:inset 0 0 0 1px #e4c88955;background:#dabb7515}
+.community-band a:first-child {background:linear-gradient(115deg,#f2d695,#d5b568);color:#10221f}
+.community-band a:last-child:not(:first-child) {border-color:#ffffff40}
+@media(min-width:1024px){.community-band>div{text-align:left}}
+@media(max-width:639px){
+  .community-band>div>div:first-child>span {display:none}
+  .community-band>div {padding-block:18px}
+  .community-band h2 {font-size:19px}
+  .community-band p {font-size:13px;line-height:1.4}
+  .community-band a {padding-inline:10px;font-size:13px;min-height:44px}
+  .slide-nav{gap:0;max-width:calc(100% - 64px);left:calc(50% - 24px)}
+  .slide-nav ul{min-width:0}
+  .slide-nav li{min-width:0}
+  .slide-nav ul button{min-width:0;width:min(5vw,23px)}
+  .slide-nav .slide-control {flex-shrink:0;width:39px;height:40px}
+  .slide-pause{width:40px;height:40px}
+}
+.trade-hero {background:radial-gradient(ellipse at 76% 48%,#1f7058,transparent 48%),linear-gradient(115deg,#061f19,#0c4839)}
+.trade-hero h1 {letter-spacing:-.015em;line-height:1.04}
+.trade-notice {border-left:2px solid #e1bf71;margin-top:16px;padding-left:12px;line-height:1.45;font-size:14px;color:#f6f4e5}
+.trade-notice b {color:#f0d393}
+.trade-art {isolation:isolate;width:94%}
+.trade-art:before {content:"";position:absolute;z-index:-1;inset:-3% 10%;border-radius:50%;border:1px solid #ffda873d;box-shadow:0 0 0 23px #ffda8709,0 0 0 46px #ffda8708;transform:rotate(-14deg)}
+.trade-facts {position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:20px max(16px,calc((100% - 1216px)/2));background:#051d19a8;border-top:1px solid #f1d79745}
+.trade-facts>div {padding-inline:clamp(10px,2vw,36px);border-left:1px solid #ffffff26}
+.trade-facts>div:first-child {padding-left:0;border:0}
+.trade-facts dt{font-size:11px}
+.trade-facts dd:last-child{line-height:1.35}
+.deposit-panel {display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:28px;margin-top:16px;background:linear-gradient(110deg,#092a24,#104d40);border-radius:16px;color:white;padding:clamp(16px,3vw,34px)}
+.deposit-panel h3+p {font-size:14px;line-height:1.55;color:#edf3ed;margin-top:10px}
+.deposit-example{padding:16px;background:#ffffff0d;border:1px solid #ffffff2b;border-radius:12px;font-size:13px}
+.deposit-example :is(p,dl){display:flex;justify-content:space-between;gap:10px}
+.deposit-example>div{height:8px;border-radius:8px;margin:12px 0}
+.deposit-example dl>div:last-child{text-align:right}
+.deposit-example dd{font-weight:800;font-size:18px}
+.deposit-example dl>div:first-child{color:#f6d691}
+@media(max-width:767px){
+  .trade-facts{grid-template-columns:1fr 1fr;gap:18px 0}
+  .trade-facts>div:nth-child(odd){border:none;padding-left:0}
+  .trade-facts>div:nth-child(even){padding-right:0;padding-left:15px}
+  .trade-hero h1{font-size:clamp(39px,12vw,55px)}
+  .trade-hero h1+p{font-size:16px;margin-top:10px}
+  .trade-hero .eyebrow{font-size:10px}
+  .trade-art {max-width:320px}
+  .deposit-panel {grid-template-columns:1fr;gap:15px}
+}
+[data-testid=grilla-mayorista] {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(min-width:1260px){[data-testid=grilla-mayorista]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+[data-testid=ficha-mayorista]{box-shadow:0 2px 8px #13372e09,0 0 0 1px #163b3021;border-radius:14px}
+[data-testid=ficha-mayorista][data-selected=true]{box-shadow:0 0 0 2px #14765c}
+.trade-code,.trade-photo {background:#f5f4ee}
+.trade-code{padding:10px 11px 0}
+.trade-code p {font-size:10px;letter-spacing:.12em}
+.trade-code p span {color:#0d483a}
+.trade-code>span {background:#0d483a}
+.trade-photo {aspect-ratio:1.35;background:radial-gradient(ellipse at center,#fff,#f5f4ee 72%);border-bottom:1px solid #00000009}
+.trade-photo img{padding:7px 12px 12px;filter:drop-shadow(0 5px 4px #172f2321)}
+.trade-price {margin-top:auto;padding-top:12px}
+.trade-price dl {background:none;padding:0;border-radius:0;line-height:1.35;min-height:5.7em}
+.trade-price dl div {padding:3px 5px;color:#41534e;border-radius:4px}
+.trade-price dl div[data-current=true]{background:#e4f1eb;color:#07513f;font-weight:700}
+.trade-price [data-testid=precio-fijo-mayorista]{min-height:calc(5.4em + 30px)}
+.trade-price dl,.trade-price [data-testid=precio-fijo-mayorista]{margin-top:6px;min-height:calc(5.4em + 30px)}
+[data-testid=agregar-carrito]{background:var(--color-emerald);min-height:44px}
+[data-testid=agregar-carrito]:before{content:"+";margin-right:6px;font-size:17px}
+[data-testid=agregar-carrito]:hover{background:#12634e}
+@media(prefers-reduced-motion:no-preference){
+  .store-tools :is(button,summary,a),.store-mast button,.slide-control,.cart-drawer-panel button{transition:color .2s,background-color .2s,scale .16s}
+  .store-tools :is(button,summary,a):active,.cart-drawer-panel button:active{scale:.94}
+  [data-testid=landing-mayorista] details[open]>:not(summary){animation:menu-reveal .22s ease-out}
+  .trade-added,[data-testid=cart-count],[data-testid=acciones-ficha]>[role=group]{animation:cart-pop .32s cubic-bezier(.22,1.35,.45,1)}
+  @media(max-width:1023px){[data-testid=resumen-directo][data-open=true]{animation:sheet-open .28s cubic-bezier(.18,.8,.25,1)}}
+  @keyframes menu-reveal{from{opacity:0;translate:0 -7px}}
+  @keyframes cart-pop{from{opacity:.1;scale:.78}}
+  @keyframes sheet-open{from{translate:0 100%}}
+}
+
+@media(max-width:1023px){
+  [data-testid=volver-inicio]{left:auto;right:12px;justify-content:center;padding:0;width:42px;min-height:42px;font-size:18px}
+  .cookie-access{padding-bottom:calc(7rem + env(safe-area-inset-bottom))}
+  [data-testid=barra-resumen]{box-shadow:0 5px 16px #03241840}
+}
+@media(min-width:1024px){[data-testid=volver-inicio]{left:auto;right:20px}}
+@media(max-width:639px){
+  [data-testid=grilla-mayorista]{margin-inline:-6px;gap:9px 6px}
+  [data-testid=ficha-mayorista]{border-radius:10px}
+  .trade-code{padding:6px 7px 0;min-height:25px;gap:3px}
+  .trade-code>span{padding:2px 4px;font-size:10px;overflow-wrap:anywhere;max-width:72%}
+  .trade-photo{aspect-ratio:1.4}
+  .trade-photo img{padding:4px 5px 7px}
+  .trade-added{top:1px;font-size:9px;padding:1px 4px}
+  .trade-photo+div h4{font-size:clamp(12px,3.1vw,14px)}
+  .trade-photo+div h4+p{font-size:11px;line-height:1.2}
+  .trade-price{padding-top:6px}
+  .trade-price dl,.trade-price [data-testid=precio-fijo-mayorista]{font-size:clamp(10px,2.7vw,12px);line-height:1.45;min-height:5.8em;margin-top:4px}
+  .trade-price dl div{padding:0 2px;margin:0}
+  .trade-price [data-testid=precio-pesos]{font-size:10px;color:#556560}
+  .trade-price [data-testid=precio-unidad]{font-size:clamp(13px,3.8vw,17px)}
+  [data-testid=acciones-ficha] button{min-height:40px}
+  [data-testid=acciones-ficha] [role=group] button{width:clamp(25px,7.8vw,42px)}
+  [data-testid=acciones-ficha] input{padding:0}
+  [data-testid=agregar-carrito]:before{margin-right:3px}
+  .trade-art>div:first-child{height:120px}
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-testid=barra-resumen] span[style*="width"]{transition:width .32s ease}
+  .cart-drawer-panel button:not(:disabled):active{scale:.96}
+  [data-testid=ficha-mayorista][data-selected=true] .trade-photo img{animation:lift-box .35s ease-out}
+  @keyframes lift-box{45%{translate:0 -4px;scale:1.04}}
 }

@@ -2,12 +2,14 @@ import { DispatchTracking } from "@/components/admin-dispatch-tracking";
 import { hiddenDispatches } from "@/features/importaciones/dispatch-visibility";
 import Link from "next/link";
 import { desc, eq, inArray } from "drizzle-orm";
-import { AdminButton, AdminForm } from "@/components/admin-form";
-import { AdminTabs } from "@/components/admin-tabs";
+import { AdminForm } from "@/components/admin-form";
+import { DispatchCard, DispatchOption, dispatchBox as card, NewDispatch } from "@/components/dispatch-card";
+import { DispatchQuantity } from "@/components/dispatch-quantity";
+import { OpenOnHash } from "@/components/open-on-hash";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
 import { legCostText, ShipmentCostForm } from "@/components/shipment-cost-form";
+import { productTitles } from "@/features/importaciones/internal-articles";
 import { SplitTable } from "@/components/admin-purchase-dispatches";
-import { catalog } from "@/content/catalog";
 import { getDb } from "@/db/client";
 import { costExpenses, costPurchaseItems, costPurchases, importTransitParcels, shipments as shipmentsTable } from "@/db/schema";
 import { when } from "@/features/consultas/ui";
@@ -15,9 +17,8 @@ import { dispatchablePurchases } from "@/features/importaciones/dispatch-lines";
 import { shipmentSplits } from "@/features/importaciones/order-assignments";
 import { MIAMI_LABEL } from "@/features/importaciones/tracking";
 
-const card = "mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5";
+const STEPS = ["Preparado", "En viaje", "En Miami", "Salió a Argentina"];
 const EP = "/api/admin/envios";
-const title = (productId: string) => catalog.products.find((p) => p.id === productId)?.title ?? productId;
 
 /**
  * Despachos a Miami: primer tramo de las compras que pasan por Miami. Cada envío lleva unidades de una o varias compras; su envío (yenes o dólares) y sus impuestos
@@ -30,6 +31,8 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importTransitParcels.itemId)).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
     .where(inArray(importTransitParcels.shipmentId, legs.map((l) => l.id))).orderBy(importTransitParcels.id) : [];
   const purchases = await dispatchablePurchases(db, "miami");
+  const titles = await productTitles(db);
+  const title = (productId: string) => titles.get(productId) ?? productId;
   const splits = await shipmentSplits(db, legs.map((l) => l.id));
   const purchaseIds = [...new Set(units.map((u) => u.purchase.id))];
   const expenses = purchaseIds.length ? await db.select().from(costExpenses).where(inArray(costExpenses.purchaseId, purchaseIds)) : [];
@@ -75,18 +78,11 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     const split = splits.get(s.id);
     const content = <div className="space-y-3">
       <ul className="divide-y divide-ink/10 text-sm" aria-label="Unidades del envío a Miami">
-        {mine.map(({ t, item, purchase }) => <li key={t.id} className="rounded-md py-2" data-testid="miami-renglon">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span><b>{t.quantity} × {title(item.productId)}</b> <span className="text-xs text-ink/70">· <Link href={`/admin/compras/${purchase.id}`} className="underline">#{purchase.number} · {purchase.supplier}{purchase.reference && ` · ${purchase.reference}`}</Link></span></span>
-            <span className="text-xs tabular-nums">{prep ? "Se está armando" : s.status === "recibido_origen" ? `${t.quantity - t.forwarded} en Miami · ${t.forwarded} ya despachadas a Argentina` : "Viajando a Miami"}</span>
-          </div>
-          {prep && <div className="mt-1 flex flex-wrap items-end gap-3">
-            <AdminForm endpoint={EP} compact idempotent={false} fixed={{ action: "transit_parcel", shipmentId: s.id, itemId: item.id }} fields={[
-              { name: "quantity", label: `Corregir cantidad de ${title(item.productId)}`, type: "int", required: true, defaultValue: String(t.quantity) },
-            ]} submit="Guardar cantidad" ok="Cantidad corregida." />
-            <AdminButton endpoint={EP} body={{ action: "transit_parcel", shipmentId: s.id, itemId: item.id, quantity: 0 }} label={`Quitar ${title(item.productId)}`}
-              confirmText={`¿Quitar ${t.quantity} unidades de este envío a Miami? Vuelven a quedar sin enviar en su compra.`} />
-          </div>}
+        {mine.map(({ t, item, purchase }) => <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5" data-testid="miami-renglon">
+          <span className="min-w-0 flex-1"><span className="block font-semibold leading-snug">{!prep && `${t.quantity} × `}{title(item.productId)}</span>
+            <Link href={`/admin/compras/${purchase.id}`} className="text-xs text-ink/70 underline">Compra #{purchase.number} · {purchase.supplier}{purchase.reference && ` · ${purchase.reference}`}</Link></span>
+          {prep ? <DispatchQuantity key={t.quantity} endpoint={EP} body={{ action: "transit_parcel", shipmentId: s.id, itemId: item.id }} title={title(item.productId)} quantity={t.quantity} />
+            : <span className="text-xs tabular-nums">{s.status === "recibido_origen" ? [[t.quantity - t.forwarded, "en Miami"], [t.forwarded, "ya despachadas a Argentina"]].filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ") : "Viajando a Miami"}</span>}
         </li>)}
         {!mine.length && <li className="py-2 text-ink/75">Sin unidades todavía.</li>}
       </ul>
@@ -97,61 +93,53 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
         <div><dt>Envío a Miami</dt><dd className="font-semibold">{legCostText(s.freightCurrency ?? (s.freightUsdMinor !== null ? "USD" : null), s.freightOriginalMinor ?? s.freightUsdMinor, s.freightMinor)}</dd></div>
         <div><dt>Impuestos del tramo</dt><dd className="font-semibold">{legCostText(s.customsCurrency, s.customsOriginalMinor, s.customsMinor)}</dd></div>
       </dl>
-      {split && split.units > 0 && <SplitTable split={split} />}
       <div className="border-t border-ink/10 pt-3"><ShipmentCostForm shipment={s} leg="miami" suggest={s.freightMinor === null && s.customsMinor === null ? suggestionFor(s.id) : undefined} /></div>
+      {split && split.units > 0 && <DispatchOption label="Ver cómo se reparte entre las unidades"><SplitTable split={split} titles={titles} /></DispatchOption>}
     </div>;
     const tracking = <div className="space-y-3 text-sm">
-      <p className="text-xs text-ink/75">{s.id}</p>
       <ul className="space-y-1">
         <li>Creado · {when(s.createdAt)}</li>
         {s.sentAt && <li>{MIAMI_LABEL.enviado_proveedor} · {when(s.sentAt)}</li>}
         {s.originReceivedAt && <li>{MIAMI_LABEL.recibido_origen} · {when(s.originReceivedAt)}</li>}
       </ul>
-
+      <DispatchTracking shipment={s} hidden={done(s.id) ? undefined : hiddenIds.has(s.id)} />
+      <p className="text-xs text-ink/70">Código interno {s.id}</p>
     </div>;
-    return <section key={s.id} id={s.id} className={card} data-testid="envio-miami">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-lg font-semibold">{s.label}</h3>
-        <span className="rounded-full bg-gold/30 px-3 py-1 text-sm font-semibold ring-1 ring-gold" data-testid="envio-estado">{MIAMI_LABEL[s.status] ?? s.status}</span>
-      </div>
-      <p className="mt-1 text-sm text-ink/75">{total} unidades{s.status === "recibido_origen" && <> · <b>{total - forwarded} esperando en Miami</b>{forwarded > 0 && ` · ${forwarded} ya despachadas a Argentina`}</>}</p>
-        <DispatchTracking shipment={s} hidden={done(s.id) ? undefined : hiddenIds.has(s.id)} />
-      {s.status === "recibido_origen" && total > forwarded && <p className="mt-2 text-sm">
-        <Link href="/admin/compras?vista=despachos#crear-despacho-compras" className="font-semibold underline">Armar un despacho a Argentina</Link> con lo que está en Miami (podés juntarlo con otros envíos y compras hechas en Miami).
-      </p>}
-      {next && total > 0 && <div className="mt-3 rounded-lg bg-emerald/10 p-3">
-        <AdminForm endpoint={EP} compact fixed={{ action: "status", shipmentId: s.id, status: next.status }} fields={[
-          { name: "occurredAt", label: next.date, type: "date", required: true },
-          { name: "publicNote", label: "Nota para el cliente (opcional)", optional: true },
-        ]} submit={next.label} ok="Envío actualizado." />
-      </div>}
-      <AdminTabs label={`Secciones de ${s.label}`} tabs={[
-        { id: "contenido", label: "Contenido", content, badge: String(total) },
-        { id: "costos", label: "Envío e impuestos", content: costs, badge: s.freightMinor === null ? "Pendiente" : undefined },
-        { id: "seguimiento", label: "Fechas", content: tracking },
-      ]} />
-    </section>;
+    const waiting = s.status === "recibido_origen" ? total - forwarded : 0;
+    const action = !total ? <p className="text-sm text-ink/75">Sumale productos desde «Ver detalle».</p>
+      : waiting > 0 ? <Link href="/admin/compras?vista=despachos&nuevo=1#crear-despacho-compras" className="inline-flex min-h-11 items-center rounded-lg bg-emerald px-5 text-sm font-semibold text-paper">Despachar a Argentina</Link>
+      : next ? <DispatchOption key={next.status} primary label={next.label}><AdminForm endpoint={EP} compact fixed={{ action: "status", shipmentId: s.id, status: next.status }} fields={[
+        { name: "occurredAt", label: next.date, type: "date", required: true },
+        { name: "publicNote", label: "Nota para el cliente (opcional)", optional: true },
+      ]} submit="Guardar" ok="Envío actualizado." /></DispatchOption> : undefined;
+    return <DispatchCard key={s.id} id={s.id} testId="envio-miami" title={s.label} status={MIAMI_LABEL[s.status] ?? s.status}
+      summary={<>{total} unidades{s.status === "recibido_origen" && <> · <b>{waiting} esperando en Miami</b></>}</>}
+      steps={STEPS} done={done(s.id) ? 4 : s.status === "recibido_origen" ? 2 : prep ? 0 : 1} costPending={total > 0 && (s.freightMinor === null || s.customsMinor === null)}
+      tracking={{ carrier: s.carrier, number: s.trackingNumber, live: s.status !== "recibido_origen" }} action={action} tabs={[
+        { id: "contenido", label: "Productos", content, badge: String(total) },
+        { id: "costos", label: "Costos", content: costs, badge: s.freightMinor === null || s.customsMinor === null ? "Pendiente" : undefined },
+        { id: "seguimiento", label: "Fechas y seguimiento", content: tracking },
+      ]} />;
   }
 
   return <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
     <p className="eyebrow text-emerald">Panel del dueño</p>
-    <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Compras e importaciones</h1>
-    <p className="mt-2 text-sm text-ink/75">Primer tramo cuando la compra pasa por Miami: el envío del proveedor a tu casilla en Miami. El envío se reparte por unidad y los impuestos según el valor de compra de cada renglón. Cuando llegan, las sumás a un despacho a Argentina.</p>
-    <section className={card} aria-label="Nuevo envío a Miami">
-      <h2 className="text-lg font-semibold">Armar un despacho a Miami</h2>
+    <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Despachos a Miami</h1>
+    <OpenOnHash />
+    <NewDispatch label="Nuevo despacho a Miami" open={Boolean(selectedPurchase)}>
       {purchases.length > 0 ? <DispatchLinesBuilder key={selectedPurchase ?? ""} purchases={purchases} initialPurchaseId={selectedPurchase} leg="miami" /> : <p className="text-sm text-ink/75">No hay compras con unidades sin enviar.</p>}
-    </section>
+    </NewDispatch>
     <section className="mt-6" aria-labelledby="miami-activos">
-      <h2 id="miami-activos" className="text-lg font-semibold">Envíos a Miami activos</h2>
-      {active.length ? active.map(legCard) : <p className="mt-2 text-sm text-ink/75">No hay envíos a Miami activos visibles.</p>}
+      <h2 id="miami-activos" className="text-lg font-semibold">En curso{active.length > 0 && ` (${active.length})`}</h2>
+      {active.length ? active.map(legCard) : <p className="mt-2 text-sm text-ink/75">No hay despachos a Miami en curso.</p>}
     </section>
     {hidden.length > 0 && <details className={card}>
-        <summary className="cursor-pointer font-semibold">Despachos ocultos ({hidden.length})</summary>
+        <summary className="cursor-pointer font-semibold">Ocultos ({hidden.length})</summary>
         <p className="mt-2 text-sm">Siguen activos y conservan el seguimiento de cada pedido.</p>
         {hidden.map(legCard)}
       </details>}
       {history.length > 0 && <details className={card}>
-      <summary className="cursor-pointer font-semibold">Envíos a Miami ya despachados a Argentina ({history.length})</summary>
+      <summary className="cursor-pointer font-semibold">Ya salieron a Argentina ({history.length})</summary>
       {history.map(legCard)}
     </details>}
   </div>;

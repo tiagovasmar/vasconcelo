@@ -1,5 +1,5 @@
 import { getDb } from "@/db/client";
-import { reviewCharge, confirmMatch, createCard, createCycle, importCharges, registerExpenseFromCharge, rejectSuggestion, setChargeFlags, undoMatch, updateCycleTotals, uploadCycleFile } from "@/features/contabilidad/tarjetas";
+import { deleteCardFile, reviewCharge, confirmMatch, createCard, createCycle, importCharges, registerExpenseFromCharge, rejectSuggestion, setChargeFlags, undoMatch, updateCycleTotals, uploadCycleFile } from "@/features/contabilidad/tarjetas";
 import { deleteCycle, previewCycleDeletion } from "@/features/contabilidad/borrar-ciclo";
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
@@ -33,13 +33,14 @@ export async function POST(req: Request) {
       }
       // Antes un error no previsto (por ejemplo del almacenamiento) se propagaba y el navegador recibía una página de error sin explicación.
       console.error("[tarjetas/subida] error inesperado", e, { cycleId, name: file.name, type: file.type, size: file.size });
-      return errorJson(500, "upload_failed", `Error interno al guardar el archivo${e instanceof Error && e.message ? ` (${e.message.slice(0, 140)})` : ""}. Reintentá: no se duplica.`);
+      return errorJson(500, "upload_failed", "El servidor no pudo registrar la captura en la conciliación. Revisá la conexión al almacenamiento y la base de datos. Reintentá sin duplicar.");
     }
   }
   return adminAction(req, "contabilidad-tarjetas", async ({ body, user }) => {
     const b = (body ?? {}) as Record<string, unknown>;
     const db = getDb();
     switch (b.action) {
+      case "delete_file": return deleteCardFile(db, b);
       case "card": return createCard(db, b);
       case "cycle": return createCycle(db, b, user.email);
       case "totals": return updateCycleTotals(db, b);

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { CartBasket } from "./cart-basket";
+const colors = ["#ff604f", "#479dff", "#fcdf6d"];
 
 const portraits = ["pikachu", "goku", "luffy"] as const;
 const subscribe = () => () => {};
@@ -21,64 +21,91 @@ function portraitForVisit() {
 
 export function CartPortrait({ count }: { count: number }) {
   const index = useSyncExternalStore(subscribe, portraitForVisit, () => 0);
-  const skin = index === 0 ? "#ffda23" : "#ffb67e";
-  const shirt = ["#ffd727", "#ff7824", "#ee352f"][index];
-  return <svg aria-hidden="true" viewBox="0 0 122 86" width="78" height="55" data-portrait={portraits[index]} stroke="#191926" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round">
-    <g transform="translate(49 16)" stroke="none" fill="none"><CartBasket count={count} /></g>
-    {index === 0 && <path fill="#ffce1b" d="M19 64 4 56l7-6L1 41l9-10 10 18-7 5 11 5Z"/>}
-    <path stroke={index===0?skin:index===1?"#ff7923":"#458ada"} strokeWidth="10" d="M29 60 18 72 10 69m22-9 9 5 2 12"/>
-    <path fill={index===0?skin:index===1?"#234b95":"#ce783b"} d="M6 63q12 1 11 8L9 78Q1 74 6 63m32 11q14-2 16 7H38Z"/>
-    <path fill={shirt} d="M22 35 42 40 39 61Q27 71 14 61Z"/>
-    {index!==0 && <path fill={index===1?"#153775":"#ffc03a"} d="m17 54 22 3v6l-23-3Z"/>}
-    <g transform={index===0?"translate(5 0) scale(.52)":"translate(6 0) scale(.48)"} strokeWidth="4">
+  const hand = index === 0 ? "#ffdb20" : "#ffbf88";
+  const visible = Math.min(6, count);
+  return (
+    <svg aria-hidden="true" viewBox="-4 -5 124 90" width="78" height="55" data-portrait={portraits[index]} data-boxes={visible} strokeLinecap="round" strokeLinejoin="round">
       {index === 0 ? <Pikachu /> : index === 1 ? <Goku /> : <Luffy />}
-    </g>
-    <path fill={skin} d="M31 46q-5 4 2 10l18-9q10 1 8-8-4-7-11 0Z"/>
-    {index!==0 && <path fill={index===1?"#285196":shirt} d="M26 46q3-4 10-1l5 9-9 4q-8-2-6-12Z"/>}
-  </svg>;
+      {Array.from({ length: visible }, (_, i) => {
+        const row = Math.floor(i / 3);
+        const offset = i % 3 - (Math.min(3, visible - row * 3) - 1) / 2;
+        return (
+          <g key={i} transform={`translate(${86 + offset * 14} ${41 - row * 14}) rotate(${offset * 10})`}>
+            <path d="M-7 1V-13H6V1Z" fill={colors[i % 3]} stroke="#171528" strokeWidth="1.6" />
+            <path d="M-1 -12V-7" stroke="#fffaf0" strokeWidth="3" />
+          </g>
+        );
+      })}
+      <path d="M63 43H113L105 62H68Z" fill="#ffbf42" stroke="#171528" strokeWidth="3"/>
+      <path d="M54 43H63L70 67H104" fill="none" stroke="#fffaf0" strokeWidth="3.3"/>
+      <circle cx="75" cy="74" r="4.7" fill="#fffaf0" stroke="#171528" strokeWidth="1.4"/>
+      <circle cx="75" cy="74" r="2" fill="#171528" stroke="none"/>
+      <circle cx="100" cy="74" r="4.7" fill="#fffaf0" stroke="#171528" strokeWidth="1.4"/>
+      <circle cx="100" cy="74" r="2" fill="#171528" stroke="none"/>
+      <path d="M81 47H95L91 51H85L87 55 92 52 87 59Z" fill="#171528" stroke="none"/>
+      <path d="M31 49 41 54 56 46" fill="none" stroke="#171528" strokeWidth="9"/>
+      <path d="M31 49 41 54 56 46" fill="none" stroke={hand} strokeWidth="6"/>
+      <circle cx="55" cy="46" r="4.6" fill={hand} stroke="#171528" strokeWidth="1.6"/>
+      {index === 1 && <path d="M48 47 51 52" stroke="#2e66cf" strokeWidth="4"/>}
+    </svg>
+  );
 }
 
 function Pikachu() {
-  return <>
-    <path fill="#ffda23" d="M29 37Q8 30 4 4q26 6 36 28 11-2 20 0Q72 9 96 4q-4 26-25 34 11 8 12 23 10 14-1 23-9 9-32 9T18 84Q7 75 17 61q1-15 12-24Z"/>
-    <path fill="#201b22" d="M4 4q3 14 9 19l9-11Q13 6 4 4ZM96 4q-3 14-9 19l-9-11Q87 6 96 4Z"/>
-    <path fill="#ed9f15" stroke="none" d="M15 74q10 16 35 15t35-15q-1 17-35 17T15 74Z"/>
-    {[0,1].map(i=><g key={i} transform={i ? "translate(100 0) scale(-1 1)" : ""} stroke="none">
-      <ellipse fill="#f53825" cx="24" cy="73" rx="8.7" ry="8"/>
-      <ellipse fill="#211620" cx="33" cy="56" rx="7" ry="7.7"/>
-      <circle fill="white" cx={i ? 35 : 31} cy="53" r="3.2"/>
-    </g>)}
-    <path d="m47 61 3 2 3-2Z" strokeWidth="2"/>
-    <path d="M41 68q4 1 9-3 5 4 9 3-2 15-9 15t-9-15Z" fill="#a32c3e" strokeWidth="2.8"/>
-    <path d="M44 74q6-4 12 0-6 15-12 0" fill="#ff8893" stroke="none"/>
-  </>;
+  return (
+    <>
+      <path d="M24 61 13 68 15 57 4 59 1 35 12 40 11 50 21 48 19 58 25 55Z" fill="#ffdb20" stroke="#171528" strokeWidth="2"/>
+      <path d="M29 58 18 68 11 62" fill="none" stroke="#171528" strokeWidth="10"/>
+      <path d="M29 58 18 68 11 62" fill="none" stroke="#ffdb20" strokeWidth="7"/>
+      <path d="M33 60 46 63 47 73" fill="none" stroke="#171528" strokeWidth="10"/>
+      <path d="M33 60 46 63 47 73" fill="none" stroke="#ffdb20" strokeWidth="7"/>
+      <path d="M25 40Q13 58 24 63Q36 69 42 58L42 41Z" fill="#ffdb20" stroke="#171528" strokeWidth="2"/>
+      <path d="M17 27Q9 23 4 6Q19 9 27 21L39 19Q46 5 57 3Q55 16 48 24Q53 29 54 39Q52 50 30 49Q7 48 13 32Z" fill="#ffdb20" stroke="#171528" strokeWidth="2"/>
+      <path d="M4 6 16 11 10 18Z M57 3 54 14 48 9Z" fill="#171528" stroke="#171528" strokeWidth="2"/>
+      <circle cx="20" cy="39" r="5" fill="#ff4330" stroke="none"/>
+      <circle cx="50" cy="39" r="3" fill="#ff4330" stroke="none"/>
+      <path d="M26 36q3-6 7-1M43 35q3-5 6 0" fill="none" stroke="#171528" strokeWidth="2.6"/>
+      <path d="M34 39Q39 41 44 38Q39 49 34 39" fill="#fd635a" stroke="#171528" strokeWidth="1.4"/>
+    </>
+  );
 }
 
 function Goku() {
-  return <>
-    <path fill="#f07c18" d="M15 97q33-30 70 0" />
-    <path fill="#fbb786" d="M20 48Q5 44 18 68l9 5q8 14 23 20 15-6 23-20l9-5Q95 44 80 48L66 26 33 28Z"/>
-    <path fill="#ffe1b4" stroke="none" d="M36 44q6 16 13 22l-3 7h7l-3 13 16-13 3-27Z"/>
-    <path fill="#eaf5ff" d="m24 62-15-7 9-4L2 38l17 1L7 15l23 14L27 4l17 17L53 2l6 18L82 5l-6 22 19-10-11 19 13 1-17 14 9 3-14 7-4-21-12 12 1-19Q45 42 39 59l-3-17-9 10Z"/>
-    <path fill="#8ba3c3" stroke="none" d="m11 42 12 1-8-19 17 15-6 8-4 7ZM33 17l11 11 8-16-3 17-9 10Zm28 10 15-15-9 19-5 11Zm13 8 14-10-9 14 10 1-12 9Z"/>
-    <path fill="white" strokeWidth="2.5" d="m27 58 18 7-12 1Zm46 0-18 7 12 1Z"/>
-    <path stroke="#384058" strokeWidth="4" d="m27 54 18 9m28-9-18 9"/>
-    <path strokeWidth="2.2" d="m49 68-1 4 3 1m-6 6 10-1M34 71l4-2m28 2-4-2"/>
-  </>;
+  return (
+    <>
+      <path d="M29 58 18 68 11 62" fill="none" stroke="#171528" strokeWidth="10"/>
+      <path d="M29 58 18 68 11 62" fill="none" stroke="#2e66cf" strokeWidth="7"/>
+      <path d="M33 60 46 63 47 73" fill="none" stroke="#171528" strokeWidth="10"/>
+      <path d="M33 60 46 63 47 73" fill="none" stroke="#2e66cf" strokeWidth="7"/>
+      <path d="M23 50 39 51 46 62 35 66 31 61 25 67 16 62Z" fill="#ff741b" stroke="#171528" strokeWidth="2"/>
+      <path d="M25 40Q13 58 24 63Q36 69 42 58L42 41Z" fill="#ff741b" stroke="#171528" strokeWidth="2"/>
+      <path d="M21 53 41 55" fill="none" stroke="#2e66cf" strokeWidth="4"/>
+      <path d="M16 27Q14 15 33 15Q54 13 53 32Q56 48 35 48Q19 48 16 37Q8 31 16 27Z" fill="#ffbf88" stroke="#171528" strokeWidth="2"/>
+      <path d="M16 38 5 36 12 31 2 24 14 24 6 10 23 18 22 3 33 14 43 1 44 14 59 8 53 20 63 18 54 28 56 35 45 25 39 29 39 23 28 29 30 24 19 34Z" fill="#f3f7ff" stroke="#171528" strokeWidth="2"/>
+      <path d="M9 26 20 29 15 18 28 23 26 11 34 19 41 8 39 19 53 13 46 21 56 21 52 25 45 22 41 26 41 20 32 26 33 21 18 31Z" fill="#a2b4d5" stroke="none"/>
+      <path d="M26 36q3-6 7-1M43 35q3-5 6 0" fill="none" stroke="#171528" strokeWidth="2.6"/>
+      <path d="M34 39Q39 41 44 38Q39 49 34 39" fill="#fd635a" stroke="#171528" strokeWidth="1.4"/>
+    </>
+  );
 }
 
 function Luffy() {
-  return <>
-    <path fill="#edba49" d="M16 42Q17 5 51 5t34 39Z"/>
-    <path fill="#ef3b31" d="m17 29 66 1 2 13-70-1Z"/>
-    <path fill="#211c25" d="M15 46 9 67l8-3-2 13 17 2 35 3 18-5-3-9 9 1-7-22Z"/>
-    <path fill="#ffbd89" d="M22 52Q5 52 17 69l7 2q7 22 26 23t27-23l7-2Q95 52 79 52L67 36H35Z"/>
-    <path fill="#211c25" d="M18 46q-2 12 6 16l4-13 5 5 6-13 10 12 4-12 10 10 2-9 11 18 7-16Z"/>
-    <path fill="#ffd971" d="M3 45q1-12 47-12t47 12q1 8-12 9-35-20-70 0Q1 53 3 45Z"/>
-    <path d="m23 22 4 2m5-10 2 4m40 3 3-2m-9-3 1-3" strokeWidth="2"/>
-    <g fill="white" strokeWidth="2.4"><circle cx="35" cy="60" r="8"/><circle cx="65" cy="60" r="8"/>
-      <path d="M29 71q20 5 42 0-20 32-42 0Z"/></g>
-    <circle cx="35" cy="60" r="1.7"/><circle cx="65" cy="60" r="1.7"/>
-    <path strokeWidth="1.7" d="m64 69 10-3m-7 1 1 3m2-4 1 3M36 77q14 4 28 0"/>
-  </>;
+  return (
+    <>
+      <path d="M29 58 18 68 11 62" fill="none" stroke="#171528" strokeWidth="10"/>
+      <path d="M29 58 18 68 11 62" fill="none" stroke="#ffbf88" strokeWidth="7"/>
+      <path d="M33 60 46 63 47 73" fill="none" stroke="#171528" strokeWidth="10"/>
+      <path d="M33 60 46 63 47 73" fill="none" stroke="#ffbf88" strokeWidth="7"/>
+      <path d="M23 50 39 51 46 62 35 66 31 61 25 67 16 62Z" fill="#2e66cf" stroke="#171528" strokeWidth="2"/>
+      <path d="M25 40Q13 58 24 63Q36 69 42 58L42 41Z" fill="#fa4138" stroke="#171528" strokeWidth="2"/>
+      <path d="M21 53 41 55" fill="none" stroke="#ffd647" strokeWidth="4"/>
+      <path d="M16 27Q14 15 33 15Q54 13 53 32Q56 48 35 48Q19 48 16 37Q8 31 16 27Z" fill="#ffbf88" stroke="#171528" strokeWidth="2"/>
+      <path d="M15 23 10 44 17 41 17 46 24 42 25 27 32 28 35 25 42 28 41 24 51 28 54 21Z" fill="#171528" stroke="#171528" strokeWidth="2"/>
+      <path d="M13 24Q12 5 31 5Q49 4 51 22Z" fill="#ffc04a" stroke="#171528" strokeWidth="2"/>
+      <path d="M13 16Q32 11 50 16L52 22H12Z" fill="#ed362c" stroke="#171528" strokeWidth="2"/>
+      <path d="M4 24Q9 17 35 17Q60 16 61 23Q61 26 51 25Q31 22 9 29Q4 30 4 24Z" fill="#ffda76" stroke="#171528" strokeWidth="2"/>
+      <path d="M26 36q3-6 7-1M43 35q3-5 6 0" fill="none" stroke="#171528" strokeWidth="2.6"/>
+      <path d="M34 39Q39 41 44 38Q39 49 34 39" fill="#fd635a" stroke="#171528" strokeWidth="1.4"/>
+    </>
+  );
 }

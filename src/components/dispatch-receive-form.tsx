@@ -56,9 +56,9 @@ export function DispatchReceiveForm({ shipmentId, rows }: { shipmentId: string; 
     } finally { setBusy(false); }
   }
 
-  return <details className="mt-3 rounded-lg border border-ink/15 p-3 text-sm" data-testid="recepcion-parcial">
-    <summary className="cursor-pointer font-semibold">Registrar recepción parcial por producto</summary>
-    <p className="mt-2 text-xs text-ink/75">Escribí lo que llegó ahora. Solo las unidades libres (reventa) recibidas en buen estado entran al stock disponible; las apartadas siguen vinculadas a su cliente y las dañadas o faltantes quedan registradas aparte.</p>
+  return <details className="text-sm open:w-full" data-testid="recepcion-parcial">
+    <summary className="min-h-11 cursor-pointer content-center font-semibold underline underline-offset-4">Llegó una parte, o hay faltantes o daños</summary>
+    <p className="mt-2 text-xs text-ink/75">Escribí solo lo que llegó ahora; lo demás queda pendiente. Lo apartado para un cliente sigue siendo suyo.</p>
     <div className="mt-2 overflow-x-auto">
       <table className="w-full min-w-[640px]">
         <thead><tr className="text-left text-xs text-ink/70"><th className="py-1">Compra · producto</th><th className="text-right">Pendiente</th><th className="text-right">Buen estado</th><th className="text-right">Dañadas</th><th className="text-right">Faltantes</th></tr></thead>

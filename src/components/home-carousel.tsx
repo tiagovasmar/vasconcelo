@@ -8,7 +8,7 @@ import { CollectionBanner } from "./collection-banner";
 /** Milisegundos entre banners cuando el avance automático está activo. */
 export const AUTOPLAY_MS = 6000;
 /** Duración de la transición horizontal entre banners. */
-const SLIDE_MS = 650;
+const SLIDE_MS = 480;
 
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 const reducedNow = () => typeof window !== "undefined" && window.matchMedia(reducedQuery).matches;
@@ -82,7 +82,7 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
   const start = useCallback((to: number, dir: 1 | -1, manual: boolean) => {
     if (n < 2) return;
     if (manual) setSaid(`Banner ${to + 1} de ${n}: ${banners[to]?.title ?? ""}`);
-    near(to);
+    setLoaded((l) => l.includes(to) ? l : [...l, to]);
     if (moveRef.current) { pending.current = { to, dir }; return; }
     if (reducedNow()) { setIndex(to); return; }
     const m = { to, dir };
@@ -91,7 +91,7 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
     window.clearTimeout(fallback.current);
     // por si el navegador no avisa el final de la transición (pestaña en segundo plano, interrupciones)
     fallback.current = window.setTimeout(finish, SLIDE_MS + 350);
-  }, [n, near, banners, finish]);
+  }, [n, banners, finish]);
   useEffect(() => { startRef.current = start; }, [start]);
 
   const next = useCallback((manual = true) => start((index + 1) % n, 1, manual), [start, index, n]);
@@ -102,9 +102,14 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
   // Un solo temporizador por banner: cualquier cambio de banner (manual o automático) lo reinicia y el cleanup lo limpia al desmontar.
   useEffect(() => {
     if (!running) return;
+    // Preparar solo el siguiente banner, sin competir con la carga inicial.
+    const warm = window.setTimeout(() => {
+      const to = (index + 1) % n;
+      setLoaded((l) => l.includes(to) ? l : [...l, to]);
+    }, AUTOPLAY_MS - 1300);
     const t = window.setTimeout(() => next(false), AUTOPLAY_MS);
-    return () => window.clearTimeout(t);
-  }, [running, index, next]);
+    return () => { window.clearTimeout(warm); window.clearTimeout(t); };
+  }, [running, index, next, n]);
 
   useEffect(() => () => window.clearTimeout(fallback.current), []);
 
@@ -164,15 +169,15 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
   const transform = `translate3d(calc(${x} + ${drag ?? 0}px), 0, 0)`;
   const animate = !instant && drag === null && !reduced;
 
-  const ctl = "btn-cut btn-cut-gold !min-h-10 !w-10 !p-0 sm:!min-h-11 sm:!w-11";
-  const near3 = () => { near(index); near(index + 1); near(index - 1); };
+  const ctl = "slide-control";
+  const near3 = () => near(index);
   return (
-    <div ref={region} tabIndex={-1} role="region" aria-roledescription="carrusel" aria-label="Colecciones destacadas" className="relative outline-none" onKeyDown={onKeyDown} onPointerEnter={(e) => { near3(); if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)} onFocusCapture={() => { near3(); setFocusIn(true); }} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false); }} onTouchStart={near3} data-testid="carrusel" data-autoplay={running ? "on" : "off"}>
+    <div ref={region} tabIndex={-1} role="region" aria-roledescription="carrusel" aria-label="Colecciones destacadas" className="relative outline-none" onKeyDown={onKeyDown} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)} onFocusCapture={() => { near3(); setFocusIn(true); }} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false); }} onTouchStart={near3} data-testid="carrusel" data-autoplay={running ? "on" : "off"}>
       <div className="touch-pan-y overflow-hidden" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={onClickCapture}>
         <div
           ref={track}
           onTransitionEnd={(e) => { if (e.target === track.current && e.propertyName === "transform") finish(); }}
-          className={`flex will-change-transform ${animate ? "transition-transform ease-in-out" : ""}`}
+          className={`flex ${animate ? "transition-transform ease-[cubic-bezier(.22,.7,.23,1)]" : ""}`}
           style={{ transform, transitionDuration: animate ? `${SLIDE_MS}ms` : undefined }}
           data-testid="carrusel-pista"
           data-moviendo={move ? "true" : "false"}
@@ -186,22 +191,22 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
       </div>
 
       {n > 1 && (
-        <div className="absolute inset-x-0 bottom-3 z-20 flex items-center justify-center gap-1.5 sm:bottom-6 sm:gap-3">
-          <button type="button" onClick={() => prev()} aria-label="Banner anterior" className={ctl} data-testid="carrusel-anterior"><span aria-hidden="true" className="rotate-180"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span></button>
+        <div className="slide-nav">
+          <button type="button" onPointerEnter={near3} onClick={() => prev()} aria-label="Banner anterior" className={ctl} data-testid="carrusel-anterior"><span aria-hidden="true" className="rotate-180"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span></button>
           <ul className="flex items-center" aria-label="Elegir banner">
             {banners.map((b, i) => (
               <li key={b.expansionId}>
                 <button type="button" onClick={() => goTo(i)} aria-label={`Ir al banner ${i + 1}: ${b.title}`} aria-current={i === index ? "true" : undefined} className="group flex min-h-10 min-w-6 items-center justify-center px-0.5 sm:min-h-11 sm:px-1" data-testid={`indicador-${b.expansionId}`}>
-                  <span className={`block h-1.5 skew-x-[-35deg] transition-all ${i === index ? "w-7 bg-gold" : "w-3.5 bg-paper/50 group-hover:bg-paper"}`} />
+                  <span className={`block h-1.5 rounded-full transition-all ${i === index ? "w-7 bg-gold" : "w-3.5 bg-paper/50 group-hover:bg-paper"}`} />
                 </button>
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => next()} aria-label="Banner siguiente" className={ctl} data-testid="carrusel-siguiente"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span></button>
+          <button type="button" onPointerEnter={near3} onClick={() => next()} aria-label="Banner siguiente" className={ctl} data-testid="carrusel-siguiente"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span></button>
         </div>
       )}
       {autoplay && n > 1 && (
-        <button type="button" onClick={() => setUserPaused(!paused)} aria-label={paused ? "Reanudar el avance automático de los banners" : "Pausar el avance automático de los banners"} className={`${ctl} absolute right-3 top-3 z-20 sm:bottom-6 sm:right-8 sm:top-auto`} data-testid="carrusel-pausa">
+        <button type="button" onClick={() => setUserPaused(!paused)} aria-label={paused ? "Reanudar el avance automático de los banners" : "Pausar el avance automático de los banners"} className={`${ctl} slide-pause`} data-testid="carrusel-pausa">
           {paused ? (
             <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
           ) : (

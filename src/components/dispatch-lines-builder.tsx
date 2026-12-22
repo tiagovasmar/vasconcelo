@@ -17,7 +17,7 @@ const input = "min-h-11 w-20 rounded-md border border-ink/40 bg-white px-2 text-
 
 /**
  * Selector de renglones para armar un despacho: cada compra se despliega y se elige cuántas unidades de cada renglón viajan.
- * Antes de guardar muestra el resumen por compra, producto y cantidad. El servidor vuelve a validar lo pendiente de cada renglón.
+ * Arriba del botón se ve el resumen de lo elegido; mientras se prepara, las cantidades se pueden corregir. El servidor vuelve a validar lo pendiente de cada renglón.
  */
 export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId, leg = "argentina" }: { purchases: DispatchablePurchase[]; shipmentId?: string; initialPurchaseId?: string; leg?: "argentina" | "miami" }) {
   const miami = leg === "miami";
@@ -27,7 +27,6 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
   const [open, setOpen] = useState<string[]>(initialPurchaseId ? [initialPurchaseId] : []);
   const [qty, setQty] = useState<Record<number, string>>({});
   const [search, setSearch] = useState("");
-  const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showIssues, setShowIssues] = useState(false);
@@ -47,7 +46,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
   });
   const total = chosen.reduce((n, c) => n + c.quantity, 0);
   const labelMissing = !shipmentId && label.trim().length < 2;
-  // Lo que impide revisar, dicho en palabras: antes el botón quedaba gris sin explicar por qué (p. ej. sin nombre del despacho o con una cantidad inválida en una compra plegada).
+  // Lo que impide guardar, dicho en palabras: antes el botón quedaba gris sin explicar por qué (p. ej. sin nombre del despacho o con una cantidad inválida en una compra plegada).
   const issues = [
     ...(chosen.length === 0 ? ["Elegí al menos una cantidad en algún producto."] : []),
     ...(labelMissing ? [`Escribí el nombre del ${noun} (al menos 2 letras).`] : []),
@@ -58,7 +57,22 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
   ];
   const matching = purchases.filter((p) => `#${p.number ?? ""} ${p.purchaseName ?? ""} ${p.supplier} ${p.reference ?? ""} ${p.id} ${p.wholesaleOrders.map((o) => `${o.id} ${o.name ?? ""}`).join(" ")} ${p.items.map((i) => i.title).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
 
-  function startReview() {
+  function set(itemId: number, value: string) {
+    key.current = newKey();
+    setQty((old) => ({ ...old, [itemId]: value }));
+  }
+  function selectAllPending(p: DispatchablePurchase) {
+    key.current = newKey();
+    setQty((old) => ({ ...old, ...Object.fromEntries(p.items.map((i) => [i.itemId, String(i.pending)])) }));
+    setOpen((old) => old.includes(p.id) ? old : [...old, p.id]);
+  }
+  function clear(p: DispatchablePurchase) {
+    key.current = newKey();
+    setQty((old) => ({ ...old, ...Object.fromEntries(p.items.map((i) => [i.itemId, ""])) }));
+  }
+
+  async function save() {
+    if (busy) return;
     if (issues.length) {
       setShowIssues(true);
       const bad = invalid[0] ? purchases.find((x) => x.items.includes(invalid[0])) : undefined;
@@ -67,27 +81,6 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
       return;
     }
     setShowIssues(false);
-    setReview(true);
-  }
-  function set(itemId: number, value: string) {
-    key.current = newKey();
-    setReview(false);
-    setQty((old) => ({ ...old, [itemId]: value }));
-  }
-  function selectAllPending(p: DispatchablePurchase) {
-    key.current = newKey();
-    setReview(false);
-    setQty((old) => ({ ...old, ...Object.fromEntries(p.items.map((i) => [i.itemId, String(i.pending)])) }));
-    setOpen((old) => old.includes(p.id) ? old : [...old, p.id]);
-  }
-  function clear(p: DispatchablePurchase) {
-    key.current = newKey();
-    setReview(false);
-    setQty((old) => ({ ...old, ...Object.fromEntries(p.items.map((i) => [i.itemId, ""])) }));
-  }
-
-  async function save() {
-    if (busy || !chosen.length || invalid.length) return;
     setBusy(true);
     setError("");
     const lines = chosen.map((c) => ({ itemId: c.item.itemId, quantity: c.quantity, expectedPending: c.item.pending }));
@@ -100,8 +93,7 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
       if (!res.ok) { setError(data?.error?.message ?? `No se pudo guardar el ${noun}.`); return; }
       setQty({});
       setLabel("");
-      setReview(false);
-      key.current = newKey();
+        key.current = newKey();
       router.refresh();
     } catch {
       setError("Se cortó la conexión. Podés reintentar: la misma operación no asigna unidades dos veces.");
@@ -112,17 +104,13 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
 
   const grouped = [...Map.groupBy(chosen, (c) => c.purchase.id).values()];
 
-  return <details className="mt-3 border-t border-ink/10 pt-3" open={Boolean(initialPurchaseId) || !shipmentId || undefined}>
-    <summary className="cursor-pointer text-sm font-semibold">{shipmentId ? "Sumar productos de compras" : `Nuevo ${noun}: elegí productos y cantidades`}</summary>
-    <div className="mt-2 space-y-3">
+  const body = <div className="space-y-3">
       {!shipmentId && <label className="block text-sm font-semibold">Nombre del {noun}
         <input ref={labelRef} aria-invalid={showIssues && labelMissing} aria-describedby={showIssues && labelMissing ? `${prefix}-label-error` : undefined}
           className={`block min-h-11 w-full rounded-md border bg-white px-3 font-normal ${showIssues && labelMissing ? "border-vermilion ring-2 ring-vermilion/30" : "border-ink/40"}`} required minLength={2} maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={miami ? "Ej.: Japón → Miami · caja 1" : "Ej.: Despacho 1 · Miami → Argentina"} />
         {showIssues && labelMissing && <span id={`${prefix}-label-error`} className="block text-xs font-normal text-vermilion">Falta el nombre del {noun}.</span>}
       </label>}
-      <p className="text-xs text-ink/75">{miami
-        ? "Desplegá cada compra y escribí cuántas unidades salen hacia Miami en este despacho. En Miami podés juntar varios envíos y compras hechas allá en un mismo despacho a Argentina."
-        : "Desplegá cada compra y escribí cuántas unidades viajan a Argentina en este despacho. Lo que ya llegó a Miami sale primero; lo que todavía viaja a Miami no se puede despachar hasta que llegue. Las unidades apartadas para clientes conservan su vínculo."}</p>
+      <p className="text-sm text-ink/75">Elegí una compra entera, o abrila para poner cantidades.</p>
       {purchases.length > 4 && <label className="block text-sm">Buscar por compra, producto, cliente o pedido
         <input className="block min-h-11 w-full rounded border border-ink/40 px-2" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>}
@@ -133,18 +121,19 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
           return <li key={p.id} className="p-3" data-testid={`compra-${p.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button type="button" aria-expanded={expanded} aria-controls={`${prefix}-${p.id}`} onClick={() => setOpen((old) => expanded ? old.filter((x) => x !== p.id) : [...old, p.id])}
-                className="min-h-11 text-left text-sm" aria-label={`${expanded ? "Ocultar" : "Ver productos de"} ${p.purchaseName ? p.purchaseName + " · " : ""}${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`}>
+                className="min-h-11 min-w-0 flex-1 text-left text-sm" aria-label={`${expanded ? "Ocultar" : "Ver productos de"} ${p.purchaseName ? p.purchaseName + " · " : ""}${p.supplier}${p.reference ? ` · ${p.reference}` : ""}`}>
                 <span aria-hidden>{expanded ? "▾" : "▸"} </span><b>{p.number ? `#${p.number} · ` : ""}{p.purchaseName && `${p.purchaseName} · `}{p.supplier}{p.reference && ` · ${p.reference}`}</b>
-                <span className="block text-xs text-ink/75">{dateLabel.format(p.date)} · {p.id} · {p.pending} u. {miami ? "sin enviar" : "para despachar"}{selected > 0 && ` · ${selected} elegidas`}</span>
+                <span className="block text-xs text-ink/75">{dateLabel.format(p.date)} · {p.pending ? `${p.pending} u. ${miami ? "sin enviar" : "para despachar"}` : p.items.some((i) => i.inTransitMiami) ? "Todavía viaja a Miami" : "Sin unidades para despachar"}{p.wholesaleOrders.length > 0 && ` · Para ${p.wholesaleOrders.map((o) => o.name ?? o.id).join(", ")}`}</span>
+                {selected > 0 && <b className="block text-xs text-emerald">{selected} elegidas</b>}
               </button>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => selectAllPending(p)} className="min-h-11 rounded-md border border-emerald px-3 text-sm font-semibold text-emerald hover:bg-emerald hover:text-paper">Seleccionar todo lo pendiente de esta compra</button>
+              <div className="flex shrink-0 gap-2">
+                {selected < p.pending && <button type="button" onClick={() => selectAllPending(p)} className="min-h-11 rounded-md border border-emerald px-3 text-sm font-semibold text-emerald hover:bg-emerald hover:text-paper">Elegir todo</button>}
                 {selected > 0 && <button type="button" onClick={() => clear(p)} className="min-h-11 px-2 text-sm underline">Limpiar</button>}
               </div>
             </div>
-            {p.wholesaleOrders.length > 0 ? (
+            {expanded && p.wholesaleOrders.length > 0 && (
               <div className="mt-2 rounded-md border-l-2 border-emerald bg-emerald/5 px-3 py-2 text-xs">
-                <p className="font-semibold text-emerald">Pedidos mayoristas · Total asignado en esta compra</p>
+                <p className="font-semibold text-emerald">Pedidos mayoristas de esta compra</p>
                 <ul className="divide-y divide-emerald/15">
                   {p.wholesaleOrders.map((order) => (
                     <li key={order.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1.5">
@@ -158,19 +147,17 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
                   ))}
                 </ul>
               </div>
-            ) : <p className="mt-1 text-xs text-ink/65">Sin pedidos mayoristas asignados</p>}
+            )}
             {expanded && <table id={`${prefix}-${p.id}`} className="mt-2 w-full text-sm">
-              <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 font-semibold">Producto</th><th className="py-1 px-2 text-right font-semibold">Comprado</th><th className="py-1 pl-3 font-semibold">Ya en despachos</th><th className="py-1 text-right font-semibold">Pendiente</th><th className="py-1 text-right font-semibold">En este {miami ? "envío" : "despacho"}</th></tr></thead>
+              <thead><tr className="text-left text-xs text-ink/70"><th className="py-1 font-semibold">Producto</th><th className="py-1 text-right font-semibold">Cuántas viajan</th></tr></thead>
               <tbody className="divide-y divide-ink/10">
                 {p.items.map((item) => {
                   const bad = invalid.includes(item);
                   return <tr key={item.itemId} className="align-middle">
-                    <td className="py-2 pr-2">{item.title}</td>
-                    <td className="py-2 text-right tabular-nums">{item.quantity}</td>
-                    <td className="py-2 pl-3 text-xs text-ink/75">{item.inDispatches.length ? item.inDispatches.map((d) => `${d.quantity} en ${d.label} (${d.miami ? MIAMI_STATUS[d.status] ?? d.status : STATUS[d.status] ?? d.status})`).join(" · ") : "—"}
-                      {!miami && Boolean(item.inMiami) && <b className="block text-emerald">{item.inMiami} esperando en Miami</b>}
-                      {!miami && Boolean(item.inTransitMiami) && <span className="block">{item.inTransitMiami} viajando a Miami (se despachan cuando lleguen)</span>}</td>
-                    <td className="py-2 text-right font-semibold tabular-nums">{item.pending}</td>
+                    <td className="py-2 pr-2">{item.title}
+                      <span className="block text-xs text-ink/70">{item.pending} disponibles de {item.quantity}{item.inDispatches.length > 0 && ` · ${item.inDispatches.map((d) => `${d.quantity} en ${d.label} (${d.miami ? MIAMI_STATUS[d.status] ?? d.status : STATUS[d.status] ?? d.status})`).join(" · ")}`}</span>
+                      {!miami && Boolean(item.inMiami) && <b className="block text-xs text-emerald">{item.inMiami} esperando en Miami</b>}
+                      {!miami && Boolean(item.inTransitMiami) && <span className="block text-xs">{item.inTransitMiami} viajando a Miami: se despachan cuando lleguen</span>}</td>
                     <td className="py-2 text-right">
                       <span className="inline-flex items-center gap-1">
                         <input aria-label={`${item.title} de ${p.id}: cantidad para este ${noun}`} inputMode="numeric" type="number" min={0} max={item.pending} disabled={!item.pending}
@@ -186,27 +173,25 @@ export function DispatchLinesBuilder({ purchases, shipmentId, initialPurchaseId,
           </li>;
         })}
       </ul>
-      <div className="rounded-lg bg-paper-2 p-3 text-sm" aria-live="polite">
-        {chosen.length === 0 ? <p className="text-ink/75">Todavía no elegiste unidades.</p> : <>
-          <p className="font-semibold">Resumen antes de guardar · {total} unidades de {grouped.length} {grouped.length === 1 ? "compra" : "compras"}</p>
+      <div className={chosen.length ? "rounded-lg bg-paper-2 p-3 text-sm" : ""} aria-live="polite">
+        {chosen.length > 0 && <>
+          <p className="font-semibold">{total} unidades de {grouped.length} {grouped.length === 1 ? "compra" : "compras"}</p>
           <ul className="mt-1 space-y-1" data-testid="resumen-despacho">
-            {grouped.map((rows) => <li key={rows[0].purchase.id}><b>{rows[0].purchase.number ? `#${rows[0].purchase.number} · ` : ""}{rows[0].purchase.purchaseName ?? rows[0].purchase.reference ?? rows[0].purchase.supplier}</b> <span className="text-xs text-ink/70">{rows[0].purchase.id}</span>
+            {grouped.map((rows) => <li key={rows[0].purchase.id}><b>{rows[0].purchase.number ? `#${rows[0].purchase.number} · ` : ""}{rows[0].purchase.purchaseName ?? rows[0].purchase.reference ?? rows[0].purchase.supplier}</b>
               <ul className="ml-4 list-disc">{rows.map((r) => <li key={r.item.itemId}>{r.quantity} × {r.item.title}{r.quantity < r.item.pending ? ` (quedan ${r.item.pending - r.quantity} pendientes)` : ""}</li>)}</ul>
             </li>)}
           </ul>
         </>}
       </div>
       {showIssues && issues.length > 0 && <div role="alert" className="rounded-lg border border-vermilion/40 bg-vermilion/5 p-3 text-sm" data-testid="despacho-faltantes">
-        <p className="font-semibold text-vermilion">Antes de revisar, completá:</p>
+        <p className="font-semibold text-vermilion">Antes de guardar, completá:</p>
         <ul className="ml-4 list-disc">{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
       </div>}
       {error && <p role="alert" className="text-sm text-vermilion">{error}</p>}
-      {!review
-        ? <button type="button" onClick={startReview} className="min-h-11 rounded-lg bg-ink px-4 text-sm font-semibold text-paper">Revisar {noun} ({total} u.)</button>
-        : <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={busy} onClick={save} className="min-h-11 rounded-lg bg-emerald px-4 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : shipmentId ? `Confirmar y sumar ${total} u.` : `Confirmar y crear ${noun} (${total} u.)`}</button>
-          <button type="button" disabled={busy} onClick={() => setReview(false)} className="min-h-11 px-2 text-sm underline">Volver a editar</button>
-        </div>}
-    </div>
-  </details>;
+      <button type="button" disabled={busy} onClick={save} className="min-h-11 rounded-lg bg-emerald px-5 text-sm font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : `${shipmentId ? `Sumar al ${noun}` : `Crear ${noun}`}${total ? ` (${total} u.)` : ""}`}</button>
+    </div>;
+  return shipmentId ? <details className="mt-3 border-t border-ink/10 pt-3">
+    <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold underline underline-offset-4">Sumar productos de compras</summary>
+    <div className="mt-2">{body}</div>
+  </details> : body;
 }

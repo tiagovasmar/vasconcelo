@@ -79,7 +79,9 @@ export function MetaPixel() {
   const askAds = ads && (preferences || choice === null);
   const askStats = measure && (preferences || stats === null);
   return <>
-    <button type="button" onClick={() => setPreferences(true)} className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-2 z-40 rounded-full border border-ink/30 bg-white px-3 py-2 text-xs text-ink shadow-sm lg:bottom-2" aria-label="Preferencias de cookies y métricas">Cookies</button>
+    <div className="cookie-access bg-ink px-4 text-center text-paper">
+      <button type="button" onClick={() => setPreferences(true)} className="min-h-11 px-3 text-sm underline underline-offset-4 hover:text-gold" aria-label="Preferencias de cookies y métricas">Preferencias de cookies y métricas</button>
+    </div>
     {(askAds || askStats) && <section aria-label="Preferencias de privacidad" className="fixed inset-x-3 bottom-4 z-[80] mx-auto max-w-xl rounded-xl border border-ink/20 bg-white p-4 text-ink shadow-xl" data-testid="meta-consent">
       <h2 className="font-bold">Preferencias de privacidad</h2>
       {askStats && <p className="text-sm">¿Nos permitís medir qué productos mirás y agregás al carrito? Usamos un identificador aleatorio que cambia cada día.</p>}

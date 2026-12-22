@@ -1,3 +1,6 @@
+import { applyInquiryAction } from "@/features/consultas/service";
+import { createInquiry, hashToken } from "@/features/inquiries/service";
+import { openTracking } from "@/features/pedidos/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import { adminSearch, exactRef } from "@/features/admin/buscar";
 import { operationalAlerts, PENDING_RULES } from "@/features/admin/pendientes";
@@ -180,4 +183,23 @@ describe("Saldo por cliente", () => {
     await registerSalePayment(db, { saleId: a1.id, idempotencyKey: key(), kind: "saldo", method: "efectivo", amountMinor: 9_000_000, paidAt: at("2026-12-05") }, email);
     expect((await customerDebt(db, ana.customerId)).rows.map((x) => x.ref)).toEqual([a2.id]);
   });
+});
+
+it("una consulta web sin pago no es una venta ni una deuda y puede quitarse", async () => {
+  const { inquiry } = await createInquiry(db, { items: [{ productId: "storm-sobre", quantity: 1 }], delivery: { method: "retiro" }, payment: "transferencia", contactName: "Prueba Web", contactPhone: "+54 9 11 5555-0000", idempotencyKey: key() }, { sessionTokenHash: hashToken("test") });
+  await openTracking(db, inquiry.reference);
+  const result = await salesListing(db, {});
+  expect(result.webInquiries.map(r => r.ref)).toEqual([inquiry.reference]);
+  expect(result.totals).toMatchObject({ count: 0, ars: 0, toCollectArsEquivalent: 0 });
+  await applyInquiryAction(db, inquiry.reference, { action: "set_status", status: "no_concretada", reason: "Sin compra" }, actor);
+  expect((await salesListing(db, {})).webInquiries).toHaveLength(0);
+});
+
+it("descuenta señas de las agendadas y concilia el total con el detalle de todos los meses", async () => {
+  const { sale } = await registerSale(db, { items: [{ productId: "storm-sobre", quantity: 1, unitPriceMinor: 10_000_000 }], paymentMethod: "pendiente", scheduledFor: "2026-11-16", idempotencyKey: key() }, actor);
+  await registerSalePayment(db, { saleId: sale.id, idempotencyKey: key(), kind: "sena", method: "transferencia", amountMinor: 1_000_000, paidAt: at("2026-11-16") }, email);
+  await usdSale("2026-12-04");
+  const r = await salesListing(db, { from: "2026-12-01" });
+  expect(r.toCollect.find(x => x.ref === sale.id)?.outstanding).toBe(9_000_000);
+  expect(r.totals.toCollectArsEquivalent).toBe(27_900_000);
 });

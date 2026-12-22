@@ -26,8 +26,7 @@ export async function Footer() {
           <p className="display text-4xl italic">{store.name}</p>
           <p className="mono-label mt-2 text-gold">{store.descriptor}</p>
           <p className="mt-5 max-w-xs text-sm leading-relaxed text-paper/70">
-            Productos Pokémon TCG sellados en Argentina. Armás el carrito y coordinamos por WhatsApp: disponibilidad,
-            importe final, pago y entrega se confirman en el chat.
+            Productos sellados y cartas de colección en Argentina. Elegí cómo recibir tu pedido y cómo pagar desde el carrito.
           </p>
         </div>
         {cols.map((col) => (
@@ -54,7 +53,7 @@ export async function Footer() {
       <div className="border-t border-paper/15">
         <p className="mx-auto max-w-[1440px] px-4 py-5 text-xs text-paper/70 sm:px-8">
           Pokémon y sus personajes son marcas de sus respectivos titulares; este sitio no es oficial.
-          <span className="block pt-1 text-paper/65">Sitio en preparación · precios y disponibilidad a confirmar · los pedidos se confirman por WhatsApp.</span>
+          <span className="block pt-1 text-paper/65">Por transferencia, finalizás la compra en la web. En efectivo, coordinamos por WhatsApp.</span>
         </p>
       </div>
     </footer>

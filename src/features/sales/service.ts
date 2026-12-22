@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey } from "@/db/lock";
-import { importAllocations, inquiries, inquiryLines, inquirySales, productOverrides, saleLines, sales, stockMovements } from "@/db/schema";
+import { salePayments, importAllocations, inquiries, inquiryLines, inquirySales, productOverrides, saleLines, sales, stockMovements } from "@/db/schema";
 import { discountKindOf } from "@/features/promos/combo";
 import { assertConvertible, attachSale, closeLinkOnVoid, lockInquiry } from "@/features/consultas/links";
 import { SaleError } from "./errors";
@@ -80,6 +80,7 @@ export type PreviewLine = {
 export type SalePreview = { lines: PreviewLine[]; totalMinor: number; totalUsdMinor: number | null; ok: boolean };
 
 export type SaleView = {
+  revision?: string;
   customerId?: string | null;
   id: string; status: string; paymentMethod: string; paymentLabel: string; note: string | null; totalMinor: number; createdAt: number; createdByEmail: string;
   soldOn: string | null; receivedMinor: number | null; installments: number | null;
@@ -193,6 +194,7 @@ async function originsOf(db: Db, saleIds: string[]): Promise<Array<{ saleId: str
 
 function toView(s: typeof sales.$inferSelect, lines: Array<typeof saleLines.$inferSelect>): SaleView {
   return {
+    revision: s.status === "agendada" ? reservationVersion(s, lines) : undefined,
     id: s.id, status: s.status, paymentMethod: s.paymentMethod, paymentLabel: paymentLabelOf(s.paymentMethod), note: s.note, totalMinor: s.totalMinor, createdAt: s.createdAt, createdByEmail: s.createdByEmail,
     soldOn: s.soldOn, receivedMinor: s.receivedMinor, installments: s.installments,
     totalUsdMinor: s.totalUsdMinor, receivedUsdMinor: s.receivedUsdMinor, fxRate10k: s.fxRate10k,
@@ -480,6 +482,72 @@ export async function listSales(db: Db, limit = 50, period?: AccountingPeriod, s
 export type MovementView = typeof stockMovements.$inferSelect;
 /** El marcador interno de idempotencia `[op:…]` no se muestra. */
 export const cleanReason = (r: string) => r.replace(/\s*\[op:[A-Za-z0-9_-]+\]$/, "");
+function reservationVersion(s: typeof sales.$inferSelect, lines: Array<typeof saleLines.$inferSelect>) {
+  return sha(JSON.stringify([s.id, s.scheduledFor, s.customerContact, s.note, lines.map(l => [l.id,l.quantity,l.unitPriceMinor,l.unitPriceUsdMinor,l.discountMinor,l.discountUsdMinor])]));
+}
+
+/** Solo reservas. Comparte el bloqueo de confirmar/anular y mueve únicamente la diferencia. */
+export async function editReservation(db: Db, id: string, body: unknown, actor: Actor) {
+  const parsed = SaleInputSchema.pick({ items:true, scheduledFor:true, customerContact:true, note:true })
+    .extend({ revision:z.string().length(64) }).strict().safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", parsed.error.issues[0].message);
+  const v = parsed.data;
+  return db.transaction(async tx => {
+    await lockKey(tx, "sale-void:" + id);
+    const [sale] = await tx.select().from(sales).where(eq(sales.id,id));
+    if (!sale || sale.status !== "agendada" || sale.paymentMethod !== "pendiente") throw new SaleError(409,"order_rule","Solo podés editar una reserva pendiente.");
+    const prior = await tx.select().from(saleLines).where(eq(saleLines.saleId,id)).orderBy(saleLines.id);
+    if (reservationVersion(sale,prior) !== v.revision) throw new SaleError(409,"order_rule","La reserva cambió. Actualizá antes de volver a editar.");
+    if ((await tx.select({id:salePayments.id}).from(salePayments).where(eq(salePayments.saleId,id)).limit(1)).length ||
+        (await tx.select().from(inquirySales).where(and(eq(inquirySales.saleId,id),eq(inquirySales.active,true))).limit(1)).length)
+      throw new SaleError(409,"order_rule","Esta reserva tiene cobros o un pedido vinculado. Revisá el registro original.");
+    const rate = sale.totalUsdMinor == null ? undefined : sale.fxRate10k ?? undefined;
+    if (sale.totalUsdMinor != null && !rate) throw new SaleError(409,"order_rule","Falta la cotización original.");
+    if (!v.scheduledFor && !sale.stockFromImport) throw new SaleError(400,"invalid_input","Elegí la fecha de entrega.");
+    const input = parse({items:v.items, scheduledFor:v.scheduledFor ?? new Date().toISOString().slice(0,10), paymentMethod:"pendiente", usdRate10k:rate, idempotencyKey:"reserva-edicion-interna"});
+    const {items,totalMinor,totalUsdMinor} = saleAmountsInPesos(input.items,rate);
+    const old = new Map(prior.map(l=>[l.productId,l]));
+    if (old.size !== prior.length) throw new SaleError(409,"order_rule","La reserva tiene varias partidas del mismo producto. Revisá sus asignaciones.");
+    const next = new Map(items.map(l=>[l.productId,l]));
+    const ids = [...new Set([...old.keys(),...next.keys()])].sort((a,b)=>a.localeCompare(b));
+    const now = Date.now();
+    if (!sale.stockFromImport) for (const key of ids) await lockKey(tx,"override:"+key);
+    await tx.execute(sql`select set_config('vas.reserva', ${id}, true)`);
+    const products = sale.stockFromImport ? null : await productsOf(tx,ids);
+    for (const key of ids) {
+      const before = old.get(key), after = next.get(key);
+      const delta = (before?.quantity ?? 0) - (after?.quantity ?? 0);
+      if (sale.stockFromImport && delta !== 0) throw new SaleError(409,"order_rule","Las cantidades en camino se gestionan desde la compra vinculada.");
+      const p = products?.get(key);
+      if (p && delta) {
+        const [row] = await tx.select().from(productOverrides).where(eq(productOverrides.productId,key));
+        const stock = row ? row.stockQuantity : defaultStock(p);
+        if (stock == null || stock+delta < 0 || (isSingleProductId(key) && stock+delta > 1))
+          throw new SaleError(409,"insufficient_stock","Revisá el stock de "+p.title+". Disponible: "+(stock ?? "pendiente")+".");
+        const reason = "Edición de reserva " + id;
+        const w = await writeStock(tx,p,row,stock+delta,actor,actor.email+" ("+reason+")",now);
+        await tx.insert(stockMovements).values({productId:key,sku:p.sku,title:row?.title ?? p.title,kind:delta>0?"anulacion":"venta",delta,stockBefore:stock,stockAfter:stock+delta,reason,saleId:id,userId:actor.id,userEmail:actor.email,createdAt:w.version});
+      }
+      if (!after && before) await tx.delete(saleLines).where(eq(saleLines.id,before.id));
+      if (after) {
+        const fields = {...after, discountKind:after.discountMinor ? "manual" : null};
+        if (before) await tx.update(saleLines).set(fields).where(eq(saleLines.id,before.id));
+        else if (p) await tx.insert(saleLines).values({...fields,saleId:id,sku:p.sku,title:p.title,language:p.language,packSize:p.packSize ?? null,baseCurrency:rate?"USD":"ARS"});
+      }
+    }
+    await tx.update(sales).set({totalMinor,totalUsdMinor, scheduledFor:v.scheduledFor ?? null, note:v.note ?? null,customerContact:v.customerContact || null}).where(eq(sales.id,id));
+    return { id, totalMinor, totalUsdMinor };
+  });
+}
+
+export async function soldUnits(db: Db, period: AccountingPeriod) {
+  const units = sql<number>`sum(${saleLines.quantity})`.mapWith(Number);
+  return db.select({productId:saleLines.productId, sku:sql<string>`max(${saleLines.sku})`, title:sql<string>`max(${saleLines.title})`, units,
+    selected:sql<number>`sum(case when ${accountingDateFilter(saleAccountingDay,period) ?? sql`true`} then ${saleLines.quantity} else 0 end)`.mapWith(Number)})
+    .from(saleLines).innerJoin(sales,eq(sales.id,saleLines.saleId))
+    .where(eq(sales.status,"registrada")).groupBy(saleLines.productId).orderBy(desc(units),saleLines.productId);
+}
+
 export async function listMovements(db: Db, opts: { productId?: string; kind?: string; limit?: number } = {}): Promise<MovementView[]> {
   const conds = [opts.productId ? eq(stockMovements.productId, opts.productId) : undefined, opts.kind ? eq(stockMovements.kind, opts.kind) : undefined].filter((c): c is NonNullable<typeof c> => Boolean(c));
   const q = db.select().from(stockMovements);

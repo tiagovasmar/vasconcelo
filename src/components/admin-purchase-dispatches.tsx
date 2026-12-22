@@ -5,11 +5,13 @@ import { weightRates } from "@/features/importaciones/weight-rates";
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
-import { AdminTabs } from "@/components/admin-tabs";
+import { DispatchCard, DispatchOption, dispatchBox as card, NewDispatch } from "@/components/dispatch-card";
+import { OpenOnHash } from "@/components/open-on-hash";
 import { legCostText, ShipmentCostForm } from "@/components/shipment-cost-form";
+import { DispatchQuantity } from "@/components/dispatch-quantity";
 import { DispatchReceiveForm } from "@/components/dispatch-receive-form";
 import { WholesaleDispatchForm } from "@/components/wholesale-dispatch-form";
-import { catalog } from "@/content/catalog";
+import { productTitles } from "@/features/importaciones/internal-articles";
 import { dispatchablePurchases } from "@/features/importaciones/dispatch-lines";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
@@ -20,19 +22,18 @@ import { listShipments, shippableLines, shipmentPurchaseContents } from "@/featu
 import { shipmentSplits, summarizeSplit, type ShipmentSplit } from "@/features/importaciones/order-assignments";
 import { SHIPMENT_LABEL, SHIPMENT_STATUSES, shipmentRank, type ShipmentStatus } from "@/features/pedidos/etapas";
 
-const card = "mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5";
 const dateOf = (s: Awaited<ReturnType<typeof listShipments>>[number], st: ShipmentStatus) => ({ preparando: s.createdAt, enviado_proveedor: s.sentAt, recibido_origen: s.originReceivedAt, en_transito: s.transitAt, recibido_argentina: s.arrivedAt })[st];
 const dateInput = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
+const STEPS = ["Preparado", "En viaje", "Llegó", "Recibido"];
 const DESTINATION: Record<string, string> = { reventa: "Stock libre", encargo: "Encargo de cliente", vendido: "Apartada o vendida a cliente", personal: "Uso personal" };
 
 /** Envíos internacionales agrupados: llevan artículos de varios encargos o pedidos mayoristas. Avanzarlos refleja el viaje SOLO en los artículos (y cantidades) que viajaron en cada uno. */
-export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDispatches }: { selectedPurchase?: string; showCustomerDispatches: boolean }) {
+export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDispatches, creating = false }: { selectedPurchase?: string; showCustomerDispatches: boolean; creating?: boolean }) {
   const db = getDb();
-  const [shipments, lines, purchases, records, contents, splits] = await Promise.all([
-    listShipments(db).then((all) => all.filter((x) => x.leg !== "miami")), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db),
+  const [shipments, lines, purchases, records, contents, splits, titles] = await Promise.all([
+    listShipments(db).then((all) => all.filter((x) => x.leg !== "miami")), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db), productTitles(db),
   ]);
   const weights = await weightRates(db, shipments.map((s) => s.id));
-  const productById = new Map(catalog.products.map((product) => [product.id, product]));
   const costsByItem = new Map(records.flatMap((purchase) => {
     const base = purchase.items.map((item) => itemBaseCostMinor(purchase, item.unitPriceOriginalMinor, item.quantity));
     const expenses = purchase.expenses.map((expense) => expenseShares(purchase.items, base, expense));
@@ -47,7 +48,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
   const historyIds = new Set(history.map((s) => s.id));
   const current = shipments.filter((s) => !historyIds.has(s.id));
   const hiddenIds = await hiddenDispatches(db, current.map((s) => s.id));
-  const active = current.filter((s) => !hiddenIds.has(s.id));
+  // Primero lo que pide una acción: llegó y falta revisar, después lo que viaja y al final lo que se está preparando.
+  const active = current.filter((s) => !hiddenIds.has(s.id)).sort((a, b) => shipmentRank(b.status) - shipmentRank(a.status));
   const hidden = current.filter((s) => hiddenIds.has(s.id));
 
   function shipmentCard(s: (typeof shipments)[number]) {
@@ -75,71 +77,53 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
     const intermediateOptions = (["enviado_proveedor", "recibido_origen"] as const)
       .filter((x) => shipmentRank(x) > shipmentRank(s.status)).map((x) => ({ value: x, label: SHIPMENT_LABEL[x] }));
     const arrived = s.status === "recibido_argentina";
-    const nextStatus = s.status === "en_transito" ? "recibido_argentina" : "en_transito";
-    const leaving = nextStatus === "en_transito";
+    const travelling = s.status === "en_transito";
+    const toReview = pendingReception(s.id);
+    const units = s.importedUnits + s.items.reduce((qty, item) => qty + item.quantity, 0);
+    const received = historyIds.has(s.id);
+    const moveForm = (status: "en_transito" | "recibido_argentina") => <AdminForm key={status} endpoint={EP} compact fixed={{ action: "status", shipmentId: s.id, status }}
+      fields={[
+        { name: "occurredAt", label: status === "en_transito" ? "Fecha de salida" : "Fecha de llegada", type: "date", required: true },
+        { name: "publicNote", label: "Nota para el cliente (opcional)", optional: true },
+      ]}
+      submit="Guardar" ok="Despacho actualizado." testId="form-envio-estado" />;
+    const receive = toReview && <>
+      <AdminButton primary endpoint={EP} body={{ action: "receive_group", shipmentId: s.id }} label="Llegó todo bien" ok="Recepción guardada."
+        confirmText="¿Llegaron en buen estado todas las unidades pendientes de este despacho? Si hubo faltantes o daños, usá «Llegó una parte, o hay faltantes o daños»." />
+      <DispatchReceiveForm shipmentId={s.id} rows={rows.map((row) => {
+        const purchase = s.purchases.find((p) => p.purchaseId === row.purchaseId);
+        return { parcelId: row.parcelId, revision: row.revision, purchaseId: row.purchaseId, purchaseLabel: `${purchase?.reference ?? row.purchaseId} · ${row.purchaseId}`, title: titles.get(row.productId) ?? row.productId,
+          destination: DESTINATION[row.destination] ?? row.destination, quantity: row.quantity, accepted: row.accepted, damaged: row.damaged, missing: row.missing };
+      })} />
+    </>;
+    // Un solo próximo paso según la etapa. Recibir sin haber cargado la salida sigue siendo posible desde «Fechas y seguimiento».
+    const action = !hasItems ? <p className="text-sm text-ink/75">Sumale productos desde «Ver detalle».</p>
+      : arrived ? receive || undefined
+      : travelling ? (toReview ? <>{receive}<DispatchOption label="Llegó, lo reviso después">{moveForm("recibido_argentina")}</DispatchOption></> : <DispatchOption primary label="Registrar llegada a Argentina">{moveForm("recibido_argentina")}</DispatchOption>)
+      : <DispatchOption key={s.status} primary label="Registrar salida a Argentina">{moveForm("en_transito")}</DispatchOption>;
     return (
-      <section key={s.id} id={s.id} className={card} data-testid="envio">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-lg font-semibold">{s.label}</h3>
-          <span className="rounded-full bg-gold/30 px-3 py-1 text-sm font-semibold ring-1 ring-gold" data-testid="envio-estado">{SHIPMENT_LABEL[s.status as ShipmentStatus]}</span>
-        </div>
-
-        <p className="mt-1 text-sm text-ink/75">
-          {s.purchases.length > 0 && <>{s.purchases.length} {s.purchases.length === 1 ? "compra" : "compras"} · </>}
-          {s.importedUnits + s.items.reduce((qty, item) => qty + item.quantity, 0)} unidades</p>
-        <DispatchTracking weight={weight} shipment={s} hidden={historyIds.has(s.id) ? undefined : hiddenIds.has(s.id)} />
-        {pendingReception(s.id) && <div className="mt-4 rounded-lg bg-emerald/10 p-3">
-          <AdminButton endpoint={EP} body={{ action: "receive_group", shipmentId: s.id }}
-            label="Recibir despacho completo"
-            ok="Recepción guardada."
-            confirmText="¿Llegaron en buen estado todas las unidades pendientes de este despacho? Si hubo faltantes o daños, usá la recepción parcial por producto." />
-        </div>}
-        {rows.length > 0 && <DispatchReceiveForm shipmentId={s.id} rows={rows.map((row) => {
-          const purchase = s.purchases.find((p) => p.purchaseId === row.purchaseId);
-          return { parcelId: row.parcelId, revision: row.revision, purchaseId: row.purchaseId, purchaseLabel: `${purchase?.reference ?? row.purchaseId} · ${row.purchaseId}`, title: productById.get(row.productId)?.title ?? row.productId,
-            destination: DESTINATION[row.destination] ?? row.destination, quantity: row.quantity, accepted: row.accepted, damaged: row.damaged, missing: row.missing };
-        })} />}
-
-        {!arrived && hasItems && <details key={nextStatus} className="mt-4 rounded-lg bg-emerald/10 p-3">
-          <summary className="cursor-pointer font-semibold">{leaving ? "Registrar salida a Argentina" : "Registrar llegada a Argentina"}</summary>
-          <div className="mt-3">
-            <AdminForm endpoint={EP} compact fixed={{ action: "status", shipmentId: s.id, status: nextStatus }}
-              fields={[
-                { name: "occurredAt", label: leaving ? "Fecha de salida" : "Fecha de llegada", type: "date", required: true },
-                { name: "publicNote", label: "Nota para el cliente (opcional)", optional: true },
-              ]}
-              submit="Guardar fecha" ok="Envío actualizado." testId="form-envio-estado" />
-          </div>
-        </details>}
-        <AdminTabs label={`Secciones de ${s.label}`} tabs={[
-          { id: "contenido", label: "Compras y productos", badge: String(s.importedUnits + s.items.reduce((q, i) => q + i.quantity, 0)), content: <div>
-          <ul className="mt-3 divide-y divide-ink/10 text-sm" aria-label="Artículos del envío">
+      <DispatchCard key={s.id} id={s.id} testId="envio" title={s.label} status={received ? "Recibido" : arrived && toReview ? "Llegó · falta revisar" : SHIPMENT_LABEL[s.status as ShipmentStatus] ?? s.status}
+        summary={<>{units} unidades{s.purchases.length > 0 && <> · {s.purchases.length} {s.purchases.length === 1 ? "compra" : "compras"}</>}{weight && <> · {weight.grams / 1000} kg, todo incluido</>}</>}
+        steps={STEPS} done={received ? 4 : arrived ? 2 : travelling ? 1 : 0} costPending={hasItems && (s.freightMinor === null || s.customsMinor === null)}
+        tracking={{ carrier: s.carrier, number: s.trackingNumber, live: !arrived }} action={action} tabs={[
+          { id: "contenido", label: "Productos", badge: String(units), content: <div>
+          <ul className="divide-y divide-ink/10 text-sm" aria-label="Artículos del envío">
             {s.items.map((it) => (
               <li key={it.lineId} className="flex flex-wrap items-center justify-between gap-2 py-1.5" data-testid="envio-item">
                 <span>{it.quantity} × {it.title} <Link href={`/admin/pedidos/${it.inquiryId}`} className="font-mono text-xs underline">{it.inquiryId}</Link></span>
                 {prep && <AdminButton endpoint={EP} body={{ action: "remove_item", shipmentId: s.id, lineId: it.lineId }} label="Quitar" ok="Quitado." />}
               </li>
             ))}
-            {s.purchases.map((p) => <li key={p.purchaseId} className="py-1.5">
-              <Link href={`/admin/compras/${p.purchaseId}`} className="font-semibold underline">#{p.number} · {p.supplier}{p.reference && ` · ${p.reference}`}</Link> · {dateInput.format(p.date)} · {p.quantity} u. · {p.purchaseId}
-              <ul className="mt-1 space-y-1">
+            {s.purchases.map((p) => <li key={p.purchaseId} className="py-2">
+              <p className="text-xs text-ink/75"><Link href={`/admin/compras/${p.purchaseId}`} className="font-semibold text-emerald underline">Compra #{p.number} · {p.supplier}{p.reference && ` · ${p.reference}`}</Link> · {p.quantity} u.</p>
+              <ul className="divide-y divide-ink/10">
                 {(rowsByPurchase.get(p.purchaseId) ?? []).map((row) => {
-                  const title = productById.get(row.productId)?.title ?? row.productId;
+                  const title = titles.get(row.productId) ?? row.productId;
                   const pending = row.quantity - row.accepted - row.missing - row.damaged;
-                  const reviewed = row.accepted + row.missing + row.damaged;
-                  return <li key={row.allocationId} className="rounded-md bg-paper-2 px-3 py-1.5" data-testid="envio-renglon">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span><b>{row.quantity} × {title}</b> <span className="text-xs text-ink/70">· {DESTINATION[row.destination] ?? row.destination}</span></span>
-                      <span className="text-xs tabular-nums">{prep ? "Asignadas, el despacho todavía no salió" : arrived ? `${row.accepted} buenas · ${row.damaged} dañadas · ${row.missing} faltantes · ${pending} pendientes` : `${pending} en tránsito${reviewed ? ` · ${reviewed} revisadas` : ""}`}</span>
-                    </div>
-                    {prep && <div className="mt-1 flex flex-wrap items-end gap-3">
-                      <AdminForm endpoint="/api/admin/compras" compact fixed={{ action: "parcel", shipmentId: s.id, allocationId: row.allocationId }} fields={[
-                        { name: "quantity", label: `Corregir cantidad de ${title} en este despacho`, type: "int", required: true, defaultValue: String(row.quantity), help: "Mientras el despacho no salga podés bajar o subir la cantidad; lo que quites vuelve a quedar pendiente en su compra." },
-                      ]} submit="Guardar cantidad" ok="Cantidad corregida." />
-                      <AdminButton endpoint="/api/admin/compras" body={{ action: "parcel", shipmentId: s.id, allocationId: row.allocationId, quantity: 0 }}
-                        label={`Quitar ${title}`} confirmText={`¿Quitar ${row.quantity} unidades de este despacho? Quedarán pendientes en su compra.`} />
-                    </div>}
-                    {!prep && <p className="mt-0.5 text-xs text-ink/65">{reviewed ? "Las cantidades ya revisadas no se editan desde acá: corregí con una nueva revisión en la compra." : "El despacho ya salió: la asignación queda fija; registrá lo que llegue."}</p>}
+                  return <li key={row.allocationId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5" data-testid="envio-renglon">
+                    <span className="min-w-0 flex-1"><span className="block font-semibold leading-snug">{!prep && `${row.quantity} × `}{title}</span><span className="text-xs text-ink/70">{DESTINATION[row.destination] ?? row.destination}</span></span>
+                    {prep ? <DispatchQuantity key={row.quantity} endpoint="/api/admin/compras" body={{ action: "parcel", shipmentId: s.id, allocationId: row.allocationId }} title={title} quantity={row.quantity} />
+                      : <span className="text-xs tabular-nums">{[[row.accepted, "recibidas"], [row.damaged, "dañadas"], [row.missing, "faltantes"], [pending, arrived ? "por revisar" : "en camino"]].filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ")}</span>}
                   </li>;
                 })}
               </ul>
@@ -149,17 +133,17 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
           {prep && purchases.length > 0 && <DispatchLinesBuilder shipmentId={s.id} purchases={purchases} />}
           {prep && lines.length > 0 && (
             <div className="mt-3 border-t border-ink/10 pt-3">
-              <h3 className="text-sm font-semibold">Sumar un producto de un pedido</h3>
+              <DispatchOption label="Sumar un producto de un pedido">
               <AdminForm endpoint={EP} compact idempotent={false} fixed={{ action: "item", shipmentId: s.id }} fields={[
                 { name: "lineId", label: "Artículo", type: "select", required: true, options: lines.map((l) => ({ value: String(l.lineId), label: `${l.title} · ${l.inquiryId} · sin enviar: ${l.notShipped}` })) },
                 { name: "quantity", label: "Cantidad en este envío", type: "int", required: true },
               ]} submit="Sumar al envío" ok="Artículo sumado." />
+              </DispatchOption>
             </div>
           )}
           </div> },
-          { id: "costos", label: "Envío, impuestos y reparto", badge: s.freightMinor === null || s.customsMinor === null ? "Pendiente" : undefined, content: <div>
-          <div className="mt-3 space-y-3">
-            {splits.get(s.id) && splits.get(s.id)!.units > 0 && <SplitTable split={splits.get(s.id)!} />}
+          { id: "costos", label: "Costos", badge: s.freightMinor === null || s.customsMinor === null ? "Pendiente" : undefined, content: <div>
+          <div className="space-y-4">
             {rows.length > 0 && <><dl className="grid gap-3 text-sm sm:grid-cols-3">
               {[
                 ["Compras y comisiones", formatARS(Math.round(totals.purchase))],
@@ -180,18 +164,20 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
             ]} submit="Guardar fecha de pago" ok="Fecha de pago guardada." />
           </div>
           </DispatchMethod>
+          {splits.get(s.id) && splits.get(s.id)!.units > 0 && <DispatchOption label="Ver cómo se reparte entre las unidades"><SplitTable split={splits.get(s.id)!} titles={titles} /></DispatchOption>}
           </div>
           </div> },
-          { id: "seguimiento", label: "Fechas y más", content: <div>
-          <div className="mt-3 space-y-3">
-            <p className="text-xs text-ink/75">{s.id}{s.supplier && <> · Proveedor {s.supplier}</>}</p>
+          { id: "seguimiento", label: "Fechas y seguimiento", content: <div>
+          <div className="space-y-4">
             <ul className="space-y-1 text-sm">
               {SHIPMENT_STATUSES.map((status) => {
                 const date = dateOf(s, status);
                 return date && <li key={status}>{SHIPMENT_LABEL[status]} · {when(date)}</li>;
               })}
             </ul>
-            {s.importedUnits > 0 && <details className="mt-3 text-sm">
+            <DispatchTracking weight={weight} shipment={s} hidden={received ? undefined : hiddenIds.has(s.id)} />
+            {!arrived && !travelling && toReview && <DispatchOption label="Ya llegó y no cargué la salida">{receive}</DispatchOption>}
+            {s.importedUnits > 0 && <details className="text-sm">
               <summary className="cursor-pointer font-semibold">Disponible para comprar {s.availableAt ? `desde el ${dateInput.format(s.availableAt)}` : "al confirmar la recepción"}</summary>
               <AdminForm key={s.availableAt ?? "sin-fecha"} endpoint={EP} fixed={{ action: "availability", shipmentId: s.id }} fields={[
                 { name: "availableAt", label: "Disponible para comprar desde", type: "date", defaultValue: s.availableAt ? dateInput.format(s.availableAt) : "", help: "Se habilitan las unidades para reventa revisadas en buen estado. Sin fecha, se habilitan al confirmar la recepción." },
@@ -199,54 +185,52 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
             </details>}
 
 
-            {hasItems && intermediateOptions.length > 0 && <div className="border-t border-ink/10 pt-3">
+            {hasItems && !travelling && intermediateOptions.length > 0 && <DispatchOption label="Registrar una etapa en origen">
               <AdminForm endpoint={EP} fixed={{ action: "status", shipmentId: s.id }} fields={[
                 { name: "status", label: "Etapa en origen", type: "select", required: true, options: intermediateOptions },
                 { name: "occurredAt", label: "Fecha real", type: "date", required: true },
                 { name: "publicNote", label: "Nota para el cliente (opcional)", optional: true },
               ]} submit="Guardar etapa" ok="Envío actualizado." />
-            </div>}
+            </DispatchOption>}
+            <p className="text-xs text-ink/70">Código interno {s.id}{s.supplier && <> · Proveedor {s.supplier}</>}</p>
           </div>
           </div> },
         ]} />
-      </section>
     );
   }
 
   return (
     <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Compras e importaciones</h1>
-      <p className="mt-2 text-sm text-ink/75">El tramo final a Argentina. Podés juntar lo que llegó a Miami desde varios envíos, compras hechas en Miami y compras que viajan directo (por ejemplo, desde China).</p>
-
-      <section className={card} aria-label="Crear un despacho" id="crear-despacho-compras">
-        <h2 className="text-lg font-semibold">Armar un despacho a Argentina</h2>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Despachos a Argentina</h1>
+      <OpenOnHash />
+      <NewDispatch label="Nuevo despacho a Argentina" open={Boolean(selectedPurchase) || showCustomerDispatches || creating}>
         {purchases.length > 0 ? <DispatchLinesBuilder key={selectedPurchase ?? ""} purchases={purchases} initialPurchaseId={selectedPurchase} /> : <p className="text-sm text-ink/75">No hay compras con unidades pendientes de despachar.</p>}
-      </section>
-      <details className="mt-3 text-sm" id="envios-clientes" open={showCustomerDispatches || undefined}>
-        <summary className="cursor-pointer font-semibold">Despachos de pedidos de clientes</summary>
+      <details className="mt-5 border-t border-ink/10 pt-3 text-sm" id="envios-clientes" open={showCustomerDispatches || undefined}>
+        <summary className="cursor-pointer font-semibold">Otra forma: agrupar pedidos de clientes</summary>
       <WholesaleDispatchForm orders={[...Map.groupBy(lines.filter((line) => line.kind === "mayorista"), (line) => line.inquiryId)]
         .map(([id, items]) => ({ id, name: items[0].name, quantity: items.reduce((sum, line) => sum + line.notShipped, 0) }))} />
-        <AdminForm endpoint={EP} fixed={{ action: "create" }} fields={[
+        <DispatchOption label="Crear un envío vacío"><AdminForm endpoint={EP} fixed={{ action: "create" }} fields={[
           { name: "label", label: "Nombre del envío", required: true, placeholder: "Ej.: Lote noviembre" },
           { name: "supplier", label: "Proveedor (opcional)", optional: true },
           { name: "carrier", label: "Transportista", optional: true },
           { name: "trackingNumber", label: "Número de seguimiento", optional: true },
           { name: "internalNote", label: "Nota interna (opcional)", optional: true },
-        ]} submit="Crear envío" ok="Envío creado." testId="form-envio-nuevo" />
+        ]} submit="Crear envío" ok="Envío creado." testId="form-envio-nuevo" /></DispatchOption>
       </details>
+      </NewDispatch>
 
       <section className="mt-6" aria-labelledby="despachos-activos">
-        <h2 id="despachos-activos" className="text-lg font-semibold">Despachos activos</h2>
-        {active.length ? active.map(shipmentCard) : <p className="mt-2 text-sm text-ink/75">No hay despachos activos visibles.</p>}
+        <h2 id="despachos-activos" className="text-lg font-semibold">En curso{active.length > 0 && ` (${active.length})`}</h2>
+        {active.length ? active.map(shipmentCard) : <p className="mt-2 text-sm text-ink/75">No hay despachos en curso.</p>}
       </section>
       {hidden.length > 0 && <details className={card}>
-        <summary className="cursor-pointer font-semibold">Despachos ocultos ({hidden.length})</summary>
+        <summary className="cursor-pointer font-semibold">Ocultos ({hidden.length})</summary>
         <p className="mt-2 text-sm">Siguen activos y conservan el seguimiento de cada pedido.</p>
         {hidden.map(shipmentCard)}
       </details>}
       {history.length > 0 && <details className={card}>
-        <summary className="cursor-pointer font-semibold">Historial de despachos ({history.length})</summary>
+        <summary className="cursor-pointer font-semibold">Ya recibidos ({history.length})</summary>
         {history.map(shipmentCard)}
       </details>}
     </div>
@@ -254,8 +238,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
 }
 
 /** Reparto del envío y de los impuestos entre las unidades que viajan: por producto y por destino (pedidos, stock propio, ventas), con la verificación de la suma. */
-export function SplitTable({ split }: { split: ShipmentSplit }) {
-  const { byProduct, byOwner } = summarizeSplit(split);
+export function SplitTable({ split, titles }: { split: ShipmentSplit; titles?: Map<string, string> }) {
+  const { byProduct, byOwner } = summarizeSplit(split, titles);
   const cell = (minor: number | null) => minor === null ? "Pendiente" : formatARS(minor);
   const table = (title: string, rows: Array<{ label: string; units: number; freight: number | null; customs: number | null; href?: string | null }>, testId: string) => <div>
     <h4 className="font-semibold">{title}</h4>

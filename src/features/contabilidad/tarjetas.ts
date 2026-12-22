@@ -7,8 +7,9 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { accountingExpenses, importDisbursements, cardAccounts, cardCharges, cardCycleFiles, cardCycles, cardImports, cardMatches, expenseDetails } from "@/db/schema";
+import { accountingExpenses, importDisbursements, cardAccounts, cardCharges, cardAiProposals, cardAiReadings, cardCycleFiles, cardCycles, cardImports, cardMatches, expenseDetails } from "@/db/schema";
 import { SaleError } from "@/features/sales/errors";
+import { StorageError } from "@/server/storage";
 import { getReceiptStore } from "@/server/receipt-store";
 import { CHARGE_KINDS, chargeKey, distinctCharge, rowFingerprint } from "./card-parse";
 import { registerExpense } from "./service";
@@ -95,22 +96,56 @@ export async function uploadCycleFile(db: Db, cycleId: string, file: File) {
   if (data.length > limit) throw new SaleError(413, "too_large", `Pesa ${mb(data.length)} y el máximo para ${sniffed.kind === "image" ? "imágenes" : sniffed.kind === "pdf" ? "PDF" : "CSV"} es ${mb(limit)}${sniffed.kind === "image" ? " (límite de lectura de Claude)" : ""}.`);
   const hash = sha(data.toString("base64"));
   const contentType = sniffed.type;
-  const existing = async () => (await db.select().from(cardCycleFiles).where(and(eq(cardCycleFiles.cycleId, cycleId), eq(cardCycleFiles.sha256, hash))))[0];
-  const dup = await existing();
-  if (dup) return { fileId: dup.id, duplicate: true, filename: dup.filename, contentType: dup.contentType, bytes: dup.bytes };
-  // El id incluye el ciclo: antes era solo el contenido y la misma captura subida a un segundo ciclo chocaba con la del primero.
-  const id = `AR-${sha(`${cycleId}|${hash}`).slice(0, 12).toUpperCase()}`;
-  const storageKey = `tarjeta-${cycleId}-${hash.slice(0, 24)}`;
-  // La clave depende del contenido: si ya está en el almacén (una carga anterior que se cortó antes de registrarse), se reutiliza.
-  await getReceiptStore().put(storageKey, data, contentType, { ifExists: "keep" });
-  const inserted = await db.insert(cardCycleFiles).values({ id, cycleId, storageKey, filename, contentType, bytes: data.length, sha256: hash, createdAt: Date.now() }).onConflictDoNothing().returning({ id: cardCycleFiles.id });
-  if (inserted.length) return { fileId: id, duplicate: false, filename, contentType, bytes: data.length };
-  // Dos cargas simultáneas del mismo archivo: la otra lo registró primero.
-  const again = await existing();
-  if (again) return { fileId: again.id, duplicate: true, filename: again.filename, contentType: again.contentType, bytes: again.bytes };
-  const [byKey] = await db.select().from(cardCycleFiles).where(eq(cardCycleFiles.storageKey, storageKey));
-  if (byKey) return { fileId: byKey.id, duplicate: true, filename: byKey.filename, contentType: byKey.contentType, bytes: byKey.bytes };
-  throw new SaleError(500, "internal", "El archivo se guardó en el almacenamiento pero no se pudo registrar en el ciclo. Reintentá: no se va a duplicar.");
+  return db.transaction(async (tx) => {
+    await lockKey(tx, "card-upload:" + cycleId + ":" + hash);
+    const [valid] = await tx.select({ id: cardCycles.id }).from(cardCycles).where(eq(cardCycles.id, cycleId)).for("key share");
+    if (!valid) throw new SaleError(404, "not_found", "La conciliación fue eliminada.");
+    const existing = async () => (await tx.select().from(cardCycleFiles).where(and(eq(cardCycleFiles.cycleId, cycleId), eq(cardCycleFiles.sha256, hash))))[0];
+    const dup = await existing();
+    if (dup) {
+      await getReceiptStore().put(dup.storageKey, data, dup.contentType, { ifExists: "keep" });
+      return { fileId: dup.id, duplicate: true, filename: dup.filename, contentType: dup.contentType, bytes: dup.bytes };
+    }
+    // El id incluye el ciclo: antes era solo el contenido y la misma captura subida a un segundo ciclo chocaba con la del primero.
+    const id = `AR-${sha(`${cycleId}|${hash}`).slice(0, 12).toUpperCase()}`;
+    const storageKey = `tarjeta-${cycleId}-${hash.slice(0, 24)}`;
+    // La clave depende del contenido: si ya está en el almacén (una carga anterior que se cortó antes de registrarse), se reutiliza.
+    await getReceiptStore().put(storageKey, data, contentType, { ifExists: "keep" });
+    const inserted = await tx.insert(cardCycleFiles).values({ id, cycleId, storageKey, filename, contentType, bytes: data.length, sha256: hash, createdAt: Date.now() }).onConflictDoNothing().returning({ id: cardCycleFiles.id });
+    if (inserted.length) return { fileId: id, duplicate: false, filename, contentType, bytes: data.length };
+    // Dos cargas simultáneas del mismo archivo: la otra lo registró primero.
+    const again = await existing();
+    if (again) return { fileId: again.id, duplicate: true, filename: again.filename, contentType: again.contentType, bytes: again.bytes };
+    const [byKey] = await tx.select().from(cardCycleFiles).where(eq(cardCycleFiles.storageKey, storageKey));
+    if (byKey?.cycleId === cycleId && byKey.sha256 === hash) return { fileId: byKey.id, duplicate: true, filename: byKey.filename, contentType: byKey.contentType, bytes: byKey.bytes };
+    throw new SaleError(500, "internal", "El archivo se guardó en el almacenamiento pero no se pudo registrar en el ciclo. Reintentá: no se va a duplicar.");
+  });
+}
+
+/** Quita el comprobante y sus propuestas. Los consumos y sus gastos siguen contabilizados. */
+export async function deleteCardFile(db: Db, body: unknown) {
+  const input = z.object({ cycleId: z.string().min(3).max(40), fileId: z.string().min(3).max(40), createdAt: z.number().int() }).safeParse(body);
+  if (!input.success) throw new SaleError(400, "invalid_input", "Seleccioná el archivo que querés borrar.");
+  const { cycleId, fileId, createdAt } = input.data;
+  return db.transaction(async tx => {
+    await lockKey(tx, "card-cycle:" + cycleId);
+    const [file] = await tx.select().from(cardCycleFiles).where(and(eq(cardCycleFiles.id, fileId), eq(cardCycleFiles.cycleId, cycleId)));
+    if (!file) return { deleted: false };
+    if (createdAt !== file.createdAt) throw new SaleError(409, "order_rule", "Se volvió a cargar este archivo. Actualizá la página.");
+    await lockKey(tx, "card-upload:" + cycleId + ":" + file.sha256);
+    await lockKey(tx, "card-ai-file:" + fileId);
+    const readings = tx.select({ id: cardAiReadings.id }).from(cardAiReadings).where(eq(cardAiReadings.fileId, fileId));
+    await tx.update(cardImports).set({ fileId: null }).where(eq(cardImports.fileId, fileId));
+    await tx.delete(cardAiProposals).where(inArray(cardAiProposals.readingId, readings));
+    await tx.delete(cardAiReadings).where(eq(cardAiReadings.fileId, fileId));
+    await tx.delete(cardCycleFiles).where(eq(cardCycleFiles.id, fileId));
+    try {
+      await getReceiptStore().remove(file.storageKey);
+    } catch (e) {
+      throw new SaleError(502, "order_rule", e instanceof StorageError ? e.message : "No hubo conexión con el almacenamiento. Reintentá el borrado.");
+    }
+    return { deleted: true };
+  });
 }
 
 export async function readCycleFile(db: Db, fileId: string) {

@@ -137,7 +137,7 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
 }
 
 /** Agrupa el reparto por producto, por pedido y por destino (stock propio, ventas, uso personal). */
-export function summarizeSplit(split: ShipmentSplit) {
+export function summarizeSplit(split: ShipmentSplit, titles?: Map<string, string>) {
   type Bucket = { label: string; units: number; freight: number | null; customs: number | null };
   const add = (map: Map<string, Bucket>, k: string, label: string, r: SplitUnit) => {
     const b = map.get(k) ?? { label, units: 0, freight: split.freightMinor === null ? null : 0, customs: split.customsMinor === null ? null : 0 };
@@ -149,7 +149,7 @@ export function summarizeSplit(split: ShipmentSplit) {
   const byProduct = new Map<string, Bucket>();
   const byOwner = new Map<string, Bucket & { href: string | null }>();
   for (const r of split.rows) {
-    add(byProduct, r.productId, title(r.productId), r);
+    add(byProduct, r.productId, titles?.get(r.productId) ?? title(r.productId), r);
     const k = r.owner === "pedido" ? `pedido:${r.inquiryId}` : r.owner === "venta" ? `venta:${r.saleId}` : r.owner;
     const label = r.owner === "pedido" ? `Pedido ${r.inquiryId}` : r.owner === "venta" ? `Venta ${r.saleId}` : r.owner === "personal" ? "Uso personal" : "Stock propio";
     add(byOwner as Map<string, Bucket>, k, label, r);

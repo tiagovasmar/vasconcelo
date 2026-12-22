@@ -227,3 +227,7 @@ Código: reglas puras en `src/features/importaciones/assignment-candidates.ts` (
 - No se probó contra el proveedor real (no hay clave en el entorno de desarrollo): las pruebas simulan el SDK y la vista local usa el lector simulado. La precisión real de Haiku con recuadros de fotos y capturas en chino o japonés hay que comprobarla con capturas reales del dueño.
 - Si falla la subida de una captura después de guardar, la compra queda guardada y se avisa: las fotos se agregan desde el detalle.
 - No se leen totales en USD de la tarjeta. «Crear producto para la tienda» no crea un producto publicable.
+
+## Pantalla de despachos simplificada (22/12/2026)
+
+Las vistas a Miami y a Argentina muestran cada despacho con su estado, su recorrido y un próximo paso. «Llegó todo bien» recibe todo lo pendiente; «Llegó una parte, o hay faltantes o daños» abre la recepción por producto; «Llegó, lo reviso después» solo registra la llegada. Productos, costos, fechas y seguimiento están en «Ver detalle». El armador se abre con «+ Nuevo despacho» y se guarda en un paso. Las reglas de reparto, stock y asignación no cambiaron.

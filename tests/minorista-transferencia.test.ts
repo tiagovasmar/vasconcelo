@@ -107,7 +107,7 @@ describe("compra de stock propio por transferencia", () => {
     expect((await takeStockOnReceipt(db, inquiry.reference, up2.id)).status).toBe("ya_descontado");
     expect(await stockOf("storm-caja")).toBe(before - 2);
     const saleId = (first as { saleId: string }).saleId;
-    expect(await stockStateFor(db, inquiry.reference)).toEqual({ saleId, auto: true });
+    expect(await stockStateFor(db, inquiry.reference)).toEqual({ saleId, auto: true, wallet: false });
     expect((await db.select().from(stockMovements).where(eq(stockMovements.saleId, saleId))).map((m) => m.delta)).toEqual([-2]);
     // El pago sigue sin confirmarse: el comprobante está en revisión.
     expect((await customerOrderView(db, inquiry.reference))!.paymentStatus).toBe("comprobante_en_revision");

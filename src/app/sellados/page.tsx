@@ -120,7 +120,12 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
             </ChipRow>}
           </div>
 
-          <div className="mt-3 sm:mt-6">
+          <div className="mt-3 grid grid-cols-[auto_1fr] gap-2 sm:mt-6 lg:block">
+            <Link href={pageHref({ ...q, availability: q.availability === "stock" ? "todos" : "stock" }, 1)}
+              aria-current={q.availability === "stock" ? "page" : undefined}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-emerald/30 bg-white px-3 text-sm font-bold text-emerald aria-[current=page]:bg-emerald aria-[current=page]:text-white lg:hidden">
+              <span aria-hidden="true">{q.availability === "stock" ? "×" : "✓"}</span> En stock
+            </Link>
             <FilterShell key={pageHref(q, q.page)} activeCount={activeCount}>
               <form id="catalog-filters" method="get" action="/sellados" aria-label="Filtros del catálogo" className="px-4 pb-4 pt-4 lg:p-0">
                 {q.q && <input type="hidden" name="q" value={q.q} />}

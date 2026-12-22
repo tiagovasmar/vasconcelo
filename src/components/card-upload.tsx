@@ -87,6 +87,18 @@ export function CardUpload({ cycleId, simulated }: { cycleId: string; simulated?
 
   useEffect(() => () => { itemsRef.current.forEach((it) => it.preview && URL.revokeObjectURL(it.preview)); }, []);
 
+  useEffect(() => {
+    const clear = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      if (!id) return;
+      for (const item of itemsRef.current) if (item.fileId === id && item.preview) URL.revokeObjectURL(item.preview);
+      itemsRef.current = itemsRef.current.filter(item => item.fileId !== id);
+      setItems(itemsRef.current);
+    };
+    window.addEventListener("card-file-removed", clear);
+    return () => window.removeEventListener("card-file-removed", clear);
+  }, []);
+
   const pump = useCallback(() => {
     while (running.current < PARALLEL) {
       const next = itemsRef.current.find((it) => it.status === "esperando");

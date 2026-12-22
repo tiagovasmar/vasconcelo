@@ -1,5 +1,26 @@
 # Estado del proyecto
 
+## 22/12/2026 · Despachos más simples (local, sin publicar ni commitear)
+
+- `/admin/compras?vista=despachos` y `?vista=miami` comparten `src/components/dispatch-card.tsx`: estado, recorrido y un próximo paso a la vista; productos, costos, fechas y seguimiento quedan en «Ver detalle». «Nuevo despacho» arranca cerrado y se guarda en un solo paso (sin «Revisar»).
+- Los productos de un despacho que todavía no salió van en un renglón cada uno, con − cantidad + y quitar (`src/components/dispatch-quantity.tsx`); los artículos internos muestran su nombre.
+- Solo cambió la pantalla: mismas acciones, reglas, costos y datos. Sin migración. Fotos del antes y después en `.local/despachos/`.
+- Mercado Pago: aplicación creada, avisos y variables de Netlify cargadas. El dueño pidió **no publicar todavía**; con las variables puestas, el botón aparece apenas se publique este código.
+
+## 22/12/2026 · Mercado Pago en el checkout minorista
+
+- Integración preparada y apagada hasta cargar las variables en Netlify; solo dinero en cuenta. Ver `docs/MERCADO-PAGO.md`.
+- Corregido: reintentar el pago del mismo pedido da un enlace nuevo solo si no hay pago vigente ni comprobante; al volver de Mercado Pago la página ya no pide transferir.
+- Confirmación automática (`src/features/pedidos/pago-mercadopago.ts`, aviso firmado en `/api/mercadopago/aviso`): registra el pago y descuenta el stock una sola vez; lo que no coincide queda para revisar. Requiere también `MP_WEBHOOK_SECRET`. Sin migración. Falta probar con una cuenta real. Sin publicar.
+
+> **22/12/2026: cartas destacadas por colección con precios automáticos (local, sin publicar ni commitear).**
+> - La ficha de cajas y sobres japoneses muestra las 5 cartas de mayor valor de mercado de 21 colecciones (`src/features/card-market`, `src/components/collection-pick.tsx`). Fuente: TCGplayer (categoría Pokémon Japón) vía TCGCSV, sin graduar, una variante por número.
+> - `netlify/functions/precios-cartas.ts` las actualiza todos los días entre las 19:00 y las 19:48, en 7 tandas. Si la fuente falla se conserva la última referencia; con más de 7 días se oculta el importe y queda el enlace.
+> - Si TCGplayer no tiene foto de una variante (Master Ball) se usa la carta común, rotulada.
+> - Requiere aplicar `0046_market_picks` (y `0045_editar_reservas`) y publicar; hasta entonces se ve la referencia incluida del 21/12.
+> - Sin cartas: 39 cajas japonesas viejas que no tienen colección cargada en el catálogo.
+> - Corregidas las 9 fallas de `china.test.ts` y `catalogo-bandai.test.ts` que dejó el commit `32c65ba`: CM1C se vende **solo en caja Slim** de 15 sobres de 5 cartas (decisión del dueño, 22/12) y rotula su nombre en inglés como no oficial; FB11, FB12, SB01 y SB02 usan portada sin fondo blanco; se actualizaron las cantidades esperadas.
+
 > **21/12/2026 (2) — Eliminar ciclos de tarjeta. Solo en `feature/compras-ia-singles` (sin publicar, sin migración).** Los gastos vigentes creados desde el ciclo quedan en Contabilidad; los ya quitados del balance se borran con el ciclo para que no vuelvan a sumar. Detalle en [OPERACIONES-DIC-2026.md](OPERACIONES-DIC-2026.md), sección 5 quater.
 
 > **21/12/2026 — Corrección de «no se pudo subir» en Contabilidad → Conciliación de tarjeta. Solo local en `feature/compras-ia-singles` (sin publicar, sin migración).** Causa: el id del archivo no incluía el ciclo y los reintentos chocaban con el objeto ya guardado en Supabase; el error no se atrapaba. Detalle en [OPERACIONES-DIC-2026.md](OPERACIONES-DIC-2026.md), sección 5 ter. Verificado: `tsc`, `eslint`, 7 pruebas nuevas + las de conciliación, y vista local con Claude real (carga individual, múltiple, reintento y lectura de 6 archivos). Pendiente: publicar (requiere instrucción del dueño) y volver a subir las capturas del ciclo `CI-4610B8C725`.

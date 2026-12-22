@@ -1,0 +1,842 @@
+{
+  "black-bolt": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 636528,
+        "name": "Zekrom ex",
+        "number": "174",
+        "usd": 305.3,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636523,
+        "name": "Zekrom ex",
+        "number": "169",
+        "usd": 162.59,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636463,
+        "name": "Seismitoad",
+        "number": "109",
+        "usd": 69.2,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636527,
+        "name": "N's Plot",
+        "number": "173",
+        "usd": 50.94,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636522,
+        "name": "Kyurem ex",
+        "number": "168",
+        "usd": 37.9,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "white-flare": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 636727,
+        "name": "Reshiram ex",
+        "number": "174",
+        "usd": 319.52,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636721,
+        "name": "Reshiram ex",
+        "number": "168",
+        "usd": 166.86,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636724,
+        "name": "Hydreigon ex",
+        "number": "171",
+        "usd": 42.82,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636655,
+        "name": "Oshawott",
+        "number": "102",
+        "usd": 42.21,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 636726,
+        "name": "Hilda",
+        "number": "173",
+        "usd": 33.77,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "heat-wave-arena": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 623335,
+        "name": "Cynthia's Garchomp ex",
+        "number": "087",
+        "usd": 208.03,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 623334,
+        "name": "Ethan's Ho-Oh ex",
+        "number": "086",
+        "usd": 107.29,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 623337,
+        "name": "Ethan's Adventure",
+        "number": "089",
+        "usd": 38.84,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 623339,
+        "name": "Cynthia's Garchomp ex",
+        "number": "091",
+        "usd": 28.23,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 623319,
+        "name": "Misty's Psyduck",
+        "number": "071",
+        "usd": 24.06,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "inferno-x": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 655886,
+        "name": "Mega Charizard X ex",
+        "number": "110",
+        "usd": 571.81,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 655892,
+        "name": "Mega Charizard X ex",
+        "number": "116",
+        "usd": 498.99,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 655887,
+        "name": "Oricorio ex",
+        "number": "111",
+        "usd": 23.18,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 655873,
+        "name": "Mega Charizard X ex",
+        "number": "094",
+        "usd": 21.81,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 655891,
+        "name": "Dawn",
+        "number": "115",
+        "usd": 18.07,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "mega-dream-ex": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 665911,
+        "name": "Mega Gengar ex",
+        "number": "240",
+        "usd": 225.13,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 665917,
+        "name": "Mega Dragonite ex",
+        "number": "246",
+        "usd": 132.58,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 665905,
+        "name": "Pikachu ex",
+        "number": "234",
+        "usd": 118.66,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 665921,
+        "name": "Mega Dragonite ex",
+        "number": "250",
+        "usd": 116.18,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 665908,
+        "name": "Team Rocket's Mewtwo ex",
+        "number": "237",
+        "usd": 65.28,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "30th-celebration": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 716979,
+        "name": "Lugia",
+        "number": "142",
+        "usd": 134.77,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 716977,
+        "name": "Charizard",
+        "number": "137",
+        "usd": 116.84,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 719553,
+        "name": "Mew ex",
+        "number": "129",
+        "usd": 54.43,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 717006,
+        "name": "Magikarp",
+        "number": "165",
+        "usd": 49.02,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 716927,
+        "name": "Pikachu ex",
+        "number": "127",
+        "usd": 37.68,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "storm-emeralda": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 709267,
+        "name": "Mega Rayquaza ex",
+        "number": "113",
+        "usd": 408.12,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 709264,
+        "name": "Mega Rayquaza ex",
+        "number": "110",
+        "usd": 171.05,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 709261,
+        "name": "Raikou ex",
+        "number": "108",
+        "usd": 28.28,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 709248,
+        "name": "Mega Rayquaza ex",
+        "number": "095",
+        "usd": 17.31,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 709266,
+        "name": "Zinnia's Trust",
+        "number": "112",
+        "usd": 12.39,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "abyss-eye": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 695000,
+        "name": "Mega Darkrai ex",
+        "number": "118",
+        "usd": 332.2,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 694999,
+        "name": "Mega Darkrai ex",
+        "number": "114",
+        "usd": 97.41,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 695089,
+        "name": "Morpeko ex",
+        "number": "115",
+        "usd": 28.18,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 695043,
+        "name": "Gwynn",
+        "number": "117",
+        "usd": 18.03,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 695051,
+        "name": "Mega Zeraora ex",
+        "number": "112",
+        "usd": 14.32,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "terastal-festival-ex": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 602681,
+        "name": "Umbreon ex",
+        "number": "217",
+        "usd": 291.42,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 602676,
+        "name": "Sylveon ex",
+        "number": "212",
+        "usd": 99.55,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 602664,
+        "name": "Leafeon ex",
+        "number": "200",
+        "usd": 57.42,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 602675,
+        "name": "Espeon ex",
+        "number": "211",
+        "usd": 53.84,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 602700,
+        "name": "Pikachu ex",
+        "number": "236",
+        "usd": 49.91,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "ninja-spinner": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 683771,
+        "name": "Mega Greninja ex",
+        "number": "120",
+        "usd": 259.79,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 683765,
+        "name": "Mega Greninja ex",
+        "number": "114",
+        "usd": 88.81,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 683768,
+        "name": "Cinccino ex",
+        "number": "117",
+        "usd": 26.37,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 683767,
+        "name": "Mega Dragalge ex",
+        "number": "116",
+        "usd": 10.78,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 683766,
+        "name": "Mega Floette ex",
+        "number": "115",
+        "usd": 8.92,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "nihil-zero": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 674436,
+        "name": "Mega Zygarde ex",
+        "number": "117",
+        "usd": 163.38,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 674433,
+        "name": "Meowth ex",
+        "number": "114",
+        "usd": 53.8,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 674434,
+        "name": "Rosa's Encouragement",
+        "number": "115",
+        "usd": 36.15,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 674432,
+        "name": "Mega Zygarde ex",
+        "number": "113",
+        "usd": 20.3,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 674431,
+        "name": "Mega Clefable ex",
+        "number": "112",
+        "usd": 18.76,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "glory-of-team-rocket": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 629066,
+        "name": "Team Rocket's Mewtwo ex",
+        "number": "125",
+        "usd": 341.52,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 629065,
+        "name": "Team Rocket's Moltres ex",
+        "number": "124",
+        "usd": 82.45,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 629067,
+        "name": "Team Rocket's Nidoking ex",
+        "number": "126",
+        "usd": 76.1,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 629068,
+        "name": "Team Rocket's Crobat ex",
+        "number": "127",
+        "usd": 43.74,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 629071,
+        "name": "Team Rocket's Mewtwo ex",
+        "number": "130",
+        "usd": 40.45,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "mega-symphonia": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 647207,
+        "name": "Mega Gardevoir ex",
+        "number": "092",
+        "usd": 200.82,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647206,
+        "name": "Mega Gardevoir ex",
+        "number": "087",
+        "usd": 73.4,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647240,
+        "name": "Mega Kangaskhan ex",
+        "number": "089",
+        "usd": 22.63,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647217,
+        "name": "Mega Latias ex",
+        "number": "088",
+        "usd": 20.62,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647237,
+        "name": "Acerola's Mischief",
+        "number": "090",
+        "usd": 18.89,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "pokemon-card-151": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 566791,
+        "name": "Gengar (Master Ball Pattern)",
+        "number": "094",
+        "usd": 672.5,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 566544,
+        "name": "Charizard ex",
+        "number": "201",
+        "usd": 317.15,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 566726,
+        "name": "Pikachu - 025/165 (Master Ball Pattern)",
+        "number": "025",
+        "usd": 223.61,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 577147,
+        "name": "Mew ex",
+        "number": "205",
+        "usd": 192.33,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 566753,
+        "name": "Psyduck - 054/165 (Master Ball Pattern)",
+        "number": "054",
+        "usd": 114.4,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "battle-partners": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 615002,
+        "name": "Lillie's Clefairy ex",
+        "number": "126",
+        "usd": 122.02,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 615003,
+        "name": "N's Zoroark ex",
+        "number": "127",
+        "usd": 40.74,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 615001,
+        "name": "Iono's Bellibolt ex",
+        "number": "125",
+        "usd": 34.83,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 615005,
+        "name": "Salamence ex",
+        "number": "129",
+        "usd": 30.2,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 615004,
+        "name": "Hop's Zacian ex",
+        "number": "128",
+        "usd": 20.93,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "super-electric-breaker": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 587699,
+        "name": "Pikachu ex",
+        "number": "132",
+        "usd": 257.71,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 587698,
+        "name": "Milotic ex",
+        "number": "131",
+        "usd": 85.62,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 587703,
+        "name": "Pikachu ex",
+        "number": "136",
+        "usd": 68.71,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 587700,
+        "name": "Hydreigon ex",
+        "number": "133",
+        "usd": 27.17,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 587694,
+        "name": "Pikachu ex",
+        "number": "122",
+        "usd": 24.06,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "ruler-of-the-black-flame": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 567088,
+        "name": "Charizard ex",
+        "number": "134",
+        "usd": 169.9,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567093,
+        "name": "Charizard ex",
+        "number": "139",
+        "usd": 38.27,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567090,
+        "name": "Pidgeot ex",
+        "number": "136",
+        "usd": 26.71,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567079,
+        "name": "Charizard ex",
+        "number": "125",
+        "usd": 18.8,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567064,
+        "name": "Ninetales",
+        "number": "110",
+        "usd": 15.01,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "shiny-treasure-ex": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 567746,
+        "name": "Mew ex",
+        "number": "347",
+        "usd": 478.65,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567748,
+        "name": "Charizard ex",
+        "number": "349",
+        "usd": 206.95,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567747,
+        "name": "Gardevoir ex",
+        "number": "348",
+        "usd": 115.16,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567637,
+        "name": "Pikachu",
+        "number": "236",
+        "usd": 31.42,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 567749,
+        "name": "Iono",
+        "number": "350",
+        "usd": 30.62,
+        "variant": "Normal"
+      }
+    ]
+  },
+  "mega-brave": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 647201,
+        "name": "Mega Lucario ex",
+        "number": "092",
+        "usd": 240.35,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647197,
+        "name": "Mega Lucario ex",
+        "number": "088",
+        "usd": 51.32,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647200,
+        "name": "Lillie's Determination",
+        "number": "091",
+        "usd": 51.3,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647196,
+        "name": "Mega Venusaur ex",
+        "number": "087",
+        "usd": 33.66,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 647198,
+        "name": "Mega Absol ex",
+        "number": "089",
+        "usd": 20.28,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "aura-seeker": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 735498,
+        "name": "Mega Lucario Z ex",
+        "number": "114",
+        "usd": 266.48,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 735353,
+        "name": "Mega Lucario Z ex",
+        "number": "110",
+        "usd": 108.49,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 735496,
+        "name": "Mega Garchomp Z ex",
+        "number": "111",
+        "usd": 68.5,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 735494,
+        "name": "Mega Absol Z ex",
+        "number": "108",
+        "usd": 48.73,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 735244,
+        "name": "Crasher Wake's Fervor",
+        "number": "113",
+        "usd": 31.22,
+        "variant": "Holofoil"
+      }
+    ]
+  },
+  "vstar-universe": {
+    "updated": "2026-12-21T20:06:23.000Z",
+    "cards": [
+      {
+        "id": 571791,
+        "name": "Giratina VSTAR",
+        "number": "261",
+        "usd": 262.25,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 571743,
+        "name": "Pikachu",
+        "number": "205",
+        "usd": 231.32,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 571792,
+        "name": "Arceus VSTAR",
+        "number": "262",
+        "usd": 141.35,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 571759,
+        "name": "Mewtwo VSTAR",
+        "number": "221",
+        "usd": 98.79,
+        "variant": "Holofoil"
+      },
+      {
+        "id": 571789,
+        "name": "Origin Forme Palkia VSTAR",
+        "number": "259",
+        "usd": 81.54,
+        "variant": "Holofoil"
+      }
+    ]
+  }
+}

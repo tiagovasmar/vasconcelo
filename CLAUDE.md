@@ -214,3 +214,7 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - Precios y rentabilidad (simular no cambia precios), franja «Hoy» en el inicio, control físico (el conteo no corrige el stock solo). Migraciones `0042`–`0044` aplicadas en Supabase y publicado el 17/12/2026 con autorización del dueño. Ver `docs/PANEL-METRICAS-Y-OPERACIONES.md`.
 - Recorte (misma fecha): giros de 90° y ajuste fino de 0,1° en el editor y en la ficha del single, y un margen de 2,5 % en el recuadro de la IA. El giro se guarda entre −180° y 180°, con el recuadro en coordenadas de la foto original.
 - Editor de historias (misma fecha): los recortes quedan guardados por producto. Se guardan recuadro, giro y huella de la foto, sin imágenes, en `admin_settings`. Se reaplican sin IA y no cambian la ficha. Hay tres formatos: historia 9:16, publicación 4:5 y cuadrado 1:1. Hay plantillas «Grilla 3×3» y «Lista para grupos», y todos los textos se pueden ocultar. El tamaño de cartas, título, nombre y precio es ajustable. Ver `docs/SINGLES-E-HISTORIAS.md`.
+
+## Cambios de alcance del dueño (22/12/2026, Mercado Pago)
+
+- Mercado Pago en el checkout minorista de stock propio: solo dinero en cuenta y **confirmación automática** cuando la API de Mercado Pago informa el pago acreditado por el importe exacto. Para este medio reemplaza la confirmación manual y el comprobante. No aplica a mayoristas ni a encargos. Lo que no coincide queda para revisar; nunca se reintegra ni se anula solo. Ver `docs/MERCADO-PAGO.md`.

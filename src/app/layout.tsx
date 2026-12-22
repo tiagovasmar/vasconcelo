@@ -46,12 +46,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <HydrationMarker />
         <StorefrontVisit />
         <StoreMetrics />
-        <Suspense fallback={null}><MetaPixel /></Suspense>
         <AccountProvider>
           <SiteChrome header={<Header />} footer={<Footer />} cart={<CartDrawer />}>
             <main id="principal">{children}</main>
           </SiteChrome>
         </AccountProvider>
+        <Suspense fallback={null}><MetaPixel /></Suspense>
       </body>
     </html>
   );

@@ -43,6 +43,7 @@ export default async function Ventas({ searchParams }: { searchParams: Promise<{
     <p className="hidden sm:block eyebrow text-emerald">Ventas</p><h1 className="hidden sm:block mt-2 text-2xl font-semibold sm:text-3xl">Registrar y gestionar ventas</h1>
     <p className="mt-2 hidden sm:block text-sm text-ink/75">Registrá ventas en pesos o USD, seleccioná el cliente o agendá una entrega. Los importes se reflejan en Facturación cuando corresponde.</p>
 
+    <div className="my-2 flex flex-wrap gap-3 text-sm font-bold text-emerald"><Link className="rounded-lg border px-3 py-3" href="/admin/ventas/unidades">Unidades vendidas por producto →</Link><a className="py-3 underline" href="#entregas">Reservas ({scheduled.length})</a></div>
     <div className="hidden sm:block"><nav className="mt-4 flex flex-wrap gap-4 text-sm" aria-label="Gestión de ventas"><Link href="/admin/ventas/presupuesto" className="font-bold underline">Presupuesto rápido</Link><a href="#registrar-title" className="underline">Registrar venta</a><a href="#entregas" className="underline">Entregas agendadas</a><Link href="/admin/facturacion" className="underline">Ver facturación y cobros</Link></nav></div>
       <div className="mt-1 sm:mt-6 grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
         <section aria-labelledby="registrar-title" className="min-w-0">
@@ -55,13 +56,13 @@ export default async function Ventas({ searchParams }: { searchParams: Promise<{
     <form action="/admin/ventas#ultimas-title" className="mt-4 flex flex-wrap items-end gap-3" aria-label="Filtrar ventas por mes"><label className="grid gap-1 text-sm font-semibold">Mes<select name="mes" defaultValue={selectedMonth === "todo" ? "todo" : months.includes(String(selectedMonth)) ? String(selectedMonth) : currentMonth} className="min-h-11 rounded border border-ink/30 bg-white px-3"><option value="todo">Todo el historial</option>{months.map((month) => <option key={month} value={month}>{monthLabel.format(new Date(`${month}-01T00:00:00Z`))}</option>)}</select></label><button className="min-h-11 rounded bg-ink px-4 font-semibold text-white">Ver mes</button></form>
     <form action="/admin/ventas#ultimas-title" className="mt-3 flex flex-wrap items-end gap-3" aria-label="Filtrar ventas por fecha"><label className="grid gap-1 text-sm">Desde<input type="date" name="desde" defaultValue={period.from} className="min-h-11 rounded border border-ink/30 bg-white px-3" /></label><label className="grid gap-1 text-sm">Hasta<input type="date" name="hasta" defaultValue={period.to} className="min-h-11 rounded border border-ink/30 bg-white px-3" /></label><button className="min-h-11 rounded bg-ink px-4 font-semibold text-white">Ver período</button></form>
     {error && <p role="alert" className="mt-2 text-vermilion">{error} Se muestra el historial completo.</p>}
-          <p className="mt-1 text-xs text-ink/65">Las ventas no se editan ni se borran. Si te equivocaste, anulala: devuelve el stock y queda constancia.</p>
+          <p className="mt-1 text-xs text-ink/65">Las ventas concretadas no se editan ni se borran. Si te equivocaste, anulala: devuelve el stock y queda constancia.</p>
           <div className="mt-3">{filtered && sales.length === 0 ? <p className="text-sm text-ink/70">No hay ventas en este período.</p> : <AdminSalesList sales={sales} />}</div>
         </section>
       </div>
       <section id="entregas" className="mt-10 border-t border-ink/20 pt-6" aria-labelledby="entregas-title">
         <h2 id="entregas-title" className="mb-3 text-lg font-semibold">Entregas agendadas</h2>
-        {scheduled.length ? <AdminSalesList sales={scheduled} /> : <p className="text-sm text-ink/70">No hay entregas pendientes.</p>}
+        {scheduled.length ? <AdminSalesList sales={scheduled} products={products} /> : <p className="text-sm text-ink/70">No hay entregas pendientes.</p>}
       </section>
   </div>;
 }

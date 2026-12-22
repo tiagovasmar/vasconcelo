@@ -1,5 +1,7 @@
 "use client";
 
+import { ReservationEditor } from "./reservation-editor";
+import type { SaleProduct } from "./admin-sale-form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,7 +22,7 @@ const deliveryPayments = [
   { value: "tarjeta-cuotas", label: "Tarjeta · cuotas" },
 ];
 
-export function AdminSalesList({ sales }: { sales: SaleView[] }) {
+export function AdminSalesList({ sales, products }: { sales: SaleView[]; products?: SaleProduct[] }) {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -59,6 +61,7 @@ export function AdminSalesList({ sales }: { sales: SaleView[] }) {
           <p className="mt-2 flex flex-wrap items-baseline justify-between gap-2 border-t border-ink/10 pt-2 text-sm"><span>{s.status === "agendada" || s.paymentMethod === "pendiente" ? "Cobro pendiente" : s.paymentLabel}{s.note ? ` · ${s.note}` : ""}</span><b className="text-lg">{money(s.totalMinor, s.totalUsdMinor)}</b></p>
           {s.totalUsdMinor != null && s.fxRate10k && <p className="mt-1 text-right text-xs text-ink/75">{formatARS(s.totalMinor)} en contabilidad · {formatRate(s.fxRate10k)} por USD</p>}
           {s.receivedMinor !== null && <p className="mt-1 text-sm">Neto recibido: <b>{money(s.receivedMinor, s.receivedUsdMinor)}</b>{s.installments && ` · ${s.installments} cuotas`}</p>}
+          {s.status === "agendada" && products && <ReservationEditor key={s.revision} sale={s} products={products} />}
           {s.status === "agendada" && <details className="my-3">
             <summary className="min-h-11 cursor-pointer text-sm font-semibold underline">Confirmar entrega y cobro</summary>
             <AdminForm endpoint={`/api/admin/ventas/${encodeURIComponent(s.id)}/completar`} fields={[

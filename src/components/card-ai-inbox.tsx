@@ -9,7 +9,7 @@ import { useState } from "react";
 import type { CmpCharge } from "./card-comparison";
 import { chargeKey, distinctCharge, CHARGE_KINDS, parseArAmount, type ChargeKind } from "@/features/contabilidad/card-parse";
 
-export type AiFile = { id: string; filename: string; reading: { id: string; createdAt: number; model: string; proposals: number; notes: string | null } | null; lastError: string | null };
+export type AiFile = { createdAt: number; contentType: string; id: string; filename: string; reading: { id: string; createdAt: number; model: string; proposals: number; notes: string | null } | null; lastError: string | null };
 export type AiProposal = {
   id: number; readingId: string; filename: string; kind: ChargeKind; occurredOn: string | null; description: string; merchant: string | null;
   installmentNo: number | null; installmentTotal: number | null; amountMinor: number | null; currency: "ARS" | "USD";
@@ -90,6 +90,21 @@ export function CardAiInbox({ charges, children, spend, rate10k, cycleId, status
     setMsg({ ok: !failed, text: "Leídos " + (unread.length - failed) + " de " + unread.length + (failed ? ". Podés reintentar los que faltan." : ". Revisá los movimientos y confirmá.") });
     router.refresh(); setBusy(null);
   }
+  async function removeFile(f: AiFile) {
+    if (busy || !window.confirm("¿Borrar " + f.filename + " de esta conciliación? Se eliminan el archivo y sus propuestas. Los movimientos y gastos ya registrados se conservan.")) return;
+    setBusy("borrar-" + f.id);
+    try {
+      const res = await fetch("/api/admin/contabilidad/tarjetas", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_file", cycleId, fileId: f.id, createdAt: f.createdAt }) });
+      const result = await res.json();
+      if (!res.ok) { setMsg({ ok: false, text: result.error?.message ?? "No se pudo borrar el archivo." }); return; }
+      window.dispatchEvent(new CustomEvent("card-file-removed", { detail: f.id }));
+      setMsg({ ok: true, text: "Archivo eliminado. Se conservaron los movimientos registrados." });
+      router.refresh();
+    } catch { setMsg({ ok: false, text: "No se pudo comprobar el borrado. Revisá la conexión y actualizá." }); }
+    finally { setBusy(null); }
+  }
+
   async function read(f: AiFile, force: boolean) {
     if (busy) return;
     if (force && !window.confirm(`¿Volver a leer «${f.filename}»? Se envía otra vez al proveedor y las propuestas pendientes de la lectura anterior se descartan.`)) return;
@@ -286,7 +301,11 @@ export function CardAiInbox({ charges, children, spend, rate10k, cycleId, status
       <details className="mt-2" open={files.some(f=>!!f.lastError && !f.reading) || undefined}><summary className="cursor-pointer py-2 text-sm font-semibold">Archivos del ciclo · {files.length - unread.length} de {files.length} leídos</summary>
       {files.length === 0 ? <p className="mt-1 text-sm text-ink/70">Todavía no subiste capturas ni PDF. Subilos en «Cargar el resumen» y aparecen acá.</p>
         : <ul className="mt-1 divide-y divide-ink/10 text-sm" data-testid="archivos-ia">{files.map((f) => <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <span><a href={`/api/admin/contabilidad/tarjetas/archivo/${f.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{f.filename}</a>
+          {f.contentType.startsWith("image/") && (
+            // eslint-disable-next-line @next/next/no-img-element -- archivo privado, requiere sesión
+            <img alt="" loading="lazy" className="h-14 w-12 rounded border border-ink/15 object-cover object-top" src={"/api/admin/contabilidad/tarjetas/archivo/" + f.id} />
+          )}
+          <span className="min-w-36 flex-1 break-all"><a href={`/api/admin/contabilidad/tarjetas/archivo/${f.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{f.filename}</a>
             <span className="ml-2 text-xs text-ink/70">{f.reading ? `Leído el ${new Date(f.reading.createdAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short", timeStyle: "short" })} · ${f.reading.proposals} ${f.reading.proposals === 1 ? "propuesta" : "propuestas"}` : "Sin leer"}</span>
             {f.reading?.notes && <span className="block text-xs text-ink/70">Nota del lector: {f.reading.notes}</span>}
             {f.lastError && !f.reading && <span className="block text-xs text-vermilion">Último intento: {f.lastError}</span>}
@@ -294,6 +313,7 @@ export function CardAiInbox({ charges, children, spend, rate10k, cycleId, status
           {!status.simulated && <button type="button" disabled={!status.configured || busy !== null} onClick={() => read(f, Boolean(f.reading))} className={f.reading ? "min-h-10 rounded-lg border border-ink/30 px-3 text-xs font-semibold disabled:opacity-40" : "min-h-10 rounded-lg bg-emerald px-4 text-sm font-semibold text-paper disabled:opacity-40"}>
             {busy === `leer-${f.id}` ? "Leyendo… (puede tardar unos segundos)" : f.reading ? "Volver a leer" : "Leer con IA"}
           </button>}
+          <button type="button" className="min-h-11 px-2 text-sm text-vermilion underline" disabled={busy !== null} onClick={() => removeFile(f)}>Borrar archivo</button>
         </li>)}</ul>}
     </details>    </div>
 

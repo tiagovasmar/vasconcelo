@@ -1,9 +1,9 @@
-import { walletCheckout, walletConfig } from "@/features/inquiries/mercadopago";
+import { walletCheckout, walletConfig, releaseWalletOrders } from "@/features/inquiries/mercadopago";
 import { encargoPausado } from "@/features/politicas/pausa-encargos";
 import { captureMetaAttribution } from "@/features/meta/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/client";
-import { openStockTransfer, openTracking } from "@/features/pedidos/service";
+import { hasReceipts, openStockTransfer, openTracking } from "@/features/pedidos/service";
 import { getWhatsappNumber } from "@/features/inquiries/config";
 import { createInquiry, hashToken, InquiryError, launchFor, newSessionToken } from "@/features/inquiries/service";
 import { SESSION_COOKIE, errorJson, json, readJson, rateLimited, sameOrigin } from "@/server/http";
@@ -36,9 +36,11 @@ export async function POST(req: Request) {
     // Un encargo es una solicitud: nace con su seguimiento en «Solicitud recibida». Si esto fallara, la consulta ya está guardada y el dueño puede abrirlo desde el panel.
     if (!replayed && inquiry.lines.some((l) => l.fulfillment === "encargo")) await openTracking(getDb(), inquiry.reference).catch(() => undefined);
     // Stock propio por transferencia: se abre el seguimiento con el importe del servidor para transferir y subir el comprobante enseguida (idempotente).
-    const wallet = !replayed && req.headers.get("x-checkout") === "wallet" ? walletConfig() : null;
+    const wallet = req.headers.get("x-checkout") === "wallet" ? walletConfig() : null;
     const amount = await openStockTransfer(getDb(), inquiry.reference, Date.now(), Boolean(wallet)).catch(() => null);
-    const checkoutUrl = amount && wallet
+    // Pedido repetido (volvió atrás desde Mercado Pago y tocó «Pagar» otra vez): se da un enlace nuevo solo si no hay comprobantes ni un pago acreditado o en curso, y se cancela el enlace anterior.
+    const paid = !wallet || !amount || !replayed ? "none" : await hasReceipts(getDb(), inquiry.reference) ? "exists" : await releaseWalletOrders(inquiry.reference, wallet);
+    const checkoutUrl = amount && wallet && paid === "none"
       ? await walletCheckout(inquiry.reference, amount, wallet).catch(() => null) : null;
     await captureMetaAttribution(getDb(), inquiry.reference, req).catch(() => undefined);
     const number = await getWhatsappNumber();
@@ -47,6 +49,7 @@ export async function POST(req: Request) {
       reference: inquiry.reference,
       status: inquiry.status,
       ...(checkoutUrl ? { checkoutUrl } : {}),
+      ...(paid === "exists" ? { alreadyPaying: true } : {}),
       replayed,
       whatsapp: { configured: Boolean(number), mode: launch.mode, url: launch.url, text: launch.text },
       message: inquiry.message,

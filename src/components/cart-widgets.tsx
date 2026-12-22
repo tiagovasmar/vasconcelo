@@ -30,7 +30,7 @@ export function CartLink() {
   const cls = "relative flex min-h-11 items-center justify-center text-sm";
   const artwork = <CartPortrait count={count} />;
   const badge = count > 0 && (
-    <span className="absolute -right-0.5 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[.7rem] font-extrabold text-ink" aria-hidden="true" data-testid="cart-count">
+    <span key={count} className="absolute -right-0.5 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[.7rem] font-extrabold text-ink" aria-hidden="true" data-testid="cart-count">
       {count}
     </span>
   );
