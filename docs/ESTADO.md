@@ -1,11 +1,19 @@
 # Estado del proyecto
 
-## 22/12/2026 · Despachos más simples (local, sin publicar ni commitear)
+## 22/12/2026 · PUBLICADO en https://vasconcelo.shop (commit `668b995`, pedido del dueño «subí todos los cambios»)
+
+- Incluye Mercado Pago minorista (Orders API), despachos simplificados, cartas destacadas con precio, CM1C solo Slim, edición de reservas y unidades vendidas.
+- Respaldo previo: `backups/tienda-20261222-034221`. Migraciones `0045` y `0046` aplicadas (47 registradas); antes y después: 36 ventas, 43 consultas, 23 compras.
+- Vitest: 1009 aprobadas y 1 omitida; `tsc`, `eslint` (código de la tienda), `catalog:check` y `next build` sin errores.
+- Verificado sin sesión: páginas públicas 200, panel pide ingresar, aviso de Mercado Pago sin firma 401 y opción visible en el carrito. **Falta un pago real de prueba** y mirar el panel con la sesión del dueño.
+- Fuera del repositorio: `contenido-instagram/`, planillas de costos y scripts `cargar-mayorista-*`.
+
+## 22/12/2026 · Despachos más simples
 
 - `/admin/compras?vista=despachos` y `?vista=miami` comparten `src/components/dispatch-card.tsx`: estado, recorrido y un próximo paso a la vista; productos, costos, fechas y seguimiento quedan en «Ver detalle». «Nuevo despacho» arranca cerrado y se guarda en un solo paso (sin «Revisar»).
 - Los productos de un despacho que todavía no salió van en un renglón cada uno, con − cantidad + y quitar (`src/components/dispatch-quantity.tsx`); los artículos internos muestran su nombre.
 - Solo cambió la pantalla: mismas acciones, reglas, costos y datos. Sin migración. Fotos del antes y después en `.local/despachos/`.
-- Mercado Pago: aplicación creada, avisos y variables de Netlify cargadas. El dueño pidió **no publicar todavía**; con las variables puestas, el botón aparece apenas se publique este código.
+- Mercado Pago: aplicación creada, avisos y variables de Netlify cargadas. Botón activo desde esta publicación.
 
 ## 22/12/2026 · Mercado Pago en el checkout minorista
 
