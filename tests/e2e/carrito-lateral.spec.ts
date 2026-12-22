@@ -164,13 +164,10 @@ test.describe("pedido: nombre y apellido, retiro y método de pago", () => {
     await expect(page.getByTestId("resumen-descuento")).toHaveCount(0);
     await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).click();
     await expect(page).toHaveURL(/\/carrito\/consulta\/TT-/);
-    const msg = page.getByTestId("mensaje");
-    await expect(msg).toContainText("*Subtotal: $ 185.000*");
-    await expect(msg).toContainText("*Total: $ 185.000*");
-    await expect(msg).toContainText("Método de pago: Transferencia");
+    await expect(page.getByTestId("importe-transferir")).toHaveText("$ 185.000");
   });
 
-  test("retiro no lleva envío: el resumen y la vista previa dicen «No aplica: retiro»; al pasar a moto o Andreani vuelve la aclaración", async ({ page }) => {
+  test("retiro no lleva envío: el resumen y la vista previa dicen «No aplica: retiro»; al pasar a moto vuelve la aclaración y el correo pide la provincia", async ({ page }) => {
     await seed(page, [caja], { contactName: "Ana Pérez", payment: "efectivo" });
     await go(page, "/carrito");
     const vista = page.getByTestId("vista-previa");
@@ -182,8 +179,11 @@ test.describe("pedido: nombre y apellido, retiro y método de pago", () => {
     await page.getByLabel(/^Moto/).check();
     await expect(page.getByTestId("resumen-envio")).toHaveText("Se cotiza aparte");
     await expect(vista).toContainText("Envío: a coordinar");
-    await page.getByLabel(/^Andreani/).check();
-    await expect(vista).toContainText("Envío: a coordinar");
+    await page.getByLabel(/^Correo a domicilio/).check();
+    await expect(page.getByTestId("resumen-envio")).toHaveText("Elegí tu provincia");
+    await page.getByLabel("Provincia").selectOption("Salta");
+    await expect(page.getByTestId("resumen-envio")).toHaveText("$ 5.900");
+    await expect(vista).toContainText("Envío por correo (tu mitad): $ 5.900");
     await page.getByRole("radio", { name: /Retiro/ }).check();
     await expect(vista).not.toContainText("Envío:");
     await page.getByRole("button", { name: /Continuar por WhatsApp|Finalizar compra/ }).click();

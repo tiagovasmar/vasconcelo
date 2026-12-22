@@ -1,6 +1,7 @@
 import { SalesSummary } from "@/components/sales-summary";
 import Link from "next/link";
-import { CollectAction, ddmm, money, STATE } from "@/components/to-collect-list";
+import { PendingByCustomer } from "@/components/pending-by-customer";
+import { ddmm, money, STATE } from "@/components/to-collect-list";
 import { getDb } from "@/db/client";
 import { currentAccountingMonth, parseAccountingPeriod } from "@/features/contabilidad/period";
 import { formatUSD } from "@/features/fx/convert";
@@ -55,16 +56,12 @@ export default async function TodasLasVentas({ searchParams }: { searchParams: S
       <Link href={link({ cobro: "cobradas" })} className={tab(cobro === "cobradas")}>Cobradas</Link>
     </div>
 
-    <SalesSummary amount={formatARS(totals.toCollectArsEquivalent)} detail={<>
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 bg-emerald/5 px-3 py-2 text-sm">
-        <span className="font-bold text-emerald">Ventas por cobrar ({toCollect.length})</span>
-        <span className="text-xs font-semibold tabular-nums"><span data-testid="a-cobrar-ars">{formatARS(totals.toCollectArs)}</span>{totals.toCollectUsd > 0 && <> + <span data-testid="a-cobrar-usd">{formatUSD(totals.toCollectUsd)}</span></>}</span>
+    <SalesSummary amount={formatARS(totals.toCollectArsEquivalent)} hint={toCollect.length ? `${totals.toCollectUsd > 0 ? `${formatUSD(totals.toCollectUsd)}${totals.toCollectArs > 0 ? ` + ${formatARS(totals.toCollectArs)}` : ""} · ` : ""}${toCollect.length} ${toCollect.length === 1 ? "venta" : "ventas"}` : "Nada pendiente"} detail={<>
+      <div className="bg-emerald/5 px-3 py-2 text-sm">
+        <h2 className="font-bold text-emerald">Quién te debe y por qué pedido</h2>
+        {toCollect.length > 0 && <p className="text-xs text-ink/70">Ventas de todos los meses.{totals.toCollectUsd > 0 && " Los dólares se pasan a pesos con la cotización de cada venta."}</p>}
       </div>
-      {toCollect.length ? <>
-        <p className="px-3 py-2 text-xs text-ink/70">Todos los meses · Con los filtros de canal y búsqueda. Los saldos en pesos usan la cotización de cada operación.</p>
-        <SalesSheet rows={toCollect} pending />
-        <div className="flex justify-between bg-paper-2 px-3 py-2 text-sm font-bold"><span>Total por cobrar en pesos</span><span className="text-vermilion">{formatARS(totals.toCollectArsEquivalent)}</span></div>
-      </> : <p className="p-3 text-sm">No hay saldos pendientes.</p>}
+      {toCollect.length ? <PendingByCustomer rows={toCollect} total={totals.toCollectArsEquivalent} /> : <p className="p-3 text-sm">No hay saldos pendientes.</p>}
     </>}>
       <dl className="min-w-0 rounded-lg border border-ink/15 bg-white p-2 sm:p-3"><dt className="text-xs text-ink/70">Ventas</dt><dd className="break-words text-base sm:text-xl font-bold tabular-nums">{totals.count}</dd><dd className="text-xs text-ink/70">{totals.mayoristas} por mayor · {totals.minoristas} por menor</dd></dl>
       <dl className="min-w-0 rounded-lg border border-ink/15 bg-white p-2 sm:p-3"><dt className="text-xs text-ink/70">Vendido en pesos</dt><dd className="break-words text-base sm:text-xl font-bold tabular-nums" data-testid="total-ars">{formatARS(totals.ars)}</dd></dl>
@@ -85,19 +82,17 @@ export default async function TodasLasVentas({ searchParams }: { searchParams: S
   </div>;
 }
 
-function SalesSheet({ rows, pending = false }: { rows: SaleListRow[]; pending?: boolean }) {
-  const equivalents = pending && rows.some(r => r.currency === "USD");
+function SalesSheet({ rows }: { rows: SaleListRow[] }) {
   return <div className="sm:max-h-[68vh] sm:overflow-auto">
-    <table className="w-full border-separate border-spacing-0 text-left text-xs tabular-nums max-sm:block" data-testid={pending ? "tabla-saldos" : "tabla-ventas"}>
+    <table className="w-full border-separate border-spacing-0 text-left text-xs tabular-nums max-sm:block" data-testid="tabla-ventas">
       <thead className="sticky top-0 z-10 bg-emerald text-white max-sm:hidden">
         <tr className="whitespace-nowrap [&>th]:px-2 [&>th]:py-2">
           <th>Fecha</th><th>Venta</th><th>Cliente</th><th>Canal</th><th>Productos</th><th>Cobro</th>
           <th className="text-right">Subtotal</th><th className="text-right">Saldo</th>
-          {equivalents && <th className="text-right">Saldo en ARS</th>}{pending && <th>Acción</th>}
         </tr>
       </thead>
       <tbody className="max-sm:block">{rows.map(r =>
-        <tr key={r.ref} data-testid={pending ? "saldo-"+r.ref : "fila-venta-"+r.ref} data-canal={r.channel}
+        <tr key={r.ref} data-testid={"fila-venta-"+r.ref} data-canal={r.channel}
           className="even:bg-paper/50 hover:bg-emerald/5 max-sm:grid max-sm:grid-cols-2 max-sm:gap-1 max-sm:border-b max-sm:border-ink/15 max-sm:p-2 sm:[&>td]:whitespace-nowrap sm:[&>td]:border-b sm:[&>td]:border-r sm:[&>td]:border-ink/10 sm:[&>td]:px-2 sm:[&>td]:py-2">
           <td>{ddmm(r.day)}</td>
           <td className="max-sm:text-right"><Link href={r.href} prefetch={false} className="font-semibold text-emerald underline">{r.ref}</Link></td>
@@ -107,8 +102,6 @@ function SalesSheet({ rows, pending = false }: { rows: SaleListRow[]; pending?: 
           <td className="max-sm:col-span-2"><span className={`rounded px-1.5 py-0.5 font-semibold ${STATE[r.state].cls}`}>{STATE[r.state].label}</span></td>
           <td className="font-semibold sm:text-right"><span className="block text-ink/60 sm:hidden">Subtotal</span>{money(r.subtotal,r.currency)}</td>
           <td className={`text-right font-bold ${r.outstandingArs ? "text-vermilion" : "text-emerald"}`}><span className="block text-ink/60 sm:hidden">Saldo</span>{r.outstandingArs ? money(r.outstanding,r.currency) : "—"}</td>
-          {equivalents && <td className="self-center font-bold sm:text-right"><span className="block text-ink/60 sm:hidden">Saldo en ARS</span>{formatARS(r.outstandingArs)}</td>}
-            {pending && <td className="text-right max-sm:col-span-2 sm:!whitespace-normal"><CollectAction r={r} /></td>}
         </tr>)}</tbody>
     </table>
   </div>;

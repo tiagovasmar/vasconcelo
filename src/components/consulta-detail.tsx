@@ -2,6 +2,7 @@ import Link from "next/link";
 import { WalletRefresh } from "@/components/wallet-refresh";
 import { ConsultaActions } from "@/components/consulta-actions";
 import { getWhatsappNumber } from "@/features/inquiries/config";
+import { streetAddress } from "@/features/inquiries/envio";
 import { describeDelivery } from "@/features/inquiries/message";
 import { launchFor, type InquiryView } from "@/features/inquiries/service";
 import { languageLabel } from "@/content/labels";
@@ -80,14 +81,15 @@ export async function ConsultaDetail({ inquiry, autoOpen, links, tracking, payFi
             {inquiry.discountMinor > 0 && <div className="flex justify-between"><dt>Descuento por transferencia</dt><dd className="font-semibold">−{formatARS(inquiry.discountMinor)}</dd></div>}
             {(inquiry.promotionDiscountMinor ?? 0) > 0 && <div className="flex justify-between"><dt>Cupones y promociones{inquiry.promotions?.length ? ` (${inquiry.promotions.map((p) => p.code || p.name).join(", ")})` : ""}</dt><dd>−{formatARS(inquiry.promotionDiscountMinor!)}</dd></div>}
             {(inquiry.discountMinor > 0 || inquiry.comboDiscountMinor > 0 || (inquiry.promotionDiscountMinor ?? 0) > 0) && <div className="flex justify-between"><dt>Productos con descuento</dt><dd className="font-extrabold">{formatARS(inquiry.subtotalMinor - inquiry.discountMinor - inquiry.comboDiscountMinor - (inquiry.promotionDiscountMinor ?? 0))}</dd></div>}
-            <div className="flex justify-between"><dt>Envío</dt><dd className="font-semibold" data-testid="detalle-envio">{inquiry.delivery.method === "retiro" ? "No aplica: retiro" : "A coordinar"}</dd></div>
-            <div className="flex justify-between gap-4"><dt>Entrega</dt><dd className="text-right">{describeDelivery(inquiry.delivery)}</dd></div>
+            <div className="flex justify-between"><dt>Envío</dt><dd className="font-semibold" data-testid="detalle-envio">{inquiry.delivery.method === "retiro" ? "No aplica: retiro" : inquiry.shippingMinor ? formatARS(inquiry.shippingMinor) : "A coordinar"}</dd></div>
+            {inquiry.shippingMinor > 0 && <div className="flex justify-between"><dt>Total con envío</dt><dd className="font-extrabold" data-testid="detalle-total">{formatARS(inquiry.subtotalMinor - inquiry.discountMinor - inquiry.comboDiscountMinor - (inquiry.promotionDiscountMinor ?? 0) + inquiry.shippingMinor)}</dd></div>}
+            <div className="flex justify-between gap-4"><dt>Entrega</dt><dd className="text-right">{describeDelivery(inquiry.delivery)}{streetAddress(inquiry.delivery) && <span className="block">{streetAddress(inquiry.delivery)}</span>}</dd></div>
             <div className="flex justify-between"><dt>Preferencia de pago</dt><dd>{inquiry.paymentLabel}</dd></div>
             <div className="flex justify-between"><dt>Preparada el</dt><dd>{fmt(inquiry.createdAt)}</dd></div>
           </dl>
           {hasEncargo && <p className="mt-3 border-l-4 border-emerald bg-emerald/10 p-3 text-sm" data-testid="nota-encargo"><b>Por encargo:</b> sin precio ni cotización todavía. Si se confirman la disponibilidad y la cotización, la seña es del {encargo.senaPercent}% de lo cotizado y el saldo del {100 - encargo.senaPercent}%; pago y entrega se coordinan con la tienda. Consultar no reserva mercadería.</p>}
           {inquiry.fx && <p className="mt-3 text-xs text-ink/70" data-testid="fx-snapshot">Cotización usada: {inquiry.fx.mode === "manual" ? "valor fijado por la tienda" : "dólar blue (venta)"} {formatRate(inquiry.fx.rate10k)} por dólar, redondeado a múltiplos de $100. Queda guardada con esta consulta: si el dólar cambia, esta consulta no se modifica.</p>}
-          <p className="mt-3 text-xs text-ink/60">{payFirst ? "Los precios son los vigentes al finalizar la compra. El envío no está incluido: se coordina aparte." : "Los precios son los vigentes al preparar la consulta. Estado: consulta preparada (no implica envío, pago ni reserva)."}</p>
+          <p className="mt-3 text-xs text-ink/60">{payFirst ? inquiry.shippingMinor ? "Los precios son los vigentes al finalizar la compra. El envío ya está incluido: pagás la mitad y la otra mitad la pone la tienda." : inquiry.delivery.method === "retiro" ? "Los precios son los vigentes al finalizar la compra." : "Los precios son los vigentes al finalizar la compra. El envío no está incluido: se coordina aparte." : "Los precios son los vigentes al preparar la consulta. Estado: consulta preparada (no implica envío, pago ni reserva)."}</p>
         </section>
 
         {!payFirst && tracking}

@@ -73,7 +73,7 @@ export function SafeImage({ fallback, onError, ...props }: ImageProps & { fallba
     // Con JavaScript el navegador no interpreta el contenido de `<noscript>`: no crea la imagen ni la descarga, y al acercarse la foto reemplaza ambos elementos.
     return (
       <>
-        <span ref={box} data-foto-diferida role="img" aria-label={props.alt} className={`block ${props.className ?? ""}`} style={{ ...props.style, aspectRatio: `${props.width} / ${props.height}` }} />
+        <span ref={box} data-foto-diferida role={props.alt ? "img" : undefined} aria-label={props.alt || undefined} aria-hidden={props.alt ? undefined : true} className={`block ${props.className ?? ""}`} style={{ ...props.style, aspectRatio: `${props.width} / ${props.height}` }} />
         <noscript data-foto-sin-js>
           {/* eslint-disable-next-line jsx-a11y/alt-text -- el texto alternativo llega en `props` (ImageProps lo exige) */}
           <Image {...props} loading="lazy" />

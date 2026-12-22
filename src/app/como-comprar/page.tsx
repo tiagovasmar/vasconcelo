@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 const stepsFor = (c: Contact) => [
   { icon: <CartIcon />, title: "Armá tu carrito", text: "Sumá los productos en stock. No hace falta cuenta: podés comprar como invitado. En el resumen ves productos, descuentos y total." },
-  { icon: <TruckIcon />, title: "Elegí entrega y pago", text: `Andreani, moto en CABA y AMBA o retiro en ${c.pickupAddress}. Pagás por transferencia o en efectivo. ${c.payOnDelivery}` },
+  { icon: <TruckIcon />, title: "Elegí entrega y pago", text: `Correo a domicilio, moto en CABA y AMBA o retiro en ${c.pickupAddress}. Pagás con Mercado Pago, por transferencia o en efectivo. ${c.payOnDelivery}` },
   { icon: <ArrowIcon />, title: "Finalizá y transferí", text: "Con transferencia, al tocar «Finalizar compra» ves el total, el alias y el CVU de la tienda. Transferís desde tu banco." },
   { icon: <CubeIcon />, title: "Subí el comprobante", text: "En la misma página subís el comprobante: apartamos tus productos. El pago queda confirmado cuando verificamos el ingreso, y coordinamos la entrega." },
 ];
@@ -74,11 +74,11 @@ export default async function ComoComprar() {
             <h2 id="h-envios" className="display mt-2 text-4xl normal-case sm:text-5xl">Envíos y retiros</h2>
             <p className="mt-3 max-w-2xl text-sm text-ink/80" data-testid="texto-envios">{c.shippingText}</p>
             <div className="mt-6 grid gap-4 md:grid-cols-3">
-              <div className="border border-ink/25 bg-white/70 p-5"><h3 className="text-lg font-bold">Andreani</h3><p className="mt-2 text-sm leading-relaxed text-ink/80">Envío a todo el país. Te pedimos localidad, provincia y código postal. El costo y el plazo se coordinan por WhatsApp.</p></div>
-              <div className="border border-ink/25 bg-white/70 p-5"><h3 className="text-lg font-bold">Moto en CABA y AMBA</h3><p className="mt-2 text-sm leading-relaxed text-ink/80">Te pedimos localidad y código postal. La cobertura de tu zona se confirma por WhatsApp: no todas las direcciones están cubiertas.</p></div>
+              <div className="border border-ink/25 bg-white/70 p-5"><h3 className="text-lg font-bold">Correo a domicilio</h3><p className="mt-2 text-sm leading-relaxed text-ink/80">Correo Argentino, a todo el país. Pagás la mitad del envío y la otra mitad la ponemos nosotros: el importe aparece en el carrito al elegir tu provincia.</p></div>
+              <div className="border border-ink/25 bg-white/70 p-5"><h3 className="text-lg font-bold">Moto en CABA y AMBA</h3><p className="mt-2 text-sm leading-relaxed text-ink/80">El costo y la cobertura de tu zona se confirman por WhatsApp: no todas las direcciones están cubiertas.</p></div>
               <div className="border border-ink/25 bg-white/70 p-5"><h3 className="text-lg font-bold">Retiro en {c.pickupAddress}</h3>{c.hours && <p className="mt-2 text-sm font-semibold">Horario: {c.hours}</p>}<p className="mt-2 text-sm leading-relaxed text-ink/80">{c.pickupNote}</p></div>
             </div>
-            <p className="mt-4 max-w-2xl text-sm text-ink/70">No pedimos DNI ni dirección completa para preparar la consulta.</p>
+            <p className="mt-4 max-w-2xl text-sm text-ink/70">Para enviarte el pedido te pedimos nombre, DNI, teléfono y domicilio completo. Si retirás, alcanza con tu nombre y apellido.</p>
           </section>
 
           <section id="preguntas" aria-labelledby="h-faq" className="scroll-mt-6 max-w-3xl">

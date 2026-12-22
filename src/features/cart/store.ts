@@ -14,7 +14,8 @@ import { paymentMethods } from "@/content/checkout-options";
 export type CartMode = "buy" | "encargo";
 /** `title` e `imageSrc` son solo para mostrar el panel lateral al instante (sin esperar al servidor); nunca se usan para calcular nada. */
 export type CartItem = { productId: string; quantity: number; priceMinor: number; mode: CartMode; title?: string; imageSrc?: string | null };
-export type DeliveryDraft = { method: "" | "andreani" | "moto" | "retiro"; locality: string; province: string; postalCode: string };
+/** `dni` queda solo en memoria: nunca se guarda en el navegador. */
+export type DeliveryDraft = { method: "" | "correo" | "moto" | "retiro"; street: string; number: string; unit: string; dni: string; locality: string; province: string; postalCode: string };
 export type CartState = {
   items: CartItem[];
   delivery: DeliveryDraft;
@@ -22,7 +23,7 @@ export type CartState = {
   payment: string;
   couponCode: string;
   contactName: string;
-  /** Teléfono opcional para que la tienda pueda responder. */
+  /** Teléfono: obligatorio con envío, opcional con retiro. */
   contactPhone: string;
   /** Clave de idempotencia vigente y la huella del contenido al que pertenece. */
   idem: { sig: string; key: string } | null;
@@ -33,7 +34,7 @@ export type CartState = {
 };
 
 const KEY = "tienda-carrito-v1";
-const emptyDelivery: DeliveryDraft = { method: "", locality: "", province: "", postalCode: "" };
+const emptyDelivery: DeliveryDraft = { method: "", street: "", number: "", unit: "", dni: "", locality: "", province: "", postalCode: "" };
 const empty: CartState = { items: [], delivery: emptyDelivery, payment: "", couponCode: "", contactName: "", contactPhone: "", idem: null, lastAdded: null, stash: null };
 const validPayments: string[] = paymentMethods.map((p) => p.id);
 
@@ -67,11 +68,12 @@ function sanitize(raw: unknown): CartState {
   const items = sanitizeItems(r.items);
   const d = (r.delivery ?? {}) as Record<string, unknown>;
   const str = (v: unknown, max = 80) => (typeof v === "string" ? v.slice(0, max) : "");
-  const method = ["andreani", "moto", "retiro"].includes(d.method as string) ? (d.method as DeliveryDraft["method"]) : "";
+  // Andreani se reemplazó por el correo: un carrito viejo conserva su elección de envío.
+  const method = d.method === "andreani" ? "correo" : ["correo", "moto", "retiro"].includes(d.method as string) ? (d.method as DeliveryDraft["method"]) : "";
   const idem = r.idem as { sig?: unknown; key?: unknown } | null;
   return {
     items,
-    delivery: { method, locality: str(d.locality), province: str(d.province), postalCode: str(d.postalCode, 12) },
+    delivery: { method, street: str(d.street), number: str(d.number, 10), unit: str(d.unit, 40), dni: "", locality: str(d.locality), province: str(d.province), postalCode: str(d.postalCode, 12) },
     // Un método que ya no existe (p. ej. «coordinar» de un carrito viejo) no se conserva: hay que elegir uno vigente.
     payment: validPayments.includes(str(r.payment, 30)) ? str(r.payment, 30) : "",
     couponCode: str(r.couponCode, 32).trim().toUpperCase(),
@@ -106,7 +108,7 @@ function load() {
   window.addEventListener("storage", (e) => {
     if (e.key === KEY) {
       try {
-        state = { ...sanitize(e.newValue ? JSON.parse(e.newValue) : null), lastAdded: state.lastAdded };
+        state = (() => { const next = sanitize(e.newValue ? JSON.parse(e.newValue) : null); return { ...next, delivery: { ...next.delivery, dni: state.delivery.dni }, lastAdded: state.lastAdded }; })();
       } catch {
         /* ignorar */
       }
@@ -123,7 +125,7 @@ function commit(next: CartState) {
   try {
     const { lastAdded, ...persist } = next;
     void lastAdded;
-    window.localStorage.setItem(KEY, JSON.stringify(persist));
+    window.localStorage.setItem(KEY, JSON.stringify({ ...persist, delivery: { ...persist.delivery, dni: undefined } }));
   } catch {
     /* sin persistencia: el carrito sigue funcionando en memoria */
   }

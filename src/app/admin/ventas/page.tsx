@@ -43,7 +43,7 @@ export default async function Ventas({ searchParams }: { searchParams: Promise<{
     <p className="hidden sm:block eyebrow text-emerald">Ventas</p><h1 className="hidden sm:block mt-2 text-2xl font-semibold sm:text-3xl">Registrar y gestionar ventas</h1>
     <p className="mt-2 hidden sm:block text-sm text-ink/75">Registrá ventas en pesos o USD, seleccioná el cliente o agendá una entrega. Los importes se reflejan en Facturación cuando corresponde.</p>
 
-    <div className="my-2 flex flex-wrap gap-3 text-sm font-bold text-emerald"><Link className="rounded-lg border px-3 py-3" href="/admin/ventas/unidades">Unidades vendidas por producto →</Link><a className="py-3 underline" href="#entregas">Reservas ({scheduled.length})</a></div>
+    <div className="my-2 flex flex-wrap gap-3 text-sm font-bold text-emerald"><Link className="rounded-lg border px-3 py-3" href="/admin/ventas/unidades">Más vendidos y cuánto comprar →</Link><a className="py-3 underline" href="#entregas">Reservas ({scheduled.length})</a></div>
     <div className="hidden sm:block"><nav className="mt-4 flex flex-wrap gap-4 text-sm" aria-label="Gestión de ventas"><Link href="/admin/ventas/presupuesto" className="font-bold underline">Presupuesto rápido</Link><a href="#registrar-title" className="underline">Registrar venta</a><a href="#entregas" className="underline">Entregas agendadas</a><Link href="/admin/facturacion" className="underline">Ver facturación y cobros</Link></nav></div>
       <div className="mt-1 sm:mt-6 grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
         <section aria-labelledby="registrar-title" className="min-w-0">

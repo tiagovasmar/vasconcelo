@@ -81,7 +81,7 @@ export const CONTENT_DEFAULTS = {
   announcementPrimary: "Distribuidora de productos TCG asiáticos",
   announcementSecondary: PAY_ON_DELIVERY_NOTICE,
   pickupNote: "Consultá por WhatsApp el horario para retirar y la dirección exacta.",
-  shippingText: "Andreani a todo el país y moto en CABA y AMBA.",
+  shippingText: "Correo a domicilio a todo el país y moto en CABA y AMBA.",
   payOnDelivery: PAY_ON_DELIVERY_NOTICE,
   paymentMethodsText: "Transferencia, efectivo o tarjeta en 3 cuotas sin interés en compras con al menos una caja.",
   hours: "",

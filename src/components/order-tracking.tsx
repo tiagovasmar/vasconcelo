@@ -98,7 +98,7 @@ export function OrderTracking({ walletReturn, view, whatsappNumber, linkToken, d
               <CopyButton text={amountForBank(due.amountMinor)} label="Copiar importe" className="border-2 border-ink text-ink" testId="copiar-importe" />
             </div>
             {due.kind === "sena" && orderTotal !== null && <p className="mt-3 text-sm" data-testid="saldo-entrega">Después de la seña queda <b>{formatARS(Math.max(0, orderTotal - confirmedMinor - due.amountMinor))}</b> para pagar al recibir.</p>}
-            {due.kind === "total" && <p className="mt-3 text-sm" data-testid="envio-aparte">Este importe corresponde solo a los productos. Si elegiste envío, lo cotizamos y se paga aparte; te lo pasamos por WhatsApp.</p>}
+            {due.kind === "total" && <p className="mt-3 text-sm" data-testid="envio-aparte">{view.shippingIncludedMinor ? `Incluye ${formatARS(view.shippingIncludedMinor)} de envío por correo: tu mitad. La otra mitad la ponemos nosotros.` : "Este importe corresponde solo a los productos. Si elegiste moto, el envío se cotiza aparte por WhatsApp."}</p>}
             <p className="mt-3 text-sm">Usá el alias o el CVU y verificá el titular antes de transferir. Después subí el comprobante.</p>
           </div>}
           <h3 id="subir-comprobante" className="scroll-mt-20 text-base font-bold">Comprobantes de transferencia</h3>

@@ -1,3 +1,4 @@
+import type { SavedShipping } from "@/features/inquiries/envio";
 import { awaitingWholesaleWhatsapp, WHATSAPP_ORDER_STATUS } from "@/features/mayorista/whatsapp-order-status";
 import { resolveWholesaleWhatsappCustomer } from "@/features/customers/service";
 import { holdState } from "@/features/importaciones/hold-state";
@@ -114,14 +115,18 @@ export async function openStockTransfer(db: Db, inquiryId: string, now = Date.no
   if (!inq || inq.orderKind === "mayorista" || inq.paymentPreference !== "transferencia") return null;
   const lines = await db.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, inquiryId));
   if (lines.length === 0 || lines.some((l) => l.fulfillment !== "stock")) return null;
-  const total = inq.subtotalMinor - inq.discountMinor - inq.comboDiscountMinor - (inq.promotionDiscountMinor ?? 0);
-  if (!Number.isInteger(total) || total <= 0) return null;
+  const products = inq.subtotalMinor - inq.discountMinor - inq.comboDiscountMinor - (inq.promotionDiscountMinor ?? 0);
+  if (!Number.isInteger(products) || products <= 0) return null;
+  const { customerShippingMinor: shipping = 0, estimatedShippingMinor: cost = 0 } = JSON.parse(inq.deliveryJson) as SavedShipping;
+  const total = products + shipping;
   return db.transaction(async (tx) => {
     await trackLock(tx, inquiryId);
     const [existing] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
     if (existing) return existing.agreedMinor;
     await ensureTrack(tx, inquiryId, now, { agreedMinor: total, text: wallet ? "Recibimos tu pedido. Si pagaste con Mercado Pago, el pago se confirma solo cuando se acredita." : "Recibimos tu pedido. Transferí el total y subí el comprobante: revisamos el pago y te confirmamos por WhatsApp." });
-    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: null, internalText: `Importe tomado de la consulta al crear el pedido (${wallet ? "eligió Mercado Pago · el cobro se confirma solo al acreditarse" : "transferencia"}): ${formatARS(total)}. El envío se coordina aparte.`, occurredAt: now, createdAt: now, actorEmail: null });
+    // En una compra de stock el envío ya está DENTRO del importe acordado: acá queda solo para mostrarlo y contarlo como ingreso.
+    if (shipping) await tx.update(orderTracks).set({ shippingCostMinor: shipping }).where(eq(orderTracks.inquiryId, inquiryId));
+    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: null, internalText: `Importe tomado de la consulta al crear el pedido (${wallet ? "eligió Mercado Pago · el cobro se confirma solo al acreditarse" : "transferencia"}): ${formatARS(total)}. ${shipping ? `Incluye ${formatARS(shipping)} de envío por correo: la mitad de un costo aproximado de ${formatARS(cost)}.` : "El envío se coordina aparte."}`, occurredAt: now, createdAt: now, actorEmail: null });
     return total;
   });
 }
@@ -457,6 +462,8 @@ export type CustomerOrderView = {
   preorder?: { expiresAt: number; status: "retenida" | "confirmada" | "liberada" | "cancelada" };
   reference: string; kind: TrackKind; stage: string; stageLabel: string; cancelled: boolean; createdAt: number; agreedMinor: number | null; agreedUsdMinor?: number | null;
   shippingCostMinor?: number | null;
+  /** Compra de stock con correo: la mitad del envío que ya está DENTRO del importe acordado. */
+  shippingIncludedMinor?: number | null;
   steps: Array<{ stage: string; label: string; reachedAt: number | null; current: boolean }>;
   timeline: Array<{ at: number; text: string; kind: string }>;
   payments: Array<{ id: string; kind: string; amountMinor: number; currency?: string; amountUsdMinor?: number | null; method: string; paidAt: number }>;
@@ -495,6 +502,7 @@ export async function customerOrderView(db: Db, inquiryId: string): Promise<Cust
   for (const e of events) if (e.kind === "stage" && e.stage && !reachedAt.has(e.stage)) reachedAt.set(e.stage, e.occurredAt);
   const stages = stagesFor(kind).filter((s) => !(kind !== "stock" && s === "listo_retiro" && track.stage !== "listo_retiro" && !reachedAt.has("listo_retiro") && reachedAt.has("enviado")));
   const shippingCostMinor = kind === "mayorista" ? track.shippingCostMinor : null;
+  const shippingIncludedMinor = kind === "stock" ? track.shippingCostMinor : null;
   const shippingPending = kind === "mayorista" && inq?.deliveryMethod === "envio" && shippingCostMinor === null;
   const pay = summarizePayments({ agreedMinor: shippingPending ? null : amountWithQuotedShipping(track.agreedMinor, shippingCostMinor), ...totals });
   const cancelled = track.cancelledAt !== null || Boolean(hold?.expired);
@@ -508,6 +516,7 @@ export async function customerOrderView(db: Db, inquiryId: string): Promise<Cust
     paymentStatus: pay.status, paymentStatusLabel: ({ sin_pago: "Sin pagos confirmados", comprobante_en_revision: "Comprobante en revisión", parcial: "Pago parcial confirmado", completo: "Pago completo confirmado" } as const)[pay.status], pendingReceipts: totals.pendingReceipts,
     receipts: receipts.map((r) => ({ id: r.id, status: r.status, createdAt: r.createdAt, declaredAmountMinor: r.declaredAmountMinor, rejectReason: r.status === "rechazado" ? r.rejectReason : null })),
     action: nextAction({ kind, stage: track.stage, agreedMinor: track.agreedMinor, agreedUsdMinor: track.agreedUsdMinor, shippingCostMinor, shippingPending, confirmedMinor: totals.confirmedMinor, pendingReceipts: totals.pendingReceipts, cancelled }, formatARS),
+    shippingIncludedMinor,
     items: items.map(({ productId, ...l }) => { void productId; return l; }),
     incidents: incidents.map((i) => ({ id: i.id, kind: i.kind, publicText: i.publicText, status: i.status, openedAt: i.openedAt })),
     refunds: refunds.map((r) => ({ id: r.id, amountMinor: r.amountMinor, status: r.status, refundedAt: r.refundedAt })),

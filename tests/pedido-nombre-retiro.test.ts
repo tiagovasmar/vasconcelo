@@ -54,12 +54,16 @@ describe("retiro: una única opción", () => {
 });
 
 describe("envío según la entrega", () => {
-  it("con retiro no hay línea de envío; con Andreani o moto vuelve la aclaración (mensaje definitivo del servidor)", async () => {
+  it("con retiro no hay línea de envío; con correo la mitad entra en el total; con moto vuelve la aclaración (mensaje definitivo del servidor)", async () => {
     const retiro = (await createInquiry(db, body(), owner)).inquiry.message;
     expect(retiro).not.toMatch(/Envío/);
-    const andreani = (await createInquiry(db, body({ delivery: { method: "andreani", locality: "Haedo", province: "Buenos Aires", postalCode: "1706" } }), owner)).inquiry.message;
-    expect(andreani).toContain("Envío: a coordinar (no está incluido en el total)");
-    const moto = (await createInquiry(db, body({ delivery: { method: "moto", locality: "Haedo", postalCode: "1706" } }), owner)).inquiry.message;
+    const { inquiry: correo } = await createInquiry(db, body({ contactPhone: "11 2345 6789", delivery: { method: "correo", province: "Buenos Aires", dni: "30.111.222", street: "San Martín", number: "123", locality: "Haedo", postalCode: "1706" } }), owner);
+    expect(correo.shippingMinor).toBe(540_000);
+    expect(correo.message).toContain("Envío por correo (tu mitad): $ 5.400\n*Total: $ 24.400*");
+    // El DNI y la calle quedan en el pedido, no en el mensaje que viaja a WhatsApp.
+    expect(correo.message).not.toMatch(/30111222|San Martín/);
+    expect(correo.delivery).toMatchObject({ dni: "30111222", street: "San Martín", number: "123" });
+    const moto = (await createInquiry(db, body({ contactPhone: "11 2345 6789", delivery: { method: "moto", dni: "30.111.222", street: "San Martín", number: "123", locality: "Haedo", postalCode: "1706" } }), owner)).inquiry.message;
     expect(moto).toContain("Envío: a coordinar (no está incluido en el total)");
   });
 });

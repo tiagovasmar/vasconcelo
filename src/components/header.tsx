@@ -91,7 +91,7 @@ export async function Header() {
                       </li>
                     ))}
                   </ul>
-                  <p className="mono-label mt-3 text-ink/60">Andreani · Moto CABA y AMBA · Retiro Av. Rivadavia 14600</p>
+                  <p className="mono-label mt-3 text-ink/60">Correo a domicilio · Moto CABA y AMBA · Retiro Av. Rivadavia 14600</p>
                 </div>
               </nav>
             </MobileMenu>

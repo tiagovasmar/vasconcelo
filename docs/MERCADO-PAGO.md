@@ -4,7 +4,7 @@ Decisiones del dueño: un botón directo para pagar que acepte **solo dinero en 
 
 ## Cómo funciona
 
-1. En el carrito, con productos en stock, aparece «Mercado Pago». El total lo calcula el servidor; el envío se cobra aparte.
+1. En el carrito, con productos en stock, aparece «Mercado Pago» primero y ya elegido. El total lo calcula el servidor e incluye la mitad del envío por correo (`docs/ENVIO-CORREO.md`); la moto se cobra aparte. El logo es el oficial (`public/images/pagos/mercado-pago.svg`, de mercadopago.com.ar/mp/logo-oficial): no modificarlo y usarlo solo sobre blanco o el amarillo de la marca.
 2. Se guarda el pedido y se crea un enlace que vence a los 30 minutos, con la referencia del pedido. Si Mercado Pago no confirma que excluyó tarjetas y los demás medios, no se redirige.
 3. Cuando el pago se acredita, Mercado Pago avisa a `/api/mercadopago/aviso`. Se valida la firma y **se lee el pago en la API de Mercado Pago**: ni el aviso ni la vuelta del navegador prueban nada. Al volver al pedido se hace la misma comprobación, sin esperar el aviso.
 4. Si está acreditado, en pesos, con dinero en cuenta, sin devoluciones y por el importe exacto, se registra el pago, se descuenta el stock y se le avisa al cliente. Se hace una sola vez por order.

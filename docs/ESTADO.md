@@ -1,5 +1,15 @@
 # Estado del proyecto
 
+## 22/12/2026 (2) · Checkout nuevo, «Falta cobrar» y ganancia del Inicio (local, SIN publicar, sin migración)
+
+- **Checkout:** Mercado Pago va primero, elegido de entrada, con el logo oficial y el botón «Comprar con Mercado Pago». Andreani se reemplazó por correo a domicilio: el cliente paga la mitad de un costo aproximado por provincia, incluida en el total. Correo y moto piden DNI, teléfono y domicilio completo. Ver [ENVIO-CORREO.md](ENVIO-CORREO.md).
+- **Ventas → «Falta cobrar»:** detalle por cliente, pedido y productos (`src/features/ventas/saldos.ts`).
+- **Inicio del panel:** más vendidos con unidades históricas (por menor y por mayor) y cuánto comprar (`mas-vendidos.ts`); ganancia = facturado − tarjeta − gastos extra (`ganancia.ts`). «Ventas del mes» ahora incluye los pedidos por mayor, igual que la ganancia.
+- Los consumos de tarjeta del negocio cuentan aunque no se hayan registrado como gasto, por fecha de consumo y una sola vez; los personales no.
+- **Verificado:** batería completa de Vitest en tres partes, con 12 archivos que vencieron por tiempo por la carga y aprobaron al repetirlos; `tsc`, `eslint`, `catalog:check` y build de producción sin errores; carrito, pedido por transferencia y panel recorridos en local en computadora y celular.
+- **Navegador (Playwright):** el checkout y WhatsApp aprueban. Fallan 4 pruebas ajenas a este cambio, desactualizadas: botón «Consultar por encargo» en un agotado, destino del enlace de verificación (ahora va al perfil), «Próximamente» en `/sellados` y un texto viejo de «¿Pago en la web?».
+- **Sin probar:** un pago real con Mercado Pago.
+
 ## 22/12/2026 · PUBLICADO en https://vasconcelo.shop (commit `668b995`, pedido del dueño «subí todos los cambios»)
 
 - Incluye Mercado Pago minorista (Orders API), despachos simplificados, cartas destacadas con precio, CM1C solo Slim, edición de reservas y unidades vendidas.

@@ -1,3 +1,4 @@
+import { deliveryText } from "@/features/consultas/ui";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { inquiryLines } from "@/db/schema";
@@ -32,7 +33,6 @@ import { AdminRecordDelete } from "@/components/admin-record-delete";
 import { AdminOrderPayment } from "@/components/admin-order-payment";
 import { isRecordArchived } from "@/features/admin/record-archives";
 import { attributionFor, describeDirectDelivery, directTrackingPath } from "@/features/mayorista/directo";
-import { describeDelivery } from "@/features/inquiries/message";
 import { paymentLabelOf } from "@/features/sales/service";
 import { CopyButton } from "@/components/copy-button";
 import { WALLET_REVIEW } from "@/features/pedidos/pago-mercadopago";
@@ -438,7 +438,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           </details>
         </>}
       </section>}
-      {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return describeDelivery(JSON.parse(i.deliveryJson)); } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
+      {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return deliveryText(i.deliveryJson) || i.deliveryMethod; } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
       {events.filter((e) => e.internalText?.startsWith(WALLET_REVIEW)).map((e) => <p key={e.id} className="mt-2 border-l-4 border-vermilion bg-vermilion/10 p-3 text-sm" data-testid="admin-mercadopago-revisar"><b>Mercado Pago, para revisar.</b> {e.internalText!.slice(e.internalText!.indexOf(": ") + 2)}</p>)}
       {stockState && <p className={`mt-2 border-l-4 p-3 text-sm ${"failed" in stockState || allRejected ? "border-vermilion bg-vermilion/10" : "border-emerald bg-emerald/10"}`} data-testid="admin-stock-comprobante">
         {"failed" in stockState

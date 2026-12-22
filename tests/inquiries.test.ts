@@ -41,10 +41,10 @@ describe("importes y mensaje", () => {
     expect(inquiry.status).toBe("consulta_preparada");
   });
   it("el mensaje conserva tildes, saltos de línea, entrega y pago", async () => {
-    const { inquiry } = await createInquiry(db, base({ contactName: "Inés Muñoz", delivery: { method: "andreani", locality: "Ramos Mejía", province: "Buenos Aires", postalCode: "1704" } }), { sessionTokenHash: owner.sessionTokenHash });
+    const { inquiry } = await createInquiry(db, base({ contactName: "Inés Muñoz", contactPhone: "11 2345 6789", delivery: { method: "correo", dni: "30111222", street: "Mitre", number: "10", locality: "Ramos Mejía", province: "Buenos Aires", postalCode: "1704" } }), { sessionTokenHash: owner.sessionTokenHash });
     expect(inquiry.message).toMatch(/^Hola, soy Inés Muñoz\. Quiero consultar este pedido:\nReferencia: TT-[A-Z2-9]{8}\n/);
     expect(inquiry.message).toContain("2 × Storm Emeralda · Sobre [Japonés] — SKU DEMO-STORM-SOBRE");
-    expect(inquiry.message).toContain("Entrega: Andreani · Ramos Mejía, Buenos Aires (CP 1704)");
+    expect(inquiry.message).toContain("Entrega: Correo Argentino a domicilio · Ramos Mejía, Buenos Aires (CP 1704)");
     expect(inquiry.message).toContain("Método de pago: Efectivo · a coordinar");
     expect(inquiry.message).toContain("Nombre y apellido: Inés Muñoz");
     expect(inquiry.message.endsWith("¿Me confirmás disponibilidad e importe final?")).toBe(true);
@@ -122,15 +122,15 @@ describe("validación en servidor", () => {
   it("entrega: exige los campos de cada modalidad y no pide DNI ni dirección completa", async () => {
     const ctx = { sessionTokenHash: owner.sessionTokenHash };
     const bad = async (delivery: unknown) => await fail(async () => await createInquiry(db, base({ delivery }), ctx));
-    expect((await bad({ method: "andreani", locality: "Haedo" })).code).toBe("invalid_input");
-    expect((await bad({ method: "andreani", locality: "Haedo", province: "Buenos Aires", postalCode: "17" })).code).toBe("invalid_input");
-    expect((await bad({ method: "andreani", locality: "Haedo", province: "Narnia", postalCode: "1706" })).code).toBe("invalid_input");
+    expect((await bad({ method: "correo", dni: "30111222", street: "Mitre", number: "10", locality: "Haedo" })).code).toBe("invalid_input");
+    expect((await bad({ method: "correo", dni: "30111222", street: "Mitre", number: "10", locality: "Haedo", province: "Buenos Aires", postalCode: "17" })).code).toBe("invalid_input");
+    expect((await bad({ method: "correo", dni: "30111222", street: "Mitre", number: "10", locality: "Haedo", province: "Narnia", postalCode: "1706" })).code).toBe("invalid_input");
     expect((await bad({ method: "moto", locality: "", postalCode: "1706" })).code).toBe("invalid_input");
     // Un único punto de retiro: un `pickupPoint` viejo se ignora (no hay nada que elegir) y no se guarda.
     expect(CreateInquirySchema.safeParse(base({ delivery: { method: "retiro", pickupPoint: "moron" } })).success).toBe(true);
     expect(CreateInquirySchema.safeParse(base({ delivery: { method: "retiro", pickupPoint: "moron" } })).data?.delivery).toEqual({ method: "retiro" });
     expect((await bad({ method: "correo" })).code).toBe("invalid_input");
-    expect(CreateInquirySchema.safeParse(base({ delivery: { method: "moto", locality: "Haedo", postalCode: "B1706ABC" } })).success).toBe(true);
+    expect(CreateInquirySchema.safeParse(base({ contactPhone: "11 2345 6789", delivery: { method: "moto", dni: "30111222", street: "Mitre", number: "10", locality: "Haedo", postalCode: "B1706ABC" } })).success).toBe(true);
   });
   it("solo acepta preferencias de pago habilitadas", async () => {
     const err = await fail(async () => await createInquiry(db, base({ payment: "metodo-no-habilitado" }), { sessionTokenHash: owner.sessionTokenHash }));

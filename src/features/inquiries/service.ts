@@ -15,7 +15,9 @@ import type { ComboConfig } from "@/features/promos/combo";
 import type { Language, Product } from "@/content/schema";
 import { legacyPaymentLabels, paymentMethods } from "@/content/checkout-options";
 import { evaluateCart, type EvaluatedLine } from "./pricing";
-import { buildLaunch, buildMessage, type Launch, type MessageData } from "./message";
+import { buildLaunch, buildMessage, type Launch, type MessageData, type StoredDelivery } from "./message";
+import { quoteShipping, type SavedShipping } from "./envio";
+import { getShippingRates } from "./envio-tarifas";
 import { CreateInquirySchema, type Delivery } from "./schemas";
 
 export type ServiceError = {
@@ -45,7 +47,9 @@ export type InquiryView = {
   promotions?: AppliedCampaign[];
   /** Cotización usada al preparar la consulta (instantánea: no cambia aunque el dólar se actualice). null si ningún producto tenía precio en USD. */
   fx: { rate10k: number; mode: "auto" | "manual"; source: string; asOf: number | null } | null;
-  delivery: Delivery;
+  delivery: StoredDelivery;
+  /** Parte del envío por correo que paga el cliente, incluida en el total. 0 = sin envío o a coordinar. */
+  shippingMinor: number;
   paymentLabel: string;
   contactName?: string;
   /** Líneas por encargo: `fulfillment: "encargo"`, sin precio ni cotización (importes null). */
@@ -67,7 +71,7 @@ export function newReference(): string {
 function contentHash(input: { items: Array<{ productId: string; quantity: number; mode?: string }>; delivery: Delivery; payment: string; contactName?: string; contactPhone?: string; couponCode?: string }): string {
   const items = [...input.items].map((i) => ({ productId: i.productId, quantity: i.quantity, mode: i.mode === "encargo" ? "encargo" : "buy" })).sort((a, b) => a.productId.localeCompare(b.productId));
   const d = input.delivery;
-  const delivery = d.method === "retiro" ? { m: d.method } : d.method === "moto" ? { m: d.method, l: d.locality.trim().toLowerCase(), c: d.postalCode.toUpperCase() } : { m: d.method, l: d.locality.trim().toLowerCase(), pr: d.province, c: d.postalCode.toUpperCase() };
+  const delivery = d.method === "retiro" ? { m: d.method } : { m: d.method, l: d.locality.toLowerCase(), c: d.postalCode.toUpperCase(), s: [d.street, d.number, d.unit ?? "", d.dni], ...(d.method === "correo" ? { pr: d.province } : {}) };
   return sha(JSON.stringify({ items, delivery, payment: input.payment, name: input.contactName ?? "", phone: input.contactPhone ?? "", ...(input.couponCode ? { couponCode: input.couponCode } : {}) }));
 }
 
@@ -98,6 +102,7 @@ function paymentLabel(id: string): string {
 }
 
 function toView(row: typeof inquiries.$inferSelect, lines: Array<typeof inquiryLines.$inferSelect>): InquiryView {
+  const delivery = JSON.parse(row.deliveryJson) as StoredDelivery & SavedShipping;
   return {
     reference: row.id,
     status: row.status,
@@ -106,7 +111,7 @@ function toView(row: typeof inquiries.$inferSelect, lines: Array<typeof inquiryL
     discountMinor: row.discountMinor,
     comboDiscountMinor: row.comboDiscountMinor, promotionDiscountMinor: row.promotionDiscountMinor, promotions: JSON.parse(row.promotionsJson),
     fx: row.fxRate10k ? { rate10k: row.fxRate10k, mode: row.fxMode === "manual" ? "manual" : "auto", source: row.fxSource ?? "", asOf: row.fxAsOf } : null,
-    delivery: JSON.parse(row.deliveryJson) as Delivery,
+    delivery, shippingMinor: delivery.customerShippingMinor ?? 0,
     paymentLabel: paymentLabel(row.paymentPreference),
     contactName: row.contactName ?? undefined,
     hasAdditions: lines.some((l) => l.additionId !== null),
@@ -136,7 +141,7 @@ async function loadByKey(db: Db, key: string) {
 }
 
 export function messageDataOf(v: InquiryView): MessageData {
-  return { reference: v.reference, contactName: v.contactName, lines: v.lines.map((l) => ({ quantity: l.quantity, title: l.title, language: l.language, sku: l.sku, unitPriceMinor: l.unitPriceMinor, unitPriceUsdMinor: l.unitPriceUsdMinor, packSize: l.packSize, comboUnits: l.comboUnits, comboDiscountMinor: l.comboDiscountMinor, transferDiscountMinor: l.transferDiscountMinor, promotionDiscountMinor: l.promotionDiscountMinor })), subtotalMinor: v.subtotalMinor, discountMinor: v.discountMinor, comboDiscountMinor: v.comboDiscountMinor, promotionDiscountMinor: v.promotionDiscountMinor, promotions: v.promotions, fx: v.fx ? { rate10k: v.fx.rate10k, mode: v.fx.mode } : null, delivery: v.delivery, paymentLabel: v.paymentLabel };
+  return { reference: v.reference, contactName: v.contactName, lines: v.lines.map((l) => ({ quantity: l.quantity, title: l.title, language: l.language, sku: l.sku, unitPriceMinor: l.unitPriceMinor, unitPriceUsdMinor: l.unitPriceUsdMinor, packSize: l.packSize, comboUnits: l.comboUnits, comboDiscountMinor: l.comboDiscountMinor, transferDiscountMinor: l.transferDiscountMinor, promotionDiscountMinor: l.promotionDiscountMinor })), subtotalMinor: v.subtotalMinor, discountMinor: v.discountMinor, comboDiscountMinor: v.comboDiscountMinor, promotionDiscountMinor: v.promotionDiscountMinor, promotions: v.promotions, fx: v.fx ? { rate10k: v.fx.rate10k, mode: v.fx.mode } : null, delivery: v.delivery, shippingMinor: v.shippingMinor, paymentLabel: v.paymentLabel };
 }
 
 export function launchFor(v: InquiryView, number: string | null): Launch {
@@ -220,9 +225,12 @@ export async function createInquiry(
   const subtotalMinor = pr.subtotalMinor;
   const discountMinor = pr.transferDiscountMinor;
   const comboDiscountMinor = pr.comboDiscountMinor;
+  // Correo: la mitad del cliente entra en el total. Con productos por encargo todavía no hay un importe final, así que el envío se coordina.
+  const shipping = input.delivery.method === "correo" && subtotalMinor > 0 && lines.every((l) => l.unit !== null) ? quoteShipping(input.delivery.province, (await getShippingRates(db)).rates) : null;
+  const totalMinor = pr.totalMinor + (shipping?.customerMinor ?? 0);
   // Si cambió algo desde que la persona vio su total (un precio, un cupo del combo, el stock o la elegibilidad), se informa en vez de guardar otro importe.
-  if (input.expectedTotalMinor !== undefined && !input.acceptPriceChanges && input.expectedTotalMinor !== pr.totalMinor) {
-    throw new InquiryError({ status: 409, code: "price_changed", message: "Cambió un precio, un descuento o la disponibilidad desde que armaste el pedido. Revisá el nuevo total antes de continuar.", details: [{ path: "total", expectedTotalMinor: input.expectedTotalMinor, totalMinor: pr.totalMinor }] });
+  if (input.expectedTotalMinor !== undefined && !input.acceptPriceChanges && input.expectedTotalMinor !== totalMinor) {
+    throw new InquiryError({ status: 409, code: "price_changed", message: "Cambió un precio, un descuento, el envío o la disponibilidad desde que armaste el pedido. Revisá el nuevo total antes de continuar.", details: [{ path: "total", expectedTotalMinor: input.expectedTotalMinor, totalMinor }] });
   }
   const reference = newReference();
   const data: MessageData = {
@@ -233,7 +241,7 @@ export async function createInquiry(
     discountMinor,
     comboDiscountMinor, promotionDiscountMinor: pr.promotionDiscountMinor, promotions: pr.promotions,
     fx: usesFx ? { rate10k: fx.rate10k!, mode: fx.mode } : null,
-    delivery: input.delivery,
+    delivery: input.delivery, shippingMinor: shipping?.customerMinor ?? 0,
     paymentLabel: paymentLabel(input.payment),
   };
   const message = buildMessage(data);
@@ -248,7 +256,7 @@ export async function createInquiry(
         sessionTokenHash: ctx.userId ? hashToken(newSessionToken()) : ctx.sessionTokenHash, userId: ctx.userId ?? null,
         status: "consulta_preparada", currency: "ARS", subtotalMinor, discountMinor, comboDiscountMinor, promotionDiscountMinor: pr.promotionDiscountMinor, promotionsJson: JSON.stringify(pr.promotions),
         ...(usesFx ? { fxRate10k: fx.rate10k, fxMode: fx.mode, fxSource: fx.source, fxAsOf: fx.asOf } : {}),
-        deliveryMethod: input.delivery.method, deliveryJson: JSON.stringify(input.delivery),
+        deliveryMethod: input.delivery.method, deliveryJson: JSON.stringify({ ...input.delivery, ...(shipping ? { customerShippingMinor: shipping.customerMinor, estimatedShippingMinor: shipping.costMinor } satisfies SavedShipping : {}) }),
         paymentPreference: input.payment, contactName: input.contactName ?? null, contactPhone: input.contactPhone ?? null, message, createdAt,
         source: "web", crmStatus: "pendiente",
       });

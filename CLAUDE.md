@@ -218,3 +218,8 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 ## Cambios de alcance del dueño (22/12/2026, Mercado Pago)
 
 - Mercado Pago en el checkout minorista de stock propio: solo dinero en cuenta y **confirmación automática** cuando la API de Mercado Pago informa el pago acreditado por el importe exacto. Para este medio reemplaza la confirmación manual y el comprobante. No aplica a mayoristas ni a encargos. Lo que no coincide queda para revisar; nunca se reintegra ni se anula solo. Ver `docs/MERCADO-PAGO.md`.
+
+## Cambios de alcance del dueño (22/12/2026, checkout, envío y ganancia)
+
+- Checkout: Mercado Pago primero, con logo oficial y botón «Comprar con Mercado Pago». **Correo a domicilio reemplaza a Andreani**: el cliente paga la mitad de un costo aproximado por provincia, dentro del total; la tienda cubre la otra mitad. **Reemplaza** «no pedimos DNI ni dirección»: correo y moto piden DNI, teléfono y domicilio completo. Ver `docs/ENVIO-CORREO.md`.
+- Ganancia del panel = facturado − gastos de tarjeta del negocio − gastos extra que carga el dueño. El Inicio muestra los más vendidos (por menor y por mayor juntos) y cuánto comprar. «Falta cobrar» detalla cliente, pedido y productos.

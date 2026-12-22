@@ -407,7 +407,7 @@ test.describe("perfil y datos personales", () => {
     await seedCart(page);
     await go(page, "/carrito");
     await expect(page.getByLabel(/Nombre y apellido/)).toHaveValue("Paula G.");
-    await page.getByLabel(/^Andreani/).check();
+    await page.getByLabel(/^Correo a domicilio/).check();
     await page.getByLabel("Localidad").fill("Haedo");
     await go(page, "/cuenta/perfil");
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
@@ -415,7 +415,7 @@ test.describe("perfil y datos personales", () => {
     await go(page, "/carrito");
     await expect(page.getByTestId("cantidad-storm-sobre")).toHaveText("2");
     await expect(page.getByLabel(/Nombre y apellido/)).toHaveValue("");
-    await expect(page.getByLabel(/^Andreani/)).not.toBeChecked();
+    await expect(page.getByLabel(/^Correo a domicilio/)).not.toBeChecked();
     await loginUI(page, email, "otra-clave-segura-789");
     await expect(page).toHaveURL(/\/cuenta$/);
   });

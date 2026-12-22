@@ -1,4 +1,4 @@
-import { DeliverySchema } from "@/features/inquiries/schemas";
+import { PreorderDeliverySchema } from "@/features/inquiries/schemas";
 import { and, eq, inArray, isNull, lt, not, sql } from "drizzle-orm";
 import { z } from "zod";
 import { catalog } from "@/content/catalog";
@@ -14,7 +14,7 @@ const activeShipment = ["enviado_proveedor", "recibido_origen", "en_transito"];
 const conflict = (text: string): never => { throw new SaleError(409, "order_rule", text); };
 const Request = z.object({
   parcelId: z.number().int().positive(), quantity: z.number().int().min(1).max(20),
-  delivery: DeliverySchema,
+  delivery: PreorderDeliverySchema,
   expectedUnitMinor: z.number().int().positive(), idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
 });
 

@@ -177,7 +177,7 @@ export function RegisterForm({ next }: { next?: string }) {
       </Field>
       {formError && <p role="alert" className="border-l-4 border-vermilion bg-vermilion/10 p-3 text-sm font-semibold">{formError}</p>}
       <button type="submit" disabled={busy} className={button}>{busy ? "Creando cuenta…" : "Crear cuenta"}</button>
-      <p className="text-xs text-ink/65">Solo guardamos tu nombre y tu correo. No pedimos direcciones completas ni datos de pago.</p>
+      <p className="text-xs text-ink/65">Para la cuenta guardamos solo tu nombre y tu correo. El domicilio se pide recién si elegís envío. No guardamos datos de pago.</p>
     </form>
   );
 }

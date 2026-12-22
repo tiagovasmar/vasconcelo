@@ -17,7 +17,7 @@ export const store = {
   /** Invitación al grupo; independiente del número para atención y pedidos. */
   whatsappGroupUrl: "https://chat.whatsapp.com/J36bbxgvyLvAP1G54N5R5x",
   delivery: {
-    andreani: "Andreani a todo el país",
+    correo: "Correo a domicilio a todo el país",
     moto: "Moto en CABA y AMBA",
     pickup: `Retiro en ${PICKUP_ADDRESS}`,
   },

@@ -77,11 +77,11 @@ test.describe("agregar y conservar el carrito", () => {
 });
 
 test.describe("cantidades, importes y avisos", () => {
-  test("editar cantidades, quitar y totales: 2 × $9.500 + $42.000 = $61.000 con envío a coordinar", async ({ page }) => {
+  test("editar cantidades, quitar y totales: 2 × $9.500 + $42.000 = $61.000, y el envío aparece al elegir la entrega", async ({ page }) => {
     await seed(page, base);
     await open(page);
     await expect(page.getByTestId("resumen-subtotal")).toContainText("61.000");
-    await expect(page.getByTestId("resumen-envio")).toHaveText("Se cotiza aparte");
+    await expect(page.getByTestId("resumen-envio")).toHaveText("—");
     await expect(page.getByTestId("subtotal-storm-sobre")).toContainText("19.000");
     await page.getByRole("button", { name: "Más" }).first().click();
     await expect(page.getByTestId("cantidad-storm-sobre")).toHaveText("3");
@@ -144,9 +144,12 @@ test.describe("entrega, pago y consulta", () => {
     await open(page);
     await cta(page).click();
     await expect(page.getByText("Elegí cómo querés recibirlo.")).toBeVisible();
-    await page.getByLabel(/^Andreani/).check();
+    await page.getByLabel(/^Correo a domicilio/).check();
     await cta(page).click();
     await expect(page.getByText("Localidad: obligatorio")).toBeVisible();
+    await expect(page.getByText("DNI: escribí los 7 u 8 números")).toBeVisible();
+    await expect(page.getByText("Calle: obligatorio")).toBeVisible();
+    await expect(page.getByText("Teléfono: obligatorio para el envío")).toBeVisible();
     await expect(page.getByText("Provincia: elegí una opción")).toBeVisible();
     await expect(page.getByLabel("Código postal")).toHaveAttribute("aria-invalid", "true");
     await page.getByLabel("Localidad").fill("Ramos Mejía");
@@ -162,8 +165,9 @@ test.describe("entrega, pago y consulta", () => {
     await expect(page.getByLabel("Punto de retiro")).toHaveCount(0);
     await expect(page.getByTestId("aviso-retiro")).toHaveText("Retiro en Av. Rivadavia 14600. Consultá por WhatsApp el horario para retirar y la dirección exacta.");
     await expect(page.locator("main")).not.toContainText(/Ramos Mej|Haedo/);
-    // no se pide DNI ni dirección completa
-    await expect(page.locator("body")).not.toContainText(/DNI|Calle y número/);
+    // con retiro no se pide DNI ni domicilio
+    await expect(page.getByLabel("DNI de quien recibe")).toHaveCount(0);
+    await expect(page.getByLabel("Calle")).toHaveCount(0);
   });
 
   test("limpia la preferencia de cuotas anterior y ofrece los métodos actuales", async ({ page }) => {
@@ -177,7 +181,9 @@ test.describe("entrega, pago y consulta", () => {
     await page.getByRole("radio", { name: /^Moto/ }).check();
     await expect(page.getByRole("region", { name: "¿Cómo preferís pagar?" })).toContainText("En CABA, Ramos Mejía y alrededores podés pagar al recibir.");
     await page.getByRole("radio", { name: /Transferencia/ }).check();
-    await expect(page.getByTestId("vista-previa")).toContainText("Transferencia");
+    // Transferencia de stock propio: se termina en la web, sin mensaje de WhatsApp.
+    await expect(page.getByTestId("resumen-pago")).toContainText("Transferencia");
+    await expect(cta(page)).toHaveText("Finalizar compra");
   });
 
   test("recorrido completo en modo demo: consulta guardada, vista previa, copiar y carrito conservado", async ({ page, context, browserName }) => {
@@ -185,22 +191,29 @@ test.describe("entrega, pago y consulta", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await seed(page, base);
     await open(page);
-    await page.getByLabel(/^Andreani/).check();
+    await page.getByLabel(/^Correo a domicilio/).check();
     await page.getByLabel("Localidad").fill("Ramos Mejía");
     await page.getByLabel("Provincia").selectOption("Buenos Aires");
     await page.getByLabel("Código postal").fill("1704");
+    await page.getByLabel("DNI de quien recibe").fill("30.111.222");
+    await page.getByLabel("Calle").fill("San Martín");
+    await page.getByLabel("Altura").fill("123");
+    await page.getByLabel(/^Teléfono/).fill("11 2345 6789");
     await page.getByLabel(/Nombre y apellido/).fill("Inés Muñoz");
     await expect(page.getByTestId("vista-previa")).toContainText("Hola, soy Inés Muñoz. Quiero consultar este pedido:");
     await expect(page.getByTestId("vista-previa")).toContainText("*Subtotal: $ 61.000*");
-    await expect(page.getByTestId("vista-previa")).toContainText("*Total: $ 61.000*");
+    await expect(page.getByTestId("vista-previa")).toContainText("*Total: $ 66.400*");
+    await expect(page.getByTestId("envio-mitad")).toContainText("Pagás $ 5.400");
+    await expect(page.getByTestId("resumen-envio")).toHaveText("$ 5.400");
     await expect(page.getByText("Modo demostración: se prepara tu consulta")).toBeVisible();
     await cta(page).click();
     await expect(page).toHaveURL(/\/carrito\/consulta\/TT-[A-Z2-9]{8}/);
     await expect(page.getByTestId("modo-demo")).toBeVisible();
     await expect(page.getByText("Todavía no enviaste nada.")).toBeVisible();
     const msg = page.getByTestId("mensaje");
-    await expect(msg).toContainText("Envío: a coordinar");
-    await expect(msg).toContainText("Entrega: Andreani · Ramos Mejía, Buenos Aires (CP 1704)");
+    await expect(msg).toContainText("Envío por correo (tu mitad): $ 5.400");
+    await expect(msg).not.toContainText(/30111222|San Martín/);
+    await expect(msg).toContainText("Entrega: Correo Argentino a domicilio · Ramos Mejía, Buenos Aires (CP 1704)");
     await expect(msg).toContainText("Método de pago: Efectivo · a coordinar");
     await expect(msg).toContainText("Nombre y apellido: Inés Muñoz");
     await expect(page.getByTestId("abrir-whatsapp")).toHaveCount(0); // sin teléfono no hay enlace a un chat
@@ -212,7 +225,7 @@ test.describe("entrega, pago y consulta", () => {
     await page.locator("html[data-hydrated='true']").waitFor();
     await expect(page.getByTestId("mensaje")).toContainText("Referencia: TT-");
     await page.getByRole("link", { name: /Volver al carrito/ }).click();
-    await expect(page.getByTestId("resumen-subtotal")).toContainText("61.000");
+    await expect(page.getByTestId("resumen-subtotal")).toContainText("66.400");
     await expect(page.getByTestId("cart-count")).toHaveText("3");
   });
 

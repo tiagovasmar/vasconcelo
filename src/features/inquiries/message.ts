@@ -24,15 +24,22 @@ export type MessageData = {
   comboDiscountMinor?: number;
   promotionDiscountMinor?: number;
   promotions?: Array<{ name: string; code: string | null; discountMinor: number }>;
+  /** Parte del envío que paga el cliente, incluida en el total. 0/ausente = no está incluida. */
+  shippingMinor?: number;
   /** Cotización usada para convertir los precios USD (solo si algún producto tenía precio en USD). */
   fx?: { rate10k: number; mode: "auto" | "manual" } | null;
-  delivery: Delivery;
+  delivery: StoredDelivery;
   paymentLabel: string;
 };
 
 const money = (m: number) => formatARS(m).replace(/[  ]/g, " ");
 
-export function describeDelivery(d: Delivery): string {
+/** Entregas guardadas: las vigentes y Andreani, que se ofreció hasta el 22/12/2026 y sigue en pedidos anteriores y preventas. */
+export type StoredDelivery = Delivery | { method: "andreani"; locality: string; province: string; postalCode: string };
+
+/** Modalidad y zona. La calle y el DNI no van acá: este texto viaja en el mensaje de WhatsApp. */
+export function describeDelivery(d: StoredDelivery): string {
+  if (d.method === "correo") return `Correo Argentino a domicilio · ${d.locality}, ${d.province} (CP ${d.postalCode.toUpperCase()})`;
   if (d.method === "andreani") return `Andreani · ${d.locality}, ${d.province} (CP ${d.postalCode.toUpperCase()})`;
   if (d.method === "moto") return `Moto CABA/AMBA · ${d.locality} (CP ${d.postalCode.toUpperCase()}) · cobertura a confirmar`;
   // Pedidos mayoristas: la entrega (retiro o envío al cliente) se coordina cuando la mercadería llega a Argentina.
@@ -43,8 +50,10 @@ export function describeDelivery(d: Delivery): string {
 /** Negrita de WhatsApp: un asterisco por lado, sin espacios pegados a los asteriscos. */
 const bold = (t: string) => `*${t.trim()}*`;
 
-/** Envío en el mensaje: con retiro no hay envío (se omite la línea; la entrega ya dice dónde y que el horario se confirma); con Andreani o moto sigue la aclaración. */
-export const shippingLines = (d: Delivery): string[] => (d.method === "retiro" ? [] : ["Envío: a coordinar (no está incluido en el total)"]);
+/** Envío en el mensaje: con retiro no hay envío (se omite la línea; la entrega ya dice dónde y que el horario se confirma); con el correo cobrado en el total tampoco hace falta; en el resto sigue la aclaración. */
+export const shippingLines = (d: StoredDelivery, shippingMinor = 0): string[] => (d.method === "retiro" || shippingMinor > 0 ? [] : ["Envío: a coordinar (no está incluido en el total)"]);
+
+const shippingText = (minor: number) => `Envío por correo (tu mitad): ${money(minor)}`;
 
 const packNote = (l: MessageLine) => (l.packSize && !/pack de/i.test(l.title) ? ` (pack de ${l.packSize})` : "");
 const titleOf = (l: MessageLine) => `${l.quantity} × ${l.title}${packNote(l)}${l.language === "na" ? "" : ` [${languageLabel[l.language]}]`} — SKU ${l.sku}`;
@@ -75,10 +84,11 @@ export function buildMessage(m: MessageData): string {
     if (combo > 0) out.push(`Descuento combo caja + sobres: -${money(combo)}`);
     if (discount > 0) out.push(`Descuento por transferencia: -${money(discount)}`);
     if ((m.promotionDiscountMinor ?? 0) > 0) out.push(`Cupones y promociones${m.promotions?.length ? ` (${m.promotions.map((p) => p.code || p.name).join(", ")})` : ""}: -${money(m.promotionDiscountMinor!)}`);
-    out.push(bold(`Total: ${money(m.subtotalMinor - combo - discount - (m.promotionDiscountMinor ?? 0))}`));
+    if (m.shippingMinor) out.push(shippingText(m.shippingMinor));
+    out.push(bold(`Total: ${money(m.subtotalMinor - combo - discount - (m.promotionDiscountMinor ?? 0) + (m.shippingMinor ?? 0))}`));
   }
   if (m.fx && stock.length) out.push(`Precios en pesos: ${m.fx.mode === "manual" ? "cotización fijada por la tienda" : "dólar blue (venta)"} ${formatRate(m.fx.rate10k).replace(/[  ]/g, " ")} por dólar, redondeado a múltiplos de $100.`);
-  out.push(`Entrega: ${describeDelivery(m.delivery)}`, ...shippingLines(m.delivery), `Método de pago: ${m.paymentLabel}`);
+  out.push(`Entrega: ${describeDelivery(m.delivery)}`, ...shippingLines(m.delivery, m.shippingMinor), `Método de pago: ${m.paymentLabel}`);
   if (encargo.length) out.push(`Encargo: sin cotización todavía. Si se confirman disponibilidad y cotización, la seña es del ${politicaEncargo.senaPercent}% de lo cotizado y el saldo del ${100 - politicaEncargo.senaPercent}%; el pago y la entrega se coordinan con la tienda.`);
   out.push("", encargo.length ? "¿Me confirmás disponibilidad y cotización de lo que pedí por encargo?" : "¿Me confirmás disponibilidad e importe final?");
   return out.join("\n");
@@ -100,9 +110,9 @@ export function summaryMessage(m: MessageData): string {
     `Referencia: ${m.reference}`,
     ...(m.contactName ? [`Nombre y apellido: ${m.contactName}`] : []),
     `${m.lines.length} productos distintos (${items} unidades)${m.lines.some((l) => l.unitPriceMinor === null) ? " · incluye productos por encargo (sin cotizar)" : ""}`,
-    ...(m.lines.some((l) => l.unitPriceMinor !== null) ? [bold(`Subtotal: ${money(m.subtotalMinor)}`), ...((m.comboDiscountMinor ?? 0) > 0 ? [`Descuento combo caja + sobres: -${money(m.comboDiscountMinor!)}`] : []), ...((m.discountMinor ?? 0) > 0 ? [`Descuento por transferencia: -${money(m.discountMinor!)}`] : []), ...((m.promotionDiscountMinor ?? 0) > 0 ? [`Cupones y promociones: -${money(m.promotionDiscountMinor!)}`] : []), bold(`Total: ${money(m.subtotalMinor - (m.comboDiscountMinor ?? 0) - (m.discountMinor ?? 0) - (m.promotionDiscountMinor ?? 0))}`)] : []),
+    ...(m.lines.some((l) => l.unitPriceMinor !== null) ? [bold(`Subtotal: ${money(m.subtotalMinor)}`), ...((m.comboDiscountMinor ?? 0) > 0 ? [`Descuento combo caja + sobres: -${money(m.comboDiscountMinor!)}`] : []), ...((m.discountMinor ?? 0) > 0 ? [`Descuento por transferencia: -${money(m.discountMinor!)}`] : []), ...((m.promotionDiscountMinor ?? 0) > 0 ? [`Cupones y promociones: -${money(m.promotionDiscountMinor!)}`] : []), ...(m.shippingMinor ? [shippingText(m.shippingMinor)] : []), bold(`Total: ${money(m.subtotalMinor - (m.comboDiscountMinor ?? 0) - (m.discountMinor ?? 0) - (m.promotionDiscountMinor ?? 0) + (m.shippingMinor ?? 0))}`)] : []),
     `Entrega: ${describeDelivery(m.delivery)}`,
-    ...shippingLines(m.delivery),
+    ...shippingLines(m.delivery, m.shippingMinor),
     `Método de pago: ${m.paymentLabel}`,
     "Te paso el detalle completo en el siguiente mensaje.",
   ].join("\n");

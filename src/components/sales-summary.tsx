@@ -2,9 +2,10 @@
 
 import { useId, useState, type ReactNode } from "react";
 
-export function SalesSummary({ children, amount, detail }: {
+export function SalesSummary({ children, amount, hint, detail }: {
   children: ReactNode;
   amount: string;
+  hint: string;
   detail: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +19,8 @@ export function SalesSummary({ children, amount, detail }: {
           <svg aria-hidden="true" viewBox="0 0 20 20" className={`size-5 shrink-0 text-emerald motion-safe:transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 8 5 5 5-5" /></svg>
         </span>
         <span className="block break-words text-base font-bold tabular-nums text-vermilion sm:text-xl">{amount}</span>
-        <span className="block text-xs text-ink/70">equivalente en pesos</span>
+        <span className="block text-xs text-ink/70">{hint}</span>
+        <span className="block text-xs font-semibold text-emerald underline">{open ? "Ocultar detalle" : "Ver de quién es"}</span>
       </button>
       <section id={id} hidden={!open} aria-label="Ventas por cobrar" data-testid="ventas-a-cobrar"
         className="col-span-full min-w-0 overflow-hidden rounded-lg border border-ink/15 bg-white">

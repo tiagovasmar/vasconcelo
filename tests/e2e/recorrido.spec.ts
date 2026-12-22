@@ -58,8 +58,12 @@ test("recorrido completo: catálogo → ficha → carrito → consulta (modo dem
   await page.getByTestId("drawer-continuar").click();
   await expect(page).toHaveURL(/\/carrito$/);
   await expect(page.getByTestId("resumen-subtotal")).toContainText("370.000");
-  await expect(page.getByTestId("resumen-envio")).toHaveText("Se cotiza aparte");
   await page.getByLabel(/^Moto/).check();
+  await expect(page.getByTestId("resumen-envio")).toHaveText("Se cotiza aparte");
+  await page.getByLabel("DNI de quien recibe").fill("30.111.222");
+  await page.getByLabel("Calle").fill("Mitre");
+  await page.getByLabel("Altura").fill("10");
+  await page.getByLabel(/^Teléfono/).fill("11 2345 6789");
   await page.getByLabel("Localidad").fill("Ramos Mejía");
   await page.getByLabel("Código postal").fill("1704");
   await page.getByLabel(/Nombre y apellido/).fill("Ana Pérez");

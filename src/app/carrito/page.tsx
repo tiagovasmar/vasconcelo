@@ -2,6 +2,8 @@ import { walletConfig } from "@/features/inquiries/mercadopago";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CartView } from "@/components/cart-view";
+import { getDb } from "@/db/client";
+import { getShippingRates } from "@/features/inquiries/envio-tarifas";
 import { getWhatsappNumber } from "@/features/inquiries/config";
 import { resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 
@@ -20,7 +22,7 @@ export default async function CarritoPage() {
         <h1 className="display mt-2 text-[clamp(1.8rem,7vw,5rem)] normal-case leading-[.95] sm:mt-4">Tu compra</h1>
 
         <div className="mt-4 min-h-[70vh] sm:mt-8">
-          <CartView walletEnabled={Boolean(walletConfig())} whatsappConfigured={Boolean(await getWhatsappNumber())} info={{ pickupNotice: `Retiro en ${contact.pickupAddress}. ${contact.hours ? `Horario: ${contact.hours}. ` : ""}${contact.pickupNote}`, payOnDelivery: contact.payOnDelivery }} />
+          <CartView shippingRates={(await getShippingRates(getDb())).rates} walletEnabled={Boolean(walletConfig())} whatsappConfigured={Boolean(await getWhatsappNumber())} info={{ pickupNotice: `Retiro en ${contact.pickupAddress}. ${contact.hours ? `Horario: ${contact.hours}. ` : ""}${contact.pickupNote}`, payOnDelivery: contact.payOnDelivery }} />
         </div>
       </div>
     </div>

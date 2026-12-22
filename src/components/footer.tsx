@@ -53,7 +53,7 @@ export async function Footer() {
       <div className="border-t border-paper/15">
         <p className="mx-auto max-w-[1440px] px-4 py-5 text-xs text-paper/70 sm:px-8">
           Pokémon y sus personajes son marcas de sus respectivos titulares; este sitio no es oficial.
-          <span className="block pt-1 text-paper/65">Por transferencia, finalizás la compra en la web. En efectivo, coordinamos por WhatsApp.</span>
+          <span className="block pt-1 text-paper/65">Con Mercado Pago o transferencia, finalizás la compra en la web. En efectivo, coordinamos por WhatsApp.</span>
         </p>
       </div>
     </footer>

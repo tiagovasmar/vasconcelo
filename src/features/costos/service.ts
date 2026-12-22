@@ -615,7 +615,7 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     const recorded = linked && (tracked || paid.has(linked.link.inquiryId) || s.idempotencyKey.startsWith("comprobante-"));
     const inParts = !linked && planned.has(s.id);
     const collected = inParts ? planned.get(s.id)! : recorded ? collectedFor(linked.link.inquiryId) : received;
-    const revenue = tracked ? track.agreedMinor! + (track.shippingCostMinor ?? 0) : s.totalMinor;
+    const revenue = tracked ? track.agreedMinor! + (track.shippingCostMinor ?? 0) : s.totalMinor + (track?.kind === "stock" && track.cancelledAt === null ? track.shippingCostMinor ?? 0 : 0);
     const outstanding = inParts ? Math.max(0, revenue - collected!) : recorded || tracked ? Math.max(0, revenue - (linked ? settledFor(linked.link.inquiryId) : collected ?? 0)) : received === null ? s.totalMinor : 0;
     return { kind: "venta", channel: track?.kind === "mayorista" ? "mayorista" : "minorista", ref: s.id, at: s.createdAt, day, label: items.map((l) => `${l.quantity} × ${l.title}`).join(", "),
       revenueMinor: revenue, grossMinor: items.reduce((sum, l) => sum + l.unitPriceMinor * l.quantity, 0), discountMinor: items.reduce((sum, l) => sum + l.discountMinor, 0),

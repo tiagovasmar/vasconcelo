@@ -171,9 +171,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <PricePerBooster product={product} className="mt-1" />
             <StockBadge product={product} size="page" className="mt-1.5 sm:mt-2" catalogStatus={catalogAvailability(product, Boolean(incoming))} />
             {isInStock(product) && <aside data-testid="estimacion-envio" className="mt-3 rounded-lg border border-emerald/20 bg-emerald/5 px-3 py-2 text-sm">
-              <p className="font-bold text-emerald">Correo · $4.000 a $8.000 aprox.</p>
-              <p>2 a 5 días hábiles desde el despacho, según la zona. Retiro gratis en Ramos Mejía.</p>
-              <a className="inline-flex min-h-9 items-center font-semibold underline" href={ask("¡Hola! Quiero cotizar el envío de " + product.title + " (" + product.sku + "). Mi código postal es ")} target="_blank" rel="noreferrer">Consultar costo exacto por WhatsApp ↗</a>
+              <p className="font-bold text-emerald">Correo a domicilio: pagás la mitad del envío</p>
+              <p>En el carrito ves el importe para tu provincia. Tarda de 2 a 5 días hábiles desde el despacho. Retiro sin costo en Ramos Mejía.</p>
             </aside>}
             <ProductFacts product={product} expansions={expansions} className="mt-3" />
             {(state === "available" || !offers.length) && <AddToCartPanel productId={product.id} title={product.title} imageSrc={product.images[0] && hasAsset(product.images[0].src) ? product.images[0].src : null} priceMinor={product.priceMinor ?? 0} max={maxFor(product)} state={state} stockKnown={isInStock(product)} orderOnly={Boolean(product.orderOnly)} packSize={product.packSize ?? null} addons={addons} />}
