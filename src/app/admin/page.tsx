@@ -79,8 +79,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           {[
             ["Vendido hoy",formatARS(total),"/admin/ventas/todas"],
             ["Ventas de hoy",String(todaySales.length),"/admin/ventas/todas"],
-            ["Gastos del mes",formatARS(spending.totalMinor),"/admin/contabilidad/movimientos"],
-            ["Ganancia del mes",formatARS(report.totals.billedMinor-spending.totalMinor),"#ganancia"],
+            ["Tarjeta del negocio",formatARS(spending.cardMinor),"/admin/contabilidad/tarjetas"],
+            ["Ganancia del mes",formatARS(report.totals.billedMinor-spending.cardMinor),"#ganancia"],
           ].map(([label,value,href])=><Link key={label} prefetch={false} href={href} className="flex flex-col justify-center bg-white px-3 py-2.5 hover:bg-[#f1f8f5] sm:px-4"><span className="text-xs text-ink/70">{label}</span><b className="text-lg tracking-tight text-emerald tabular-nums">{value}</b></Link>)}
         </div>
       </section>
@@ -101,15 +101,15 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <AdminAccountingSummary report={report} spending={spending} />
         <div className="mt-3 flex flex-wrap gap-2">
           <Link href="/admin/contabilidad" prefetch={false} className="inline-flex min-h-11 items-center rounded-md border border-ink/20 px-3 text-sm font-semibold hover:border-emerald">Ver contabilidad</Link>
-          <Link href="/admin/contabilidad/movimientos#registrar" prefetch={false} className="inline-flex min-h-11 items-center rounded-md border border-ink/20 px-3 text-sm font-semibold hover:border-emerald">+ Agregar gasto extra</Link>
           <Link href="/admin/contabilidad/tarjetas" prefetch={false} className="inline-flex min-h-11 items-center rounded-md border border-ink/20 px-3 text-sm font-semibold hover:border-emerald">Ver tarjeta</Link>
           <Link href="/admin/productos" prefetch={false} className="inline-flex min-h-11 items-center rounded-md border border-ink/20 px-3 text-sm font-semibold hover:border-emerald">Editar precios y stock</Link>
         </div>
       </section>
-      <section className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Secciones del administrador">
+      {/* En la compu ya están en el menú de la izquierda. */}
+      <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:hidden" aria-label="Secciones del administrador">
         {adminSections.filter((section) => section.label !== "Inicio").map((section) => <Link key={section.label} href={adminHref(section.links[0][0])} prefetch={false} className="rounded-xl border border-ink/15 bg-white p-4 hover:border-emerald/50"><span className="flex items-center gap-2 font-semibold text-emerald"><AdminIcon name={section.icon} />{section.label}</span><p className="mt-2 text-sm text-ink/75">{section.description}</p></Link>)}
       </section>
-      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-3">
+      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
         {pending.map((item) => (
           <article key={item.label} className="flex min-w-0 flex-col rounded-xl border border-ink/15 bg-white p-3 transition-colors hover:border-emerald/40 sm:p-4">
             <Link href={item.href} prefetch={false} className="group grid flex-1 content-start gap-2 rounded-sm text-left hover:text-emerald">

@@ -80,12 +80,10 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const images = new Map(catalog.products.map((product) => [product.id, parseGallery(galleries.get(product.id))?.[0]?.src ?? product.images[0]?.src]));
   const modes = archived ? await purchaseArchiveModes(db, purchases.map((p) => p.id)) : new Map<string, string>();
   return (
-    <div className="purchase-page mx-auto max-w-[1680px] space-y-6 px-4 py-8 sm:px-8">
-      <header>
-        <p className="eyebrow text-emerald">Panel del dueño · privado</p>
-        <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
-        <Link href="/admin/compras?nueva=1#cargar-con-ia" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-emerald px-5 text-sm font-bold text-paper" data-testid="boton-cargar-con-ia">Cargar con IA</Link> <Link href="/admin/compras?nueva=1#compra-manual" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-emerald px-4 text-sm font-bold">Carga manual</Link>
-        <p className="mt-2 text-sm text-ink/75">Desde una compra podés recibir mercadería y apartar unidades para clientes. Cada compra puede ir primero a Miami («Despacho a Miami») o directo a Argentina («Despacho a Argentina»); en el despacho a Argentina podés juntar varias compras y lo que llegó a Miami.</p>
+    <div className="purchase-page mx-auto max-w-[1680px] space-y-4 px-4 py-6 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-3xl font-semibold">Compras</h1>
+        <div className="flex flex-wrap gap-2"><Link href="/admin/compras?nueva=1#cargar-con-ia" className="inline-flex min-h-11 items-center rounded-lg bg-emerald px-5 text-sm font-bold text-paper" data-testid="boton-cargar-con-ia">Cargar con IA</Link> <Link href="/admin/compras?nueva=1#compra-manual" className="inline-flex min-h-11 items-center rounded-lg border border-emerald px-4 text-sm font-bold">Carga manual</Link></div>
       </header>
       <details open={get("nueva") === "1" || undefined} className="rounded-xl border border-ink/20 bg-white p-4">
         <summary className="cursor-pointer font-semibold">+ Registrar compra</summary>
@@ -101,13 +99,13 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         </div>
         {archived && <p className="mt-2 text-sm text-ink/75">Compras eliminadas (sin movimientos) y archivadas (con movimientos conservados). Ninguna anula costos, pagos, ventas ni stock. Podés restaurarlas.</p>}
         {awaitingReceipt && <p className="mt-2 text-sm"><b>Compras por recibir</b> · <Link href="/admin/compras" className="underline">Quitar filtro</Link></p>}
-        <form className="purchase-filters my-4 grid gap-3 sm:grid-cols-3">
+        <form className="purchase-filters my-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           {archived && <input type="hidden" name="eliminadas" value="1" />}
           {awaitingReceipt && <input type="hidden" name="recepcion" value="pendiente" />}
-          <label className="min-w-0 text-sm">Buscar<input name="q" defaultValue={q} placeholder="Compra, producto o SKU" className={field} /></label>
-          <input id="purchase-more" type="checkbox" className="peer sr-only lg:hidden" aria-controls="purchase-options" aria-label="Mostrar más filtros" defaultChecked={Boolean(supplier || status || from || to)} />
-          <label htmlFor="purchase-more" className="lg:hidden self-end cursor-pointer rounded-lg border border-ink/20 py-3 px-2 text-sm font-semibold peer-focus-visible:ring-2 peer-checked:bg-paper-2">Filtros</label>
-          <div id="purchase-options" className="hidden max-lg:peer-checked:grid lg:contents">
+          <label className="min-w-0 text-sm"><span className="sr-only">Buscar</span><input name="q" defaultValue={q} placeholder="Compra, producto o SKU" className={field} /></label>
+          <input id="purchase-more" type="checkbox" className="peer sr-only" aria-controls="purchase-options" aria-label="Mostrar más filtros" defaultChecked={Boolean(supplier || status || from || to)} />
+          <label htmlFor="purchase-more" className="cursor-pointer self-end rounded-lg border border-ink/30 px-4 py-2.5 text-sm font-semibold peer-focus-visible:ring-2 peer-checked:bg-paper-2">Filtros</label>
+          <div id="purchase-options" className="order-last col-span-full hidden gap-3 peer-checked:grid lg:grid-cols-4">
           <label className="min-w-0 text-sm">Proveedor<input name="proveedor" defaultValue={supplier} className={field} /></label>
           <label className="min-w-0 text-sm">Estado<select name="estado" defaultValue={status} className={field}>
             <option value="">Todos</option><option value="borrador">Costos abiertos</option><option value="confirmada">Costos cerrados</option>{Object.entries(stages).filter(([stage]) => stage !== "preparando").map(([stage, label]) => <option value={stage} key={stage}>{label}</option>)}
@@ -115,17 +113,17 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
           <label className="min-w-0 text-sm">Desde<input type="date" name="desde" defaultValue={from} className={field} /></label>
           <label className="min-w-0 text-sm">Hasta<input type="date" name="hasta" defaultValue={to} className={field} /></label>
           </div>
-          <button className="self-end rounded-lg bg-ink p-2.5 font-semibold text-paper">Filtrar</button>
+          <button className="self-end rounded-lg bg-ink px-5 py-2.5 font-semibold text-paper">Filtrar</button>
         </form>
         {purchases.length === 0 && <p className="text-sm text-ink/70">No hay compras para estos filtros.</p>}
         <ul className="divide-y divide-ink/15">
           {purchases.map((p) => <AdminPurchasePreview key={p.id} p={p} titles={labels} images={images} stage={stages[p.stage]} costsClosed={p.status === "confirmada"}
             units={unitSummary.get(p.id) ?? { units: p.total, customers: 0, stock: 0, personal: 0, unassigned: p.total, dispatched: 0 }}
-            actions={<>
-              {p.managedImport && !archived && p.status === "borrador" && <Link href={`/admin/compras/${p.id}#stock-propio`} className="min-h-9 content-center text-sm font-semibold underline">Asignar stock</Link>}
-              {p.managedImport && !archived && p.stage !== "finalizada" && <Link href={`/admin/compras/${p.id}#operaciones`} className="min-h-9 content-center text-sm font-semibold underline">Recibir o reservar</Link>}
-              {!archived && <Link href={`/admin/singles?vista=crear-compras&compra=${encodeURIComponent(p.id)}`} prefetch={false} className="min-h-9 content-center text-sm font-semibold underline">Crear publicaciones con IA</Link>}
-              <AdminPurchaseDelete purchaseId={p.id} archived={archived} mode={modes.get(p.id)} deps={deps.get(p.id) ?? []} compact />
+            main={p.managedImport && !archived && p.stage !== "finalizada" ? { href: `/admin/compras/${p.id}#operaciones`, label: "Recibir o reservar" } : { href: `/admin/compras/${p.id}`, label: "Ver compra" }}
+            more={<>
+              {p.managedImport && !archived && p.status === "borrador" && <Link href={`/admin/compras/${p.id}#stock-propio`} className="min-h-11 content-center font-semibold underline">Asignar stock</Link>}
+              {!archived && <Link href={`/admin/singles?vista=crear-compras&compra=${encodeURIComponent(p.id)}`} prefetch={false} className="min-h-11 content-center font-semibold underline">Crear publicaciones con IA</Link>}
+              <AdminPurchaseDelete purchaseId={p.id} archived={archived} mode={modes.get(p.id)} deps={deps.get(p.id) ?? []} />
             </>} />)}
         </ul>
       </section>

@@ -18,7 +18,7 @@ const at = (d: string) => Date.parse(`${d}T12:00:00-03:00`);
 const december = { from: "2026-12-01", to: "2026-12-31" };
 beforeEach(async () => { db = await openTestDb({ max: 5 }); });
 
-describe("gastos de tarjeta y extra para la ganancia", () => {
+describe("gastos de tarjeta para la ganancia", () => {
   it("cuenta cada consumo del negocio una sola vez, sin los personales ni los descartados", async () => {
     await setManualRate(db, 1000, actor, null);
     const { cardId } = await createCard(db, { alias: "Visa", last4: "4242" });
@@ -29,12 +29,14 @@ describe("gastos de tarjeta y extra para la ganancia", () => {
     const id = (d: string) => charges.find((c) => c.description === d)!.id;
     await setChargeFlags(db, { cycleId, chargeId: id("SUPER"), personal: true });
     await setChargeFlags(db, { cycleId, chargeId: id("REPETIDO"), discard: true });
-    const expected = { cardMinor: 10_000_000 + 500_000, extraMinor: 0, unconverted: 0 };
+    const expected = { cardMinor: 10_000_000 + 500_000, unconverted: 0 };
     expect(await cashSpending(db, december)).toMatchObject(expected);
     await registerExpenseFromCharge(db, { cycleId, chargeId: id("CAJAS"), description: "Cajas", category: "general", spentAt: at("2026-12-02") }, actor.email);
     expect(await cashSpending(db, december)).toMatchObject(expected);
     await registerExpense(db, { idempotencyKey: key(), spentAt: at("2026-12-05"), amountMinor: 200_000, description: "Bolsas", paymentMethod: "efectivo" }, actor.email);
-    expect(await cashSpending(db, december)).toMatchObject({ ...expected, extraMinor: 200_000, totalMinor: 10_700_000 });
+    expect(await cashSpending(db, december)).toEqual(expected); // un gasto en efectivo no se resta de la ganancia
+    await registerExpense(db, { idempotencyKey: key(), spentAt: at("2026-12-06"), amountMinor: 50_000, description: "Cinta", paymentMethod: "tarjeta" }, actor.email);
+    expect(await cashSpending(db, december)).toMatchObject({ cardMinor: 10_550_000 });
   });
 });
 

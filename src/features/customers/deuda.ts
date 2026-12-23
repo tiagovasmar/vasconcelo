@@ -28,8 +28,14 @@ function group(rows: SaleListRow[]) {
 }
 const sumOf = (rows: SaleListRow[], cur: "ARS" | "USD") => rows.filter((r) => r.currency === cur).reduce((n, r) => n + r.outstanding, 0);
 
+/** Lo que compró cada cliente (ventas y pedidos con importe, sin las entregas agendadas). Pesos y dólares por separado. */
+export type CustomerPurchases = { count: number; ars: number; usd: number; lastDay: string };
+
 export async function customerDebts(db: Db) {
-  const { toCollect } = await salesListing(db, {});
+  const { toCollect, rows: all } = await salesListing(db, {});
+  const purchases = new Map<string, CustomerPurchases>([...group(all.filter((r) => r.source !== "agendada"))].map(([id, rows]) => [id, {
+    count: rows.length, ars: rows.filter((r) => r.currency === "ARS").reduce((n, r) => n + r.subtotal, 0), usd: rows.filter((r) => r.currency === "USD").reduce((n, r) => n + r.subtotal, 0),
+    lastDay: rows.reduce((d, r) => (r.day > d ? r.day : d), rows[0].day) }]));
   const by = group(toCollect);
   const ids = [...by.keys()];
   const people = ids.length ? await db.select({ id: customers.id, name: customers.name, phone: customers.phone }).from(customers).where(inArray(customers.id, ids)) : [];
@@ -42,6 +48,7 @@ export async function customerDebts(db: Db) {
   const unassigned = toCollect.filter((r) => !r.customerId);
   return {
     debts,
+    purchases,
     totals: { customers: debts.length, ars: debts.reduce((n, d) => n + d.ars, 0), usd: debts.reduce((n, d) => n + d.usd, 0) },
     /** Operaciones por cobrar sin perfil de cliente: no se atribuyen a nadie. */
     unassigned: { count: unassigned.length, ars: sumOf(unassigned, "ARS"), usd: sumOf(unassigned, "USD") },

@@ -40,7 +40,7 @@ export function salesKpis(all: SaleListRow[], spending: CashSpending, p: Account
     return days.some((d) => inside(d, p) && days.some((other) => other < d));
   }).length;
   return {
-    operations: rows.length, billed, profit: billed - spending.totalMinor, spent: spending.totalMinor, unconverted: spending.unconverted,
+    operations: rows.length, billed, profit: billed - spending.cardMinor, spent: spending.cardMinor, unconverted: spending.unconverted,
     collected, collectedShare: billed > 0 ? collected / billed * 100 : null,
     top: top && billed > 0 ? { id: top[0], minor: top[1], share: top[1] / billed * 100 } : null,
     customers: by.size, returning, returningShare: by.size ? returning / by.size * 100 : null,

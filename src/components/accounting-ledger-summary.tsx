@@ -33,7 +33,7 @@ export async function AccountingLedgerSummary({ db, period, pendingSpent, pendin
   const converted = rate.rate10k ? arsNet + Math.round(usdNet * rate.rate10k / RATE_SCALE) : null;
   const balanceBy = (cur: "ARS" | "USD") => balances.filter((b) => b.currency === cur);
 
-  return <section className="mt-6 grid gap-4" aria-labelledby="h-libro" data-testid="resumen-contable">
+  return <section className="mt-4 grid gap-4" aria-labelledby="h-libro" data-testid="resumen-contable">
     <h2 id="h-libro" className="sr-only">Saldos, ingresos y egresos</h2>
     <div className="grid gap-4 lg:grid-cols-2">
       {(["ARS", "USD"] as const).map((cur) => <article key={cur} className={card} data-testid={`saldos-${cur}`}>
@@ -70,9 +70,9 @@ export async function AccountingLedgerSummary({ db, period, pendingSpent, pendin
         <div className="mt-2 flex flex-wrap gap-3 text-sm"><Link href="/admin/facturacion#por-cobrar" className="underline">Ver por cobrar</Link><a href="#por-pagar" className="underline">Ver por pagar</a></div>
       </article>
       <article className={card} data-testid="margen">
-        <h3 className="font-semibold">Margen de las ventas del período</h3>
+        <h3 className="font-semibold">Margen según el costo de cada producto</h3>
         {known.length ? <p className="mt-2 text-2xl font-bold tabular-nums">{Math.round((knownProfit / Math.max(1, knownRevenue)) * 1000) / 10}%</p> : <p className="mt-2 text-sm">Sin ventas con costo completo en el período.</p>}
-        <p className="text-sm">Ganancia {formatARS(knownProfit)} sobre {formatARS(knownRevenue)} vendidos ({known.length} {known.length === 1 ? "venta" : "ventas"} con costo completo).</p>
+        <p className="text-sm">Quedan {formatARS(knownProfit)} de {formatARS(knownRevenue)} vendidos, descontando su costo ({known.length} {known.length === 1 ? "venta" : "ventas"} con costo completo).</p>
         {pendingCost.length > 0 && <p className="mt-2 rounded bg-gold/20 p-2 text-sm font-semibold" data-testid="costo-pendiente">Costo pendiente en {pendingCost.length} {pendingCost.length === 1 ? "venta" : "ventas"} ({formatARS(pendingCost.reduce((n, r) => n + r.revenueMinor, 0))} vendidos): quedan fuera del margen hasta cargar su costo. No se usa cero.</p>}
         <p className="mt-2 text-xs text-ink/70">Incluye: costo de mercadería aplicado a cada venta (compra, envío e impuestos prorrateados cuando están cargados) y comisiones. No incluye gastos generales, publicidad ni otros gastos del período.</p>
       </article>

@@ -9,22 +9,19 @@ import { accountingDateFilter, accountingDay, type AccountingPeriod } from "./pe
 export type CashSpending = {
   /** Tarjeta: gastos registrados con tarjeta + consumos del negocio del resumen que todavía no son un gasto. */
   cardMinor: number;
-  /** El resto de los gastos cargados por el dueño. */
-  extraMinor: number;
-  totalMinor: number;
   /** Consumos en dólares que no se pudieron pasar a pesos por falta de cotización. */
   unconverted: number;
 };
 
 /**
- * Gastos que se restan de lo facturado para la ganancia general (regla del dueño, 22/12/2026): tarjeta + gastos extra, sin costos de producto.
+ * Ganancia general (regla del dueño, 23/12/2026) = facturado − gastos de tarjeta del negocio. No resta gastos extra (efectivo, transferencia) ni costos de producto.
  * Solo LEE: no crea gastos ni toca la conciliación. No cuenta cargos personales, descartados, pagos del resumen ni saldos anteriores,
  * y un cargo que ya tiene su gasto (creado o vinculado) se cuenta una sola vez, por el gasto.
  */
 export async function cashSpending(db: Db, period: AccountingPeriod = {}): Promise<CashSpending> {
   const [expenses, charges, { rate10k }] = await Promise.all([
-    db.select({ method: accountingExpenses.paymentMethod, n: sql<string>`sum(${accountingExpenses.amountMinor})` }).from(accountingExpenses)
-      .where(and(activeExpense, accountingDateFilter(accountingDay(sql`${accountingExpenses.spentAt}`), period))).groupBy(accountingExpenses.paymentMethod),
+    db.select({ n: sql<string>`coalesce(sum(${accountingExpenses.amountMinor}), 0)` }).from(accountingExpenses)
+      .where(and(activeExpense, eq(accountingExpenses.paymentMethod, "tarjeta"), accountingDateFilter(accountingDay(sql`${accountingExpenses.spentAt}`), period))),
     db.select({ currency: cardCharges.currency, amount: cardCharges.amountMinor }).from(cardCharges).where(and(
       eq(cardCharges.personal, false), isNull(cardCharges.discardedAt), isNull(cardCharges.createdExpenseId),
       inArray(cardCharges.kind, ["consumo", "cuota", "impuesto", "comision", "devolucion"]),
@@ -33,12 +30,11 @@ export async function cashSpending(db: Db, period: AccountingPeriod = {}): Promi
     )),
     getEffectiveRate(db),
   ]);
-  let cardMinor = 0, extraMinor = 0, unconverted = 0;
-  for (const e of expenses) if (e.method === "tarjeta") cardMinor += Number(e.n); else extraMinor += Number(e.n);
+  let cardMinor = Number(expenses[0].n), unconverted = 0;
   for (const c of charges) {
     if (c.currency !== "USD") cardMinor += c.amount;
     else if (rate10k) cardMinor += Math.sign(c.amount) * usdToArsExactMinor(Math.abs(c.amount), rate10k);
     else unconverted++;
   }
-  return { cardMinor, extraMinor, totalMinor: cardMinor + extraMinor, unconverted };
+  return { cardMinor, unconverted };
 }
