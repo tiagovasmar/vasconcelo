@@ -653,7 +653,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
                 {[...new Set([...expenseCurrencies, x.currency])].map((c) => <option key={c} value={c}>{CURRENCY_LABEL[c] ?? c}</option>)}
               </select></div>
               <div><label htmlFor={`g-a-${i}`} className={lbl}>Importe ({x.currency})</label><MoneyField currency={x.currency}><input id={`g-a-${i}`} inputMode="decimal" disabled={x.certainty === "pendiente"} placeholder="0" value={x.amount} onChange={(e) => setExp(i, { amount: e.target.value })} className={field} /></MoneyField></div>
-              <div><label htmlFor={`g-r-${i}`} className={lbl}>Cómo se reparte</label><select id={`g-r-${i}`} value={x.allocation} onChange={(e) => setExp(i, { allocation: e.target.value, manual: items.map(() => "") })} className={field}><option value="unidades">Por unidades</option><option value="valor">Por valor</option><option value="manual">Manual</option></select></div>
+              <div><label htmlFor={`g-r-${i}`} className={lbl}>Cómo se reparte</label><select id={`g-r-${i}`} value={x.allocation} onChange={(e) => setExp(i, { allocation: e.target.value, manual: items.map(() => "") })} className={field}><option value="unidades">{x.kind === "envio" ? "Según el tamaño" : "Por unidades"}</option><option value="valor">Por valor</option><option value="manual">Manual</option></select></div>
               <button type="button" onClick={() => setExps((a) => a.filter((_, k) => k !== i))} className="min-h-11 rounded-lg border border-ink/30 px-3 text-sm" aria-label={`Quitar gasto ${i + 1}`}>Quitar</button>
             </div>
             {x.currency !== "ARS" && x.certainty !== "pendiente" && readMoney(x.amount) !== null && <p className="mt-1 text-xs text-ink/75" aria-live="polite">{expensePesos(x) === null ? `Falta la cotización para pasar ${x.currency} a pesos.` : `≈ ${pesosText(expensePesos(x)!)} con la cotización de arriba`}</p>}
@@ -713,7 +713,7 @@ function InvoiceSummary({ invoice, items }: { invoice: Invoice; items: ItemRow[]
     {invoice.charges.some((c) => c.key !== "points" && c.amountMinor !== 0) && <div className="rounded-md bg-paper-2 p-2" data-testid="cargos-factura">
       <p className="font-semibold">Cargos cargados abajo, en «Envío, impuestos y otros gastos»:</p>
       <ul className="mt-1 space-y-0.5 tabular-nums">{invoice.charges.filter((c) => c.key !== "points" && c.amountMinor !== 0).map((c) => <li key={c.key + c.label} className="flex justify-between gap-3">
-        <span>{c.label} · <span className="text-ink/70">{c.key === "shipping" ? "Envío, por unidades" : c.key === "duties" || c.key === "mpf" ? "Aduana e impuestos, por valor" : "Otros, por valor"}</span></span><b>{money(c.amountMinor)}</b>
+        <span>{c.label} · <span className="text-ink/70">{c.key === "shipping" ? "Envío, según el tamaño" : c.key === "duties" || c.key === "mpf" ? "Aduana e impuestos, por valor" : "Otros, por valor"}</span></span><b>{money(c.amountMinor)}</b>
       </li>)}</ul>
     </div>}
     {invoice.duplicate && <p className="rounded-md bg-vermilion/10 p-2 font-semibold text-vermilion">Ya hay una compra con este número de pedido: <a href={`/admin/compras/${invoice.duplicate}`} className="underline">{invoice.duplicate}</a>. Revisá antes de guardar otra.</p>}

@@ -14,7 +14,7 @@ export function DispatchMethod({ id, weight, rate, children }: { id: string; wei
       </select>
     </label>
     {kg ? <>
-      <p className="text-sm">Sin guía ni aduana adicional. El total reemplaza el flete anterior y se reparte por unidad. Cuando salga, tocá «Registrar salida a Argentina».</p>
+      <p className="text-sm">Sin guía ni aduana adicional. El total reemplaza el flete anterior y se reparte según el tamaño de cada producto. Cuando salga, tocá «Registrar salida a Argentina».</p>
       <AdminForm endpoint="/api/admin/envios" compact resetAfterSave={false} fixed={{ action: "costs", shipmentId: id, method: "miami_kg" }}
         fields={[
           { name: "kg", label: "Peso facturado (kg)", required: true, placeholder: "Ej. 2,5", defaultValue: weight ? String(weight.grams / 1000) : "" },

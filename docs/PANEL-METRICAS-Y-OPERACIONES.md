@@ -15,10 +15,10 @@ Rama `feature/compras-ia-singles`, **solo local**. Migraciones `0043_metricas_ti
 
 ## 2. Costos automáticos
 
-- En cada despacho (Japón → Miami, Miami → Argentina o directo), **el envío se reparte por unidad** (decisión del dueño: cada unidad cuenta como una caja, también sobres y singles) y **los impuestos según el valor de compra** de cada renglón. Si un despacho viejo tiene líneas sin compra asociada, los impuestos vuelven a repartirse por unidad (no se mezclan pesos con cantidades).
+- En cada despacho (Japón → Miami, Miami → Argentina o directo), **el envío se reparte según el tamaño de cada producto** (decisión del dueño, 23/12/2026; reemplaza el reparto por unidad) y **los impuestos según el valor de compra** de cada renglón. Si un despacho viejo tiene líneas sin compra asociada, los impuestos vuelven a repartirse por unidad (no se mezclan pesos con cantidades).
 - El cierre de la compra y el resultado del pedido usan **el mismo reparto, al centavo** (`shipmentSplits`).
 - Al confirmar la compra se completa el costo promedio de las ventas asignadas a esa compra que no tenían costo, sin pisar un costo histórico ya guardado, y se actualiza el costo de los singles vendidos.
-- Prueba: caja de 800 + dos sobres de 100, envío 30 e impuestos 50 → caja 10 de envío y 40 de impuestos; sobres 20 y 10 en total. Promedios finales: caja 850, sobre 115.
+- Prueba: caja de 800 + dos sobres de 100, envío 32 e impuestos 50 → caja 30 de envío y 40 de impuestos; sobres 2 y 10 en total. Promedios finales: caja 870, sobre 106.
 
 ## 3. Presupuesto rápido (`/admin/ventas/presupuesto`)
 

@@ -1,3 +1,4 @@
+import { loadSizes } from "@/features/costos/product-size";
 import { StockAssignment } from "@/components/stock-assignment";
 import { stockAssignmentView } from "@/features/importaciones/dispatch-lines";
 import { expenseMoneyFields } from "@/components/expense-money-fields";
@@ -67,9 +68,10 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
   const stockRows = draft && p.managedImport && !archived ? (await stockAssignmentView(db, id)).map((r) => ({ ...r, title: title(r.productId) })) : [];
   const assignable = p.items.map((item) => ({ id: item.id, title: title(item.productId), available: availableImportUnits(item.quantity, allocations.filter((a) => a.itemId === item.id), parcels.map(({ parcel }) => parcel)) })).filter((item) => item.available > 0);
   const saleRate10k = p.managedImport && !archived && assignable.length > 0 ? (await currentRate(db)).rate10k : null;
+  const sizes = await loadSizes(db);
   const base = p.items.map((i) => itemBaseCostMinor(p, i.unitPriceOriginalMinor, i.quantity));
   const merchandise = base.reduce((n, x) => n + x, 0);
-  const shares = p.expenses.map((e) => e.shares.length ? p.items.map((i) => e.shares.find((s) => s.itemId === i.id)?.shareMinor ?? 0) : expenseShares(p.items, base, e));
+  const shares = p.expenses.map((e) => e.shares.length ? p.items.map((i) => e.shares.find((s) => s.itemId === i.id)?.shareMinor ?? 0) : expenseShares(p.items, base, e, sizes));
   const total = draft ? merchandise + p.expenses.reduce((n, e) => n + (e.amountMinor ?? 0), 0)
     : p.items.reduce((n, item) => n + (item.totalCostMinor ?? 0), 0);
   const totalUnits = p.items.reduce((n, i) => n + i.quantity, 0);
@@ -220,7 +222,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
         <h2 className="text-lg font-semibold">Costos y reparto</h2>
         {parcels.some(({ shipment }) => shipment.freightMinor !== null || shipment.customsMinor !== null) && <p className="text-sm text-ink/75">Los importes de envío y aduana del despacho se reparten por unidad al cerrar los costos. <Link href={dispatches} className="underline">Ver despachos</Link></p>}
         {p.expenses.map((e, k) => <details className={tile} key={e.id}>
-          <summary className="cursor-pointer text-sm font-semibold">{expenseName(e.kind)}{e.description && ` · ${e.description}`} · {expenseAmountText(e, formatARS)} · {e.certainty} · {allocationName(e.allocation)}</summary>
+          <summary className="cursor-pointer text-sm font-semibold">{expenseName(e.kind)}{e.description && ` · ${e.description}`} · {expenseAmountText(e, formatARS)} · {e.certainty} · {e.kind === "envio" && e.allocation === "unidades" ? "Según el tamaño" : allocationName(e.allocation)}</summary>
           {e.amountMinor !== null && <ul className="space-y-1 text-sm">{p.items.map((i, j) => <li key={i.id}>{title(i.productId)} · {money(shares[k][j])}</li>)}</ul>}
         </details>)}
         {p.items.map((i, k) => <p key={i.id} className="text-sm">{title(i.productId)} · <strong>{money(i.finalUnitCostMinor ?? Math.round((base[k] + shares.reduce((n, s) => n + s[k], 0)) / i.quantity))}</strong> por unidad {draft && "(provisional)"}</p>)}

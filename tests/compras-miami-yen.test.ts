@@ -10,6 +10,10 @@ import { senaFor } from "@/features/pedidos/etapas";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
 import { confirmPayment } from "@/features/pedidos/pagos";
 import { lineProgress } from "@/features/pedidos/service";
+import { saveNextLeg, nextLegs } from "@/features/importaciones/miami-next";
+import { trackedCosts } from "@/features/costos/tracked";
+import { investRanking } from "@/features/ventas/inversion";
+import { saveProductSize, loadSizes, defaultSize } from "@/features/costos/product-size";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
 /** Tanda del 06/12/2026 (2): compras en yenes y ruta Japón → Miami → Argentina con costos por tramo. Datos ficticios. */
@@ -68,7 +72,7 @@ describe("Compras en yenes", () => {
 });
 
 describe("Japón → Miami → Argentina", () => {
-  it("dos envíos a Miami y una compra hecha en Miami viajan juntos a Argentina; cada tramo reparte su envío e impuestos por unidad", async () => {
+  it("dos envíos a Miami y una compra hecha en Miami viajan juntos a Argentina; cada tramo reparte el envío por tamaño y los impuestos por valor", async () => {
     const a = await order("Mayorista Miami (prueba)", [{ productId: CAJA, quantity: 3 }]);
     const p1 = await purchase(yen([{ productId: CAJA, quantity: 5, unitPriceOriginalMinor: 1_500_000 }]));
     const p2 = await purchase(yen([{ productId: SOBRE, quantity: 4, unitPriceOriginalMinor: 60_000 }]));
@@ -131,9 +135,9 @@ describe("Japón → Miami → Argentina", () => {
     const split2 = (await shipmentSplits(db, [d.id])).get(d.id)!;
     expect([split2.units, split2.freightCheck, split2.freightMinor, split2.customsCheck]).toEqual([11, 11_000_000, 11_000_000, 0]);
 
-    // El costo del pedido suma su parte de los dos tramos.
+    // El costo del pedido suma su parte de los dos tramos. El envío va por tamaño: caja 150, sobre 5 → 450 de 1.070.
     const costs = (await orderLinkedCosts(db, [a.id])).get(a.id)!;
-    expect(costs.rows[0]).toMatchObject({ quantity: 3, unshipped: 0, freightMinor: 3_294_000 + 3_000_000, customsMinor: 1_647_000 });
+    expect(costs.rows[0]).toMatchObject({ quantity: 3, unshipped: 0, freightMinor: 3_294_000 + 4_626_168, customsMinor: 1_647_000 });
     expect(costs.rows[0].travel.map((t) => t.label)).toEqual(["Japón → Miami 1 (prueba) (a Miami)", "Miami → Argentina (prueba)"]);
 
     // Un envío a Miami nunca registra la llegada a Argentina.
@@ -150,5 +154,70 @@ describe("Japón → Miami → Argentina", () => {
     expect([split.freightMinor, split.freightCheck, split.rows[0].freightMinor]).toEqual([null, null, null]);
     // En yenes la cotización es obligatoria.
     expect(await code(updateShipmentCosts(db, l.id, { freightCurrency: "JPY", freightAmountMinor: 100_000, customsCurrency: "ARS", customsAmountMinor: null }))).toBe("invalid_input");
+  });
+});
+
+describe("Miami → Argentina por kilo desde el envío a Miami, tamaños y ranking", () => {
+  it("anota la tarifa, despacha solo las unidades de ese envío y el costo real llega al ranking", async () => {
+    const a = await order("Mayorista kilo (prueba)", [{ productId: CAJA, quantity: 2 }]);
+    const p = await purchase(yen([{ productId: CAJA, quantity: 4, unitPriceOriginalMinor: 1_000_000 }]));
+    await assignPurchaseUnits(db, { inquiryId: a.id, orderLineId: a.line(CAJA), itemId: p.item(), quantity: 2, idempotencyKey: key() }, actor, T);
+    const l1 = await leg("Miami A (prueba)", [{ itemId: p.item(), quantity: 1, expectedPending: 4 }], "miami");
+    const l2 = await leg("Miami B (prueba)", [{ itemId: p.item(), quantity: 3, expectedPending: 3 }], "miami");
+    const body = { shipmentId: l2.id, kg: "2,5", price: "40", freightRateText: "1.000" };
+    // Antes de llegar: queda anotado, no se puede despachar y no suma costos.
+    await saveNextLeg(db, { ...body, idempotencyKey: key() }, actor, T);
+    expect((await nextLegs(db, [l2.id])).get(l2.id)).toMatchObject({ grams: 2500, cents: 4000, dispatchIds: [] });
+    expect(await code(saveNextLeg(db, { ...body, dispatch: true, idempotencyKey: key() }, actor, T))).toBe("order_rule");
+    for (const l of [l1, l2]) {
+      await updateShipmentCosts(db, l.id, { freightCurrency: "ARS", freightAmountMinor: 300_000, customsCurrency: "ARS", customsAmountMinor: 0 }, T);
+      await status(l.id, "enviado_proveedor", T + 2 * DAY);
+      await status(l.id, "recibido_origen", T + 3 * DAY);
+    }
+    expect((await trackedCosts(db)).products.get(CAJA)).toMatchObject({ units: 2, complete: 0, unitCostMinor: null, missing: [{ what: "despacho" }] });
+    expect((await investRanking(db)).pending.map((r) => r.productId)).toEqual([CAJA]);
+
+    const k = key();
+    const sent = await saveNextLeg(db, { ...body, dispatch: true, idempotencyKey: k }, actor, T + 4 * DAY);
+    expect(await saveNextLeg(db, { ...body, dispatch: true, idempotencyKey: k }, actor, T + 4 * DAY)).toEqual({ id: sent.id, replayed: true });
+    const legs = await db.select().from(importTransitParcels).orderBy(importTransitParcels.id);
+    expect(legs.map((t) => [t.shipmentId, t.quantity, t.forwarded])).toEqual([[l1.id, 1, 0], [l2.id, 3, 3]]); // no toca las unidades del otro envío
+    const [s] = await db.select().from(shipments).where(eq(shipments.id, sent.id!));
+    expect([s.leg, s.freightUsdMinor, s.freightMinor, s.customsMinor]).toEqual(["argentina", 10_000, 10_000_000, 0]);
+    expect(await code(saveNextLeg(db, { ...body, dispatch: true, idempotencyKey: key() }, actor, T))).toBe("order_rule");
+
+    const linked = (await orderLinkedCosts(db, [a.id])).get(a.id)!;
+    const tracked = (await trackedCosts(db)).products.get(CAJA)!;
+    expect(tracked).toMatchObject({ units: 2, complete: 2, missing: [], beforeTaxMinor: null });
+    expect(tracked.unitPriceMinor).toBeGreaterThan(0);
+    expect(tracked.unitCostMinor).toBe(Math.round((linked.merchMinor! + linked.freightMinor! + linked.customsMinor!) / 2));
+    // Sin impuestos cargados sale del ranking y solo muestra la ganancia antes de impuestos.
+    await updateShipmentCosts(db, sent.id!, { freightMinor: 10_000_000, customsMinor: null }, T);
+    expect((await trackedCosts(db)).products.get(CAJA)).toMatchObject({ complete: 0, unitCostMinor: null, missing: [{ what: "impuestos" }] });
+    const beforeTax = (await trackedCosts(db)).products.get(CAJA)!.beforeTaxMinor!;
+    expect(Math.abs(beforeTax - (tracked.unitPriceMinor! - tracked.unitCostMinor!))).toBeLessThanOrEqual(1); // redondeo de un centavo
+    await updateShipmentCosts(db, sent.id!, { freightMinor: 10_000_000, customsMinor: 0 }, T);
+    const { rows, pending } = await investRanking(db);
+    expect(pending).toEqual([]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ productId: CAJA, sold: 2, profitMinor: tracked.unitPriceMinor! - tracked.unitCostMinor! });
+  });
+
+  it("el tamaño corregido cambia el reparto abierto y queda fijo al cerrar", async () => {
+    expect([defaultSize(CAJA).cards, defaultSize(SOBRE).cards, defaultSize("interno-gengar-pcg-10-s12a").cards]).toEqual([150, 5, 20]);
+    const { confirmPurchase } = await import("@/features/costos/service");
+    const p = await purchase(yen([{ productId: CAJA, quantity: 1, unitPriceOriginalMinor: 1_000_000 }, { productId: SOBRE, quantity: 2, unitPriceOriginalMinor: 60_000 }]));
+    const d = await leg("Directo (prueba)", [{ itemId: p.item(0), quantity: 1, expectedPending: 1 }, { itemId: p.item(1), quantity: 2, expectedPending: 2 }], "argentina");
+    await updateShipmentCosts(db, d.id, { freightMinor: 160_000, customsMinor: 0 }, T);
+    const box = async () => (await shipmentSplits(db, [d.id])).get(d.id)!.rows.find((r) => r.productId === CAJA)!.freightMinor;
+    expect(await box()).toBe(150_000);
+    await saveProductSize(db, { productId: SOBRE, cards: 75 }, actor.email);
+    expect(await box()).toBe(80_000);
+    await status(d.id, "enviado_proveedor", T + DAY);
+    await confirmPurchase(db, p.id, actor, T);
+    await saveProductSize(db, { productId: SOBRE, cards: null }, actor.email);
+    expect((await loadSizes(db)).size).toBe(0);
+    expect(await box()).toBe(80_000);
+    expect(await code(saveProductSize(db, { productId: SOBRE, cards: 0 }, actor.email))).toBe("invalid_input");
   });
 });

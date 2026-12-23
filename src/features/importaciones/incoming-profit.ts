@@ -1,3 +1,4 @@
+import { loadSizes } from "@/features/costos/product-size";
 import { eq, inArray } from "drizzle-orm";
 import { catalog } from "@/content/catalog";
 import type { Db } from "@/db/client";
@@ -129,6 +130,7 @@ async function unitCosts(db: Db, purchaseIds: string[], rows: { itemId: number; 
   const items = await db.select().from(costPurchaseItems).where(inArray(costPurchaseItems.purchaseId, purchaseIds)).orderBy(costPurchaseItems.id);
   const expenses = await db.select().from(costExpenses).where(inArray(costExpenses.purchaseId, purchaseIds)).orderBy(costExpenses.id);
   const shares = expenses.length ? await db.select().from(costExpenseShares).where(inArray(costExpenseShares.expenseId, expenses.map((e) => e.id))) : [];
+  const sizes = await loadSizes(db);
   const itemIds = items.map((i) => i.id);
   const parcels = await db.selectDistinct({ itemId: importAllocations.itemId, shipmentId: importParcels.shipmentId }).from(importParcels)
     .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId)).where(inArray(importAllocations.itemId, itemIds));
@@ -155,7 +157,7 @@ async function unitCosts(db: Db, purchaseIds: string[], rows: { itemId: number; 
     const spent = { merch: noRate ? null : base[k] as number | null, envio: null as number | null, impuestos: null as number | null };
     for (const e of expenses.filter((x) => x.purchaseId === p.id)) {
       const saved = shares.filter((s) => s.expenseId === e.id);
-      const amount = e.amountMinor === null ? null : saved.length ? saved.find((s) => s.itemId === item.id)?.shareMinor ?? 0 : noRate && e.allocation === "valor" ? null : expenseShares(own, base, e)[k];
+      const amount = e.amountMinor === null ? null : saved.length ? saved.find((s) => s.itemId === item.id)?.shareMinor ?? 0 : noRate && e.allocation === "valor" ? null : expenseShares(own, base, e, sizes)[k];
       if (amount === null) continue;
       if (e.kind === "envio" || e.kind === "impuestos") spent[e.kind] = (spent[e.kind] ?? 0) + amount;
       else if (spent.merch !== null) spent.merch += amount;

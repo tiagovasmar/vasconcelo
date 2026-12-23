@@ -1,3 +1,4 @@
+import { loadSizes } from "@/features/costos/product-size";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import type { Tx } from "@/db/lock";
@@ -39,6 +40,7 @@ export async function singleCosts(q: Db | Tx, states: SingleState[], currentRate
   const purchases = purchaseIds.length ? await q.select().from(costPurchases).where(inArray(costPurchases.id, purchaseIds)) : [];
   const items = purchaseIds.length ? await q.select().from(costPurchaseItems).where(inArray(costPurchaseItems.purchaseId, purchaseIds)).orderBy(costPurchaseItems.id) : [];
   const expenses = purchaseIds.length ? await q.select().from(costExpenses).where(inArray(costExpenses.purchaseId, purchaseIds)).orderBy(costExpenses.id) : [];
+  const sizes = await loadSizes(q);
   const shares = expenses.length ? await q.select().from(costExpenseShares).where(inArray(costExpenseShares.expenseId, expenses.map((e) => e.id))) : [];
   for (const s of states) {
     if (s.row.source === "fotos" || !s.purchase) {
@@ -78,7 +80,7 @@ export async function singleCosts(q: Db | Tx, states: SingleState[], currentRate
       kind = "provisional";
       let total = base[k];
       for (const e of exps) {
-        const sh = expenseShares(all, base, e)[k];
+        const sh = expenseShares(all, base, e, sizes)[k];
         if (e.amountMinor === null || e.certainty !== "definitivo") missing.push(`${expenseLabel(e)}: ${e.amountMinor === null ? "pendiente" : "estimado"}`);
         if (!sh) continue;
         total += sh;

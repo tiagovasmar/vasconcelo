@@ -1,3 +1,5 @@
+import { loadSizes, sizeInfo, type SizeMap } from "@/features/costos/product-size";
+import { ProductSizeInput } from "@/components/product-size-input";
 import { DispatchTracking } from "@/components/admin-dispatch-tracking";
 import { hiddenDispatches } from "@/features/importaciones/dispatch-visibility";
 import { DispatchMethod } from "./dispatch-method";
@@ -33,10 +35,11 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
   const [shipments, lines, purchases, records, contents, splits, titles] = await Promise.all([
     listShipments(db).then((all) => all.filter((x) => x.leg !== "miami")), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db), productTitles(db),
   ]);
+  const sizes = await loadSizes(db);
   const weights = await weightRates(db, shipments.map((s) => s.id));
   const costsByItem = new Map(records.flatMap((purchase) => {
     const base = purchase.items.map((item) => itemBaseCostMinor(purchase, item.unitPriceOriginalMinor, item.quantity));
-    const expenses = purchase.expenses.map((expense) => expenseShares(purchase.items, base, expense));
+    const expenses = purchase.expenses.map((expense) => expenseShares(purchase.items, base, expense, sizes));
     return purchase.items.map((item, index) => [item.id, {
       item, subtotal: base[index], expenses: purchase.expenses.map((expense, i) => ({ ...expense, share: expenses[i][index] })),
     }] as const);
@@ -164,7 +167,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
             ]} submit="Guardar fecha de pago" ok="Fecha de pago guardada." />
           </div>
           </DispatchMethod>
-          {splits.get(s.id) && splits.get(s.id)!.units > 0 && <DispatchOption label="Ver cómo se reparte entre las unidades"><SplitTable split={splits.get(s.id)!} titles={titles} /></DispatchOption>}
+          {splits.get(s.id) && splits.get(s.id)!.units > 0 && <DispatchOption label="Ver cómo se reparte entre las unidades"><SplitTable split={splits.get(s.id)!} titles={titles} sizes={sizes} /></DispatchOption>}
           </div>
           </div> },
           { id: "seguimiento", label: "Fechas y seguimiento", content: <div>
@@ -238,7 +241,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
 }
 
 /** Reparto del envío y de los impuestos entre las unidades que viajan: por producto y por destino (pedidos, stock propio, ventas), con la verificación de la suma. */
-export function SplitTable({ split, titles }: { split: ShipmentSplit; titles?: Map<string, string> }) {
+export function SplitTable({ split, titles, sizes }: { split: ShipmentSplit; titles?: Map<string, string>; sizes?: SizeMap }) {
   const { byProduct, byOwner } = summarizeSplit(split, titles);
   const cell = (minor: number | null) => minor === null ? "Pendiente" : formatARS(minor);
   const table = (title: string, rows: Array<{ label: string; units: number; freight: number | null; customs: number | null; href?: string | null }>, testId: string) => <div>
@@ -253,9 +256,14 @@ export function SplitTable({ split, titles }: { split: ShipmentSplit; titles?: M
     </table>
   </div>;
   return <div className="space-y-3" data-testid="reparto-despacho">
-    <p className="text-xs text-ink/75">El envío se reparte entre las {split.units} unidades. Cada caja, sobre o single cuenta como una unidad. Los impuestos se reparten según el valor de la mercadería en pesos. Los despachos antiguos sin costos de compra usan unidades si falta una base comparable.</p>
+    <p className="text-xs text-ink/75">El envío se reparte según el tamaño de cada producto. Los impuestos se reparten según el valor de la mercadería en pesos. Los despachos antiguos sin costos de compra usan unidades si falta una base comparable.</p>
     {table("Por destino", byOwner, "reparto-por-destino")}
     {table("Por producto", byProduct, "reparto-por-producto")}
+    <DispatchOption label="Tamaño de cada producto" testId="tamanos">
+      <p className="mb-2 text-xs text-ink/75">Se mide en cartas: una caja de 30 sobres de 5 cartas vale 150. Los «estimados» conviene corregirlos: poné a cuántas cartas equivale. Vale para todos los despachos abiertos.</p>
+      <ul className="divide-y divide-ink/10">{[...new Set(split.rows.map((r) => r.productId))].map((id) => <li key={id} className="py-2">
+        <ProductSizeInput productId={id} title={titles?.get(id) ?? id} {...sizeInfo(id, sizes)} /></li>)}</ul>
+    </DispatchOption>
     <p className="text-xs" data-testid="reparto-verificacion">
       Verificación: envío {split.freightMinor === null ? "pendiente" : `${formatARS(split.freightCheck ?? 0)} repartidos de ${formatARS(split.freightMinor)} cargados ${split.freightCheck === split.freightMinor ? "✓" : "✗"}`}
       {" · "}impuestos {split.customsMinor === null ? "pendientes" : `${formatARS(split.customsCheck ?? 0)} repartidos de ${formatARS(split.customsMinor)} cargados ${split.customsCheck === split.customsMinor ? "✓" : "✗"}`}

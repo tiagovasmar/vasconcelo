@@ -1,6 +1,7 @@
 import { carrierStatus } from "@/features/importaciones/carrier-status";
 import { setDispatchHidden } from "@/features/importaciones/dispatch-visibility";
 import { addPurchasesToShipment, receiveGroupedDispatch, receiveShipment } from "@/features/importaciones/service";
+import { saveNextLeg } from "@/features/importaciones/miami-next";
 import { getDb } from "@/db/client";
 import { addLinesToShipment, createDispatchFromLines, receiveDispatchLines, setTransitParcel } from "@/features/importaciones/dispatch-lines";
 import { flushQuietly } from "@/features/avisos/outbox";
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
         case "purchases": return addPurchasesToShipment(db, b);
         case "create_dispatch_lines": return createDispatchFromLines(db, b, actor);
         case "lines": return addLinesToShipment(db, b, actor);
+        case "miami_next": return saveNextLeg(db, b, actor);
         case "transit_parcel": return setTransitParcel(db, b);
         case "receive_lines": return receiveDispatchLines(db, b, actor);
         case "item": return setShipmentItem(db, String(b.shipmentId ?? ""), { lineId: Number(b.lineId), quantity: b.quantity });

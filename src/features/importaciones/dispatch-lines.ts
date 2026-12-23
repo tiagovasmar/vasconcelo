@@ -166,7 +166,7 @@ async function mayTravel(tx: Tx, orderLineId: number) {
  * después las de reventa y uso personal, y por último las que no tenían destino (viajan como reventa privada hasta que el dueño las publique).
  */
 export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Actor, now = Date.now()) {
-  const v = parse(z.object({ shipmentId: ref, operationKey: key, lines: LINES }), body);
+  const v = parse(z.object({ shipmentId: ref, operationKey: key, lines: LINES, fromLeg: ref.optional() }), body);
   const lines = [...v.lines].sort((a, b) => a.itemId - b.itemId);
   if (new Set(lines.map((l) => l.itemId)).size !== lines.length) return conflict("Cada renglón puede aparecer una sola vez.");
   const contentHash = sha(JSON.stringify([v.shipmentId, lines.map((l) => [l.itemId, l.quantity])]));
@@ -234,7 +234,8 @@ export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Acto
       if (remaining > 0) return conflict(`De «${title}» quedan ${remaining} unidades apartadas para un pedido que todavía no puede viajar (falta la seña o la compra al proveedor).`);
       // Lo que ya estaba en Miami sale primero: esas unidades dejan de esperar en Miami (el resto viaja directo).
       let fromMiami = Math.min(line.quantity, s.inMiami);
-      for (const { t, shipment: legShipment } of s.legs) {
+      // Si el despacho nace de un envío a Miami, se descuentan primero las unidades de ese envío.
+      for (const { t, shipment: legShipment } of [...s.legs].sort((a, b) => Number(b.shipment.id === v.fromLeg) - Number(a.shipment.id === v.fromLeg))) {
         if (!fromMiami) break;
         if (legShipment.status !== "recibido_origen") continue;
         const n = Math.min(fromMiami, t.quantity - t.forwarded);
@@ -300,10 +301,10 @@ export async function setTransitParcel(db: Db, body: unknown) {
 
 /** Crea el despacho y le suma los renglones elegidos en una sola transacción. La clave del despacho es también la clave de la operación. */
 export async function createDispatchFromLines(db: Db, body: unknown, actor: Actor, now = Date.now()) {
-  const v = parse(z.object({ label: z.string().trim().min(2, "Poné un nombre al despacho.").max(80), idempotencyKey: key, lines: LINES, leg: z.enum(["argentina", "miami"]).default("argentina") }), body);
+  const v = parse(z.object({ label: z.string().trim().min(2, "Poné un nombre al despacho.").max(80), idempotencyKey: key, lines: LINES, leg: z.enum(["argentina", "miami"]).default("argentina"), fromLeg: ref.optional() }), body);
   return db.transaction(async (tx) => {
     const dispatch = await createShipment(tx, { label: v.label, idempotencyKey: v.idempotencyKey, leg: v.leg }, actor, now);
-    const added = await addLinesToShipment(tx, { shipmentId: dispatch.id, operationKey: v.idempotencyKey, lines: v.lines }, actor, now);
+    const added = await addLinesToShipment(tx, { shipmentId: dispatch.id, operationKey: v.idempotencyKey, lines: v.lines, fromLeg: v.fromLeg }, actor, now);
     return { id: dispatch.id, quantity: added.quantity, replayed: added.replayed };
   });
 }

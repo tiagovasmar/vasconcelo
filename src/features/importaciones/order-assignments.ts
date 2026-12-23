@@ -1,3 +1,4 @@
+import { frozenDispatchSizes, loadSizes, sizeOf } from "@/features/costos/product-size";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -63,7 +64,7 @@ export type ShipmentSplit = {
 
 /**
  * Reparte el envío y los impuestos de cada despacho entre TODAS las unidades de mercadería que viajan (stock propio, pedidos, ventas y uso personal),
- * en centavos exactos (mayor resto). Cada fila recibe la parte que corresponde a sus unidades.
+ * en centavos exactos (mayor resto): el envío según el tamaño de cada producto y los impuestos según su valor de compra.
  */
 export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<string, ShipmentSplit>> {
   const list = await q.select().from(shipments).where(shipmentIds ? inArray(shipments.id, shipmentIds.length ? shipmentIds : ["-"]) : undefined);
@@ -93,6 +94,7 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
     .from(costPurchaseItems).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
     .where(inArray(costPurchaseItems.id, itemIds)) : [];
   const values = new Map(costs.map(c => [c.id, c]));
+  const [sizes, frozen] = await Promise.all([loadSizes(q), frozenDispatchSizes(q, ids)]);
   for (const s of list) {
     const rows: SplitUnit[] = [
       ...parcels.filter((r) => r.parcel.shipmentId === s.id).map((r): SplitUnit => ({
@@ -119,7 +121,9 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
     ];
     const units = rows.reduce((n, r) => n + r.quantity, 0);
     const weights = rows.map((r) => r.quantity);
-    if (units > 0 && s.freightMinor !== null) allocateProportional(s.freightMinor, weights).forEach((share, i) => { rows[i].freightMinor = share; });
+    // El envío va por tamaño (cantidad × tamaño del producto); con costos cerrados se usan los tamaños de ese momento.
+    const volumes = rows.map((r) => r.quantity * sizeOf(r.productId, frozen.get(s.id) ?? sizes));
+    if (units > 0 && s.freightMinor !== null) allocateProportional(s.freightMinor, volumes).forEach((share, i) => { rows[i].freightMinor = share; });
     // Los despachos heredados pueden incluir líneas sin compra asociada. No mezclar pesos con cantidades.
     const bases = rows.map(row => {
       const c = row.itemId === null ? null : values.get(row.itemId);
@@ -188,6 +192,7 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
     allocs.length ? q.select({ parcel: importParcels, shipment: shipments }).from(importParcels).innerJoin(shipments, eq(shipments.id, importParcels.shipmentId))
       .where(inArray(importParcels.allocationId, allocs.map((r) => r.a.id))) : [],
   ]);
+  const sizes = await loadSizes(q);
   const shares = expenses.length ? await q.select().from(costExpenseShares).where(inArray(costExpenseShares.expenseId, expenses.map((e) => e.id))) : [];
   // Compras despachadas con importes en el despacho: el envío y la aduana salen del despacho, no de la compra (igual que al cerrar costos).
   const purchaseParcels = purchaseIds.length ? await q.selectDistinct({ purchaseId: costPurchaseItems.purchaseId, freight: shipments.freightMinor, customs: shipments.customsMinor })
@@ -208,7 +213,7 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
       let extraCustoms: number | null = 0;
       for (const e of expenses.filter((x) => x.purchaseId === p.id)) {
         const saved = shares.filter((s) => s.expenseId === e.id);
-        const share = e.amountMinor === null ? null : saved.length ? saved.find((s) => s.itemId === item.id)?.shareMinor ?? 0 : expenseShares(purchaseItems, base, e)[k];
+        const share = e.amountMinor === null ? null : saved.length ? saved.find((s) => s.itemId === item.id)?.shareMinor ?? 0 : expenseShares(purchaseItems, base, e, sizes)[k];
         if (e.kind === "envio" || e.kind === "impuestos") {
           if (dispatchedCosts) continue;
           if (e.kind === "envio") extraFreight = extraFreight === null || share === null ? null : extraFreight + share;

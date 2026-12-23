@@ -3,6 +3,7 @@ import { addCommission, applyLineCost, confirmPurchase, createPurchase } from "@
 import { SaleError } from "@/features/sales/errors";
 import { adminAction } from "@/server/admin-api";
 import { saveProductLogistics } from "@/features/costos/product-logistics";
+import { saveProductSize } from "@/features/costos/product-size";
 import { saveProductCost } from "@/features/costos/product-costs";
 
 export const runtime = "nodejs";
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
       case "apply_cost": return applyLineCost(db, b, actor);
       case "product_cost": return saveProductCost(db, b, user.email);
       case "product_logistics": return saveProductLogistics(db, b, user.email);
+      case "product_size": return saveProductSize(db, b, user.email);
       case "commission": return addCommission(db, b, actor);
       default: throw new SaleError(400, "invalid_input", "Acción desconocida.");
     }

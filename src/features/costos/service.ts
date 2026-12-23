@@ -1,3 +1,4 @@
+import { freezeDispatchSizes, loadSizes, sizeOf, type SizeMap } from "./product-size";
 import { taobaoFee } from "@/lib/taobao-fee";
 import { purchaseNames, savePurchaseName } from "@/features/importaciones/purchase-names";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -347,18 +348,19 @@ export function itemBaseCostMinor(p: { currency: string; rateToArs10k: number | 
   return divRound(BigInt(unitPriceOriginalMinor) * BigInt(quantity) * BigInt(p.rateToArs10k ?? 0), BigInt(RATE_SCALE));
 }
 
-export function expenseShares(items: { quantity: number }[], base: number[], expense: {
-  allocation: string; amountMinor: number | null; manualJson: string | null;
-}): number[] {
+/** «unidades» en un gasto de envío reparte por TAMAÑO (cantidad × tamaño del producto); en los demás gastos sigue siendo por unidades. */
+export function expenseShares(items: { quantity: number; productId: string }[], base: number[], expense: {
+  kind: string; allocation: string; amountMinor: number | null; manualJson: string | null;
+}, sizes?: SizeMap): number[] {
   if (expense.amountMinor === null || expense.amountMinor === 0) return items.map(() => 0);
   if (expense.allocation === "manual") {
     const manual = JSON.parse(expense.manualJson ?? "{}") as Record<string, number>;
     return items.map((_, k) => manual[k] ?? 0);
   }
-  return allocateProportional(expense.amountMinor, expense.allocation === "unidades" ? items.map((i) => i.quantity) : base);
+  return allocateProportional(expense.amountMinor, expense.allocation !== "unidades" ? base : items.map((i) => i.quantity * (expense.kind === "envio" ? sizeOf(i.productId, sizes) : 1)));
 }
 
-async function dispatchedCosts(tx: Tx, itemIds: number[]) {
+async function dispatchedCosts(tx: Tx, itemIds: number[], email: string, now: number) {
   const itemIdsInPurchase = new Set(itemIds);
   const own = await tx.selectDistinct({ shipment: importParcels.shipmentId }).from(importParcels)
     .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId)).where(inArray(importAllocations.itemId, itemIds));
@@ -371,6 +373,7 @@ async function dispatchedCosts(tx: Tx, itemIds: number[]) {
     const s = splits.get(r.shipment);
     return s && (s.freightMinor !== null || s.customsMinor !== null);
   })) return null;
+  await freezeDispatchSizes(tx, splits.values(), email, now);
   const byItem = new Map<number, { quantity: number; amount: number }>();
   for (const s of splits.values()) {
     if (s.status === "preparando" || s.freightMinor === null || (s.leg !== "miami" && s.customsMinor === null))
@@ -388,15 +391,15 @@ async function dispatchedCosts(tx: Tx, itemIds: number[]) {
 
 /** Confirma la compra: calcula y congela el reparto de gastos, el costo total y el costo final por unidad. Idempotente (confirmar dos veces no recalcula). */
 export async function confirmPurchase(db: Db, id: string, actor: Actor, now = Date.now()): Promise<{ changed: boolean }> {
-  void actor;
   return db.transaction(async (tx) => {
+    const sizes = await loadSizes(tx);
     await lockKey(tx, `cost-purchase:${id}`);
     const [p] = await tx.select().from(costPurchases).where(eq(costPurchases.id, id));
     if (!p) return fail(404, "not_found", "La compra no existe.");
     if (p.status === "confirmada") return { changed: false };
     const items = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id)).orderBy(costPurchaseItems.id);
     const allExpenses = await tx.select().from(costExpenses).where(eq(costExpenses.purchaseId, id)).orderBy(costExpenses.id);
-    const dispatched = p.managedImport ? await dispatchedCosts(tx, items.map((i) => i.id)) : null;
+    const dispatched = p.managedImport ? await dispatchedCosts(tx, items.map((i) => i.id), actor.email, now) : null;
     if (dispatched && items.some((item) => dispatched.get(item.id)?.quantity !== item.quantity)) return fail(409, "order_rule", "Asigná todas las unidades a despachos antes de cerrar los costos.");
     const exps = dispatched ? allExpenses.filter((expense) => expense.kind !== "envio" && expense.kind !== "impuestos") : allExpenses;
     const base = items.map((i) => itemBaseCostMinor(p, i.unitPriceOriginalMinor, i.quantity));
@@ -406,7 +409,7 @@ export async function confirmPurchase(db: Db, id: string, actor: Actor, now = Da
     if (p.managedImport && items.some((i) => destinations.filter((d) => d.itemId === i.id).reduce((n, d) => n + d.quantity, 0) !== i.quantity)) return fail(409, "order_rule", "Asigná todos los destinos antes de cerrar los costos.");
     const allocated = items.map((item) => dispatched?.get(item.id)?.amount ?? 0);
     for (const e of exps) {
-      const shares = expenseShares(items, base, e);
+      const shares = expenseShares(items, base, e, sizes);
       if (shares.reduce((a, b) => a + b, 0) !== e.amountMinor) return fail(409, "order_rule", "El reparto de un gasto no suma su importe.");
       for (let k = 0; k < items.length; k++) {
         allocated[k] += shares[k];

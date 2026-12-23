@@ -1,5 +1,11 @@
 import { DispatchTracking } from "@/components/admin-dispatch-tracking";
 import { hiddenDispatches } from "@/features/importaciones/dispatch-visibility";
+import { MiamiNextLeg } from "@/components/miami-next-leg";
+import { loadSizes } from "@/features/costos/product-size";
+import { nextLegs } from "@/features/importaciones/miami-next";
+import { SHIPMENT_LABEL } from "@/features/pedidos/etapas";
+import { formatUSD } from "@/features/fx/convert";
+import { freightCents } from "@/lib/miami-weight";
 import Link from "next/link";
 import { desc, eq, inArray } from "drizzle-orm";
 import { AdminForm } from "@/components/admin-form";
@@ -22,7 +28,7 @@ const EP = "/api/admin/envios";
 
 /**
  * Despachos a Miami: primer tramo de las compras que pasan por Miami. Cada envío lleva unidades de una o varias compras; su envío (yenes o dólares) y sus impuestos
- * se reparten por unidad. Al llegar a Miami las unidades quedan esperando y se suman a un despacho a Argentina, que puede juntar varios envíos y compras hechas en Miami.
+ * se reparten según el tamaño y el valor de cada producto. Al llegar a Miami las unidades quedan esperando y se suman a un despacho a Argentina, que puede juntar varios envíos y compras hechas en Miami.
  */
 export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: string }) {
   const db = getDb();
@@ -59,6 +65,10 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
     const freight = pick("envio"), customs = pick("impuestos");
     return freight || customs ? { freight, customs, source: `${purchase.supplier}${purchase.reference ? ` · ${purchase.reference}` : ""}` } : undefined;
   };
+  const sizes = await loadSizes(db);
+  const plans = await nextLegs(db, legs.map((l) => l.id));
+  const nextIds = [...plans.values()].flatMap((n) => n.dispatchIds);
+  const onward = nextIds.length ? await db.select().from(shipmentsTable).where(inArray(shipmentsTable.id, nextIds)) : [];
   const done = (id: string) => {
     const mine = units.filter((u) => u.t.shipmentId === id);
     return legs.find((l) => l.id === id)?.status === "recibido_origen" && mine.length > 0 && mine.every((u) => u.t.forwarded >= u.t.quantity);
@@ -94,7 +104,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
         <div><dt>Impuestos del tramo</dt><dd className="font-semibold">{legCostText(s.customsCurrency, s.customsOriginalMinor, s.customsMinor)}</dd></div>
       </dl>
       <div className="border-t border-ink/10 pt-3"><ShipmentCostForm shipment={s} leg="miami" suggest={s.freightMinor === null && s.customsMinor === null ? suggestionFor(s.id) : undefined} /></div>
-      {split && split.units > 0 && <DispatchOption label="Ver cómo se reparte entre las unidades"><SplitTable split={split} titles={titles} /></DispatchOption>}
+      {split && split.units > 0 && <DispatchOption label="Ver cómo se reparte entre las unidades"><SplitTable split={split} titles={titles} sizes={sizes} /></DispatchOption>}
     </div>;
     const tracking = <div className="space-y-3 text-sm">
       <ul className="space-y-1">
@@ -106,8 +116,22 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
       <p className="text-xs text-ink/70">Código interno {s.id}</p>
     </div>;
     const waiting = s.status === "recibido_origen" ? total - forwarded : 0;
+    const plan = plans.get(s.id);
+    const sent = onward.filter((d) => plan?.dispatchIds.includes(d.id));
+    const toArgentina = <div className="space-y-3 text-sm">
+      {sent.map((d) => <p key={d.id} data-testid="tramo-argentina"><Link href={`/admin/compras?vista=despachos#${d.id}`} className="font-semibold text-emerald underline">{d.label}</Link>
+        <span className="block text-ink/75">{SHIPMENT_LABEL[d.status as keyof typeof SHIPMENT_LABEL] ?? d.status} · envío {legCostText(d.freightCurrency, d.freightOriginalMinor, d.freightMinor)}</span></p>)}
+      {(waiting > 0 || (s.status !== "recibido_origen" && total > 0)) && <>
+        <p>{waiting > 0 ? "Se paga por kilo, todo incluido. Se despachan las unidades de este envío que esperan en Miami y el total se reparte según el tamaño de cada producto."
+          : "Podés dejar anotados el peso y el precio por kilo. Se suma a los costos cuando llegue a Miami y lo despaches."}</p>
+        <MiamiNextLeg id={s.id} units={waiting} saved={plan} />
+      </>}
+      {!sent.length && !waiting && s.status === "recibido_origen" && <p className="text-ink/75">Las unidades ya siguieron en <Link href="/admin/compras?vista=despachos" className="underline">Despacho a Argentina</Link>.</p>}
+      {!total && <p className="text-ink/75">Sumale productos primero.</p>}
+    </div>;
     const action = !total ? <p className="text-sm text-ink/75">Sumale productos desde «Ver detalle».</p>
-      : waiting > 0 ? <Link href="/admin/compras?vista=despachos&nuevo=1#crear-despacho-compras" className="inline-flex min-h-11 items-center rounded-lg bg-emerald px-5 text-sm font-semibold text-paper">Despachar a Argentina</Link>
+      : waiting > 0 ? <><DispatchOption key="argentina" primary label="Miami → Argentina · por kilo" testId="abrir-miami-argentina">{toArgentina}</DispatchOption>
+        <Link href="/admin/compras?vista=despachos&nuevo=1#crear-despacho-compras" className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">Juntarlo con otras compras</Link></>
       : next ? <DispatchOption key={next.status} primary label={next.label}><AdminForm endpoint={EP} compact fixed={{ action: "status", shipmentId: s.id, status: next.status }} fields={[
         { name: "occurredAt", label: next.date, type: "date", required: true },
         { name: "publicNote", label: "Nota para el cliente (opcional)", optional: true },
@@ -118,6 +142,7 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
       tracking={{ carrier: s.carrier, number: s.trackingNumber, live: s.status !== "recibido_origen" }} action={action} tabs={[
         { id: "contenido", label: "Productos", content, badge: String(total) },
         { id: "costos", label: "Costos", content: costs, badge: s.freightMinor === null || s.customsMinor === null ? "Pendiente" : undefined },
+        ...(waiting > 0 ? [] : [{ id: "argentina", label: "Miami → Argentina", content: toArgentina, badge: plan && !sent.length ? formatUSD(freightCents(plan)) : undefined }]),
         { id: "seguimiento", label: "Fechas y seguimiento", content: tracking },
       ]} />;
   }

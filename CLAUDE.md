@@ -224,3 +224,10 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - Checkout: Mercado Pago primero, con logo oficial y botón «Comprar con Mercado Pago». **Correo a domicilio reemplaza a Andreani**: el cliente paga la mitad de un costo aproximado por provincia, dentro del total; la tienda cubre la otra mitad. **Reemplaza** «no pedimos DNI ni dirección»: correo y moto piden DNI, teléfono y domicilio completo. Ver `docs/ENVIO-CORREO.md`.
 - Ganancia del panel = facturado − gastos de tarjeta del negocio − gastos extra que carga el dueño. El Inicio muestra los más vendidos (por menor y por mayor juntos) y cuánto comprar. «Falta cobrar» detalla cliente, pedido y productos.
 - **Stock en camino** (misma fecha, `/admin/productos/en-camino`): stock propio que no llegó, con costo cargado, costo final estimado y ganancia al precio de hoy. Solo lee. Lo que falta figura pendiente o se completa con un estimado que escribe el dueño y no se guarda. El carrusel del inicio abre con el banner de la colección china CM1C.
+
+## Cambios de alcance del dueño (23/12/2026, costos reales, tamaño y Miami por kilo)
+
+- **Reemplaza** el envío «por unidad» del 17/12: el envío de cada despacho se reparte **según el tamaño de cada producto** y los impuestos según el valor. Todo importe del panel muestra su moneda al lado del número.
+- El costo real de un producto sale **solo** de las compras asignadas a pedidos por mayor; lo anterior a esa función se ignora en el ranking «En qué invertir». Un costo incompleto no entra al ranking.
+- El tramo Miami → Argentina se paga por kilo y se carga desde el mismo envío a Miami.
+- De las ideas ofrecidas el 23/12, el dueño eligió solo el ranking: no volver a proponer las otras.
