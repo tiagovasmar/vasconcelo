@@ -10,7 +10,10 @@ import { shoppingListOrders } from "@/features/importaciones/shopping-list";
 
 export const COVER_DAYS = 30;
 export type TopProduct = {
-  productId: string; title: string; units: number; retail: number; wholesale: number;
+  productId: string; title: string;
+  /** Foto principal del catálogo (null = producto sin foto cargada). */
+  image: string | null;
+  units: number; retail: number; wholesale: number;
   /** Unidades vendidas en los últimos COVER_DAYS días. */
   recent: number;
   /** Unidades vendidas dentro del período elegido. */
@@ -47,7 +50,7 @@ export async function topProducts(db: Db, history: ProfitReport, today = localDa
   const top = new Map<string, TopProduct>();
   for (const l of [...sold, ...ordered]) {
     const op = ops.get(l.ref)!;
-    const p = top.get(l.productId) ?? { productId: l.productId, title: catalog.get(l.productId)?.title ?? l.title, units: 0, retail: 0, wholesale: 0, recent: 0, selected: 0, stock: catalog.get(l.productId)?.stockQuantity ?? null, incoming: 0, owed: 0, buy: 0 };
+    const p = top.get(l.productId) ?? { productId: l.productId, title: catalog.get(l.productId)?.title ?? l.title, image: catalog.get(l.productId)?.images[0]?.src ?? null, units: 0, retail: 0, wholesale: 0, recent: 0, selected: 0, stock: catalog.get(l.productId)?.stockQuantity ?? null, incoming: 0, owed: 0, buy: 0 };
     p.units += l.quantity;
     if (op.channel === "mayorista") p.wholesale += l.quantity; else p.retail += l.quantity;
     if (op.day >= since && op.day <= today) p.recent += l.quantity;
