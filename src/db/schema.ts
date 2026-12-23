@@ -534,3 +534,22 @@ export const marketPicks = pgTable("market_picks", {
   updated: text("updated").notNull(),
   cards: text("cards").notNull(),
 }).enableRLS();
+
+/** Preguntas al asistente de la tienda. El texto se borra a los 90 días; el costo queda para el tope mensual. Sin nombre, cuenta, IP ni teléfono. */
+export const assistantQuestions = pgTable("assistant_questions", {
+  id: text("id").primaryKey(),
+  conversation: text("conversation").notNull(),
+  question: text("question"),
+  reply: text("reply"),
+  /** Producto que buscó y la tienda no tiene. */
+  wanted: text("wanted"),
+  handover: boolean("handover").notNull().default(false),
+  status: text("status").notNull(),
+  /** Prueba del dueño desde el panel: gasta, pero no cuenta como cliente. */
+  test: boolean("test").notNull().default(false),
+  costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull(),
+  createdAt: ms("created_at").notNull(),
+}, t => [
+  index("assistant_questions_created_idx").on(t.createdAt),
+  check("assistant_questions_status", sql`${t.status} in ('pending','ok','failed')`),
+]).enableRLS();

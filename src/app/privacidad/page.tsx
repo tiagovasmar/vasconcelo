@@ -34,6 +34,7 @@ export default function Privacidad() {
               <p><b>Como cliente del comercio:</b> el dueño puede conservar tu nombre, contacto, dirección o localidad, compras, entregas pendientes y movimientos de saldo a favor, para gestionar ventas, pérdidas, devoluciones y pagos. Este perfil comercial no crea una cuenta de acceso ni autoriza publicidad.</p>
               <p><b>Si creás una cuenta:</b> tu nombre, tu correo y tu contraseña (que se guarda cifrada con un hash, nunca en texto plano), tus favoritos y las consultas que asociás a tu cuenta.</p>
               <p><b>Si solicitás una cuenta mayorista:</b> además guardamos el nombre comercial o actividad, la localidad y la provincia, la nota opcional sobre artículos o volumen de interés, la fecha y el estado de la solicitud (pendiente, aprobada o rechazada). No pedimos documentos ni identificaciones.</p>
+              <p><b>Si usás el asistente automático:</b> tu pregunta se envía a Anthropic, el proveedor de la inteligencia artificial, para generar la respuesta. Guardamos las preguntas y respuestas para mejorar la atención, sin vincularlas con tu nombre ni tu cuenta. El texto se borra después de 90 días, al recibir actividad nueva. Quitamos los correos y números largos que detectamos, pero te pedimos no escribir datos personales.</p>
               <p><b>Si consultás por encargo:</b> los productos y cantidades que pedís cotizar se guardan como parte de tu consulta, sin precio hasta que la tienda cotice.</p>
             </>
           ),

@@ -366,3 +366,10 @@ html[data-cart-drawer] { overflow: hidden; }
 .money-field>input{min-width:0;padding-left:1.6rem}
 .money-field[data-size=m]>input{padding-left:3.1rem}
 .money-field[data-size=l]>input{padding-left:4.1rem}
+
+/* Globo del asistente: en celular sube cuando la página tiene su barra de compra abajo. */
+.asistente-globo { bottom: calc(1rem + env(safe-area-inset-bottom)); }
+@media (max-width: 1023px) {
+  body:has([data-testid="barra-compra"], [data-testid="barra-carrito"]) .asistente-globo { bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) { .asistente-globo { bottom: 1.5rem; } }

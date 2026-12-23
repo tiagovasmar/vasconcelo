@@ -232,3 +232,7 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - El tramo Miami → Argentina se paga por kilo y se carga desde el mismo envío a Miami.
 - De las ideas ofrecidas el 23/12, el dueño eligió solo el ranking: no volver a proponer las otras.
 - Pedidos por mayor: tardan **8 a 12 días hábiles desde el día que se paga la seña** (reemplaza los plazos anteriores). Tablero `/admin/kpis` «Cómo va el negocio»; el chatbot de la tienda viene después.
+
+## Cambios de alcance del dueño (23/12/2026, asistente automático de la tienda)
+
+- **Reemplaza** «chat interno» fuera de alcance, solo para esto: un asistente con IA (Claude Haiku 5.5) responde en la tienda con datos reales, recomienda productos y pasa a WhatsApp. Arranca **apagado**; lo activa el dueño con un tope mensual en `/admin/marketing/asistente`. No inventa fechas, rarezas ni descuentos, no reserva stock y no muestra pedidos. Migración `0047` sin aplicar en Supabase. Ver `docs/ASISTENTE.md`.

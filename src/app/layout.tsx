@@ -11,6 +11,7 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { AccountProvider } from "@/components/account-provider";
 import { StorefrontVisit } from "@/components/storefront-visit";
 import { HydrationMarker } from "@/components/hydration-marker";
+import { StoreAssistant } from "@/components/store-assistant";
 import { SiteChrome } from "@/components/site-chrome";
 import { failLayoutForTests } from "@/server/test-hooks";
 
@@ -47,7 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StorefrontVisit />
         <StoreMetrics />
         <AccountProvider>
-          <SiteChrome header={<Header />} footer={<Footer />} cart={<CartDrawer />}>
+          <SiteChrome header={<Header />} footer={<Footer />} cart={<CartDrawer />} assistant={<Suspense fallback={null}><StoreAssistant /></Suspense>}>
             <main id="principal">{children}</main>
           </SiteChrome>
         </AccountProvider>

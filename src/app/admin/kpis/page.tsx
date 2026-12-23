@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { getDb } from "@/db/client";
 import { currentAccountingMonth } from "@/features/contabilidad/period";
 import { businessKpis, shiftMonth } from "@/features/ventas/kpis";
+import { wantedProducts } from "@/features/asistente/servicio";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 
@@ -36,6 +37,7 @@ export default async function KpisPage({ searchParams }: { searchParams: Promise
   const { mes } = await searchParams;
   const month = typeof mes === "string" && /^20\d\d-(0[1-9]|1[0-2])$/.test(mes) && mes <= thisMonth ? mes : thisMonth;
   const k = await businessKpis(getDb(), month);
+  const wanted = (await wantedProducts(getDb(), Date.parse(`${month}-01T00:00:00-03:00`), Date.parse(`${shiftMonth(month, 1)}-01T00:00:00-03:00`))).slice(0, 5);
   const { now: s, before } = k.sales;
   const prev = k.hasPrevious ? before : null;
   const name = date(`${month}-01`, { month: "long", year: "numeric" });
@@ -76,6 +78,7 @@ export default async function KpisPage({ searchParams }: { searchParams: Promise
         {count(k.visits.now.visits, "visita", "visitas")} → {num(k.visits.now.carts)} al carrito → {count(k.visits.now.orders, "pedido", "pedidos")}
       </Tile>
     </div>
+    {wanted.length > 0 && <p className="mt-3 text-sm" data-testid="kpi-buscados">En el chat buscaron y no tenés: {wanted.map((w) => `${w.name} (${w.people})`).join(", ")}. <Link href="/admin/marketing/asistente" prefetch={false} className="font-semibold underline">Ver</Link></p>}
     <details className="mt-2 text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">Cómo se calcula</summary>
       <ul className="max-w-3xl list-disc space-y-1 pl-5 pb-4 text-ink/80">
         <li>Ganancia: facturado menos tarjeta del negocio y gastos extra.</li>

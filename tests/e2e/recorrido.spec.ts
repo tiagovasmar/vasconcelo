@@ -32,7 +32,7 @@ test("Cómo comprar, Privacidad y Condiciones: contenido real, borradores identi
   await expect(page.getByRole("heading", { level: 1 })).toContainText("De tu carrito");
   await expect(page.getByRole("heading", { name: "Envíos y retiros" })).toBeVisible();
   await page.getByText("¿Pago en la web?").click();
-  await expect(page.getByText("En el sitio no se cobra nada")).toBeVisible();
+  await expect(page.getByText("No te pedimos datos de tarjeta o banco.")).toBeVisible();
   for (const [url, title] of [["/privacidad", "Privacidad."], ["/condiciones", "Condiciones."]] as const) {
     await go(page, url);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
