@@ -71,17 +71,15 @@ function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
           note={p.profitMinor === null ? p.priceMinor === null ? "Cargá el precio" : p.soFarMinor === null ? "Completá el costo" : `Hasta ${formatARS(p.priceMinor - p.soFarMinor)} c/u, menos lo que falta` : `${formatARS(p.profitMinor)} c/u · ${p.margin!.toFixed(0)} %`} />
       </dl>
     </div>
-    <ul className="mt-3 divide-y divide-ink/10 rounded-lg bg-paper-2 px-3 text-xs" aria-label="De qué compra sale">
-      {sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`} className="grid gap-x-4 gap-y-1 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center" data-testid="en-camino-origen">
-        <p className="[overflow-wrap:anywhere]"><span className="text-ink/70">Compra </span><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="font-semibold underline underline-offset-2">{s.purchase}</Link></p>
-        <ul className="space-y-1">{s.trips.map((t, i) => <Trip key={t.dispatch?.id ?? i} t={t} />)}</ul>
-      </li>)}
-    </ul>
-    <details className="mt-1 text-xs">
-      <summary className="inline-flex min-h-9 cursor-pointer items-center font-semibold text-emerald underline underline-offset-4">Ver costo por compra</summary>
-      <ul className="space-y-1 text-ink/75">{sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`}>
-        <strong className="text-ink">{s.purchase}</strong> ({count(s.units)}): mercadería {money(s.cost.merch)}{s.cost.miami > 0 && ` + tramo a Miami ${money(s.cost.miami)}`} + envío {money(s.cost.freight)} + impuestos {money(s.cost.customs)} c/u
-      </li>)}</ul>
+    <details className="mt-1 text-xs" data-testid="en-camino-compras">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-emerald underline underline-offset-4 lg:min-h-8">Ver compras y despachos ({sources.length})</summary>
+      <ul className="mt-1 divide-y divide-ink/10 rounded-lg bg-paper-2 px-3" aria-label="De qué compra sale">
+        {sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`} className="grid gap-x-4 gap-y-1 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center" data-testid="en-camino-origen">
+          <p className="[overflow-wrap:anywhere]"><span className="text-ink/70">Compra </span><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="font-semibold underline underline-offset-2">{s.purchase}</Link></p>
+          <ul className="space-y-1">{s.trips.map((t, i) => <Trip key={t.dispatch?.id ?? i} t={t} />)}</ul>
+          <p className="text-ink/75 lg:col-span-2">Costo c/u: mercadería {money(s.cost.merch)}{s.cost.miami > 0 && ` + tramo a Miami ${money(s.cost.miami)}`} + envío {money(s.cost.freight)} + impuestos {money(s.cost.customs)}</p>
+        </li>)}
+      </ul>
     </details>
   </li>;
 }
