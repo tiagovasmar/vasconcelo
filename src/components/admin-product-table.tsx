@@ -3,6 +3,7 @@
 /* Miniaturas chicas (las subidas tienen una versión de 400 px): un <img> simple alcanza y evita pasar por el optimizador de imágenes. */
 /* eslint-disable @next/next/no-img-element */
 
+import { MoneyField } from "@/components/money-field";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
@@ -272,7 +273,8 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
                 <option value="set">Fijar en USD</option>
                 <option value="pct">Ajustar en %</option>
               </select>
-              <input aria-label={bPriceMode === "set" ? "Precio en dólares" : "Porcentaje de ajuste"} inputMode="decimal" autoComplete="off" value={bPrice} onChange={(e) => setBPrice(e.target.value)} placeholder={bPriceMode === "set" ? "ej. 10,50" : "ej. 10 o -5"} className="min-h-11 w-28 rounded-md border border-ink/40 bg-white px-3 text-base" data-testid="masivo-precio-valor" />
+              {bPriceMode === "set" ? <MoneyField currency="USD"><input aria-label="Precio en dólares" inputMode="decimal" autoComplete="off" value={bPrice} onChange={(e) => setBPrice(e.target.value)} placeholder="10,50" className="min-h-11 w-28 rounded-md border border-ink/40 bg-white px-3 text-base" data-testid="masivo-precio-valor" /></MoneyField>
+                : <input aria-label="Porcentaje de ajuste" inputMode="decimal" autoComplete="off" value={bPrice} onChange={(e) => setBPrice(e.target.value)} placeholder="ej. 10 o -5" className="min-h-11 w-28 rounded-md border border-ink/40 bg-white px-3 text-base" data-testid="masivo-precio-valor" />}
               <button type="button" onClick={applyBulkPrice} className="min-h-11 rounded-lg border border-ink bg-white px-3 text-sm font-semibold hover:bg-gold" data-testid="masivo-precio-aplicar">Aplicar a {chosen.length}</button>
             </fieldset>
           </div>
@@ -316,7 +318,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
               const menuOpen = openActions === r.id;
               const formId = "guardar-" + r.id;
               const actionsId = "acciones-" + r.id;
-              const baseUnit = isArs ? "ARS" : "USD";
+              const baseUnit = isArs ? "$" : "USD";
               const historyHref = "/admin/historial?tipo=precios&producto=" + encodeURIComponent(r.id);
               return (
                 <Fragment key={r.id}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { paymentMethods } from "@/content/checkout-options";
@@ -125,7 +126,7 @@ export function AdminInquiryForm({ products }: { products: ManualProduct[] }) {
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <div><label className={lbl} htmlFor={`mq-${r.productId}`}>Cantidad</label><input id={`mq-${r.productId}`} inputMode="numeric" value={r.quantity} onChange={(e) => patch(r.productId, { quantity: e.target.value.replace(/\D/g, "").slice(0, 3) })} className={field} data-testid={`m-cant-${r.productId}`} /></div>
-                    <div><label className={lbl} htmlFor={`mp-${r.productId}`}>Precio c/u ($)</label><input id={`mp-${r.productId}`} inputMode="numeric" value={r.price} onChange={(e) => patch(r.productId, { price: e.target.value.replace(/\D/g, "").slice(0, 9) })} className={field} data-testid={`m-precio-${r.productId}`} /></div>
+                    <div><label className={lbl} htmlFor={`mp-${r.productId}`}>Precio c/u ($)</label><MoneyField currency="ARS"><input id={`mp-${r.productId}`} inputMode="numeric" value={r.price} onChange={(e) => patch(r.productId, { price: e.target.value.replace(/\D/g, "").slice(0, 9) })} className={field} data-testid={`m-precio-${r.productId}`} /></MoneyField></div>
                     <div className="col-span-2"><label className={lbl} htmlFor={`mf-${r.productId}`}>Sale…</label>
                       <select id={`mf-${r.productId}`} value={r.fulfillment} onChange={(e) => patch(r.productId, { fulfillment: e.target.value as "stock" | "encargo" })} className={field} data-testid={`m-origen-${r.productId}`}><option value="stock">Del stock propio</option></select></div>
                   </div>

@@ -1,3 +1,4 @@
+import { MoneyField } from "@/components/money-field";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Price } from "@/components/price";
@@ -57,8 +58,8 @@ export default async function Singles({ searchParams }: { searchParams: Promise<
           {opts.rarezas.length > 0 && <div><label htmlFor="s-ra" className={lab}>Rareza</label><select id="s-ra" name="rareza" defaultValue={f.rareza ?? ""} className={sel}><option value="">Todas</option>{opts.rarezas.map((x) => <option key={x}>{x}</option>)}</select></div>}
           <div><label htmlFor="s-ga" className={lab}>Tipo</label><select id="s-ga" name="gradeada" defaultValue={f.gradeada ?? ""} className={sel}><option value="">Todas</option><option value="si">Gradeadas</option><option value="no">Sin gradear</option></select></div>
           <div><label htmlFor="s-di" className={lab}>Disponibilidad</label><select id="s-di" name="disp" defaultValue={f.disp ?? ""} className={sel}><option value="">Todas</option><option value="disponible">Disponibles</option><option value="proximamente">Próximamente</option></select></div>
-          <div><label htmlFor="s-min" className={lab}>Desde USD</label><input id="s-min" name="min" inputMode="decimal" defaultValue={one(sp.min)} className={sel} /></div>
-          <div><label htmlFor="s-max" className={lab}>Hasta USD</label><input id="s-max" name="max" inputMode="decimal" defaultValue={one(sp.max)} className={sel} /></div>
+          <div><label htmlFor="s-min" className={lab}>Desde USD</label><MoneyField currency="USD"><input id="s-min" name="min" inputMode="decimal" defaultValue={one(sp.min)} className={sel} /></MoneyField></div>
+          <div><label htmlFor="s-max" className={lab}>Hasta USD</label><MoneyField currency="USD"><input id="s-max" name="max" inputMode="decimal" defaultValue={one(sp.max)} className={sel} /></MoneyField></div>
           <div><label htmlFor="s-or" className={lab}>Ordenar</label><select id="s-or" name="orden" defaultValue={f.orden} className={sel}><option value="nuevos">Más nuevos</option><option value="precio-asc">Menor precio</option><option value="precio-desc">Mayor precio</option></select></div>
           </div>
           <div className="flex items-end gap-3 peer-checked:col-span-2 sm:col-span-1 sm:peer-checked:col-span-1">

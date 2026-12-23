@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import Link from "next/link";
 import { AdminCustomerPicker, type CustomerSelection } from "./admin-customer-picker";
 import { useRouter } from "next/navigation";
@@ -87,7 +88,7 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k, stockSou
             </select>
           </label>
           {currency === "USD" && <label className="text-sm font-semibold">Cotización (ARS por USD)
-            <input className={input} inputMode="decimal" required value={rateText} onChange={(event) => setRateText(event.target.value)} />
+            <MoneyField currency="ARS"><input className={input} inputMode="decimal" required value={rateText} onChange={(event) => setRateText(event.target.value)} /></MoneyField>
           </label>}
         </div>
         {items.map((item) => {
@@ -106,8 +107,8 @@ export function ImportCustomerSale({ purchaseId, items, defaultRate10k, stockSou
                   onChange={(e) => setSelected({ ...selected, [item.id]: { ...draft, quantity: e.target.value } })} />
               </label>
               <label className="text-xs" htmlFor={`${group}-price-${item.id}`}>Precio por unidad ({currency})
-                <input id={`${group}-price-${item.id}`} className={input} inputMode="decimal" required value={draft.price}
-                  onChange={(e) => setSelected({ ...selected, [item.id]: { ...draft, price: e.target.value } })} />
+                <MoneyField currency={currency}><input id={`${group}-price-${item.id}`} className={input} inputMode="decimal" required value={draft.price}
+                  onChange={(e) => setSelected({ ...selected, [item.id]: { ...draft, price: e.target.value } })} /></MoneyField>
               </label>
             </div>}
           </div>;

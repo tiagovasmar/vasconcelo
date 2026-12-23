@@ -18,8 +18,8 @@ export function DispatchMethod({ id, weight, rate, children }: { id: string; wei
       <AdminForm endpoint="/api/admin/envios" compact resetAfterSave={false} fixed={{ action: "costs", shipmentId: id, method: "miami_kg" }}
         fields={[
           { name: "kg", label: "Peso facturado (kg)", required: true, placeholder: "Ej. 2,5", defaultValue: weight ? String(weight.grams / 1000) : "" },
-          { name: "price", label: "USD por kg", required: true, defaultValue: String((weight?.cents ?? 4000) / 100) },
-          { name: "freightRateText", label: "Pesos por USD", placeholder: "Cotización de la tienda", defaultValue: rate ? String(rate / 10000).replace(".", ",") : "" },
+          { name: "price", label: "USD por kg", currency: "USD", required: true, defaultValue: String((weight?.cents ?? 4000) / 100) },
+          { name: "freightRateText", label: "Pesos por USD", currency: "ARS", placeholder: "Cotización de la tienda", defaultValue: rate ? String(rate / 10000).replace(".", ",") : "" },
         ]} preview={(v) => {
           const w = weightRate(String(v.kg).trim(), String(v.price).trim());
           return <p aria-live="polite" className="font-semibold text-emerald">{w ? "Total USD " + (freightCents(w) / 100).toFixed(2).replace(".", ",") : "Ingresá el peso y la tarifa."}</p>;

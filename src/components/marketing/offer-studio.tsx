@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useEffect, useRef, useState } from "react";
 import type { StoryItem } from "@/features/marketing/tipos";
 import { preparePhoto } from "./foto";
@@ -112,8 +113,8 @@ export function OfferStudio({products,provider}:{products:StoryItem[];provider:{
         </select>
         <div className="grid grid-cols-2 gap-2">
           <label>Moneda<select className={field} value={currency} onChange={e=>{setCurrency(e.target.value);setOriginal(null);setSale("");setDiscount("");}}><option>ARS</option><option>USD</option></select></label>
-          <label>Precio anterior<input className={field} inputMode="decimal" value={original??(list?String(list/100):"")} onChange={e=>{setOriginal(e.target.value);setDiscount("");}}/></label>
-          <label>Precio de oferta<input className={field} inputMode="decimal" placeholder="Ej. 45000" value={sale} onChange={e=>{setSale(e.target.value);setDiscount("")}}/></label>
+          <label>Precio anterior<MoneyField currency={currency}><input className={field} inputMode="decimal" value={original??(list?String(list/100):"")} onChange={e=>{setOriginal(e.target.value);setDiscount("");}}/></MoneyField></label>
+          <label>Precio de oferta<MoneyField currency={currency}><input className={field} inputMode="decimal" placeholder="Ej. 45000" value={sale} onChange={e=>{setSale(e.target.value);setDiscount("")}}/></MoneyField></label>
           <label>Descuento (%)<input className={field} type="number" min="1" max="99" placeholder="Ej. 15" value={discount} onChange={e=>{setDiscount(e.target.value);const n=Number(e.target.value);setSale(n>0&&n<100?String(Math.round(before*(100-n)/100)/100):"");}}/></label>
         </div>
         {sale&&!valid&&<p role="alert">Ingresá una oferta positiva menor al precio anterior, sin separar los miles.</p>}

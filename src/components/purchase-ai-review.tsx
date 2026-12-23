@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useState } from "react";
 import { groupKey, orderNetMerchandise, rowState, type Excluded, type PhotoReview, type ReviewLine, type RowState } from "@/features/importaciones/fotos";
 import type { AiCapture } from "./purchase-photos";
@@ -44,8 +45,8 @@ function Thumb({ capture, crop, label }: { capture?: AiCapture; crop?: { x: numb
  * Cada renglón se vincula a un producto del catálogo o artículo interno; si no existe, se crea un artículo interno, un renglón «pendiente de producto de
  * tienda» o un single (como artículo interno de carta, marcado para el Agente 3), o se ignora.
  */
-export function AiItemsTable({ rows, captures, products, productList, money, onChange, onCreate }: {
-  rows: AiRow[]; captures: AiCapture[]; products: Opt[]; productList: string; money: (minor: number) => string;
+export function AiItemsTable({ rows, captures, products, productList, money, currency, onChange, onCreate }: {
+  rows: AiRow[]; captures: AiCapture[]; products: Opt[]; productList: string; money: (minor: number) => string; currency: string;
   onChange: (i: number, patch: Partial<AiRow>, ai?: Partial<AiInfo>) => void;
   onCreate: (rows: number[], intent: Exclude<AiIntent, null>) => Promise<string | null>;
 }) {
@@ -118,7 +119,7 @@ export function AiItemsTable({ rows, captures, products, productList, money, onC
                 </details>
               </td>
               <td className="p-1.5 align-top sm:w-16"><label htmlFor={`ia-q-${i}`} className="block text-[.65rem] font-semibold text-ink/70 sm:sr-only">Cantidad<span className="sr-only"> del renglón {i + 1}</span></label><input id={`ia-q-${i}`} inputMode="numeric" disabled={!!ai.excluded} value={r.quantity} onChange={(e) => onChange(i, { quantity: e.target.value })} className={`${field} text-right tabular-nums`} /></td>
-              <td className="p-1.5 align-top sm:w-24"><label htmlFor={`ia-pr-${i}`} className="block text-[.65rem] font-semibold text-ink/70 sm:sr-only">Precio unitario<span className="sr-only"> del renglón {i + 1}</span></label><input id={`ia-pr-${i}`} inputMode="decimal" disabled={!!ai.excluded} value={r.price} onChange={(e) => onChange(i, { price: e.target.value })} className={`${field} text-right tabular-nums`} />
+              <td className="p-1.5 align-top sm:w-24"><label htmlFor={`ia-pr-${i}`} className="block text-[.65rem] font-semibold text-ink/70 sm:sr-only">Precio unitario<span className="sr-only"> del renglón {i + 1}</span></label><MoneyField currency={currency}><input id={`ia-pr-${i}`} inputMode="decimal" disabled={!!ai.excluded} value={r.price} onChange={(e) => onChange(i, { price: e.target.value })} className={`${field} text-right tabular-nums`} /></MoneyField>
                 <span className="block text-right text-[.7rem] tabular-nums text-ink/70 sm:hidden">{unit !== null ? money(unit * qty(r.quantity)) : ""}</span></td>
               <td className="hidden p-1.5 text-right align-top tabular-nums sm:table-cell">{unit !== null && qty(r.quantity) ? money(unit * qty(r.quantity)) : "—"}</td>
               <td className="col-span-2 col-start-2 px-1.5 pb-1.5 align-top sm:w-20 sm:p-1.5"><span className={`inline-flex items-center gap-1 text-xs font-semibold ${STATE[st].text}`}><span className={`size-2.5 shrink-0 rounded-full ${STATE[st].dot}`} />{STATE[st].label}</span></td>

@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CampaignConfig, type Campaign } from "@/features/promos/campaign-model";
@@ -13,6 +14,7 @@ const dateLabel = (ms: number) => new Intl.DateTimeFormat("es-AR", { dateStyle: 
 function Editor({ campaign: c, products, onClose }: { campaign?: Campaign; products: Product[]; onClose: () => void }) {
   const router = useRouter();
   const [type, setType] = useState(c?.discountType ?? "percentage");
+  const [currency, setCurrency] = useState<string>(c?.currency ?? "USD");
   const [selected, setSelected] = useState(c?.productIds ?? []);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,9 +43,11 @@ function Editor({ campaign: c, products, onClose }: { campaign?: Campaign; produ
       <label>Código de cupón (opcional)<input name="code" maxLength={32} defaultValue={c?.code ?? ""} placeholder="Vacío: promoción automática" className={field} /></label>
       <label>Aplicar a<select name="channel" defaultValue={c?.channel ?? "minorista"} className={field}><option value="minorista">Minorista</option><option value="mayorista">Mayorista</option><option value="ambos">Ambos</option></select></label>
       <label>Tipo<select value={type} onChange={(e) => setType(e.target.value as "percentage" | "fixed")} className={field}><option value="percentage">Porcentaje</option><option value="fixed">Importe fijo</option></select></label>
-      <label>{type === "percentage" ? "Porcentaje de descuento" : "Importe de descuento"}<input key={type} name="value" type="number" step={type === "percentage" ? "1" : "0.01"} min={type === "percentage" ? "1" : "0.01"} max={type === "percentage" ? "100" : undefined} required defaultValue={c?.discountType === type ? (type === "percentage" ? c.value : c.value / 100) : undefined} className={field} /></label>
-      <label>Moneda del importe fijo y del mínimo<select name="currency" defaultValue={c?.currency ?? "USD"} className={field}><option>USD</option><option>ARS</option></select></label>
-      <label>Compra mínima en productos participantes<input name="minimum" type="number" step="0.01" min="0" required defaultValue={(c?.minimumMinor ?? 0) / 100} className={field} /></label>
+      <label>{type === "percentage" ? "Porcentaje de descuento" : "Importe de descuento"}{type === "percentage"
+        ? <input key={type} name="value" type="number" step="1" min="1" max="100" required defaultValue={c?.discountType === type ? c.value : undefined} className={field} />
+        : <MoneyField currency={currency}><input key={type} name="value" type="number" step="0.01" min="0.01" required defaultValue={c?.discountType === type ? c.value / 100 : undefined} className={field} /></MoneyField>}</label>
+      <label>Moneda del importe fijo y del mínimo<select name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className={field}><option>USD</option><option>ARS</option></select></label>
+      <label>Compra mínima en productos participantes<MoneyField currency={currency}><input name="minimum" type="number" step="0.01" min="0" required defaultValue={(c?.minimumMinor ?? 0) / 100} className={field} /></MoneyField></label>
       <label>Cantidad mínima de unidades participantes<input name="units" type="number" min="1" step="1" required defaultValue={c?.minimumUnits ?? 1} className={field} /></label>
       <label>Límite total de pedidos con beneficio<input name="uses" type="number" min="1" step="1" defaultValue={c?.maxUses ?? ""} placeholder="Vacío: sin límite" className={field} /></label>
       <label>Desde (hora argentina)<input name="starts" type="datetime-local" defaultValue={localDate(c?.startsAt ?? null)} className={field} /></label>

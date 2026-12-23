@@ -34,8 +34,8 @@ export async function ExpenseTemplates({ db, accounts }: { db: Db; accounts: Arr
         {t.loaded ? <p className="rounded-lg bg-emerald/10 p-2 text-sm font-semibold text-emerald" data-testid={`plantilla-cargada-${t.id}`}>Cargado en {monthName}: {formatARS(t.loaded.amountMinor)}{t.loaded.method === "pendiente" ? " (por pagar)" : ""}</p>
           : <AdminForm endpoint="/api/admin/contabilidad/movimientos" fixed={{ action: "template_load", templateId: t.id, month }} compact submit={`Cargar ${monthName}`} ok="Gasto cargado." testId={`form-plantilla-${t.id}`} fields={[
             { name: "spentAt", label: "Fecha", type: "date", required: true, defaultValue: dateFor(t.day) },
-            t.amountMinor ? { name: "amountMinor", label: `Importe (${t.currency})`, type: "pesos", optional: true, defaultValue: pesos(t.amountMinor) } : { name: "amountMinor", label: `Importe (${t.currency})`, type: "pesos", required: true },
-            ...(t.currency === "USD" ? [{ name: "rateText", label: "Cotización (pesos por dólar)", optional: true, maxLength: 30, help: "Vacía = cotización vigente de la tienda." }] : []),
+            t.amountMinor ? { name: "amountMinor", label: `Importe (${t.currency})`, type: "pesos", currency: t.currency, optional: true, defaultValue: pesos(t.amountMinor) } : { name: "amountMinor", label: `Importe (${t.currency})`, type: "pesos", currency: t.currency, required: true },
+            ...(t.currency === "USD" ? [{ name: "rateText", label: "Cotización (pesos por dólar)", currency: "ARS", optional: true, maxLength: 30, help: "Vacía = cotización vigente de la tienda." }] : []),
             { name: "pending", label: "Por pagar", type: "checkbox" },
           ]} />}
       </div>
@@ -47,7 +47,7 @@ export async function ExpenseTemplates({ db, accounts }: { db: Db; accounts: Arr
         { name: "category", label: "Categoría", type: "select", required: true, options: CATS.map(([value, label]) => ({ value, label })) },
         { name: "accountId", label: "Cuenta", type: "select", required: true, options: accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name.includes(a.currency) ? a.name : `${a.name} (${a.currency})` })) },
         { name: "currency", label: "Moneda del gasto", type: "select", required: true, defaultValue: "ARS", options: [{ value: "ARS", label: "Pesos (ARS)" }, { value: "USD", label: "Dólares (USD)" }] },
-        { name: "amountMinor", label: "Importe habitual en esa moneda (vacío si varía)", type: "pesos", optional: true },
+        { name: "amountMinor", label: "Importe habitual en esa moneda (vacío si varía)", type: "pesos", currencyFrom: "currency", optional: true },
         { name: "day", label: "Día del mes en que suele pagarse (1 a 28)", type: "int", optional: true },
         { name: "note", label: "Observación (opcional)", type: "textarea", optional: true, maxLength: 300 },
       ]} /></div>

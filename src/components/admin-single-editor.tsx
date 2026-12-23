@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { normalizeRotation } from "@/lib/crop-geometry";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -240,7 +241,7 @@ export function AdminSingleEditor(p: {
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="single-precio" className="text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Precio de venta (USD)</label>
-            <input id="single-precio" inputMode="decimal" value={price} disabled={p.sold} onChange={(e) => setPrice(e.target.value)} className={`${input} border-ink/40`} />
+            <MoneyField currency="USD"><input id="single-precio" inputMode="decimal" value={price} disabled={p.sold} onChange={(e) => setPrice(e.target.value)} className={`${input} border-ink/40`} /></MoneyField>
             {p.suggestedPriceUsdMinor != null && !p.sold && (
               <p className="mt-1 text-xs text-ink/70" data-testid="single-sugerido">
                 Sugerido con 57 % de margen: {formatUSD(p.suggestedPriceUsdMinor)}{p.suggestedProvisional ? " (costo provisional)" : ""}
@@ -251,7 +252,7 @@ export function AdminSingleEditor(p: {
           {p.source === "fotos" && (
             <div>
               <label htmlFor="single-costo" className="text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Costo de este ejemplar (USD, solo panel)</label>
-              <input id="single-costo" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} className={`${input} border-ink/40`} />
+              <MoneyField currency="USD"><input id="single-costo" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} className={`${input} border-ink/40`} /></MoneyField>
             </div>
           )}
           <div className="sm:col-span-2">
@@ -271,7 +272,7 @@ export function AdminSingleEditor(p: {
           <h2 id="venta" className="text-lg font-semibold">Registrar venta manual</h2>
           <p className="mt-1 text-xs text-ink/60">Es una venta normal: descuenta esta unidad, entra en Ventas, cobros y contabilidad. Para una preventa de una carta que todavía no llegó, registrala igual y entregala cuando llegue.</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-3">
-            <label className="text-sm">Precio (USD)<input inputMode="decimal" value={sale.price} onChange={(e) => setSale({ ...sale, price: e.target.value })} className={`${input} border-ink/40`} /></label>
+            <label className="text-sm">Precio (USD)<MoneyField currency="USD"><input inputMode="decimal" value={sale.price} onChange={(e) => setSale({ ...sale, price: e.target.value })} className={`${input} border-ink/40`} /></MoneyField></label>
             <label className="text-sm">Pago<select value={sale.payment} onChange={(e) => setSale({ ...sale, payment: e.target.value })} className={`${input} border-ink/40`}>{PAYMENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
             <label className="text-sm">Cliente (opcional)<input value={sale.name} onChange={(e) => setSale({ ...sale, name: e.target.value })} className={`${input} border-ink/40`} /></label>
           </div>

@@ -1,4 +1,5 @@
 "use client";
+import { MoneyField } from "@/components/money-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SaleView } from "@/features/sales/service";
@@ -40,8 +41,8 @@ export function ReservationEditor({sale,products}:{sale:SaleView;products:SalePr
           <b>{r.title}</b>
           <div className="grid grid-cols-[1fr_1.6fr_1.5fr] gap-1 text-xs">
             <label>Unidades<input className={field} type="number" required min={1} max={999} readOnly={incoming} defaultValue={r.quantity} onChange={e=>change(i,"quantity",Number(e.target.value))}/></label>
-            <label>Precio c/u<input className={field} type="number" required step={step} min={step} defaultValue={r.unitPriceMinor/100||""} onChange={e=>change(i,"unitPriceMinor",Math.round(100*Number(e.target.value)))}/></label>
-            <label>Descuento<input className={field} type="number" min={0} max={r.quantity*r.unitPriceMinor/100} step={step} defaultValue={r.discountMinor/100} onChange={e=>change(i,"discountMinor",Math.round(100*Number(e.target.value)))}/></label>
+            <label>Precio c/u<MoneyField currency={usd ? "USD" : "ARS"}><input className={field} type="number" required step={step} min={step} defaultValue={r.unitPriceMinor/100||""} onChange={e=>change(i,"unitPriceMinor",Math.round(100*Number(e.target.value)))}/></MoneyField></label>
+            <label>Descuento<MoneyField currency={usd ? "USD" : "ARS"}><input className={field} type="number" min={0} max={r.quantity*r.unitPriceMinor/100} step={step} defaultValue={r.discountMinor/100} onChange={e=>change(i,"discountMinor",Math.round(100*Number(e.target.value)))}/></MoneyField></label>
           </div>
           {!incoming && <button type="button" className="min-h-10 text-vermilion underline" onClick={()=>setRows(rows.filter(x=>x!==r))}>Quitar producto</button>}
         </div>)}

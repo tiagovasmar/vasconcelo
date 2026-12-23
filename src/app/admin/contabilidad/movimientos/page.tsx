@@ -126,8 +126,8 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
             { name: "occurredAt", label: "Fecha", type: "date", required: true },
             { name: "fromAccountId", label: "Desde", type: "select", required: true, options: accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: `${a.name}` })) },
             { name: "toAccountId", label: "Hacia", type: "select", required: true, defaultValue: accounts.find((a) => a.id === "caja-ars")?.id, options: accounts.filter((a) => a.active).map((a) => ({ value: a.id, label: `${a.name}` })) },
-            { name: "amountFromMinor", label: "Importe que sale", type: "pesos", required: true, help: "En la moneda de la cuenta de origen." },
-            { name: "amountToMinor", label: "Importe que entra (solo si cambia la moneda)", type: "pesos", optional: true },
+            { name: "amountFromMinor", label: "Importe que sale", type: "pesos", currencyFrom: "fromAccountId", currencyMap: Object.fromEntries(accounts.map((a) => [a.id, a.currency])), required: true, help: "En la moneda de la cuenta de origen." },
+            { name: "amountToMinor", label: "Importe que entra (solo si cambia la moneda)", type: "pesos", currencyFrom: "toAccountId", currencyMap: Object.fromEntries(accounts.map((a) => [a.id, a.currency])), optional: true },
             { name: "note", label: "Nota (opcional)", type: "textarea", optional: true, maxLength: 300 },
           ]} /></div>
         </div>

@@ -1,3 +1,4 @@
+import { MoneyField } from "@/components/money-field";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -157,11 +158,11 @@ export default async function Sellados({ searchParams }: { searchParams: Promise
                 <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
                   <div>
                     <label htmlFor="f-pmin" className={label}>Precio mínimo ($)</label>
-                    <input id="f-pmin" name="pmin" type="number" min={0} step={1} inputMode="numeric" defaultValue={q.minPrice ?? ""} className={field} />
+                    <MoneyField currency="ARS"><input id="f-pmin" name="pmin" type="number" min={0} step={1} inputMode="numeric" defaultValue={q.minPrice ?? ""} className={field} /></MoneyField>
                   </div>
                   <div>
                     <label htmlFor="f-pmax" className={label}>Precio máximo ($)</label>
-                    <input id="f-pmax" name="pmax" type="number" min={0} step={1} inputMode="numeric" defaultValue={q.maxPrice ?? ""} className={field} />
+                    <MoneyField currency="ARS"><input id="f-pmax" name="pmax" type="number" min={0} step={1} inputMode="numeric" defaultValue={q.maxPrice ?? ""} className={field} /></MoneyField>
                   </div>
                   <div>
                     <label htmlFor="f-orden" className={label}>Ordenar por</label>

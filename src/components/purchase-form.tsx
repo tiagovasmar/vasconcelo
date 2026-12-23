@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { PurchasePhotos, type AiCapture } from "./purchase-photos";
 import { AiItemsTable, AiReviewSummary, type AiInfo, type AiIntent, type DuplicateHit, type OrderCheck } from "./purchase-ai-review";
 import { distributeToTotal, photosForSplit, groupKey, type PhotoReview } from "@/features/importaciones/fotos";
@@ -556,14 +557,14 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
           const cross = crossQuotes.current[next as "RMB" | "JPY"];
           if (cross) setRmbRate(rateText(cross)); else if (next === "RMB" || next === "JPY") setRmbRate("");
         }} className={field}><option value="RMB">RMB (yuan)</option><option value="JPY">JPY (yen)</option><option value="USD">USD</option><option value="ARS">ARS</option></select></div>
-        {currency !== "ARS" && <div><label htmlFor="c-cot" className={lbl}>Cotización usada ($ por {currency})</label><input id="c-cot" inputMode="decimal" value={appliedRate} onChange={(e) => { setRate(e.target.value); setAutoRate(false); }} placeholder="Ej.: 210" className={field} /></div>}
+        {currency !== "ARS" && <div><label htmlFor="c-cot" className={lbl}>Cotización usada ($ por {currency})</label><MoneyField currency="ARS"><input id="c-cot" inputMode="decimal" value={appliedRate} onChange={(e) => { setRate(e.target.value); setAutoRate(false); }} placeholder="Ej.: 210" className={field} /></MoneyField></div>}
         {currency !== "ARS" && <div className="sm:col-span-3"><label htmlFor="c-cotnota" className={lbl}>De dónde sale la cotización (opcional)</label><input id="c-cotnota" value={rateNote} onChange={(e) => setRateNote(e.target.value)} className={field} /></div>}
       </div>
 
       {managed && <div className="rounded-lg bg-paper-2 p-3">
         <div className="grid gap-3 sm:grid-cols-2">
-          {(currency === "RMB" || currency === "JPY") && <label className={lbl}>{currency === "JPY" ? "Yenes por USD" : "Renminbi por USD"}<input inputMode="decimal" value={rmbRate} onChange={(e) => setRmbRate(e.target.value)} className={field} /></label>}
-          {currency !== "USD" && <label className={lbl}>Pesos por USD<input inputMode="decimal" value={usdRate} onChange={(e) => setUsdRate(e.target.value)} className={field} /></label>}
+          {(currency === "RMB" || currency === "JPY") && <label className={lbl}>{currency === "JPY" ? "Yenes por USD" : "Renminbi por USD"}<MoneyField currency={currency}><input inputMode="decimal" value={rmbRate} onChange={(e) => setRmbRate(e.target.value)} className={field} /></MoneyField></label>}
+          {currency !== "USD" && <label className={lbl}>Pesos por USD<MoneyField currency="ARS"><input inputMode="decimal" value={usdRate} onChange={(e) => setUsdRate(e.target.value)} className={field} /></MoneyField></label>}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink/75">
           <button type="button" className="min-h-11 font-semibold underline" disabled={quote?.loading} onClick={() => {
@@ -584,7 +585,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
         <datalist id={productList}>{productOptions.map((p) => <option key={p.value} value={p.label}>{p.value}</option>)}</datalist>
         {aiMode && <>
           {aiNotice && <p role="status" className="rounded-lg bg-emerald/10 p-2 text-sm">{aiNotice}</p>}
-          <AiItemsTable rows={items} captures={aiCaptures} products={productOptions} productList={productList} money={money} onChange={setAiRow} onCreate={createArticles} />
+          <AiItemsTable currency={currency} rows={items} captures={aiCaptures} products={productOptions} productList={productList} money={money} onChange={setAiRow} onCreate={createArticles} />
           {Object.keys(rowErrors).length > 0 && <ul className="space-y-0.5 text-sm font-semibold text-vermilion" data-testid="renglon-con-error">{Object.entries(rowErrors).map(([k, v]) => <li key={k}>Renglón {Number(k) + 1}: {v}.</li>)}</ul>}
           {aiReview && <AiReviewSummary review={aiReview} rows={items} money={money} duplicates={aiDuplicates} grouping={grouping} onGrouping={setGrouping} onDistribute={distribute} onAddCharge={addCharge} />}
           <button type="button" onClick={() => setItems((a) => [...a, manualAiRow()])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar renglón</button>
@@ -598,7 +599,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
               setItem(i, { search: match?.label ?? search, productId: match?.value ?? "" });
             }} className={field} /></div>
             <div><label htmlFor={`c-q-${i}`} className="text-xs sm:sr-only">Cantidad<span className="sr-only"> {i + 1}</span></label><input id={`c-q-${i}`} inputMode="numeric" placeholder="Cantidad" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })} className={field} /></div>
-            <div><label htmlFor={`c-pr-${i}`} className="text-xs sm:sr-only">Precio unitario<span className="sr-only"> {i + 1}</span></label><input id={`c-pr-${i}`} inputMode="decimal" placeholder={`Precio (${currency})`} value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} className={field} /></div>
+            <div><label htmlFor={`c-pr-${i}`} className="text-xs sm:sr-only">Precio unitario<span className="sr-only"> {i + 1}</span></label><MoneyField currency={currency}><input id={`c-pr-${i}`} inputMode="decimal" placeholder={`Precio (${currency})`} value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} className={field} /></MoneyField></div>
             <button type="button" disabled={items.length <= 1} onClick={() => {
               setItems((a) => a.filter((_, k) => k !== i));
               setRowErrors((errors) => Object.fromEntries(Object.entries(errors).flatMap(([k, v]) => Number(k) === i ? [] : [[Number(k) > i ? Number(k) - 1 : Number(k), v]])));
@@ -634,7 +635,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
             <p className="text-xs text-ink/75">Se calcula sobre la mercadería neta (con descuentos), se reparte por valor y entra en el costo de cada unidad. Se recalcula al cambiar cantidades, precios o el porcentaje. Hasta confirmarla queda como estimación (y la compra no se puede cerrar).</p>
           </> : <p>Usamos la diferencia real con el total pagado en USD. El porcentaje de Taobao queda desactivado para no duplicar la comisión.</p>)}
         </div>}
-        <label className={lbl}>Total pagado al agente o plataforma (USD, opcional)<input inputMode="decimal" value={paidUsd} onChange={(e) => setPaidUsd(e.target.value)} className={field} /></label>
+        <label className={lbl}>Total pagado al agente o plataforma (USD, opcional)<MoneyField currency="USD"><input inputMode="decimal" value={paidUsd} onChange={(e) => setPaidUsd(e.target.value)} className={field} /></MoneyField></label>
         <p className="text-xs text-ink/75">Incluí la mercadería y el cargo del agente o la plataforma. Cargá el envío internacional y la aduana por separado.</p>
         {paidUsdMinor !== null && productUsd !== null && paidUsdMinor >= productUsd && <p className="text-sm" aria-live="polite">Diferencia por comisiones <b>{formatUSD(paidUsdMinor - productUsd)}</b> · se reparte según el valor de cada artículo.</p>}
       </div>}
@@ -651,7 +652,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
               <div><label htmlFor={`g-c-${i}`} className={lbl}>Moneda</label><select id={`g-c-${i}`} value={x.currency} onChange={(e) => setExp(i, { currency: e.target.value })} className={field}>
                 {[...new Set([...expenseCurrencies, x.currency])].map((c) => <option key={c} value={c}>{CURRENCY_LABEL[c] ?? c}</option>)}
               </select></div>
-              <div><label htmlFor={`g-a-${i}`} className={lbl}>Importe ({x.currency})</label><input id={`g-a-${i}`} inputMode="decimal" disabled={x.certainty === "pendiente"} placeholder="0" value={x.amount} onChange={(e) => setExp(i, { amount: e.target.value })} className={field} /></div>
+              <div><label htmlFor={`g-a-${i}`} className={lbl}>Importe ({x.currency})</label><MoneyField currency={x.currency}><input id={`g-a-${i}`} inputMode="decimal" disabled={x.certainty === "pendiente"} placeholder="0" value={x.amount} onChange={(e) => setExp(i, { amount: e.target.value })} className={field} /></MoneyField></div>
               <div><label htmlFor={`g-r-${i}`} className={lbl}>Cómo se reparte</label><select id={`g-r-${i}`} value={x.allocation} onChange={(e) => setExp(i, { allocation: e.target.value, manual: items.map(() => "") })} className={field}><option value="unidades">Por unidades</option><option value="valor">Por valor</option><option value="manual">Manual</option></select></div>
               <button type="button" onClick={() => setExps((a) => a.filter((_, k) => k !== i))} className="min-h-11 rounded-lg border border-ink/30 px-3 text-sm" aria-label={`Quitar gasto ${i + 1}`}>Quitar</button>
             </div>
@@ -663,7 +664,7 @@ export function PurchaseForm({ products, defaultStock = false, draft, managed = 
               </select></label>
               <label className={lbl}>Concepto<input value={x.description} onChange={(e) => setExp(i, { description: e.target.value })} maxLength={120} className={field} /></label>
             </div>}
-            {x.certainty !== "pendiente" && x.allocation === "manual" && <div className="mt-2 grid gap-2 sm:grid-cols-3">{items.map((it, k) => <div key={k}><label htmlFor={`g-m-${i}-${k}`} className="block text-xs">En {x.currency}, para el artículo {k + 1}{it.productId ? ` (${productOptions.find((p) => p.value === it.productId)?.label ?? ""})` : ""}</label><input id={`g-m-${i}-${k}`} inputMode="decimal" value={x.manual[k] ?? ""} onChange={(e) => setExp(i, { manual: items.map((_, q) => (q === k ? e.target.value : x.manual[q] ?? "")) })} className={field} /></div>)}</div>}
+            {x.certainty !== "pendiente" && x.allocation === "manual" && <div className="mt-2 grid gap-2 sm:grid-cols-3">{items.map((it, k) => <div key={k}><label htmlFor={`g-m-${i}-${k}`} className="block text-xs">En {x.currency}, para el artículo {k + 1}{it.productId ? ` (${productOptions.find((p) => p.value === it.productId)?.label ?? ""})` : ""}</label><MoneyField currency={x.currency}><input id={`g-m-${i}-${k}`} inputMode="decimal" value={x.manual[k] ?? ""} onChange={(e) => setExp(i, { manual: items.map((_, q) => (q === k ? e.target.value : x.manual[q] ?? "")) })} className={field} /></MoneyField></div>)}</div>}
           </div>
         ))}
         <button type="button" onClick={() => setExps((a) => [...a, emptyExpense(currency)])} className="min-h-11 rounded-lg border border-ink/40 px-4 text-sm font-semibold">+ Agregar gasto</button>

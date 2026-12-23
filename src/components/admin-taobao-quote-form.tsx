@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -154,7 +155,7 @@ export function AdminTaobaoQuoteForm({ supplierId, quote }: { supplierId: string
         </label>
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-0 text-sm font-semibold">RMB por 1 USD
-            <input inputMode="decimal" required maxLength={8} value={rate} disabled={loadingRate} onChange={(e) => { setRate(e.target.value); setRateDate(null); }} className={field} />
+            <MoneyField currency="RMB"><input inputMode="decimal" required maxLength={8} value={rate} disabled={loadingRate} onChange={(e) => { setRate(e.target.value); setRateDate(null); }} className={field} /></MoneyField>
           </label>
           <button type="button" onClick={loadRate} disabled={loadingRate} className={button}>{loadingRate ? "Consultando…" : "Usar cotización de referencia"}</button>
           {rateDate && <p className="self-center text-sm text-ink/75">BCE · {rateDate}</p>}
@@ -178,10 +179,10 @@ export function AdminTaobaoQuoteForm({ supplierId, quote }: { supplierId: string
                   <input required maxLength={120} value={row.name} onChange={(e) => update(row, { name: e.target.value })} className={field} />
                 </label>
                 <label className="min-w-0 text-sm font-semibold">Precio Taobao (RMB)
-                  <input required inputMode="decimal" maxLength={11} value={row.rmb} onChange={(e) => update(row, { rmb: e.target.value })} className={field} />
+                  <MoneyField currency="RMB"><input required inputMode="decimal" maxLength={11} value={row.rmb} onChange={(e) => update(row, { rmb: e.target.value })} className={field} /></MoneyField>
                 </label>
                 <label className="min-w-0 text-sm font-semibold">Envío y aduana (USD, opcional)
-                  <input inputMode="decimal" maxLength={11} value={row.logistics} onChange={(e) => update(row, { logistics: e.target.value })} className={field} />
+                  <MoneyField currency="USD"><input inputMode="decimal" maxLength={11} value={row.logistics} onChange={(e) => update(row, { logistics: e.target.value })} className={field} /></MoneyField>
                 </label>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-3">

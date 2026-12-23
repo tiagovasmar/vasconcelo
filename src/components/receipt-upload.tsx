@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -60,7 +61,7 @@ export function ReceiptUpload({ reference, linkToken }: { reference: string; lin
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <label htmlFor="comprobante-importe" className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Importe transferido (opcional)</label>
-          <input id="comprobante-importe" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="$ 0" className="mt-1 block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base" />
+          <MoneyField currency="ARS"><input id="comprobante-importe" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="mt-1 block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base" /></MoneyField>
         </div>
         <div>
           <label htmlFor="comprobante-nota" className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Nota (opcional)</label>

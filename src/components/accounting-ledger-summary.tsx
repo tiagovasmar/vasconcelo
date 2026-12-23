@@ -80,7 +80,7 @@ export async function AccountingLedgerSummary({ db, period, pendingSpent, pendin
     <details className={`${card} text-sm`}><summary className="cursor-pointer font-semibold">Saldos iniciales de las cuentas</summary>
       <p className="mt-2 text-xs text-ink/75">Opcional. Sirve para que el saldo de cada cuenta coincida con el banco o la caja real a una fecha.</p>
       <div className="mt-2 grid gap-3 md:grid-cols-2">{balances.map((b) => <div key={b.id} className="rounded-lg border border-ink/15 p-3"><p className="font-semibold">{b.name}</p><p className="text-xs text-ink/70">Actual: {money(b.openingMinor, b.currency)}{b.openingAt ? ` desde ${when.format(b.openingAt)}` : " (sin cargar)"}</p>
-        <AdminForm endpoint="/api/admin/contabilidad/movimientos" fixed={{ action: "opening", accountId: b.id }} idempotent={false} compact submit="Guardar" ok="Saldo inicial guardado." fields={[{ name: "openingMinor", label: `Saldo (${b.currency})`, type: "pesos", required: true }, { name: "openingAt", label: "Fecha", type: "date", required: true }]} />
+        <AdminForm endpoint="/api/admin/contabilidad/movimientos" fixed={{ action: "opening", accountId: b.id }} idempotent={false} compact submit="Guardar" ok="Saldo inicial guardado." fields={[{ name: "openingMinor", label: `Saldo (${b.currency})`, type: "pesos", currency: b.currency, required: true }, { name: "openingAt", label: "Fecha", type: "date", required: true }]} />
       </div>)}</div>
     </details>
   </section>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useId, useState } from "react";
 import { AdminForm } from "@/components/admin-form";
 import type { ProductLogistics } from "@/features/costos/product-logistics";
@@ -46,7 +47,7 @@ export function ProductCostEditor({ productId, logistics, entry, averageUsd, rat
     fixed={{ action: "product_cost", productId, expectedVersion: entry?.version ?? 0 }}
     fields={[
       { name: "currency", label: "Moneda", type: "select", required: true, defaultValue: entry?.cost?.currency ?? "USD", options: [{ value: "USD", label: "USD" }, { value: "ARS", label: "ARS" }] },
-      { name: "amountMinor", label: "Costo final de referencia", type: "usd", defaultValue: usdInputText(entry?.cost?.amountMinor ?? null), placeholder: "0,00" },
+      { name: "amountMinor", label: "Costo final de referencia", type: "usd", currencyFrom: "currency", defaultValue: usdInputText(entry?.cost?.amountMinor ?? null), placeholder: "0,00" },
     ]} submit="Guardar costo" ok="Costo guardado." testId={`costo-producto-${productId}`}
     preview={(values, update) => {
       const amount = parseMoney(String(values.amountMinor ?? ""));
@@ -64,7 +65,7 @@ export function ProductCostEditor({ productId, logistics, entry, averageUsd, rat
           { name: "retail", label: "Simular precio minorista", value: retail, set: setRetail },
           { name: "wholesale", label: "Simular precio mayorista", value: wholesale, set: setWholesale },
         ].map(({ name, label, value, set }) => <label key={name} htmlFor={`${id}-${name}`} className="text-xs font-semibold">{label}
-          <input id={`${id}-${name}`} value={value} onChange={(event) => set(event.target.value)} inputMode="decimal" maxLength={28} className={field} />
+          <MoneyField currency="USD"><input id={`${id}-${name}`} value={value} onChange={(event) => set(event.target.value)} inputMode="decimal" maxLength={28} className={field} /></MoneyField>
         </label>)}
       </div>
       <div className="mt-3 space-y-1" aria-live="polite">

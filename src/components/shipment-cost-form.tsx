@@ -38,12 +38,12 @@ export function ShipmentCostForm({ shipment: s, leg, suggest }: { shipment: Ship
   {suggest && <p className="mb-2 rounded-md bg-gold/25 p-2 text-sm" data-testid="sugerencia-factura">Completamos envío e impuestos con los de la compra <b>{suggest.source}</b> (factura), con su cotización. Revisalos y tocá guardar.</p>}
   <AdminForm key={`${s.updatedAt}`} endpoint="/api/admin/envios" fixed={{ action: "costs", shipmentId: s.id }} fields={[
     { name: "freightCurrency", label: "Moneda del envío", type: "select", required: true, options: CURRENCIES, defaultValue: f.currency },
-    { name: "freightAmountMinor", label: "Costo del envío", type: "usd", placeholder: "0", defaultValue: amount(f.original), help: "Vacío = pendiente." },
-    { name: "freightRateText", label: "Pesos por 1 dólar o 1 yen del envío", defaultValue: rate(f.rate), help: "En dólares, vacío = cotización de la tienda. En yenes es obligatoria (ej. 9,15)." },
+    { name: "freightAmountMinor", label: "Costo del envío", type: "usd", currencyFrom: "freightCurrency", placeholder: "0", defaultValue: amount(f.original), help: "Vacío = pendiente." },
+    { name: "freightRateText", label: "Pesos por 1 dólar o 1 yen del envío", currency: "ARS", defaultValue: rate(f.rate), help: "En dólares, vacío = cotización de la tienda. En yenes es obligatoria (ej. 9,15)." },
     { name: "customsCurrency", label: "Moneda de los impuestos", type: "select", required: true, options: CURRENCIES, defaultValue: customsCurrency },
-    { name: "customsAmountMinor", label: leg === "miami" ? "Impuestos" : "Impuestos y aduana", type: "usd", placeholder: "0", defaultValue: sc ? amount(sc.amountMinor) : amount(s.customsOriginalMinor ?? s.customsMinor),
+    { name: "customsAmountMinor", label: leg === "miami" ? "Impuestos" : "Impuestos y aduana", type: "usd", currencyFrom: "customsCurrency", placeholder: "0", defaultValue: sc ? amount(sc.amountMinor) : amount(s.customsOriginalMinor ?? s.customsMinor),
       help: "Escribí 0 si no pagaste. Vacío = pendiente." },
-    { name: "customsRateText", label: "Pesos por 1 dólar o 1 yen de los impuestos", defaultValue: customsCurrency === "ARS" ? "" : rate(sc ? sc.rate10k : s.customsRate10k), help: "Solo si los impuestos no se pagaron en pesos." },
+    { name: "customsRateText", label: "Pesos por 1 dólar o 1 yen de los impuestos", currency: "ARS", defaultValue: customsCurrency === "ARS" ? "" : rate(sc ? sc.rate10k : s.customsRate10k), help: "Solo si los impuestos no se pagaron en pesos." },
   ]} secondary={{ names: ["freightRateText", "customsRateText"], summary: "cotizaciones (obligatoria si pagaste en yenes)" }}
     submit="Guardar costos" />
   </>;

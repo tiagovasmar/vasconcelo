@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import styles from "./card-spend.module.css";
 import { usdToArsExactMinor } from "@/features/fx/convert";
 import type { cycleSpend } from "@/features/contabilidad/card-summary";
@@ -368,7 +369,7 @@ export function CardAiInbox({ charges, children, spend, rate10k, cycleId, status
             <label className="block min-w-0 text-xs">Concepto<input className={cell} value={d.description} maxLength={200} onChange={(e) => edit(p, { description: e.target.value })} /></label>
             <label className="block min-w-0 text-xs">Comercio<input className={cell} value={d.merchant} maxLength={120} onChange={(e) => edit(p, { merchant: e.target.value })} /></label>
             <label className="block min-w-0 text-xs">Cuota<input className={cell} value={d.cuota} placeholder="—" onChange={(e) => edit(p, { cuota: e.target.value })} /></label>
-            <label className="block min-w-0 text-xs">Importe<input className={`${cell} text-right ${parseArAmount(d.amount).minor === null ? "border-vermilion bg-vermilion/10" : ""}`} value={d.amount} placeholder="Escribilo" onChange={(e) => edit(p, { amount: e.target.value })} /></label>
+            <label className="block min-w-0 text-xs">Importe<MoneyField currency={d.currency}><input className={`${cell} text-right ${parseArAmount(d.amount).minor === null ? "border-vermilion bg-vermilion/10" : ""}`} value={d.amount} placeholder="Escribilo" onChange={(e) => edit(p, { amount: e.target.value })} /></MoneyField></label>
             <label className="block min-w-0 text-xs">Moneda<select className={cell} value={d.currency} onChange={(e) => edit(p, { currency: e.target.value as "ARS" | "USD" })}><option value="ARS">ARS</option><option value="USD">USD</option></select></label>
             <label className="block min-w-0 text-xs">Tipo<select className={cell} value={d.kind} onChange={(e) => edit(p, { kind: e.target.value as ChargeKind, business: COST_KINDS.includes(e.target.value as ChargeKind) ? (COST_KINDS.includes(d.kind) ? d.business : "si") : "no" })}>{Object.entries(CHARGE_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           </div>

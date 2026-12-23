@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { newKey, parseMoney } from "./admin-form";
@@ -103,8 +104,8 @@ export function AdminOrderFix({ endpoint, version, currency, agreed, lines, prod
                   onChange={(e) => setRows((old) => ({ ...old, [l.lineId]: { ...(old[l.lineId] ?? saved(l)), quantity: e.target.value } }))} className={input} />
               </label>
               <label className="grid gap-1 text-xs font-semibold">Precio unitario ({currency === "USD" ? "USD" : "$"})
-                <input inputMode="decimal" value={r.price} disabled={busy} placeholder="Sin precio"
-                  onChange={(e) => setRows((old) => ({ ...old, [l.lineId]: { ...(old[l.lineId] ?? saved(l)), price: e.target.value } }))} className={input} />
+                <MoneyField currency={currency}><input inputMode="decimal" value={r.price} disabled={busy} placeholder="Sin precio"
+                  onChange={(e) => setRows((old) => ({ ...old, [l.lineId]: { ...(old[l.lineId] ?? saved(l)), price: e.target.value } }))} className={input} /></MoneyField>
               </label>
               <div className="flex gap-2 text-sm">
                 {l.min === 0 && l.removable && !removing && <button type="button" disabled={busy} className="min-h-11 px-1 underline" onClick={() => setRows((old) => ({ ...old, [l.lineId]: { ...(old[l.lineId] ?? saved(l)), quantity: "0" } }))}>Quitar</button>}
@@ -126,7 +127,7 @@ export function AdminOrderFix({ endpoint, version, currency, agreed, lines, prod
             <legend className="sr-only">Producto agregado</legend>
             <p className="text-sm font-semibold">+ {products.find((p) => p.id === a.productId)?.title}</p>
             <label className="grid gap-1 text-xs font-semibold">Cantidad<input type="number" min={1} max={999} value={a.quantity} disabled={busy} onChange={(e) => setAdded((old) => old.map((x, i) => i === index ? { ...x, quantity: e.target.value } : x))} className={input} /></label>
-            <label className="grid gap-1 text-xs font-semibold">Precio unitario ({currency === "USD" ? "USD" : "$"})<input inputMode="decimal" value={a.price} disabled={busy} placeholder="Sin precio" onChange={(e) => setAdded((old) => old.map((x, i) => i === index ? { ...x, price: e.target.value } : x))} className={input} /></label>
+            <label className="grid gap-1 text-xs font-semibold">Precio unitario ({currency === "USD" ? "USD" : "$"})<MoneyField currency={currency}><input inputMode="decimal" value={a.price} disabled={busy} placeholder="Sin precio" onChange={(e) => setAdded((old) => old.map((x, i) => i === index ? { ...x, price: e.target.value } : x))} className={input} /></MoneyField></label>
             <button type="button" disabled={busy} className="min-h-11 px-1 text-sm underline" onClick={() => setAdded((old) => old.filter((_, i) => i !== index))}>Sacar</button>
           </fieldset>)}
         </div>
@@ -137,7 +138,7 @@ export function AdminOrderFix({ endpoint, version, currency, agreed, lines, prod
             Recalcular con la diferencia{!unpriced && agreed !== null && (edits.length || adds.length) ? `: ${delta >= 0 ? "+" : "−"}${money(Math.abs(delta))} → ${money(agreed + delta)}` : ""}</label>
           <label className="flex items-center gap-2"><input type="radio" name="fix-total" checked={mode === "mantener"} onChange={() => setMode("mantener")} disabled={busy} className="size-5" />Dejar el total como está</label>
           <label className="flex flex-wrap items-center gap-2"><input type="radio" name="fix-total" checked={mode === "fijar"} onChange={() => setMode("fijar")} disabled={busy} className="size-5" />Fijar el total nuevo
-            {mode === "fijar" && <input inputMode="decimal" value={manual} onChange={(e) => setManual(e.target.value)} placeholder={currency === "USD" ? "USD" : "$"} className="min-h-11 w-40 rounded border border-ink/30 bg-white p-2" aria-label="Total nuevo" />}</label>
+            {mode === "fijar" && <MoneyField currency={currency}><input inputMode="decimal" value={manual} onChange={(e) => setManual(e.target.value)} placeholder="0" className="min-h-11 w-40 rounded border border-ink/30 bg-white p-2" aria-label="Total nuevo" /></MoneyField>}</label>
           {mode === "calcular" && unpriced && <p className="text-xs font-semibold text-vermilion">Hay productos sin precio: para recalcular cargá el precio, o elegí otra opción.</p>}
           {nextTotal !== null && agreed !== null && nextTotal < agreed && <p className="text-xs text-ink/75">Si lo cobrado supera el total nuevo, la diferencia queda como excedente del cliente (no se devuelve sola).</p>}
         </fieldset>

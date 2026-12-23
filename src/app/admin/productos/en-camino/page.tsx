@@ -1,3 +1,4 @@
+import { MoneyField } from "@/components/money-field";
 import Link from "next/link";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { getDb } from "@/db/client";
@@ -119,8 +120,8 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
       </dl>
       {incomplete && <form action="/admin/productos/en-camino" className="mt-3 grid grid-cols-2 items-end gap-3 rounded-xl border border-ink/15 bg-white p-3 sm:p-4 lg:flex" data-testid="en-camino-estimar">
         <p className="col-span-2 text-sm lg:mr-auto lg:max-w-md"><strong>¿Cuánto calculás que falta pagar por unidad?</strong> Completa solo lo que no tiene importe. No se guarda.</p>
-        <label className="text-xs font-semibold">Envío (USD c/u)<input name="envio" inputMode="decimal" defaultValue={usdText(shippingUsdMinor)} className={field} /></label>
-        <label className="text-xs font-semibold">Impuestos (USD c/u)<input name="impuestos" inputMode="decimal" defaultValue={usdText(customsUsdMinor)} className={field} /></label>
+        <label className="text-xs font-semibold">Envío (USD c/u)<MoneyField currency="USD"><input name="envio" inputMode="decimal" defaultValue={usdText(shippingUsdMinor)} className={field} /></MoneyField></label>
+        <label className="text-xs font-semibold">Impuestos (USD c/u)<MoneyField currency="USD"><input name="impuestos" inputMode="decimal" defaultValue={usdText(customsUsdMinor)} className={field} /></MoneyField></label>
         <button className="col-span-2 min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper">Calcular</button>
       </form>}
       {totals.withoutProfit > 0 && <p className="mt-2 text-sm text-ink/75">La venta y la ganancia no incluyen {totals.withoutProfit === 1 ? "1 producto" : `${totals.withoutProfit} productos`} sin precio o con el costo incompleto.</p>}

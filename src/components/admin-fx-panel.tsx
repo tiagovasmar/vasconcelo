@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { formatARS } from "@/lib/format";
@@ -119,7 +120,7 @@ export function AdminFxPanel({ data }: { data: FxPanelData }) {
         <form onSubmit={(e) => { e.preventDefault(); void call("manual"); }} className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-end" noValidate>
           <div>
             <label htmlFor="fx-manual-in" className={label}>Pesos por dólar</label>
-            <input id="fx-manual-in" value={manual} onChange={(e) => setManual(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="Ej.: 1425" className={field} aria-invalid={manual.trim() !== "" && manualParsed === null} data-testid="fx-manual-input" />
+            <MoneyField currency="ARS"><input id="fx-manual-in" value={manual} onChange={(e) => setManual(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="Ej.: 1425" className={field} aria-invalid={manual.trim() !== "" && manualParsed === null} data-testid="fx-manual-input" /></MoneyField>
           </div>
           <div>
             <label htmlFor="fx-manual-note" className={label}>Nota (opcional)</label>
@@ -135,7 +136,7 @@ export function AdminFxPanel({ data }: { data: FxPanelData }) {
         <p className="mt-1 max-w-2xl text-sm text-ink/70">Probá una cotización y mirá cómo cambiarían los precios unitarios en pesos. No guarda nada.</p>
         <div className="mt-3 max-w-xs">
           <label htmlFor="fx-cand" className={label}>Cotización a probar</label>
-          <input id="fx-cand" value={candidate} onChange={(e) => setCandidate(e.target.value)} inputMode="decimal" autoComplete="off" className={field} data-testid="fx-candidata" />
+          <MoneyField currency="ARS"><input id="fx-cand" value={candidate} onChange={(e) => setCandidate(e.target.value)} inputMode="decimal" autoComplete="off" className={field} data-testid="fx-candidata" /></MoneyField>
         </div>
         {data.products.length === 0 ? (
           <p className="mt-4 text-sm text-ink/70">Todavía no hay productos con precio en USD cargado.</p>

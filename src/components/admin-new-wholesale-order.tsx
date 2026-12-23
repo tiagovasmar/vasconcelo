@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { AdminCustomerPicker, type CustomerSelection } from "./admin-customer-picker";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -57,8 +58,8 @@ export function NewWholesaleOrder({ products, rate }: { products: Product[]; rat
     <form onSubmit={save} className="mt-5" aria-label="Cargar pedido mayorista">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 rounded-xl border border-ink/15 bg-white p-4 sm:grid-cols-2">
         <div className="sm:col-span-2"><AdminCustomerPicker value={customer} onChange={setCustomer} /></div>
-        <label className="text-sm font-semibold">Total acordado en USD (opcional)<input name="amount" inputMode="decimal" className={input} /></label>
-        <label className="text-sm font-semibold">Cotización (ARS por USD)<input name="rate" inputMode="decimal" defaultValue={rate} className={input} /></label>
+        <label className="text-sm font-semibold">Total acordado en USD (opcional)<MoneyField currency="USD"><input name="amount" inputMode="decimal" className={input} /></MoneyField></label>
+        <label className="text-sm font-semibold">Cotización (ARS por USD)<MoneyField currency="ARS"><input name="rate" inputMode="decimal" defaultValue={rate} className={input} /></MoneyField></label>
         <div className="sm:col-span-2">
           <label className="block text-sm font-semibold">Buscar producto por nombre o SKU<input type="search" className={input} value={query} onChange={(e) => setQuery(e.target.value)} /></label>
           {terms.length > 0 && <ul className="mt-2 divide-y divide-ink/10 rounded-md border border-ink/15">

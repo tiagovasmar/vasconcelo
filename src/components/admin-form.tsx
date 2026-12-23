@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
+import { MoneyField } from "@/components/money-field";
 import { parseMoney } from "@/lib/money-input";
 
 export { parseMoney };
@@ -20,6 +21,11 @@ export type FormField = {
   suggestions?: string[];
   help?: string;
   defaultValue?: string | boolean;
+  /** Moneda del importe (signo al lado del número). Sin indicarla: `usd` = dólares, `pesos` = pesos. */
+  currency?: string;
+  /** Nombre del campo que elige la moneda; `currencyMap` traduce su valor cuando no es una moneda (por ejemplo, una cuenta). */
+  currencyFrom?: string;
+  currencyMap?: Record<string, string>;
   /** Solo se envía si tiene valor (campos opcionales). */
   optional?: boolean;
   maxLength?: number;
@@ -95,7 +101,13 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
     }
   }
 
+  const currencyOf = (f: FormField) => {
+    const chosen = f.currencyFrom ? String(values[f.currencyFrom] ?? "") : "";
+    return (f.currencyMap ? f.currencyMap[chosen] : chosen) || f.currency || (f.type === "usd" ? "USD" : f.type === "pesos" ? "ARS" : null);
+  };
   const renderField = (f: FormField) => {
+        const sign = currencyOf(f);
+        const withSign = (input: React.ReactElement) => sign ? <MoneyField currency={sign}>{input}</MoneyField> : input;
         const id = `${formId}-${f.name}`.replace(/[^a-z0-9-]/gi, "");
         const t = f.type ?? "text";
         return (
@@ -107,7 +119,7 @@ export function AdminForm({ endpoint, method = "POST", fixed = {}, fields, submi
                 <label htmlFor={id} className={lbl}>{f.label}{f.required ? " *" : ""}</label>
                 {t === "textarea" ? <textarea id={id} rows={3} maxLength={f.maxLength ?? 1000} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} placeholder={f.placeholder} className={`${field} py-2`} />
                   : t === "select" ? <select id={id} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} className={field}>{!f.required && <option value="">—</option>}{(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-                  : <input id={id} list={f.suggestions ? id + "-options" : undefined} type={t === "date" ? "date" : "text"} inputMode={t === "int" ? "numeric" : t === "pesos" || t === "usd" ? "decimal" : undefined} maxLength={f.maxLength ?? 200} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} placeholder={f.placeholder ?? (t === "pesos" ? "$ 0" : t === "usd" ? "USD 0,00" : undefined)} className={field} />}
+                  : withSign(<input id={id} list={f.suggestions ? id + "-options" : undefined} type={t === "date" ? "date" : "text"} inputMode={t === "int" ? "numeric" : t === "pesos" || t === "usd" ? "decimal" : undefined} maxLength={f.maxLength ?? 200} value={String(values[f.name])} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} placeholder={f.placeholder ?? (t === "pesos" ? "0" : t === "usd" ? "USD 0,00" : undefined)} className={field} />)}
                 {f.suggestions && <datalist id={id + "-options"}>{f.suggestions.map((v) => <option key={v} value={v} />)}</datalist>}
                 {f.help && <p className="mt-1 text-xs text-ink/75">{f.help}</p>}
               </>

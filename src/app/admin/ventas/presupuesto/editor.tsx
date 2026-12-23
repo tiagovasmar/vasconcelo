@@ -1,4 +1,5 @@
 "use client";
+import { MoneyField } from "@/components/money-field";
 import { useState } from "react";
 import type { AdminProduct } from "@/features/admin/operations";
 import { quote } from "@/features/admin/quote";
@@ -35,13 +36,13 @@ export function QuoteEditor({products,customers,initial,customer}:{products:Admi
           <p className="font-semibold">{r.title}</p>
           <div className="mt-1 grid grid-cols-[5rem_1fr_auto] items-end gap-2">
             <label className="text-xs">Cantidad<input type="number" min="1" className={field} value={r.quantity} onChange={e=>change(r.id,{quantity:e.target.value})}/></label>
-            <label className="text-xs">Precio unitario ({mode.toUpperCase()})<input className={field} inputMode="decimal" value={r[mode]} onChange={e=>change(r.id,{[mode]:e.target.value})}/></label>
+            <label className="text-xs">Precio unitario ({mode.toUpperCase()})<MoneyField currency={mode.toUpperCase()}><input className={field} inputMode="decimal" value={r[mode]} onChange={e=>change(r.id,{[mode]:e.target.value})}/></MoneyField></label>
             <button className="min-h-11 text-sm underline" onClick={()=>setRows(rows.filter(x=>x.id!==r.id))}>Quitar</button>
           </div>
           {(!r.active || r.stock===null || r.stock<Number(r.quantity)) && <p className="text-sm text-vermilion">Revisá disponibilidad antes de ofrecerlo. Stock indicado · {r.stock??"pendiente"}</p>}
         </div>)}
         <div className="grid grid-cols-2 gap-3"><label className="text-sm">Descuento (%)<input className={field} inputMode="decimal" value={discount} onChange={e=>setDiscount(e.target.value)}/></label>
-          <label className="text-sm">Envío ({mode.toUpperCase()})<input className={field} inputMode="decimal" value={shipping[mode]} onChange={e=>setShipping({...shipping,[mode]:e.target.value})}/></label></div>
+          <label className="text-sm">Envío ({mode.toUpperCase()})<MoneyField currency={mode.toUpperCase()}><input className={field} inputMode="decimal" value={shipping[mode]} onChange={e=>setShipping({...shipping,[mode]:e.target.value})}/></MoneyField></label></div>
       </section>
       <section className="self-start rounded-2xl bg-emerald p-5 text-white">
         <h2 className="mb-3 text-xl font-bold">Mensaje para el cliente</h2>

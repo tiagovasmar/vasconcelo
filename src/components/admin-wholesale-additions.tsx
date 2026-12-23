@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { dateToMs, newKey, parseMoney, todayYmd } from "./admin-form";
@@ -47,12 +48,12 @@ export function AdminWholesaleAdditions({ endpoint, version, products, blocked, 
       {search.trim().length >= 2 && <ul className="max-h-56 overflow-y-auto rounded border border-ink/20">{products.filter((p) => `${p.title} ${p.sku}`.toLowerCase().includes(search.trim().toLowerCase()) && !lines.some((l) => l.productId === p.id)).slice(0, 30).map((p) => <li key={p.id}><button type="button" disabled={busy} className="w-full p-2 text-left text-sm hover:bg-paper-2" onClick={() => { setLines((old) => [...old, { productId: p.id, quantity: "1", price: "" }]); setSearch(""); }}>{p.title} · {p.sku}</button></li>)}</ul>}
       {lines.map((l, index) => <fieldset key={l.productId} className="grid gap-2 rounded border border-ink/20 p-3 sm:grid-cols-3"><legend className="text-sm font-semibold">{products.find((p) => p.id === l.productId)?.title}</legend>
         <label className="grid gap-1 text-sm">Cantidad<input required type="number" min="1" max="999" step="1" value={l.quantity} disabled={busy} onChange={(e) => change(index, { quantity: e.target.value })} className="min-h-11 rounded border p-2" /></label>
-        <label className="grid gap-1 text-sm">Precio unitario en USD<input required inputMode="decimal" value={l.price} disabled={busy} onChange={(e) => change(index, { price: e.target.value })} className="min-h-11 rounded border p-2" /></label>
+        <label className="grid gap-1 text-sm">Precio unitario en USD<MoneyField currency="USD"><input required inputMode="decimal" value={l.price} disabled={busy} onChange={(e) => change(index, { price: e.target.value })} className="min-h-11 rounded border p-2" /></MoneyField></label>
         <button type="button" disabled={busy} onClick={() => setLines((old) => old.filter((_, i) => i !== index))} className="text-sm underline">Quitar del agregado</button>
       </fieldset>)}
       <label className="grid gap-1 text-sm">Fecha real del agregado<input name="date" required type="date" defaultValue={todayYmd()} className="min-h-11 rounded border p-2" /></label>
       <label className="grid gap-1 text-sm">Motivo o referencia<input name="reason" required minLength={3} maxLength={400} placeholder="El cliente sumó productos antes del despacho" className="min-h-11 rounded border p-2" /></label>
-      {needsRate && <label className="grid gap-1 text-sm">Cotización acordada: pesos por dólar<input name="rate" required inputMode="decimal" className="min-h-11 rounded border p-2" /></label>}
+      {needsRate && <label className="grid gap-1 text-sm">Cotización acordada: pesos por dólar<MoneyField currency="ARS"><input name="rate" required inputMode="decimal" className="min-h-11 rounded border p-2" /></MoneyField></label>}
       <p className="text-sm font-semibold">Importe adicional: {formatUSD(total)}{agreedUsd !== null ? ` · Nuevo total acordado: ${formatUSD(agreedUsd + total)}` : agreedArs !== null ? ` · Se sumará al total acordado de ${formatARS(agreedArs)} usando la cotización guardada del pedido.` : " · El total final sigue pendiente de confirmación."}</p>
       <button disabled={busy || !lines.length} className="min-h-11 rounded bg-ink px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Guardando…" : "Confirmar agregado"}</button>
       {message && <p role="status" className="text-sm">{message}</p>}

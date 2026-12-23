@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyField } from "@/components/money-field";
 import { allocateSaleTotal } from "@/features/sales/final-total";
 import Link from "next/link";
 import { AdminCustomerPicker, type CustomerSelection } from "./admin-customer-picker";
@@ -189,7 +190,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               </select>
             </label>
             {isUsd && <label className="text-sm font-semibold">Cotización (ARS por USD)
-              <input value={rateText} onChange={(event) => change(() => setRateText(event.target.value))} placeholder={defaultRate10k ? formatRate(defaultRate10k) : "Ingresá la cotización"} className={inputCls} inputMode="decimal" />
+              <MoneyField currency="ARS"><input value={rateText} onChange={(event) => change(() => setRateText(event.target.value))} placeholder={defaultRate10k ? formatRate(defaultRate10k) : "Ingresá la cotización"} className={inputCls} inputMode="decimal" /></MoneyField>
             </label>}
           </div>}
           <div className="flex flex-1 rounded-xl bg-ink/5 p-1" role="group" aria-label="Cómo cargar el precio">
@@ -230,12 +231,12 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                       </div>
                       {finalMode ? <div className="self-end pb-2 text-sm font-bold">{allocated ? money(allocated[i].unit * basis[i].quantity - allocated[i].off) : "—"}</div> : <div>
                         <label htmlFor={`precio-${l.productId}`} className={labelCls}>Precio c/u ({currencyLabel})</label>
-                        <input id={`precio-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.price} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, price: moneyInput(e.target.value) } : x))))} aria-invalid={!pr.unit} className={`${inputCls} mt-1`} data-testid={`venta-precio-${l.productId}`} />
+                        <MoneyField currency={currency}><input id={`precio-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.price} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, price: moneyInput(e.target.value) } : x))))} aria-invalid={!pr.unit} className={`${inputCls} mt-1`} data-testid={`venta-precio-${l.productId}`} /></MoneyField>
                       </div>}
                     </div>
                     {!finalMode && <div className="mt-2 sm:max-w-md">
                       <label htmlFor={`desc-${l.productId}`} className={labelCls}>Descuento de la línea ({currencyLabel}, total)</label>
-                      <input id={`desc-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.discount} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, discount: moneyInput(e.target.value), touched: true } : x))))} aria-invalid={!discountOk(pr)} className={`${inputCls} mt-1`} data-testid={`venta-descuento-${l.productId}`} />
+                      <MoneyField currency={currency}><input id={`desc-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.discount} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, discount: moneyInput(e.target.value), touched: true } : x))))} aria-invalid={!discountOk(pr)} className={`${inputCls} mt-1`} data-testid={`venta-descuento-${l.productId}`} /></MoneyField>
                       {l.origin && l.origin.discount > 0 && <p className="mt-1 text-xs text-ink/65">Viene de la consulta (cupones, promociones y/o transferencia): no se vuelve a calcular.</p>}
                       {!discountOk(pr) && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">El descuento no puede superar el importe de la línea.</p>}
                     </div>}
@@ -249,7 +250,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
 
           {finalMode && <div className="rounded-xl bg-emerald/10 p-3">
             <label htmlFor="venta-final" className="font-bold">Total cobrado ({currency})</label>
-            <input className={inputCls} id="venta-final" inputMode={inputMode} value={agreed} placeholder="Importe con descuento incluido" onChange={e => change(() => setAgreed(moneyInput(e.target.value)))} />
+            <MoneyField currency={currency}><input className={inputCls} id="venta-final" inputMode={inputMode} value={agreed} placeholder="Importe con descuento incluido" onChange={e => change(() => setAgreed(moneyInput(e.target.value)))} /></MoneyField>
             <p className="mt-1 hidden text-sm sm:block">Reparto por {basis.every(b => b.listMinor > 0) ? "precio de lista" : "cantidad porque falta un precio"}. </p>
             {allocated && basis.every(b=>b.listMinor>0) && <p className="font-bold">Descuento total {money(Math.max(0,basis.reduce((n,b)=>n+b.listMinor*b.quantity,0)-total))}</p>}
           </div>}
@@ -271,7 +272,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
             </div>}
             {externalCard && <div>
               <label htmlFor="venta-recibido" className={labelCls}>Monto neto recibido ({currencyLabel})</label>
-              <input id="venta-recibido" inputMode="decimal" value={received} onChange={(e) => change(() => setReceived(e.target.value))} className={`${inputCls} mt-1`} />
+              <MoneyField currency={currency}><input id="venta-recibido" inputMode="decimal" value={received} onChange={(e) => change(() => setReceived(e.target.value))} className={`${inputCls} mt-1`} /></MoneyField>
             </div>}
             {!scheduled && payment === "tarjeta-cuotas" && <div>
               <label htmlFor="venta-cuotas" className={labelCls}>Cantidad de cuotas</label>
