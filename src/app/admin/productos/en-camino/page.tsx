@@ -1,0 +1,105 @@
+import Link from "next/link";
+import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
+import { getDb } from "@/db/client";
+import { arsMinorToUsdMinor, formatUSD } from "@/features/fx/convert";
+import { incomingProfit, type IncomingProfit } from "@/features/importaciones/incoming-profit";
+import { formatARS } from "@/lib/format";
+import { requireAdmin } from "@/server/admin";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Stock en camino" };
+
+const count = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
+const money = (minor: number | null) => minor === null ? "Pendiente" : formatARS(Math.round(minor));
+
+function Figure({ label, minor, rate, note, strong }: { label: string; minor: number | null; rate: number | null; note?: string; strong?: boolean }) {
+  const usd = minor === null || minor < 0 ? null : arsMinorToUsdMinor(Math.round(minor), rate);
+  return <div className="min-w-0">
+    <dt className="text-xs text-ink/65">{label}</dt>
+    <dd className={`text-sm font-semibold tabular-nums ${minor === null ? "text-ink/60" : strong ? minor < 0 ? "text-vermilion" : "text-emerald" : ""}`}>{money(minor)}</dd>
+    {(note || usd !== null) && <dd className="text-xs text-ink/60">{note ?? formatUSD(usd!)}</dd>}
+  </div>;
+}
+
+function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
+  const pending = p.missing.length ? `Falta ${new Intl.ListFormat("es").format(p.missing)}` : undefined;
+  return <li className="p-3 sm:p-4" data-testid={`en-camino-${p.productId}`}>
+    <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.9fr)] lg:items-center">
+      <div className="flex min-w-0 items-center gap-3">
+        <AdminOrderProductPhoto src={p.image ?? undefined} title={p.title} size={56} />
+        <div className="min-w-0">
+          <Link href={`/admin/productos/${p.productId}`} prefetch={false} className="block text-sm font-semibold leading-snug hover:underline">{p.title}</Link>
+          <p className="mt-0.5 text-xs text-ink/70"><strong className="text-ink">{count(p.units)}</strong> · {[...new Set(p.sources.map((s) => s.status))].join(" · ")}</p>
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+        <Figure label="Costo hasta ahora c/u" minor={p.soFarMinor} rate={rate} note={pending} />
+        <Figure label={p.usesReference ? "Costo final estimado c/u" : "Costo final c/u"} minor={p.estimatedMinor} rate={rate} />
+        {p.priceMinor === null
+          ? <div><dt className="text-xs text-ink/65">Precio de venta</dt><dd className="text-sm font-semibold text-ink/60">Sin precio</dd>{p.suggestedUsdMinor && <dd className="text-xs text-ink/60">Sugerido {formatUSD(p.suggestedUsdMinor)}</dd>}</div>
+          : <Figure label="Precio de venta" minor={p.priceMinor} rate={rate} />}
+        <Figure label="Ganancia si vendés todo" minor={p.profitMinor === null ? null : p.profitMinor * p.units} rate={rate} strong
+          note={p.profitMinor === null ? p.priceMinor === null ? "Cargá el precio" : p.soFarMinor === null ? "Completá el costo" : `Hasta ${formatARS(p.priceMinor - p.soFarMinor)} c/u, menos lo que falta` : `${formatARS(p.profitMinor)} c/u · ${p.margin!.toFixed(0)} %`} />
+      </dl>
+    </div>
+    <details className="mt-2 text-sm">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-emerald underline underline-offset-4 sm:min-h-8">Ver de dónde sale el costo</summary>
+      <ul className="mt-1 space-y-2">
+        {p.sources.map((s) => <li key={`${s.itemId}-${s.shipment ?? ""}`} className="rounded-lg bg-paper-2 p-3 text-xs">
+          <p className="font-semibold"><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="underline underline-offset-2">{s.purchase}</Link> · {count(s.units)}{s.shipment && ` · ${s.shipment}`}</p>
+          <p className="mt-1 text-ink/75">Mercadería {money(s.cost.merch)}{s.cost.miami > 0 && ` + tramo a Miami ${money(s.cost.miami)}`} + envío {money(s.cost.freight)} + impuestos {money(s.cost.customs)} por unidad</p>
+        </li>)}
+      </ul>
+    </details>
+  </li>;
+}
+
+/** Importe en USD escrito por el dueño («3», «3,50»); vacío o inválido = sin estimado. */
+function usdParam(value: string | string[] | undefined) {
+  const text = typeof value === "string" ? value.trim().replace(",", ".") : "";
+  return /^\d{1,5}(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
+}
+const usdText = (minor: number | null) => minor === null ? "" : String(minor / 100).replace(".", ",");
+const field = "mt-1 block min-h-11 w-full rounded-lg border border-ink/30 bg-white px-3 text-base";
+
+export default async function IncomingStockPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin("/admin/productos/en-camino");
+  const params = await searchParams;
+  const shippingUsdMinor = usdParam(params.envio), customsUsdMinor = usdParam(params.impuestos);
+  const { rows, totals, rate10k } = await incomingProfit(getDb(), { shippingUsdMinor, customsUsdMinor });
+  const incomplete = rows.some((p) => p.missing.includes("envío") || p.missing.includes("impuestos"));
+  const cards: [string, string, string][] = [
+    ["Unidades en camino", String(totals.units), `${rows.length} ${rows.length === 1 ? "producto" : "productos"}`],
+    ["Invertido hasta ahora", formatARS(totals.investedMinor), usd(totals.investedMinor, rate10k)],
+    ["Venta estimada", totals.revenueMinor ? formatARS(totals.revenueMinor) : "Pendiente", totals.revenueMinor ? usd(totals.revenueMinor, rate10k) : "Falta completar costos o precios"],
+    ["Ganancia estimada", totals.revenueMinor ? formatARS(totals.profitMinor) : "Pendiente", totals.revenueMinor ? `${(totals.profitMinor / totals.revenueMinor * 100).toFixed(0)} % de la venta` : "Sin datos todavía"],
+  ];
+  return <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Stock en camino</h1>
+      <Link href="/admin/compras?vista=stock" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald underline underline-offset-4">Administrar stock propio</Link>
+    </div>
+    <p className="max-w-2xl text-sm text-ink/70">Lo tuyo que todavía no llegó, sin lo que ya es de un pedido o de una venta.</p>
+    {!rows.length ? <p className="mt-6 rounded-xl border border-ink/15 bg-white p-5 text-sm">No tenés stock propio en camino. Aparece acá cuando cargás una compra.</p> : <>
+      <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="en-camino-totales">
+        {cards.map(([label, value, note]) => <div key={label} className="min-w-0 rounded-xl border border-ink/15 bg-white p-3 sm:p-4">
+          <dt className="text-xs text-ink/65">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">{value}</dd><dd className="text-xs text-ink/60">{note}</dd>
+        </div>)}
+      </dl>
+      {incomplete && <form action="/admin/productos/en-camino" className="mt-3 grid grid-cols-2 items-end gap-3 rounded-xl border border-ink/15 bg-white p-3 sm:p-4 lg:flex" data-testid="en-camino-estimar">
+        <p className="col-span-2 text-sm lg:mr-auto lg:max-w-md"><strong>¿Cuánto calculás que falta pagar por unidad?</strong> Completa solo lo que no tiene importe. No se guarda.</p>
+        <label className="text-xs font-semibold">Envío (USD c/u)<input name="envio" inputMode="decimal" defaultValue={usdText(shippingUsdMinor)} className={field} /></label>
+        <label className="text-xs font-semibold">Impuestos (USD c/u)<input name="impuestos" inputMode="decimal" defaultValue={usdText(customsUsdMinor)} className={field} /></label>
+        <button className="col-span-2 min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper">Calcular</button>
+      </form>}
+      {totals.withoutProfit > 0 && <p className="mt-2 text-sm text-ink/75">La venta y la ganancia no incluyen {totals.withoutProfit === 1 ? "1 producto" : `${totals.withoutProfit} productos`} sin precio o con el costo incompleto.</p>}
+      <ul className="mt-4 divide-y divide-ink/10 rounded-xl border border-ink/15 bg-white">{rows.map((p) => <Row key={p.productId} p={p} rate={rate10k} />)}</ul>
+      <p className="mt-3 text-xs text-ink/65">Lo que falta también se puede dejar fijo por formato en <Link href="/admin/costos-productos" prefetch={false} className="underline underline-offset-2">Costos por producto</Link>. La ganancia es al precio de hoy, sin descuentos ni comisiones.</p>
+    </>}
+  </div>;
+}
+
+function usd(minor: number, rate: number | null) {
+  const value = arsMinorToUsdMinor(minor, rate);
+  return value === null ? "Sin cotización" : formatUSD(value);
+}

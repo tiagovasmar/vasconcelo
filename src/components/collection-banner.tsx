@@ -61,7 +61,7 @@ export function CollectionBanner({ banner: b, as: H = "h2", priority = false, lo
 
       <div className={`mx-auto grid max-w-[1440px] gap-2 px-4 pt-3 sm:gap-3 sm:px-8 sm:pt-4 lg:items-center lg:gap-6 lg:pt-8 ${bottomSpace ? "pb-[4.6rem] sm:pb-20" : "pb-10 sm:pb-14 lg:pb-16"} ${flip ? "lg:grid-cols-[minmax(0,1.18fr)_minmax(0,.82fr)]" : "lg:grid-cols-[minmax(0,.82fr)_minmax(0,1.18fr)]"}`}>
         <div className={`order-2 ${flip ? "lg:order-2" : "lg:order-1"}`}>
-          <p className="eyebrow kicker text-gold">{b.gameLabel ?? "Pokémon TCG"} · {b.code}<span className="max-sm:hidden"> · Edición japonesa</span></p>
+          <p className="eyebrow kicker text-gold">{b.gameLabel ?? "Pokémon TCG"} · {b.code}<span className="max-sm:hidden"> · Edición {b.edition ?? "japonesa"}</span></p>
           <H id={titleId} className={`display mt-2 sm:mt-3 [text-shadow:0_3px_0_rgba(0,0,0,.4)] ${size}`}>{lines.map((l, i) => <span key={i} className="block">{l}</span>)}</H>
           <p className="mt-1.5 text-[.9375rem] font-semibold text-gold sm:mt-3 sm:text-xl">{b.hero}</p>
           <p className="mt-1.5 max-w-md text-[.8125rem] leading-snug text-paper/90 max-sm:line-clamp-2 sm:mt-3 sm:text-base sm:leading-relaxed">{b.tagline}</p>

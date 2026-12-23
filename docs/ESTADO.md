@@ -1,5 +1,12 @@
 # Estado del proyecto
 
+## 22/12/2026 (3) · Stock en camino y banner de la colección china (local, SIN publicar, sin migración)
+
+- **Productos → Stock en camino** (`/admin/productos/en-camino`, `src/features/importaciones/incoming-profit.ts`): stock propio que no llegó (libre o para la tienda; sin pedidos ni ventas), costo cargado, costo final estimado, precio de hoy y ganancia. Usa el mismo reparto por despacho que el cierre de costos. Lo que falta figura pendiente o se completa con el envío e impuestos por unidad que escribe el dueño (no se guarda) o la referencia por formato de Costos por producto (hoy sin cargar en producción). Solo lee.
+- **Banner CM1C** «Soaring Above the Rest», primero en el carrusel, con arte del anuncio oficial de Pokémon China. Un banner nuevo entra ahora en su lugar aunque el dueño ya haya guardado un orden (`normalizeCarousel`).
+- **Verificado:** `tests/stock-en-camino.test.ts` y las 33 suites relacionadas (la de respaldo venció por tiempo con carga y aprobó sola); `tsc` y `eslint`; computadora y celular sin desborde. Pruebas del carrusel en navegador actualizadas al orden actual. Aprueban 41; fallan las 3 de tamaño de controles en celular (flechas de 39 px y puntos de 16 a 21 px de ancho: medida fija del estilo anterior, no del banner nuevo) y la de cajas White Flare, desactualizada.
+- **Pruebas desactualizadas, ajenas a este cambio:** en `colecciones-tanda3.spec.ts`, las de fichas (garantías, kit chino, sobres, desplegables y foto de White Flare) buscan textos o secciones que ya no existen.
+
 ## 22/12/2026 (2) · Checkout nuevo, «Falta cobrar» y ganancia del Inicio (local, SIN publicar, sin migración)
 
 - **Checkout:** Mercado Pago va primero, elegido de entrada, con el logo oficial y el botón «Comprar con Mercado Pago». Andreani se reemplazó por correo a domicilio: el cliente paga la mitad de un costo aproximado por provincia, incluida en el total. Correo y moto piden DNI, teléfono y domicilio completo. Ver [ENVIO-CORREO.md](ENVIO-CORREO.md).

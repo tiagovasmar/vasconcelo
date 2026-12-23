@@ -13,6 +13,8 @@ export type Banner = {
   title: string;
   code: string;
   gameLabel?: string;
+  /** Idioma de la edición que muestra la cabecera (sin dato, japonesa). */
+  edition?: "china";
   productId?: string;
   productHref?: string;
   /** Texto y destino del botón principal editados en /admin/tienda (vacío = «Ver productos» y la colección). */
@@ -114,12 +116,25 @@ const dualEvolution: Banner = {
   box: { src: "/images/products/dragon-ball-fb09-ja/envase-v2.webp", alt: "Caja japonesa de Dual Evolution", width: 362, height: 600 },
 };
 
+/** Primera expansión MEGA en chino simplificado (22/12/2026). «Soaring Above the Rest» es el nombre que usa la comunidad, no uno oficial en inglés. */
+const soaringAboveTheRest: Banner = {
+  expansionId: "cm1c", slug: "cm1c", productId: "cm1c-caja", edition: "china", title: "Soaring Above the Rest", code: "CM1C",
+  hero: "Mega Dragonite ex", ghost: "SOARING ABOVE", tagline: "La primera expansión MEGA en chino simplificado, en caja Slim de 15 sobres. Estreno en China: 15 de enero de 2027.",
+  layout: { flip: true, tilt: 0 },
+  palette: { b1: "#04140f", b2: "#0d5a4c", b3: "#1a0a18", glow: "rgba(60,220,180,.38)", glow2: "rgba(255,110,180,.3)", slab: "rgba(16,120,100,.5)", bolt: "#ffd873", bolt2: "#ff7fbd" },
+  // Arte del anuncio oficial de Pokémon China: https://www.pokemon.cn/tcg/24995.html. Sobre y carta: ver fotos-cm1c-fusion.json.
+  art: { src: "/images/banners/cm1c-arte.webp", alt: "Mega Dragonite en el arte oficial de CM1C", width: 880, height: 576, frame: { ratio: "3 / 2", position: "50% 50%" } },
+  booster: { src: "/images/products/vasconcelo-dic/pack-slim.webp", alt: "Sobre Slim chino de CM1C", width: 420, height: 848 },
+  box: { src: "/images/products/vasconcelo-dic/238.webp", alt: "Carta Mega Dragonite ex SAR de CM1C", width: 420, height: 586 },
+};
+
 /**
- * Carrusel del inicio (pedido del dueño, 05/12/2026): Aura Seeker primero, después Dual Evolution y The Azure Sea’s Seven, y luego las demás
+ * Carrusel del inicio (pedido del dueño, 05/12/2026; la colección china nueva va primero desde el 22/12/2026): Aura Seeker, después Dual Evolution y The Azure Sea’s Seven, y luego las demás
  * colecciones. White Flare y Black Bolt ya no van en el carrusel (su banner sigue en el detalle de la expansión, vía `getBanner`).
  */
 const fueraDelCarrusel = new Set(["heat-wave-arena", "mega-dream-ex", "white-flare", "black-bolt"]);
 export const banners: Banner[] = [
+  soaringAboveTheRest,
   auraSeeker,
   dualEvolution,
   azureSeasSeven,
@@ -127,4 +142,4 @@ export const banners: Banner[] = [
 ];
 
 export const getBanner = (expansionId: string): Banner | undefined =>
-  expansionId === auraSeeker.expansionId ? auraSeeker : expansionBanners.find((b) => b.expansionId === expansionId);
+  [auraSeeker, soaringAboveTheRest].find((b) => b.expansionId === expansionId) ?? expansionBanners.find((b) => b.expansionId === expansionId);

@@ -3,7 +3,7 @@ import { go } from "./helpers";
 
 // Servidor con el catálogo REAL. Tanda 3: banner móvil más corto, fichas simplificadas, «qué garantiza» por caja y cajas sin fondo blanco.
 const sinDesborde = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-const IDS = ["aura-seeker", "storm-emeralda", "30th-celebration", "abyss-eye", "one-piece-op14", "inferno-x", "white-flare", "black-bolt", "dragon-ball-fb09"];
+const IDS = ["cm1c", "aura-seeker", "dragon-ball-fb09", "one-piece-op14", "storm-emeralda", "30th-celebration", "abyss-eye", "inferno-x"];
 // Alturas medidas ANTES de la tanda (390 → 688 px, 320 → 661 px, 430 → 650 px) y tope nuevo (reducción de 15–25 %, sin recortar textos).
 const TOPES: Array<[number, number, number]> = [[320, 720, 540], [390, 844, 560], [430, 844, 580]];
 
@@ -53,7 +53,7 @@ test("el avance automático, la pausa y el botón siguen funcionando con el bann
   await go(page, "/");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await page.clock.runFor(6100);
-  await expect.poll(() => page.locator("[data-active=true]").getAttribute("data-testid")).toBe("diapositiva-storm-emeralda");
+  await expect.poll(() => page.locator("[data-active=true]").getAttribute("data-testid")).toBe("diapositiva-aura-seeker");
   await page.getByTestId("carrusel-pausa").click();
   await expect(page.getByTestId("carrusel-pausa")).toHaveAccessibleName(/Reanudar/);
 });

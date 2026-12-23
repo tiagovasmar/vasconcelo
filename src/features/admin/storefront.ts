@@ -73,10 +73,13 @@ const configSchema = z.object({
 export type StorefrontConfig = z.infer<typeof configSchema>;
 const defaults: StorefrontConfig = { instagram: "vasconcelo.tcg", upcomingEnabled: true, whatsappGroupUrl: store.whatsappGroupUrl, homeSections: homeDefaults, homeCarousel: carouselDefaults, products: {} };
 
-function normalizeCarousel(carousel: StorefrontConfig["homeCarousel"]) {
+export function normalizeCarousel(carousel: StorefrontConfig["homeCarousel"]) {
+  // Un banner nuevo entra en su lugar del orden de fábrica (los que van adelante de todo quedan adelante), no al final de lo que ordenó el dueño.
+  const order = [...new Set(carousel.order)].filter((id) => bannerIds.includes(id));
+  bannerIds.forEach((id, i) => { if (!order.includes(id)) order.splice(i ? order.indexOf(bannerIds[i - 1]) + 1 : 0, 0, id); });
   return {
     ...carousel,
-    order: [...new Set([...carousel.order, ...bannerIds])].filter((id) => bannerIds.includes(id)),
+    order,
     hidden: [...new Set(carousel.hidden)].filter((id) => bannerIds.includes(id)),
   };
 }
