@@ -188,11 +188,11 @@ export default async function Home() {
       ))}
 
       {homeSections.inStock && popular.length > 0 && <section data-testid="mas-vendidos" aria-labelledby="top-sales" className="border-b border-ink/10 bg-paper">
-        <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8">
+        <div className="mx-auto max-w-[1440px] px-4 pb-10 pt-8 sm:px-8 sm:pb-16 sm:pt-11">
           <p className="eyebrow kicker text-emerald">En stock · Por unidades vendidas</p>
           <h2 id="top-sales" className="title-rule mt-2 text-2xl font-semibold sm:text-3xl">Los más vendidos</h2>
           <ol className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">{popular.map((p, index) =>
-            <li key={p.id}><span className="mb-1 inline-block rounded-md bg-emerald px-2 text-sm font-bold text-gold">#{index + 1}</span><ProductCard product={p} lowPriority /></li>)}</ol>
+            <li key={p.id} className="flex min-w-0 flex-col"><span className="mb-3 self-start rounded-md bg-emerald px-2 text-sm font-bold text-gold">#{index + 1}</span><div className="min-h-0 flex-1"><ProductCard product={p} lowPriority /></div></li>)}</ol>
         </div>
       </section>}
 
