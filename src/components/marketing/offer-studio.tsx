@@ -102,7 +102,7 @@ export function OfferStudio({products,provider}:{products:StoryItem[];provider:{
     }catch{setNotice("No se pudo generar el texto. Probá otra vez o editalo a mano.");}finally{setBusy(false);}
   }
 
-  return <main className="mx-auto max-w-6xl px-4 py-6">
+  return <main className="mx-auto max-w-[1680px] px-4 py-6">
     <h1 className="text-2xl font-bold">Oferta para WhatsApp</h1>
     <p className="mb-5 text-sm">El descuento solo se aplica a la imagen. El catálogo conserva sus precios.</p>
     <div className="grid gap-5 lg:grid-cols-2">

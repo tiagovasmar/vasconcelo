@@ -15,7 +15,7 @@ export default async function NuevoPedidoMayorista() {
   const products = applyOverrides(catalog.products, overrides).filter((p) => !p.retired && !p.addonOnly)
     .map(({ id, title, sku }) => ({ id, title, sku })).sort((a, b) => a.title.localeCompare(b.title, "es"));
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
       <Link href="/admin/pedidos?tipo=mayorista" className="text-sm underline">← Pedidos mayoristas</Link>
       <h1 className="mt-3 text-2xl font-semibold sm:text-3xl">Nuevo pedido mayorista</h1>
       <p className="mt-2 text-sm text-ink/75">Cargá un pedido recibido por WhatsApp u otro canal. Después podés registrar el pago recibido y generar su enlace de seguimiento.</p>
