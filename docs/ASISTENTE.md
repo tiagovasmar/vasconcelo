@@ -20,6 +20,7 @@ Globo «Ayuda» en las páginas de la tienda (no en `/admin` ni en `/mayorista-d
 ## Privacidad
 - La pregunta se envía a Anthropic. Antes se quitan correos, teléfonos y números largos detectables.
 - Se guardan pregunta y respuesta sin cuenta ni nombre (`assistant_questions`, migración `0047`). El texto se borra después de 90 días, al recibirse una pregunta nueva. Quedan solo el costo y los contadores.
+- El personaje (`src/components/assistant-avatar.tsx`) es un dibujo original de la tienda, no de una marca.
 - La conversación no se guarda en el navegador: al recargar empieza de cero.
 
 ## Panel

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MAX_HISTORY, MAX_MESSAGE, MAX_QUESTIONS, whatsappHref, type AssistantMode, type AssistantProduct, type AssistantReply } from "@/features/asistente/modelo";
+import { AssistantAvatar } from "./assistant-avatar";
 import { SafeImage } from "./safe-image";
 
 type Message = { id: number; role: "user" | "assistant"; text: string; sig?: string; products?: AssistantProduct[]; handover?: boolean };
@@ -53,12 +54,12 @@ export function AssistantChat({ whatsapp, onNavigate, autoFocus = false }: { wha
 
   return <div className="flex min-h-0 flex-1 flex-col" data-testid="asistente-chat">
     <div ref={log} role="log" aria-live="polite" aria-label="Conversación" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 text-[15px] leading-relaxed">
-      <p className="max-w-[88%] rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5">¡Hola! Soy el asistente automático de la tienda. Te ayudo a elegir y a resolver dudas de envío y pago.</p>
+      <div className="flex items-end gap-2"><AssistantAvatar className="h-16 w-16" /><p className="rounded-2xl rounded-bl-sm bg-white px-3.5 py-2.5">¡Hola! Soy el asistente automático de la tienda. Te ayudo a elegir y a resolver dudas de envío y pago.</p></div>
       {!messages.length && <div className="flex flex-wrap gap-2">{STARTERS.map((s) => <button key={s} type="button" onClick={() => void send(s)} className="min-h-11 rounded-full border border-emerald/40 bg-white px-3.5 text-left text-sm font-semibold text-emerald hover:border-emerald">{s}</button>)}</div>}
       {messages.map((m, i) => m.role === "user"
         ? <p key={m.id} data-ultimo={i === messages.length - 1 ? "" : undefined} className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-emerald px-3.5 py-2.5 text-paper"><span className="sr-only">Vos: </span>{m.text}</p>
         : <div key={m.id} data-ultimo={i === messages.length - 1 ? "" : undefined} className="space-y-2">
-          <p className="w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5"><span className="sr-only">Asistente: </span>{m.text}</p>
+          <div className="flex items-start gap-2"><AssistantAvatar className="h-8 w-8" /><p className="min-w-0 whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5"><span className="sr-only">Asistente: </span>{m.text}</p></div>
           {m.products && m.products.length > 0 && <ul className="divide-y divide-ink/10 rounded-xl bg-white">{m.products.map((p) => <li key={p.href}>
             <Link href={p.href} onClick={onNavigate} className="flex items-center gap-3 p-2 hover:bg-ink/5" data-testid="asistente-producto">
               <SafeImage src={p.image} alt={p.imageAlt} width={56} height={56} sizes="56px" className="h-14 w-14 shrink-0 object-contain" fallback={<span aria-hidden="true" className="h-14 w-14 shrink-0 rounded bg-ink/10" />} />
@@ -67,7 +68,7 @@ export function AssistantChat({ whatsapp, onNavigate, autoFocus = false }: { wha
             </Link></li>)}</ul>}
           {m.handover && !closed && contact("Seguir por WhatsApp")}
         </div>)}
-      {busy && <p className="w-fit rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-ink/70">Escribiendo…</p>}
+      {busy && <div className="flex items-start gap-2"><AssistantAvatar className="h-8 w-8" /><p className="rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-ink/70">Escribiendo…</p></div>}
     </div>
     <div className="border-t border-ink/15 p-3">
       {closed ? <div className="flex flex-wrap items-center gap-3"><p className="flex-1 text-sm">Sigamos por WhatsApp.</p>{contact("Abrir WhatsApp")}</div>
