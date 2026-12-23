@@ -35,7 +35,7 @@ const row = async () => (await incomingProfit(db)).rows.find((r) => r.productId 
 describe("Stock propio en camino: costo y ganancia", () => {
   it("sin envío ni impuestos cargados avisa que faltan y no inventa el costo final", async () => {
     await purchase(4);
-    expect(await row()).toMatchObject({ units: 4, soFarMinor: 10_000_000, estimatedMinor: null, profitMinor: null, missing: ["envío", "impuestos"], usesReference: false });
+    expect(await row()).toMatchObject({ units: 4, soFarMinor: 10_000_000, estimatedMinor: null, profitMinor: null, missing: ["envío", "impuestos"], usesReference: false, sources: [{ trips: [{ state: "sin_despacho", units: 4, dispatch: null }] }] });
     expect((await incomingProfit(db)).totals).toMatchObject({ units: 4, investedMinor: 40_000_000, profitMinor: 0, withoutProfit: 1 });
   });
 
@@ -60,6 +60,9 @@ describe("Stock propio en camino: costo y ganancia", () => {
     const r = await row();
     expect(r).toMatchObject({ units: 3, soFarMinor: 11_500_000, estimatedMinor: 11_500_000, missing: [], usesReference: false, profitMinor: 8_500_000 });
     expect(r.sources).toHaveLength(1);
+    expect(r.sources[0]).toMatchObject({ purchaseId: p.id, units: 3, trips: [{ state: "preparando", units: 3, dispatch: { id: sh.id, label: "Despacho de prueba", leg: "argentina" } }] });
+    await db.update(shipments).set({ status: "en_transito", transitAt: T }).where(eq(shipments.id, sh.id));
+    expect((await row()).sources[0].trips[0].state).toBe("viaja");
   });
 });
 

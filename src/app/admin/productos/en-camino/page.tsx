@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { getDb } from "@/db/client";
 import { arsMinorToUsdMinor, formatUSD } from "@/features/fx/convert";
-import { incomingProfit, type IncomingProfit } from "@/features/importaciones/incoming-profit";
+import { incomingProfit, type IncomingProfit, type IncomingTrip } from "@/features/importaciones/incoming-profit";
 import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 
@@ -21,7 +21,36 @@ function Figure({ label, minor, rate, note, strong }: { label: string; minor: nu
   </div>;
 }
 
+const TRIP: Record<IncomingTrip["state"], { text: string; tone: string }> = {
+  sin_despacho: { text: "Todavía no salió", tone: "bg-white text-ink/80" },
+  preparando: { text: "Todavía no salió", tone: "bg-white text-ink/80" },
+  viaja: { text: "En camino", tone: "bg-gold/50 text-ink" },
+  en_miami: { text: "En Miami", tone: "bg-emerald/15 text-emerald" },
+  llego: { text: "Llegó, falta recibir", tone: "bg-emerald/15 text-emerald" },
+};
+
+/** Unidades que ya salieron (viajando, en Miami o llegadas sin recibir). */
+const travelingUnits = (sources: IncomingProfit["sources"]) => sources.flatMap((s) => s.trips)
+  .filter((t) => t.state !== "sin_despacho" && t.state !== "preparando").reduce((n, t) => n + t.units, 0);
+
+/** Estado de esas unidades y el despacho en el que vienen. */
+function Trip({ t }: { t: IncomingTrip }) {
+  const d = t.dispatch;
+  return <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <strong>{count(t.units)}</strong>
+    <span className={`rounded-md px-1.5 py-0.5 font-semibold ${TRIP[t.state].tone}`}>{TRIP[t.state].text}</span>
+    {!d ? <span className="text-ink/75">Sin despacho</span> : <span className="[overflow-wrap:anywhere]">
+      {t.state === "en_miami" ? "Llegó en " : t.state === "preparando" ? "Va a salir en " : "Viene en "}
+      <Link href={`/admin/compras?vista=${d.leg === "miami" ? "miami" : "despachos"}#${d.id}`} prefetch={false} className="font-semibold text-emerald underline underline-offset-2">{d.label}</Link>
+      {d.leg === "miami" ? " (a Miami)" : " (a Argentina)"}
+      {d.trackingNumber && <> · {d.carrier || "Guía"} {d.trackingUrl ? <a href={d.trackingUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{d.trackingNumber} ↗</a> : d.trackingNumber}</>}
+    </span>}
+  </li>;
+}
+
 function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
+  const traveling = travelingUnits(p.sources);
+  const sources = [...p.sources].sort((a, b) => Number(travelingUnits([b]) > 0) - Number(travelingUnits([a]) > 0));
   const pending = p.missing.length ? `Falta ${new Intl.ListFormat("es").format(p.missing)}` : undefined;
   return <li className="p-3 sm:p-4" data-testid={`en-camino-${p.productId}`}>
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.9fr)] lg:items-center">
@@ -29,7 +58,7 @@ function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
         <AdminOrderProductPhoto src={p.image ?? undefined} title={p.title} size={56} />
         <div className="min-w-0">
           <Link href={`/admin/productos/${p.productId}`} prefetch={false} className="block text-sm font-semibold leading-snug hover:underline">{p.title}</Link>
-          <p className="mt-0.5 text-xs text-ink/70"><strong className="text-ink">{count(p.units)}</strong> · {[...new Set(p.sources.map((s) => s.status))].join(" · ")}</p>
+          <p className="mt-0.5 text-xs text-ink/70"><strong className="text-ink">{count(p.units)}</strong> · {traveling === 0 ? "ninguna salió todavía" : traveling === p.units ? "en camino" : `${traveling} en camino`}</p>
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
@@ -42,14 +71,17 @@ function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
           note={p.profitMinor === null ? p.priceMinor === null ? "Cargá el precio" : p.soFarMinor === null ? "Completá el costo" : `Hasta ${formatARS(p.priceMinor - p.soFarMinor)} c/u, menos lo que falta` : `${formatARS(p.profitMinor)} c/u · ${p.margin!.toFixed(0)} %`} />
       </dl>
     </div>
-    <details className="mt-2 text-sm">
-      <summary className="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-emerald underline underline-offset-4 sm:min-h-8">Ver de dónde sale el costo</summary>
-      <ul className="mt-1 space-y-2">
-        {p.sources.map((s) => <li key={`${s.itemId}-${s.shipment ?? ""}`} className="rounded-lg bg-paper-2 p-3 text-xs">
-          <p className="font-semibold"><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="underline underline-offset-2">{s.purchase}</Link> · {count(s.units)}{s.shipment && ` · ${s.shipment}`}</p>
-          <p className="mt-1 text-ink/75">Mercadería {money(s.cost.merch)}{s.cost.miami > 0 && ` + tramo a Miami ${money(s.cost.miami)}`} + envío {money(s.cost.freight)} + impuestos {money(s.cost.customs)} por unidad</p>
-        </li>)}
-      </ul>
+    <ul className="mt-3 divide-y divide-ink/10 rounded-lg bg-paper-2 px-3 text-xs" aria-label="De qué compra sale">
+      {sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`} className="grid gap-x-4 gap-y-1 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center" data-testid="en-camino-origen">
+        <p className="[overflow-wrap:anywhere]"><span className="text-ink/70">Compra </span><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="font-semibold underline underline-offset-2">{s.purchase}</Link></p>
+        <ul className="space-y-1">{s.trips.map((t, i) => <Trip key={t.dispatch?.id ?? i} t={t} />)}</ul>
+      </li>)}
+    </ul>
+    <details className="mt-1 text-xs">
+      <summary className="inline-flex min-h-9 cursor-pointer items-center font-semibold text-emerald underline underline-offset-4">Ver costo por compra</summary>
+      <ul className="space-y-1 text-ink/75">{sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`}>
+        <strong className="text-ink">{s.purchase}</strong> ({count(s.units)}): mercadería {money(s.cost.merch)}{s.cost.miami > 0 && ` + tramo a Miami ${money(s.cost.miami)}`} + envío {money(s.cost.freight)} + impuestos {money(s.cost.customs)} c/u
+      </li>)}</ul>
     </details>
   </li>;
 }
@@ -68,8 +100,9 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
   const shippingUsdMinor = usdParam(params.envio), customsUsdMinor = usdParam(params.impuestos);
   const { rows, totals, rate10k } = await incomingProfit(getDb(), { shippingUsdMinor, customsUsdMinor });
   const incomplete = rows.some((p) => p.missing.includes("envío") || p.missing.includes("impuestos"));
+  const traveling = rows.reduce((n, p) => n + travelingUnits(p.sources), 0);
   const cards: [string, string, string][] = [
-    ["Unidades en camino", String(totals.units), `${rows.length} ${rows.length === 1 ? "producto" : "productos"}`],
+    ["Unidades por llegar", String(totals.units), `${traveling} en camino · ${totals.units - traveling} sin salir`],
     ["Invertido hasta ahora", formatARS(totals.investedMinor), usd(totals.investedMinor, rate10k)],
     ["Venta estimada", totals.revenueMinor ? formatARS(totals.revenueMinor) : "Pendiente", totals.revenueMinor ? usd(totals.revenueMinor, rate10k) : "Falta completar costos o precios"],
     ["Ganancia estimada", totals.revenueMinor ? formatARS(totals.profitMinor) : "Pendiente", totals.revenueMinor ? `${(totals.profitMinor / totals.revenueMinor * 100).toFixed(0)} % de la venta` : "Sin datos todavía"],

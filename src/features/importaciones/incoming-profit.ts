@@ -9,6 +9,7 @@ import { arsMinorToUsdMinor, usdToArsExactMinor } from "@/features/fx/convert";
 import { suggestedPrice } from "@/features/singles/modelo";
 import { shipmentSplits } from "./order-assignments";
 import { stockSources } from "./stock-sources";
+import { transitShares, type TransitShare } from "./tracking";
 
 /** Margen sobre la venta con el que el dueño calcula sus precios (17/12/2026). */
 const TARGET = 0.57;
@@ -19,7 +20,12 @@ export type UnitCost = {
   /** Lo ya cargado del tramo a Miami (envío e impuestos), y si a ese tramo le falta el importe del envío. */
   miami: number; miamiPending: boolean;
 };
-export type IncomingSource = { itemId: number; purchaseId: string; purchase: string; units: number; status: string; shipment: string | null; cost: UnitCost };
+/** Dónde están las unidades de una compra. «viaja» = ya salió y no llegó; «preparando» = tiene despacho pero no salió. */
+export type IncomingTrip = {
+  state: "sin_despacho" | "preparando" | "viaja" | "en_miami" | "llego"; units: number;
+  dispatch: { id: string; label: string; leg: "miami" | "argentina"; carrier: string | null; trackingNumber: string | null; trackingUrl: string | null } | null;
+};
+export type IncomingSource = { itemId: number; shipmentId: string | null; purchaseId: string; purchase: string; units: number; trips: IncomingTrip[]; cost: UnitCost };
 export type IncomingProfit = {
   productId: string; title: string; sku: string; image: string | null; units: number;
   /** Lo ya cargado, por unidad (promedio de sus compras). null = la compra no tiene cotización. */
@@ -45,6 +51,7 @@ export async function incomingProfit(db: Db, assumed: { shippingUsdMinor?: numbe
   const purchaseIds = [...new Set(rows.map((r) => r.purchaseId))];
   const costs = await unitCosts(db, purchaseIds, rows);
   const logistics = await listProductLogistics(db);
+  const legs = rows.length ? await transitShares(db, { itemIds: [...new Set(rows.map((r) => r.itemId))] }) : [];
   const groups = new Map<string, typeof rows>();
   for (const r of rows) groups.set(r.productId, [...(groups.get(r.productId) ?? []), r]);
   const list = [...groups].map(([productId, own]): IncomingProfit => {
@@ -59,7 +66,6 @@ export async function incomingProfit(db: Db, assumed: { shippingUsdMinor?: numbe
     const sources = own.map((r): IncomingSource => {
       const cost = costs.get(sourceKey(r.itemId, r.shipmentId))!;
       const n = r.stock + r.free;
-      const link = r.tracking.find((t) => t.shipmentId === r.shipmentId);
       if (cost.merch === null) { missing.add("cotización"); soFar = estimated = null; }
       if (cost.freight === null || cost.miamiPending) missing.add("envío");
       if (cost.customs === null) missing.add("impuestos");
@@ -70,7 +76,7 @@ export async function incomingProfit(db: Db, assumed: { shippingUsdMinor?: numbe
       if ((cost.freight === null && freight !== null) || (cost.customs === null && customs !== null)) usesReference = true;
       if (soFar !== null) soFar += (cost.merch! + cost.miami + (cost.freight ?? 0) + (cost.customs ?? 0)) * n;
       estimated = estimated === null || cost.merch === null || freight === null || customs === null ? null : estimated + (cost.merch + freight + customs) * n;
-      return { itemId: r.itemId, purchaseId: r.purchaseId, purchase: r.purchase, units: n, shipment: r.shipmentId ? r.label : null, status: link?.statusLabel ?? r.label, cost };
+      return { itemId: r.itemId, purchaseId: r.purchaseId, purchase: r.purchase, shipmentId: r.shipmentId, units: n, trips: trips(r, n, legs), cost };
     });
     const per = (total: number | null) => total === null ? null : Math.round(total / units);
     const soFarMinor = per(soFar), estimatedMinor = per(estimated);
@@ -89,6 +95,29 @@ export async function incomingProfit(db: Db, assumed: { shippingUsdMinor?: numbe
     revenueMinor: sum(priced, (p) => p.priceMinor!), costMinor: sum(priced, (p) => p.estimatedMinor!), profitMinor: sum(priced, (p) => p.profitMinor!),
     withoutProfit: list.length - priced.length,
   } };
+}
+
+/** Reparte las unidades de un origen según dónde están: en su despacho a Argentina, en un envío a Miami o todavía sin despacho. */
+function trips(row: Awaited<ReturnType<typeof stockSources>>[number], units: number, legs: TransitShare[]): IncomingTrip[] {
+  const trip = (id: string, count: number): IncomingTrip => {
+    const d = row.tracking.find((t) => t.shipmentId === id);
+    if (!d) return { state: "sin_despacho", units: count, dispatch: null };
+    const miami = d.leg === "miami";
+    const state = miami && d.status === "recibido_origen" ? "en_miami" : d.status === "recibido_argentina" || d.status === "pendiente_revision" ? "llego"
+      : d.status === "preparando" && (miami ? d.sentAt : d.transitAt) == null ? "preparando" : "viaja";
+    return { state, units: count, dispatch: { id, label: d.label, leg: d.leg, carrier: d.carrier, trackingNumber: d.trackingNumber, trackingUrl: d.trackingUrl } };
+  };
+  if (row.shipmentId) return [trip(row.shipmentId, units)];
+  const waiting = new Map<string, number>();
+  for (const l of legs) if (l.itemId === row.itemId && l.waiting > 0 && (l.allocationId === null || l.destination === "reventa")) waiting.set(l.shipmentId, (waiting.get(l.shipmentId) ?? 0) + l.waiting);
+  let left = units;
+  const out: IncomingTrip[] = [];
+  for (const [id, count] of waiting) {
+    const n = Math.min(left, count);
+    if (n > 0) out.push(trip(id, n));
+    left -= n;
+  }
+  return left > 0 ? [...out, { state: "sin_despacho", units: left, dispatch: null }] : out;
 }
 
 const sourceKey = (itemId: number, shipmentId: string | null) => `${itemId}:${shipmentId ?? ""}`;
