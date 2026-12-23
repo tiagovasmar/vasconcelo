@@ -102,6 +102,8 @@ describe("respuestas", () => {
     expect(r.text).toBe("Te dejo abajo los productos con su precio actual.");
     setResponderForTests(reply({ reply: "Sale $1.234." }));
     expect(await ask(db, question("¿cuánto sale?"))).toMatchObject({ handover: true, products: [] });
+    setResponderForTests(reply({ reply: "Consultalo por WhatsApp." }));
+    expect((await ask(db, question("hola"))).handover).toBe(true);
     setResponderForTests(reply({ reply: "Mirá https://sitio-ajeno.test/x acá" }));
     expect((await ask(db, question("hola"))).text).not.toContain("http");
   });

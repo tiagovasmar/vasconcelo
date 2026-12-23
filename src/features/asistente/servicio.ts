@@ -103,6 +103,8 @@ export async function ask(db: Db, input: ChatInput, { admin = false, now = Date.
     text = products.length ? "Te dejo abajo los productos con su precio actual." : "Ese importe te lo confirma la tienda por WhatsApp.";
     handover ||= !products.length;
   } else text = text.replace(/https?:\/\/\S+/g, "").trim() || TROUBLE;
+  // Si el texto lo manda a WhatsApp, el botón tiene que estar.
+  handover ||= /whatsapp/i.test(text);
   const wanted = redact(o?.wanted ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null;
   await db.update(assistantQuestions).set({ status, reply: text, wanted, handover, costMicroUsd: result.costMicroUsd }).where(eq(assistantQuestions.id, id));
   return done(text, { products, handover });
