@@ -231,4 +231,4 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - El costo real de un producto sale **solo** de las compras asignadas a pedidos por mayor; lo anterior a esa función se ignora en el ranking «En qué invertir». Un costo incompleto no entra al ranking.
 - El tramo Miami → Argentina se paga por kilo y se carga desde el mismo envío a Miami.
 - De las ideas ofrecidas el 23/12, el dueño eligió solo el ranking: no volver a proponer las otras.
-- Pedidos por mayor: tardan **8 a 12 días hábiles desde el día que se paga** (reemplaza los plazos anteriores). Tablero `/admin/kpis` «Cómo va el negocio»; el chatbot de la tienda viene después.
+- Pedidos por mayor: tardan **8 a 12 días hábiles desde el día que se paga la seña** (reemplaza los plazos anteriores). Tablero `/admin/kpis` «Cómo va el negocio»; el chatbot de la tienda viene después.

@@ -19,7 +19,7 @@ export const mayorista = {
   referenceMarkupOverCostPercent: 50,
   senaPercent: 10,
   /** Demora de los pedidos por mayor, definida por el dueño el 23/12/2026. Único lugar donde se escribe: landing, catálogo y seguimiento. */
-  delay: { text: "8 a 12 días hábiles", from: "el día que se paga" },
+  delay: { text: "8 a 12 días hábiles", from: "el día que se paga la seña" },
   /** Pedido mínimo de la landing mayorista directa, en USD (centavos), definido por el dueño el 10/12/2026. Se SUMA al mínimo de cajas del panel (no lo reemplaza): evita, por ejemplo, 3 cajas Slim por USD 150. */
   minOrderUsdMinor: 30_000,
   /** La venta mayorista es ÚNICAMENTE por encargo (definido por el dueño el 10/12/2026): no hay stock para entrega inmediata. */
