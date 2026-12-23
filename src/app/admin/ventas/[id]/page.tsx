@@ -17,7 +17,7 @@ export default async function Venta({ params }: { params: Promise<{ id: string }
   if (!sale) notFound();
   const billing = sale.status === "agendada" ? null : await saleBilling(db, id);
   return (
-    <div className="mx-auto max-w-[850px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Contabilidad</p>
       <h1 className="mt-2 text-2xl font-semibold">Detalle de la venta</h1>
       <div className="mt-3"><AdminSalesList sales={[sale]} /></div>

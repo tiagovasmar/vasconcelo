@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Panel del dueño", robots: { index: 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="admin-shell min-h-dvh bg-paper" data-testid="admin-centro-operaciones">
-      <div className="mx-auto max-w-[1480px]">
+      <div className="mx-auto max-w-[1920px]">
         <header className="panel-header flex min-h-16 flex-wrap items-center justify-between gap-2 bg-emerald px-4 py-3 text-paper sm:px-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link href="/admin" className="display text-xl italic tracking-tight" aria-label={`${store.name}, inicio del administrador`}>{store.name}</Link>

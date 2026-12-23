@@ -18,7 +18,7 @@ export default async function Buscar({ searchParams }: { searchParams: Promise<{
   const hits = await adminSearch(db, q);
   const groups = ORDER.map((kind) => ({ kind, items: hits.filter((h) => h.kind === kind) })).filter((g) => g.items.length);
 
-  return <div className="mx-auto max-w-[900px] px-4 py-6 sm:px-8 sm:py-8">
+  return <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-8 sm:py-8">
     <p className="eyebrow text-emerald">Buscar en el panel</p>
     <form action="/admin/buscar" className="mt-3 flex gap-2" role="search">
       <input type="search" name="q" defaultValue={q} autoFocus placeholder="Referencia (VT-…, CO-…), cliente, producto o proveedor" aria-label="Buscar en el panel" className="min-h-12 min-w-0 flex-1 rounded-lg border border-ink/40 bg-white px-3 text-base" />

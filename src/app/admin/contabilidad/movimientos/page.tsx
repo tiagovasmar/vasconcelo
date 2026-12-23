@@ -46,7 +46,7 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" });
 
   return (
-    <div className="cash-page mx-auto max-w-[1380px] px-3 py-5 sm:px-6">
+    <div className="cash-page mx-auto max-w-[1680px] px-3 py-5 sm:px-6">
       <p className="eyebrow text-emerald">Contabilidad</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Movimientos</h1>
       <p className="hidden md:block mt-2 max-w-3xl text-sm text-ink/75">Por fecha de cobro o pago. Las transferencias propias se muestran aparte del resultado.</p>

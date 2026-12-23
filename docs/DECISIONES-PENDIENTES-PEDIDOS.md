@@ -13,7 +13,7 @@ Confirmado: mayorista solo por pedido, seña 20%, resto al llegar a Argentina an
 1. **Compra mínima**: 2 cajas por pedido. Los sobres no cuentan.
 2. **Combinación de productos**: ¿las unidades de distintos productos suman para alcanzar el mínimo y cada tramo (`pedido`) o cada producto llega a su propio tramo (`producto`)? Hoy el mínimo global en unidades suma todo el pedido en ambos modos. El selector cambia qué cantidad se usa para buscar el tramo de cada producto.
 3. **Escalas**: desde qué cantidades hay cada tramo y el precio unitario de cada uno, por producto. (La referencia `costo final × 1,5` ya está en el panel; hacen falta compras confirmadas para verla.)
-4. **Demora estimada**: entre 8 y 15 días. Queda definir desde cuándo se cuenta y si son días corridos o hábiles.
+4. **Demora estimada**: definida por el dueño el 23/12/2026: de 8 a 12 días hábiles desde el día que se paga (`mayorista.delay` en `src/content/politicas.ts`).
 5. **Moneda de los precios mayoristas**: USD. Queda definir si la seña y el resto se cobran en USD o en pesos al equivalente.
 6. **Financiación a 3 o 6 meses**: hoy solo se informa que se puede consultar. ¿Hay algo más para publicar? (No se prometieron aprobación, cuotas ni tasas.)
 

@@ -38,7 +38,7 @@ export default async function ProductCostsPage({ searchParams }: { searchParams:
   const wholesale = Map.groupBy(tiers, (tier) => tier.productId);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Productos · privado</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Costos por producto</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">Ingresá el costo total por unidad, incluido el envío y la aduana si corresponde. Al registrar una venta, se usa el promedio de compras confirmadas si existe y, en su defecto, este costo de referencia. Para referencias en USD se usa la cotización vigente al registrar la venta.</p>

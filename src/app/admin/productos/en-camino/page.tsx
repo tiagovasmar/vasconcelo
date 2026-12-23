@@ -106,7 +106,7 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
     ["Venta estimada", totals.revenueMinor ? formatARS(totals.revenueMinor) : "Pendiente", totals.revenueMinor ? usd(totals.revenueMinor, rate10k) : "Falta completar costos o precios"],
     ["Ganancia estimada", totals.revenueMinor ? formatARS(totals.profitMinor) : "Pendiente", totals.revenueMinor ? `${(totals.profitMinor / totals.revenueMinor * 100).toFixed(0)} % de la venta` : "Sin datos todavía"],
   ];
-  return <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
+  return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Stock en camino</h1>
       <Link href="/admin/compras?vista=stock" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald underline underline-offset-4">Administrar stock propio</Link>

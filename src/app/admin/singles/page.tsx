@@ -33,7 +33,7 @@ export default async function SinglesAdmin({ searchParams }: { searchParams: Pro
   const purchases = tab === "crear-compras" && !compra ? await purchasesForSingles(db) : [];
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
       <p className="eyebrow text-emerald">Productos y stock</p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Singles</h1>

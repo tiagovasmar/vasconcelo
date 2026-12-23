@@ -10,7 +10,7 @@ export default async function Metrics({ searchParams }: { searchParams: Promise<
   const peak = Math.max(1,...trend.map(r=>r.clicks));
   const top = [...rows].sort((a,b)=>b.clicks-a.clicks)[0];
   const cards = [["Visitas diarias sumadas",total.visitors],["Clics en productos",total.clicks],["Abrieron fichas",total.viewers],["Agregaron al carrito",total.carts],["Llegaron al carrito",total.checkouts],["Enviaron pedido o consulta",total.submitted]] as const;
-  return <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-7">
+  return <main className="mx-auto max-w-[1680px] space-y-5 px-4 py-6 sm:px-7">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="eyebrow text-emerald">Marketing y contenido</p><h1 className="text-3xl font-bold">Métricas de la tienda</h1></div>
       <div className="flex gap-1">{[1,7,30,90].map(n=><a key={n} href={"?dias="+n} className={"rounded-lg px-3 py-3 text-sm font-semibold "+(days===n?"bg-emerald text-white":"bg-white")}>{n===1?"Hoy":n+" días"}</a>)}</div>
     </div>

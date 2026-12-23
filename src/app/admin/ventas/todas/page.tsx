@@ -34,7 +34,7 @@ export default async function TodasLasVentas({ searchParams }: { searchParams: S
   const link = (patch: Record<string, string>) => `/admin/ventas/todas?${new URLSearchParams({ mes, canal, cobro, ...(q ? { q } : {}), ...patch })}`;
   const tab = (active: boolean) => `inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-1 text-xs sm:px-4 sm:text-sm font-semibold ${active ? "border-ink bg-ink text-paper" : "border-ink/20 bg-white hover:border-emerald"}`;
 
-  return <div className="mx-auto min-w-0 max-w-[1240px] px-4 py-6 sm:px-8 sm:py-8">
+  return <div className="mx-auto min-w-0 max-w-[1680px] px-4 py-6 sm:px-8 sm:py-8">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><p className="eyebrow text-emerald">Ventas</p><h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Todas las ventas</h1></div>
       <Link href="/admin/ventas#registrar-title" prefetch={false} className="inline-flex min-h-11 items-center rounded-lg bg-ink px-4 text-sm font-semibold text-paper hover:bg-emerald">+ Registrar venta</Link>

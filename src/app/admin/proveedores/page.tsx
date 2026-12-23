@@ -23,7 +23,7 @@ export default async function Proveedores({ searchParams }: { searchParams: Prom
   const results = suppliers.filter((row) => row.archived === archived && normalize(`${row.name} ${row.note ?? ""} ${row.url}`).includes(normalize(query)));
 
   return (
-    <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] space-y-5 px-4 py-8 sm:px-8">
       <header>
         <p className="eyebrow text-emerald">Operaciones · privado</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Proveedores de Taobao</h1>

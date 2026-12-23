@@ -49,7 +49,7 @@ export default async function AdminConsultas({ searchParams }: { searchParams: P
   };
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow text-emerald">Panel del dueño</p>

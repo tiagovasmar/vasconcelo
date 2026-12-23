@@ -19,7 +19,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const debtBy = new Map(debtInfo.debts.map((d) => [d.customerId, d]));
   const owes = (ars: number, usd: number) => [ars > 0 || usd === 0 ? formatARS(ars) : null, usd > 0 ? formatUSD(usd) : null].filter(Boolean).join(" · ");
   const ddmm = (day: string) => day.split("-").reverse().join("/");
-  return <div className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6"><p className="eyebrow text-emerald">Operaciones</p><h1 className="mt-2 text-3xl font-semibold">{archived ? "Perfiles eliminados" : "Clientes y saldos a favor"}</h1><p className="mt-2 text-sm">Historial de compras, pagos, pedidos pendientes y cuenta corriente de cada cliente.</p>
+  return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6"><p className="eyebrow text-emerald">Operaciones</p><h1 className="mt-2 text-3xl font-semibold">{archived ? "Perfiles eliminados" : "Clientes y saldos a favor"}</h1><p className="mt-2 text-sm">Historial de compras, pagos, pedidos pendientes y cuenta corriente de cada cliente.</p>
     <Link href={archived ? "/admin/clientes" : "/admin/clientes?eliminados=1"} className="mt-3 inline-block text-sm font-semibold underline">{archived ? "Ver perfiles activos" : "Ver perfiles eliminados"}</Link>
     {!archived && <section className="mt-4 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="h-deudas" data-testid="clientes-deuda-resumen">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="h-deudas" className="font-semibold">Clientes con saldo pendiente</h2>

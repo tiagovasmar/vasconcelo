@@ -15,7 +15,7 @@ export default async function HistorialPage() {
   await requireAdmin("/admin/marketing/historial");
   const rows = await listExports(getDb(), 200);
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Marketing y contenido</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Historial de diseños</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink/75">Cada descarga o «compartir» queda anotada (sin la imagen). «Borrador» = salió con marca de agua por fotos sin permiso de uso.</p>

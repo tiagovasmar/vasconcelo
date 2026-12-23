@@ -26,7 +26,7 @@ export default async function SingleAdmin({ params }: { params: Promise<{ id: st
   const c = row.cost;
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
       <p className="eyebrow text-emerald"><Link href="/admin/singles" className="hover:underline">Singles</Link></p>
       <AdminSingleEditor
         id={s.row.id}

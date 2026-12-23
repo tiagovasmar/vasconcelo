@@ -28,7 +28,7 @@ export default async function AdminMayoristas() {
   const published = new Set(tiers.filter((t) => t.state === "publicado").map((t) => t.productId));
   const missing = missingForOpening(rules, published.size);
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Mayoristas</h1>
       <nav className="mt-3 flex flex-wrap gap-2" aria-label="Gestión mayorista">
@@ -66,7 +66,7 @@ export default async function AdminMayoristas() {
 
       <section className={card} aria-labelledby="landing-directa" data-testid="metricas-landing-directa">
         <h2 id="landing-directa" className="text-base font-semibold">Landing mayorista directa · últimos 30 días</h2>
-        <p className="mt-1 text-sm text-ink/75">Enlace público para reels y anuncios (en el menú «Mayoristas» de la tienda y en el pie; fuera de buscadores): <Link href="/mayorista-directo" className="font-mono underline">/mayorista-directo</Link>. Sumale <span className="font-mono">?utm_source=instagram&amp;utm_medium=reel&amp;utm_campaign=…</span> para saber de qué video llegó cada pedido. Usa el mismo interruptor y los mismos tramos publicados de arriba.</p>
+        <p className="mt-1 text-sm text-ink/75">Enlace público para reels y anuncios (en el menú «Mayoristas» de la tienda y en el pie; fuera de buscadores): <Link href="/mayorista-directo" className="break-all font-mono underline">/mayorista-directo</Link>. Sumale <span className="break-all font-mono">?utm_source=instagram&amp;utm_medium=reel&amp;utm_campaign=…</span> para saber de qué video llegó cada pedido. Usa el mismo interruptor y los mismos tramos publicados de arriba.</p>
         <dl className="mt-3 grid grid-cols-3 gap-3 text-center">
           <div className="rounded-lg bg-paper-2 p-3"><dt className="text-xs text-ink/75">Consultas</dt><dd className="text-2xl font-bold" data-testid="metrica-consultas">{direct.totals.questions}</dd></div>
           <div className="rounded-lg bg-paper-2 p-3"><dt className="text-xs text-ink/75">Pedidos enviados</dt><dd className="text-2xl font-bold" data-testid="metrica-pedidos">{direct.totals.orders}</dd></div>
@@ -106,15 +106,13 @@ export default async function AdminMayoristas() {
 
       <section id="condiciones-mayoristas" className={`${card} scroll-mt-4`} data-testid="reglas-mayoristas">
         <h2 className="text-base font-semibold">Condiciones comerciales</h2>
-        <p className="mt-1 text-xs text-ink/70">Para abrir el catálogo, definí la compra mínima, la combinación de productos, la demora y desde cuándo se cuenta, el plazo de reintegro y las condiciones de cancelación. También hace falta publicar al menos un tramo. La demora se informa antes de pagar la seña, indicando desde qué momento se cuenta; no se prometen fechas.</p>
+        <p className="mt-1 text-xs text-ink/70">Para abrir el catálogo, definí la compra mínima, la combinación de productos, el plazo de reintegro y las condiciones de cancelación. También hace falta publicar al menos un tramo. La demora que ve el cliente es de {mayorista.delay.text} desde {mayorista.delay.from}. La demora se informa antes de pagar la seña, indicando desde qué momento se cuenta; no se prometen fechas.</p>
         <div className="mt-3">
           <AdminForm endpoint="/api/admin/mayorista" idempotent={false} resetAfterSave={false} fixed={{ action: "rules" }} fields={[
             { name: "minBoxes", label: "Compra mínima (cajas)", type: "int", defaultValue: String(rules.minBoxes ?? 2), help: "Cuenta únicamente cajas del catálogo." },
             { name: "minUnits", label: "Compra mínima (unidades)", type: "int", defaultValue: rules.minUnits === null ? "" : String(rules.minUnits), help: "Vacío = sin mínimo en unidades." },
             { name: "minAmountMinor", label: "Compra mínima (pesos)", type: "pesos", defaultValue: rules.minAmountMinor === null ? "" : String(rules.minAmountMinor / 100), help: "Vacío = sin mínimo en pesos. Hace falta definir al menos uno." },
             { name: "combine", label: "¿Se combinan productos?", type: "select", defaultValue: rules.combine ?? "", options: [{ value: "producto", label: "No: cada producto llega a su propio tramo" }, { value: "pedido", label: "Sí: las unidades de todo el pedido suman para el tramo y el mínimo" }] },
-            { name: "delayText", label: "Demora estimada", defaultValue: rules.delayText ?? "Entre 8 y 15 días", help: "Texto, sin fechas garantizadas. Ej.: «entre X y Y semanas»." },
-            { name: "delayFrom", label: "Se cuenta desde…", defaultValue: rules.delayFrom ?? "La confirmación de la seña" },
             { name: "refundPeriod", label: "Plazo de reintegro de la seña", type: "textarea", maxLength: 500, defaultValue: rules.refundPeriod ?? "", help: "Dejar vacío hasta definirlo. Se reintegra la seña si el paquete se pierde o no se puede cumplir el pedido." },
             { name: "cancellationPolicy", label: "Condiciones de cancelación voluntaria", type: "textarea", defaultValue: rules.cancellationPolicy ?? mayorista.cancellationPolicy, help: "La cancelación voluntaria se distingue del reintegro por pérdida o incumplimiento." },
           ]} submit="Guardar condiciones" ok="Condiciones guardadas." testId="form-reglas" />

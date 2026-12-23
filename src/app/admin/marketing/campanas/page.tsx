@@ -18,7 +18,7 @@ export default async function CampanasPage({ searchParams }: { searchParams: Pro
   const all = await listCampaigns(getDb(), 300);
   const list = all.filter((c) => (archived ? c.status === "archivada" : c.status !== "archivada"));
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Marketing y contenido</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-semibold sm:text-3xl">Campañas guardadas</h1>

@@ -16,7 +16,7 @@ export default async function AdminAvisos({ searchParams }: { searchParams: Prom
   const pending = rows.filter((r) => r.status === "pendiente" || r.status === "fallido");
   const tab = (v: string | undefined, l: string) => <Link href={v ? `/admin/avisos?estado=${v}` : "/admin/avisos"} aria-current={estado === v ? "page" : undefined} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${estado === v ? "border-ink bg-ink text-paper" : "border-ink/30 hover:bg-white"}`}>{l}</Link>;
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Avisos por correo</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">Pago confirmado, proveedor, llegada a Argentina, entregas parciales, retiro, despacho, problemas y reposición. El canal es el correo; solo reciben avisos las cuentas con correo verificado (los invitados ven el estado en la web). WhatsApp automático no está implementado. Un aviso enviado nunca se reenvía.</p>

@@ -27,7 +27,7 @@ export default async function ProveedorDetalle({ params, searchParams }: {
   const showForm = !supplier.archived && (query.nueva === "1" || editing);
 
   return (
-    <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] space-y-5 px-4 py-8 sm:px-8">
       <header>
         <Link href={`/admin/proveedores${supplier.archived ? "?estado=archivados" : ""}`} className={action}>← Proveedores de Taobao</Link>
         <p className="eyebrow mt-2 text-emerald">Operaciones · privado</p>

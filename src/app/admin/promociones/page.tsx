@@ -33,7 +33,7 @@ export default async function Promociones() {
       .map((p) => ({ id: p.id, title: p.title, sku: p.sku, language: languageLabel[p.language], priceLabel: p.priceMinor === null ? "precio pendiente" : formatARS(p.priceMinor), stockLabel: p.stockQuantity === null ? "stock pendiente" : p.stockQuantity === 0 ? "sin stock" : `stock ${p.stockQuantity}` }));
   const known = new Set(products.map((p) => p.id));
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Promociones</h1>
       <OfferLink className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-emerald px-4 font-semibold text-white" href="/admin/marketing/ofertas">Crear imagen de oferta</OfferLink>

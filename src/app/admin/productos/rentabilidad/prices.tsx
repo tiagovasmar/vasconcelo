@@ -26,7 +26,7 @@ export function Prices({rows,rate}:Awaited<ReturnType<typeof profitProducts>>) {
   const valued=list.filter(r=>r.cost!==null&&(r.stock??0)>0);
   const total=valued.reduce((sum,r)=>sum+r.cost!*r.stock!,0);
   const potential=valued.reduce((sum,r)=>sum+(r.profit??0)*r.stock!,0);
-  return <div className="mx-auto max-w-7xl space-y-4 px-4 py-6">
+  return <div className="mx-auto max-w-[1680px] space-y-4 px-4 py-6">
     <h1 className="text-3xl font-bold">Precios y rentabilidad</h1>
     <p className="text-sm">Simulá un descuento y revisá el margen sobre la venta. Los precios de la tienda se mantienen hasta que vos los edites. El sugerido en USD usa el costo sin descuento y redondea hacia arriba al dólar entero.</p>
     <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">

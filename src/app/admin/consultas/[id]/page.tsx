@@ -27,7 +27,7 @@ export default async function AdminConsultaDetalle({ params, searchParams }: { p
   const encargos = lines.filter((l) => l.fulfillment === "encargo");
 
   return (
-    <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="text-sm"><Link href="/admin/consultas" className="underline underline-offset-4">← Consultas</Link></p>
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>

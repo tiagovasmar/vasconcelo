@@ -3,6 +3,7 @@
 import { Flag } from "./language-badge";
 import { StoreSignature } from "./store-signature";
 import { aliases, holder } from "@/content/wholesale-bank";
+import { mayorista } from "@/content/politicas";
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DirectCategory, DirectGroup, DirectQuote } from "@/features/mayorista/directo";
@@ -315,7 +316,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
             ["Mínimo", minText, "Combiná distintos juegos"],
             ["Precios", "En dólares", "Desde 10 cajas, consultanos"],
             ["Seña", `${pct}% del total`, "Por transferencia"],
-            ["Entrega", "10–14 días", "Estimado en Buenos Aires desde la confirmación"],
+            ["Entrega", mayorista.delay.text, `Desde ${mayorista.delay.from}`],
           ].map(([k, v, d], i) => (
             <div key={k} className="min-w-0">
               <dt className="eyebrow text-[.6rem] text-gold"><span className="sr-only">0{i + 1}</span>{k}</dt>
@@ -420,6 +421,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                 <div className="flex items-baseline justify-between gap-4"><dt>Seña para reservar ({pct}%)</dt><dd className="font-extrabold tabular-nums" data-testid="checkout-sena">{depositUsd === null ? "—" : usd(depositUsd)}</dd></div>
                 <div className="flex items-baseline justify-between gap-4"><dt>Saldo al recibir</dt><dd className="font-bold tabular-nums">{balanceUsd === null ? "—" : usd(balanceUsd)}</dd></div>
                 <div className="flex items-baseline justify-between gap-4"><dt>Envío</dt><dd className="font-bold">Se cotiza aparte</dd></div>
+                <p className="border-t border-ink/15 pt-2 text-sm" data-testid="checkout-demora">Tarda de <b>{mayorista.delay.text}</b> desde {mayorista.delay.from}.</p>
               </dl>}
               {lines.length > 0 && !fresh && quoteError?.key !== linesKey && <p role="status" className="mt-2 text-xs text-ink/60">Verificando precios…</p>}
               {quoteError?.key === linesKey && <p role="alert" className="mt-2 text-sm font-semibold text-vermilion">{quoteError.text} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>Reintentar</button></p>}
@@ -560,6 +562,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                     <div className="flex items-baseline justify-between gap-4"><dt>Saldo al recibir</dt><dd className="font-bold tabular-nums" data-testid="saldo-estimado">{balanceUsd === null ? "—" : usd(balanceUsd)}</dd></div>
                     <div className="flex items-baseline justify-between gap-4"><dt>Envío</dt><dd className="font-bold">A confirmar</dd></div>
                   </dl>}
+                  {lines.length > 0 && <p className="mt-3 text-sm" data-testid="demora-carrito">Tarda de <b>{mayorista.delay.text}</b> desde {mayorista.delay.from}.</p>}
                   {lines.length > 0 && <p className="mt-3 rounded-lg bg-paper/10 px-3 py-2 text-xs text-paper/90" data-testid="aclaracion-sena"><b className="text-gold">Seña del {pct}% por transferencia.</b> Se paga cuando te confirmamos disponibilidad y monto. Se descuenta del total; el envío se cotiza aparte. <a href="#preguntas" onClick={() => setSheet(false)} className="font-bold underline">Más sobre la seña</a></p>}
                   {lines.length > 0 && !fresh && quoteError?.key !== linesKey && <p role="status" className="mt-2 text-xs text-paper/80">Verificando precios…</p>}
                   {quoteError?.key === linesKey && <p role="alert" className="mt-2 text-sm font-semibold text-vermilion-bright">{quoteError.text} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>Reintentar</button></p>}
@@ -639,7 +642,7 @@ function faq({ minText, pct, policy }: { minText: string; pct: number; policy: P
     ["¿Cuándo pago el resto?", <>El {100 - pct}% restante, cuando el pedido llega: antes del envío o al retirarlo. Te avisamos el importe en tu seguimiento.</>],
     ["¿Hay stock para entrega inmediata?", <>No. La venta mayorista es <b>únicamente por encargo</b>: con la seña confirmada pedimos tu surtido al proveedor y te avisamos en tu seguimiento cuando llega.</>],
     ["¿Cuál es la compra mínima?", <><b>{minText} en total</b>: hacen falta las dos cosas (por ejemplo, 3 cajas Slim que no llegan a USD 300 no alcanzan). Se pueden <b>combinar colecciones, idiomas y juegos</b> (Pokémon japonés y chino, One Piece y Dragon Ball). Las cajas Slim cuentan como caja; los sobres sueltos y los productos especiales no suman cajas, pero sí al total en USD.</>],
-    ["¿Cuánto tarda?", <>En Buenos Aires, la entrega estimada es de 10 a 14 días desde la confirmación. Para otras zonas te lo confirmamos junto con el envío.</>],
+    ["¿Cuánto tarda?", <>Tarda de <b>{mayorista.delay.text}</b> desde {mayorista.delay.from}.</>],
     ["¿Cómo recibo el pedido?", <>Elegís una de tres opciones al finalizar: <b>envío a domicilio</b> (el costo se cotiza aparte y lo ves en tu seguimiento), <b>retirar el pedido</b> en {policy.pickup} o un <b>punto de encuentro en CABA</b>. La dirección, el lugar y el horario exactos se coordinan por WhatsApp.</>],
     ["¿Puedo cancelar? ¿Me devuelven la seña?", <>{policy.cancellation} Si el paquete se pierde o un problema nos impide cumplir el pedido, se reintegra la seña.</>],
     ["¿Necesito una cuenta?", <>No. Dejás tu nombre, tu teléfono y cómo recibís el pedido. Te damos un <b>enlace privado de seguimiento</b> para ver el estado, pagar la seña y subir el comprobante: guardalo y no lo compartas.</>],

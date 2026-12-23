@@ -16,7 +16,7 @@ const CARDS = [
 export default async function MarketingPage() {
   await requireAdmin("/admin/marketing");
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Marketing y contenido</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Historias y ofertas</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink/75">Creá piezas para Instagram y WhatsApp sin modificar los precios del catálogo. La ayuda de Claude es opcional.</p>

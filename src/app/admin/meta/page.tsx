@@ -11,7 +11,7 @@ export default async function MetaSettingsPage() {
   await requireAdmin("/admin/meta");
   const db = getDb();
   const [{ config, version }, events] = await Promise.all([readMetaConfig(db), listMetaConversions(db)]);
-  return <div className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6">
+  return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
     <p className="eyebrow text-emerald">Configuración</p><h1 className="mt-2 text-3xl font-semibold">Meta Ads y píxel</h1>
     <p className="mt-2 text-sm">Estado: <b>{config.enabled ? "Activado para visitantes que acepten publicidad" : "Desactivado"}</b>. La recepción de datos se verifica en el Administrador de eventos de Meta.</p>
     <AdminMetaSettings initial={config} version={version} capiReady={Boolean(process.env.META_CONVERSIONS_ACCESS_TOKEN?.trim())} />

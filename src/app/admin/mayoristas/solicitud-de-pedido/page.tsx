@@ -40,7 +40,7 @@ export default async function AdminSolicitudDePedido({ searchParams }: { searchP
   ];
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="text-sm"><Link href="/admin/mayoristas" className="underline underline-offset-4">← Mayoristas</Link></p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Solicitud de pedido</h1>
       <p className="mt-2 text-sm text-ink/75">Revisá los pedidos que llegan del catálogo mayorista y decidí si los aprobás.</p>

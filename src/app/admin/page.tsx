@@ -55,7 +55,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
     { icon: "bell", label: "Avisos fallidos", n: failed?.n ?? 0, action: "Ver avisos", href: `/admin/avisos?estado=fallido${failed ? `#aviso-${failed.id}` : ""}` },
   ];
   return (
-    <div className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex items-center justify-between gap-2">
         <div><p className="text-xs font-semibold first-letter:uppercase text-emerald">{new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(today+"T12:00:00Z"))}</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Mi tienda</h1></div>

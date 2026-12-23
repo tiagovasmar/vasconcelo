@@ -156,7 +156,7 @@ export function WholesaleCatalog({ rows, rules, rate10k, defaultName }: { rows: 
           <li>Pago por transferencia o efectivo, sin descuento adicional. La financiación mayorista a 3 o 6 meses se consulta con la tienda.</li>
           <li>Si el paquete se pierde o no se puede cumplir el pedido, se reintegra la seña.{rules.refundPeriod ? ` Plazo: ${rules.refundPeriod}` : ""}</li>
           {rules.cancellationPolicy && <li>Cancelación voluntaria: {rules.cancellationPolicy}</li>}
-          {rules.delayText && <li>Demora estimada: {rules.delayText}. Se cuenta desde {rules.delayFrom}. No son fechas garantizadas.</li>}
+          <li>Tarda de {mayorista.delay.text} desde {mayorista.delay.from}.</li>
         </ul>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div><label htmlFor="may-nombre" className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Nombre y apellido</label><input id="may-nombre" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={`${inp} mt-1 w-full`} /></div>

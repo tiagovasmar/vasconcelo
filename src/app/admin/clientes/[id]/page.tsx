@@ -23,7 +23,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const orders = d.orders;
   const pending = orders.filter((o) => !o.archived && !o.track?.cancelledAt && o.track?.stage !== "entregado");
   const section = "mt-5 rounded-xl border border-ink/15 bg-white p-4";
-  return <div className="mx-auto max-w-[1080px] px-4 py-6 sm:px-6"><Link href={archived ? "/admin/clientes?eliminados=1" : "/admin/clientes"} className="text-sm underline">← {archived ? "Perfiles eliminados" : "Clientes"}</Link><h1 className="mt-3 text-3xl font-semibold">{d.customer.name}</h1><p className="mt-2 text-sm">{d.customer.phone ?? "Sin teléfono"} · {d.customer.email ?? "Sin correo"}</p>{d.customer.address && <p className="text-sm">{d.customer.address}</p>}
+  return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6"><Link href={archived ? "/admin/clientes?eliminados=1" : "/admin/clientes"} className="text-sm underline">← {archived ? "Perfiles eliminados" : "Clientes"}</Link><h1 className="mt-3 text-3xl font-semibold">{d.customer.name}</h1><p className="mt-2 text-sm">{d.customer.phone ?? "Sin teléfono"} · {d.customer.email ?? "Sin correo"}</p>{d.customer.address && <p className="text-sm">{d.customer.address}</p>}
     <div className="mt-3 flex flex-wrap items-start gap-3">
       <AdminRecordDelete kind="customer" recordId={id} archived={archived} />
       {archived && <p className="self-center text-sm font-semibold text-ink/75">Perfil en Eliminados. Su historial y saldo siguen disponibles.</p>}

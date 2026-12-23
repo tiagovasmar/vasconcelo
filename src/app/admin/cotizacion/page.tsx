@@ -52,7 +52,7 @@ export default async function Cotizacion() {
     refreshEnabled: autoRefreshEnabled(),
   };
   return (
-    <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Cotización del dólar</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">

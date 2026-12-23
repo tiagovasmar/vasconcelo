@@ -16,7 +16,7 @@ export default async function Units({searchParams}:{searchParams:Promise<{mes?:s
   const db = getDb();
   const rows = (await topProducts(db, await profitReport(db), undefined, {from,to:end.toISOString().slice(0,10)})).filter(r=>r.title.toLowerCase().includes(search));
   const label = new Intl.DateTimeFormat("es-AR",{month:"short",year:"numeric",timeZone:"UTC"}).format(end);
-  return <section className="mx-auto max-w-5xl p-4 sm:p-8">
+  return <section className="mx-auto max-w-[1680px] p-4 sm:p-8">
     <Link href="/admin/ventas" className="underline">← Ventas</Link>
     <h1 className="my-4 text-2xl font-bold">Más vendidos y cuánto comprar</h1>
     <p className="text-sm">Por menor y por mayor, con los pedidos ya acordados. No cuenta reservas, anulaciones ni pedidos cancelados. Cada pack es una unidad. «Comprar» = lo que falta para tus pedidos + lo vendido en los últimos {COVER_DAYS} días − tu stock − lo que viene en camino sin dueño.</p>

@@ -27,7 +27,7 @@ export default async function AdminCostos({ searchParams }: { searchParams: Prom
   const staleDays = one(sp.costo) === "pendiente" && /^\d{1,3}$/.test(one(sp.dias)) ? Number(one(sp.dias)) : null;
   const rows = staleDays === null ? report.rows : staleCostRows(report.rows, undefined, staleDays);
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño · privado</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Ganancia y comisiones</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">El costo de mercadería se guarda con cada venta. Para mayoristas se usan los gastos de su pedido y la cotización guardada allí.</p>

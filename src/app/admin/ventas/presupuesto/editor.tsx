@@ -22,7 +22,7 @@ export function QuoteEditor({products,customers,initial,customer}:{products:Admi
   const change=(id:string,patch:Partial<ReturnType<typeof line>>)=>setRows(all=>all.map(r=>r.id===id?{...r,...patch}:r));
   const money=mode==="ars"?formatARS:formatUSD;
   const results=products.filter(p=>!rows.some(r=>r.id===p.id) && (p.title+" "+p.sku).toLowerCase().includes(q.trim().toLowerCase())).sort((a,b)=>Number((b.stock??0)>0)-Number((a.stock??0)>0)).slice(0,12);
-  return <div className="mx-auto max-w-6xl px-4 py-6">
+  return <div className="mx-auto max-w-[1680px] px-4 py-6">
     <p className="eyebrow text-emerald">Ventas · Clientes</p><h1 className="mt-1 text-3xl font-bold">Presupuesto rápido</h1>
     <p className="mb-5 mt-1 text-sm">Podés ajustar los importes solo para este mensaje. No se registra una venta ni se reserva stock.</p>
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">

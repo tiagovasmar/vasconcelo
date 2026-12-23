@@ -21,7 +21,7 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
   const suppliers = draft && products.length ? await listTaobaoSuppliers(db) : [];
   const qs = (extra: string) => `/admin/compras?vista=lista&${selected.map((id) => `pedido=${encodeURIComponent(id)}`).join("&")}${extra}`;
   return (
-    <div className="mx-auto max-w-[1080px] space-y-6 px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] space-y-6 px-4 py-8 sm:px-8">
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>

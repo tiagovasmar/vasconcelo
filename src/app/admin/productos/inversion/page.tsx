@@ -36,7 +36,7 @@ export default async function InvestPage({ searchParams }: { searchParams: Promi
   const { orden } = await searchParams;
   const order: InvestOrder = typeof orden === "string" && Object.hasOwn(ORDERS, orden) ? orden as InvestOrder : "semana";
   const { since, rows, pending } = await investRanking(getDb(), order);
-  return <div className="mx-auto max-w-[1000px] px-4 py-6 sm:px-6">
+  return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
     <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">En qué invertir</h1>
     <p className="max-w-2xl text-sm text-ink/75">Tus productos ordenados por lo que dejan. {since !== null && <>Usa solo costos de compras asignadas a pedidos por mayor, desde el {day.format(since)}. La velocidad suma ventas por mayor y por menor.</>}</p>
     {since === null ? <p className="mt-6 rounded-xl border border-ink/15 bg-white p-5 text-sm">Todavía no hay pedidos por mayor con compras asignadas. Asigná las unidades de una compra desde el pedido y aparecen acá.</p> : <>

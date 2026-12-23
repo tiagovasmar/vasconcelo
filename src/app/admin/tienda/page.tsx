@@ -31,7 +31,7 @@ export default async function StorefrontSettingsPage() {
   const bannerOptions = banners.map(({ expansionId, title, code }) => ({ id: expansionId, title, code }));
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Configuración</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Configuración de la tienda</h1>
       <nav className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold" aria-label="Ajustes de esta página">

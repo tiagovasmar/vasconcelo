@@ -37,7 +37,7 @@ export default async function ConvertirConsulta({ params }: { params: Promise<{ 
   const name = i.contactName ?? d.accountName ?? "Sin nombre";
 
   return (
-    <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="text-sm"><Link href={`/admin/consultas/${id}`} className="underline underline-offset-4">← Volver a la consulta {id}</Link></p>
       <p className="eyebrow mt-3 text-emerald">Convertir en venta</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl" data-testid="convertir-titulo">Venta para {name}</h1>

@@ -68,7 +68,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const hayFiltros = Boolean(q || juego || idioma || formato || coleccion || recientes || estado !== "todos");
 
   return (
-    <div className="stock-page mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
+    <div className="stock-page mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
       <p className="eyebrow text-emerald">Productos</p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Precios y stock</h1>

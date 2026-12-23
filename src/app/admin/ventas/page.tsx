@@ -39,7 +39,7 @@ export default async function Ventas({ searchParams }: { searchParams: Promise<{
   const products: SaleProduct[] = (await adminProducts(db, catalog.products, fx))
     .filter((a) => !catalog.products.find((x) => x.id === a.product.id)?.retired)
     .map((a) => ({ id: a.product.id, sku: a.product.sku, title: a.product.title, language: a.product.language, stock: a.product.stockQuantity, priceMinor: a.product.priceMinor, low: isLowStock(a.product.stockQuantity, Boolean(a.product.orderOnly), low.threshold), orderOnly: Boolean(a.product.orderOnly), packSize: a.product.packSize ?? null }));
-  return <div className="mx-auto max-w-[1240px] px-4 py-3 sm:px-8 sm:py-8">
+  return <div className="mx-auto max-w-[1680px] px-4 py-3 sm:px-8 sm:py-8">
     <p className="hidden sm:block eyebrow text-emerald">Ventas</p><h1 className="hidden sm:block mt-2 text-2xl font-semibold sm:text-3xl">Registrar y gestionar ventas</h1>
     <p className="mt-2 hidden sm:block text-sm text-ink/75">Registrá ventas en pesos o USD, seleccioná el cliente o agendá una entrega. Los importes se reflejan en Facturación cuando corresponde.</p>
 

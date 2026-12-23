@@ -35,7 +35,7 @@ export default async function Movimientos({ searchParams }: { searchParams: Prom
   const href = (k: string) => `/admin/ventas/movimientos?${new URLSearchParams({ ...(product ? { producto: product.id } : {}), ...(k ? { tipo: k } : {}) }).toString()}`;
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Movimientos de stock</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">Cada entrada, venta, ajuste y anulación queda acá con fecha, motivo, stock antes y después, y quién lo hizo. El historial no se edita ni se borra.</p>

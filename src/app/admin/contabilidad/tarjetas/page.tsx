@@ -15,7 +15,7 @@ export default async function Tarjetas() {
   const cards = await listCards(getDb());
   const ia = readerStatus();
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
       <p className="eyebrow text-emerald">Contabilidad</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Conciliación de tarjeta por ciclo</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">Subí el resumen y leé todos los archivos juntos. Los consumos del negocio se suman a costos al confirmar. Destildá los personales.</p>

@@ -13,7 +13,7 @@ export default async function AdminReposicion() {
   const [counts, products] = await Promise.all([waitingCounts(db), listAllProducts(undefined, db)]);
   const rows = products.filter((p) => counts.has(p.id)).map((p) => ({ p, n: counts.get(p.id)! })).sort((a, b) => b.n - a.n);
   return (
-    <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Avisos de reposición</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">Personas que pidieron que les avises cuando vuelva un producto agotado. Es un registro de interés: no es una consulta ni una venta y no reserva stock. Cuando cargues la entrada de mercadería, podés avisarles con un botón (un solo correo por persona).</p>

@@ -48,7 +48,7 @@ export function Counts({initial}:{initial:Rows}) {
   const mismatches=rows.filter(r=>r.last&&r.last.counted!==r.stock);
   const list=rows.filter(r=>(r.title+" "+r.sku+" "+(r.last?.location??"")).toLowerCase().includes(query.trim().toLowerCase())&&
     (mode==="todos"|| (mode==="pendientes"?!r.single && !r.last:mode==="stock"?(r.stock??0)>0:mismatches.includes(r)))).sort((a,b)=>(b.stock??-1)-(a.stock??-1));
-  return <div className="mx-auto max-w-6xl space-y-3 px-4 py-6">
+  return <div className="mx-auto max-w-[1680px] space-y-3 px-4 py-6">
     <h1 className="text-3xl font-bold">Control físico</h1><p>Ingresá el total disponible para vender, sin reservas ni mercadería en camino. Al guardar, reemplazás el stock actual. Usá 0 si se agotó.</p>
     <p role="status" className="sticky top-16 z-10 rounded-lg bg-emerald px-3 py-2 text-sm text-white empty:hidden">{notice}</p>
     <div className="grid gap-2 sm:grid-cols-2"><input className={field} type="search" aria-label="Buscar producto o ubicación" placeholder="Producto, SKU o ubicación" value={query} onChange={e=>{setNotice("");setQuery(e.target.value)}}/>

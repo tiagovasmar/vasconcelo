@@ -83,7 +83,7 @@ Las consultas sin pedido quedan en **Admin → Consultas** (con el surtido adjun
 2. Variables: ninguna nueva. Requiere `BETTER_AUTH_SECRET` (ya existe): firma los enlaces privados; si se cambia, los enlaces enviados dejan de funcionar (la cookie del navegador sigue sirviendo).
 3. Revisar en `/admin/mayoristas` que el catálogo esté **abierto** y que los tramos que se quieren mostrar estén **publicados**; el mínimo de cajas que se muestra sale de ahí.
 4. Configurar `WHATSAPP_NUMBER` para el botón de WhatsApp tras el pedido, la consulta y en el seguimiento, y `ADMIN_EMAIL` + correo transaccional (`MAIL_PROVIDER`, `MAIL_API_KEY`, `MAIL_FROM`) para recibir el aviso de cada pedido.
-5. El «Buenos Aires: entrega estimada en 10–14 días desde la confirmación» es un texto fijo pedido por el dueño para la landing; no reemplaza la demora configurada en el panel.
+5. Plazo (dueño, 23/12/2026): «8 a 12 días hábiles desde el día que se paga». Reemplaza los «10–14 días» de la landing y la demora que se cargaba en el panel. Vive en `mayorista.delay` (`src/content/politicas.ts`).
 
 
 ## Quinta vuelta (02/12/2026) — catálogo nuevo, carrito y entrega

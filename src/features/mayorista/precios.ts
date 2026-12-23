@@ -1,3 +1,4 @@
+import { mayorista } from "@/content/politicas";
 import { CouponCode } from "@/features/promos/campaign-model";
 import { resolveCustomer } from "@/features/customers/service";
 import { listCampaigns, reserveCampaignUses } from "@/features/promos/campaign-service";
@@ -57,8 +58,8 @@ export const RulesSchema = z.object({
   minUnits: z.number().int().min(1).max(100_000).nullable(),
   minAmountMinor: z.number().int().min(100).max(1_000_000_000_00).nullable(),
   combine: z.enum(["producto", "pedido"]).nullable(),
-  delayText: z.string().trim().min(3).max(200).nullable(),
-  delayFrom: z.string().trim().min(3).max(120).nullable(),
+  delayText: z.string().trim().min(3).max(200).nullable().default(mayorista.delay.text),
+  delayFrom: z.string().trim().min(3).max(120).nullable().default(mayorista.delay.from),
   refundPeriod: z.string().trim().min(3).max(500).nullable().default(null),
   cancellationPolicy: z.string().trim().min(3).max(1000).nullable().default(null),
   open: z.boolean().optional(),
@@ -271,9 +272,8 @@ export async function createWholesaleOrder(db: Db, userId: string, body: unknown
   if (v.expectedTotalMinor !== undefined && v.expectedTotalMinor !== promoted.totalArsMinor) return fail(409, "stale", "Cambió un precio o una promoción. Revisá el total actualizado antes de enviar.");
   const applied = promoted.pricing;
   const finalQuote = { ...promoted, totalArsMinor: promoted.totalArsMinor };
-  const rules = await getRules(db);
   const id = newReference();
-  const msg = [`Pedido MAYORISTA ${id} (por pedido: no usa stock minorista).`, ...promoted.lines.map((l) => `${l.quantity} × ${l.title} — ${formatARS(l.unitArsMinor!)} c/u`), ...(applied.promotionDiscountMinor > 0 ? [`Cupones y promociones (${applied.promotions.map((p) => p.code || p.name).join(", ")}): −${formatARS(applied.promotionDiscountMinor)}`] : []), `Total estimado: ${formatARS(promoted.totalArsMinor)} (a confirmar disponibilidad e importe).`, "Pago: transferencia o efectivo, sin descuento adicional.", ...(rules.delayText ? [`Demora estimada: ${rules.delayText} (${rules.delayFrom}).`] : []), ...(v.note ? [`Nota: ${v.note}`] : [])].join("\n");
+  const msg = [`Pedido MAYORISTA ${id} (por pedido: no usa stock minorista).`, ...promoted.lines.map((l) => `${l.quantity} × ${l.title} — ${formatARS(l.unitArsMinor!)} c/u`), ...(applied.promotionDiscountMinor > 0 ? [`Cupones y promociones (${applied.promotions.map((p) => p.code || p.name).join(", ")}): −${formatARS(applied.promotionDiscountMinor)}`] : []), `Total estimado: ${formatARS(promoted.totalArsMinor)} (a confirmar disponibilidad e importe).`, "Pago: transferencia o efectivo, sin descuento adicional.", `Tarda de ${mayorista.delay.text} desde ${mayorista.delay.from}.`, ...(v.note ? [`Nota: ${v.note}`] : [])].join("\n");
   try {
     await db.transaction(async (tx) => {
       await lockKey(tx, `wholesale-order:${key}`);

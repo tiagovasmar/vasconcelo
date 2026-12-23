@@ -203,7 +203,7 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
   }
 
   return (
-    <div className="mx-auto max-w-[1000px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Despachos a Argentina</h1>
       <OpenOnHash />

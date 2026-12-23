@@ -36,7 +36,7 @@ export default async function PreciosMayoristas({ searchParams }: { searchParams
   }).sort((a, b) => a.rank - b.rank || a.p.title.localeCompare(b.p.title, "es"));
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Mayoristas</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Precios mayoristas</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink/75">Cambiá el precio base en USD directamente en la lista. Para ajustar cantidades o publicar cambios, abrí «Editar tramos y publicar».</p>

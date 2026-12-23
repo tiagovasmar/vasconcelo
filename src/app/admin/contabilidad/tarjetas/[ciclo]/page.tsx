@@ -61,7 +61,7 @@ export default async function CicloTarjeta({ params }: { params: Promise<{ ciclo
   const expenses: CmpExpense[] = cmp.expenses.map((e) => ({ id: e.id, day: e.day, description: e.description, category: e.category, amountMinor: e.currency === "USD" ? e.amountUsdMinor ?? 0 : e.amountMinor, currency: e.currency, state: cmp.expenseState(e) }));
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-4 sm:px-8">
+    <div className="mx-auto max-w-[1680px] px-4 py-4 sm:px-8">
       <p className="eyebrow text-emerald">Conciliación de tarjeta</p>
       <h1 className="mt-1 text-lg font-semibold sm:text-2xl">{card.alias}{card.last4 ? ` ·${card.last4}` : ""} · ciclo {d(cycle.startsOn)} al {d(cycle.endsOn)}</h1>
       <CardAiInbox charges={charges} rate10k={fx.rate10k} cycleId={cycle.id} status={status} files={aiFiles} proposals={aiProposals} totals={aiTotals} spend={cycleSpend(charges, cmp.expenses, fx.rate10k)}>

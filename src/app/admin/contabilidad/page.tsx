@@ -46,7 +46,7 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
   const columns = [["products","Mercadería"],["shipping","Envíos"],["customs","Impuestos"],["other","Otros y comisiones"],["total","Total"]] as const;
   const costGroups = spendingGroups(spending.recordedCosts);
   const recordedTotal = costGroups.reduce((sum, group) => sum + group.total, 0);
-  return <div className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8">
+  return <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8">
     <p className="eyebrow text-emerald">Panel del dueño</p><h1 className="mt-2 text-3xl font-semibold">Contabilidad</h1>
     <p className="mt-2 text-sm text-ink/75">Registrá ventas y gastos, y revisá costos, pérdidas y resultados. El resumen de cobros e importes pendientes está en Facturación.</p>
     <div className="mt-4 flex flex-wrap gap-2">

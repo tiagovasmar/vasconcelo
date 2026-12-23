@@ -39,7 +39,7 @@ export default async function Notificaciones({ searchParams }: { searchParams: P
   };
 
   return (
-    <div className="mx-auto max-w-[1050px] px-4 py-8 sm:px-8 sm:py-10">
+    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-emerald">Panel del dueño</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Notificaciones</h1>
       <p className="mt-2 text-sm text-ink/75">Revisá las novedades de la tienda. Las consultas y los comprobantes son avisos separados de las ventas confirmadas.</p>

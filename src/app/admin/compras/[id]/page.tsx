@@ -84,7 +84,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
   const media = await listItemMedia(db, p.id);
   const taobaoDefault = draft ? bpsText((await getTaobaoFeeBps(db)).bps) : undefined;
   return (
-    <div className="mx-auto max-w-[1080px] space-y-5 px-4 py-8 sm:px-8">
+    <div className="mx-auto max-w-[1680px] space-y-5 px-4 py-8 sm:px-8">
       <header>
         <Link href="/admin/compras" className="text-sm font-semibold underline">Volver a compras</Link>
         <h1 className="mt-2 break-words text-3xl font-semibold"><span className="tabular-nums text-emerald" data-testid="numero-compra">#{p.number}</span> · {p.purchaseName || p.supplier}</h1>
@@ -166,7 +166,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
               ["Llegó, sin revisar", d.totals.arrivedPending], ["Recibidas buenas", d.totals.good], ["Dañadas", d.totals.damaged], ["Faltantes", d.totals.missing],
             ] as const).map(([label, value]) => <div key={label} className={`rounded-md p-2 ${value ? "bg-white" : "bg-white/50 text-ink/60"}`}><dt className="text-xs">{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}
           </dl>
-          {d.rows.length > 0 && <table className="w-full text-sm">
+          {d.rows.length > 0 && <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-ink/70"><th className="py-1">Despacho</th><th>Estado</th><th className="text-right">Viajan</th><th className="text-right">Buenas</th><th className="text-right">Dañadas</th><th className="text-right">Faltan</th><th className="text-right">Pendientes</th><th className="pl-3">Destino</th></tr></thead>
             <tbody className="divide-y divide-ink/10">{d.rows.map((r) => <tr key={r.parcel.id}>
               <td className="py-1.5"><Link href={`${dispatches}#${r.shipment.id}`} className="font-semibold underline">{r.shipment.label}</Link></td>
@@ -174,7 +174,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
               <td className="text-right tabular-nums">{r.parcel.quantity}</td><td className="text-right tabular-nums">{r.parcel.accepted}</td><td className="text-right tabular-nums">{r.parcel.damaged}</td><td className="text-right tabular-nums">{r.parcel.missing}</td><td className="text-right font-semibold tabular-nums">{r.pending}</td>
               <td className="pl-3 text-xs">{r.destination === "reventa" ? "Stock libre" : r.destination === "personal" ? "Uso personal" : <>Cliente {r.sale && <Link href={`/admin/ventas/${r.sale.saleId}`} className="underline">{r.sale.saleId}{r.sale.contact ? ` · ${r.sale.contact}` : ""}</Link>}{r.order && <Link href={`/admin/pedidos/${r.order.inquiryId}`} className="underline">{r.order.inquiryId}</Link>}</>}</td>
             </tr>)}</tbody>
-          </table>}
+          </table></div>}
         </article>)}
       </section>}
 

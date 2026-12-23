@@ -80,7 +80,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const images = new Map(catalog.products.map((product) => [product.id, parseGallery(galleries.get(product.id))?.[0]?.src ?? product.images[0]?.src]));
   const modes = archived ? await purchaseArchiveModes(db, purchases.map((p) => p.id)) : new Map<string, string>();
   return (
-    <div className="purchase-page mx-auto max-w-[1080px] space-y-6 px-4 py-8 sm:px-8">
+    <div className="purchase-page mx-auto max-w-[1680px] space-y-6 px-4 py-8 sm:px-8">
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
         <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>

@@ -77,6 +77,7 @@ export function OrderTracking({ walletReturn, view, whatsappNumber, linkToken, d
             </ul>
           )}
           {view.action && <p className="mt-3 border-l-4 border-gold bg-gold/15 p-3 text-sm font-semibold" data-testid="accion-pedido">{view.action}</p>}
+          {view.kind === "mayorista" && !view.cancelled && view.stage !== "entregado" && <p className="mt-3 rounded-lg bg-emerald/10 p-3 text-sm" data-testid="demora-pedido">Tu pedido tarda de <b>{mayorista.delay.text}</b> desde {mayorista.delay.from}.</p>}
           {view.kind !== "stock" && <p className="mt-2 text-xs text-ink/75">Condiciones: seña del {view.kind === "mayorista" ? mayorista.senaPercent : encargo.senaPercent}% del importe confirmado; el resto se paga cuando el pedido llega a Argentina, antes del despacho o del retiro. Si el paquete se pierde o un problema impide cumplir el pedido, se reintegra la seña.</p>}
         </div>
   );
