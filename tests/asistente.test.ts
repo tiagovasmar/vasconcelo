@@ -115,6 +115,7 @@ describe("respuestas", () => {
     const k = await storeKnowledge(db);
     expect(k.products.has(p.slug)).toBe(false);
     expect(k.text).toContain("8 a 12 días hábiles");
+    expect(k.text).toContain("todos los productos que vendemos son originales");
     expect(k.text).not.toMatch(/costo unitario|proveedor/i);
     expect(promptFor(k.text).length).toBeLessThan(150_000); // muy por debajo de los 100.000 tokens donde el precio se multiplica
   });

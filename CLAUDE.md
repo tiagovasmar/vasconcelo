@@ -235,4 +235,4 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 
 ## Cambios de alcance del dueño (23/12/2026, asistente automático de la tienda)
 
-- **Reemplaza** «chat interno» fuera de alcance, solo para esto: un asistente con IA (Claude Haiku 5.5) responde en la tienda con datos reales, recomienda productos y pasa a WhatsApp. Arranca **apagado**; lo activa el dueño con un tope mensual en `/admin/marketing/asistente`. No inventa fechas, rarezas ni descuentos, no reserva stock y no muestra pedidos. Migración `0047` sin aplicar en Supabase. Ver `docs/ASISTENTE.md`.
+- **Reemplaza** «chat interno» fuera de alcance, solo para esto: un asistente con IA (Claude Haiku 5.5) responde en la tienda con datos reales, recomienda productos y pasa a WhatsApp. Arranca **apagado**; lo activa el dueño con un tope mensual en `/admin/marketing/asistente`. No inventa fechas, rarezas ni descuentos, no reserva stock y no muestra pedidos. Migración `0047` sin aplicar en Supabase. El dueño confirmó que todos los productos que vende son originales (preguntas frecuentes y chat). Ver `docs/ASISTENTE.md`.
