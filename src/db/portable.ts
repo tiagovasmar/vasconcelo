@@ -109,6 +109,7 @@ export const TABLES: TableSpec[] = [
   { name: "single_units", pk: ["id"], optional: true },
   { name: "single_photos", pk: ["id"], identity: "id", optional: true },
   { name: "marketing_campaigns", pk: ["id"], optional: true },
+  { name: "assistant_questions", pk: ["id"], optional: true },
   { name: "marketing_exports", pk: ["id"], identity: "id", optional: true },
   { name: "import_reservations", pk: ["inquiry_id"], optional: true },
   { name: "inventory_counts", pk: ["id"], optional: true },
