@@ -12,6 +12,7 @@ import { assignPurchaseUnits, orderLinkedCosts, shipmentSplits, summarizeSplit, 
 import { deletePurchase, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { groupShoppingList, shoppingListOrders } from "@/features/importaciones/shopping-list";
 import { updateShipmentCosts, updateShipmentStatus } from "@/features/pedidos/envios";
+import { recordWholesalePartialDelivery, setCustomerDelivery } from "@/features/pedidos/entrega-mayorista";
 import { senaFor } from "@/features/pedidos/etapas";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
 import { confirmPayment } from "@/features/pedidos/pagos";
@@ -191,6 +192,22 @@ describe("Armar lista de compra", () => {
     expect([...(await wholesaleLineOrderStatus(db, [{ id: a.line(CAJA), quantity: 4 }])).values()][0]).toMatchObject({ ordered: false, legacy: false });
     const list = groupShoppingList(await shoppingListOrders(db));
     expect(list.find((x) => x.productId === CAJA)).toMatchObject({ total: 4 });
+  });
+
+  it("no figura un pedido marcado como entregado, y lo entregado en partes no se vuelve a comprar", async () => {
+    const a = await order("Mayorista entregado", [{ productId: CAJA, quantity: 6 }]);
+    const b = await order("Mayorista parcial", [{ productId: CAJA, quantity: 5 }]);
+    const version = async (id: string) => (await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, id)))[0].updatedAt;
+    await setCustomerDelivery(db, a.id, { delivered: true, version: await version(a.id) }, actor);
+    await recordWholesalePartialDelivery(db, b.id, { lines: [{ lineId: b.line(CAJA), quantity: 2 }], deliveredAt: Date.now(), idempotencyKey: "entrega-parcial-lista-01" }, actor);
+    expect((await shoppingListOrders(db)).map((o) => [o.inquiryId, o.missing])).toEqual([[b.id, 3]]);
+    // Asignar esas mismas unidades desde una compra no las descuenta dos veces.
+    const p = await purchase([{ productId: CAJA, quantity: 2 }]);
+    await assign(b.id, b.line(CAJA), p.item(), 2);
+    expect((await shoppingListOrders(db))[0].missing).toBe(3);
+    // Si se desmarca la entrega, vuelve a la lista.
+    await setCustomerDelivery(db, a.id, { delivered: false, version: await version(a.id) }, actor);
+    expect((await shoppingListOrders(db)).some((o) => o.inquiryId === a.id)).toBe(true);
   });
 
   it("agrupa el faltante por producto con desglose por pedido, sin cancelados; crear la compra desde la lista no asigna ni marca nada", async () => {

@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import type { Tx } from "@/db/lock";
-import { adminSettings, costPurchases, importAllocations, importPurchaseSuggestions, inquiries, inquiryLines, inquirySales, orderTracks, saleLines, sales, shipmentItems } from "@/db/schema";
+import { adminSettings, costPurchases, importAllocations, importPurchaseSuggestions, inquiries, inquiryLines, inquirySales, lineDeliveries, orderTracks, saleLines, sales, shipmentItems } from "@/db/schema";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
 import { catalog } from "@/content/catalog";
 
@@ -15,7 +15,8 @@ import { catalog } from "@/content/catalog";
  *  - en compra sin asignar = sugerencias pendientes de compras guardadas desde una lista anterior (ya compradas, falta confirmar la asignación);
  *  - faltante = cantidad − cubierto − en compra sin asignar (nunca negativo);
  *  - las unidades asignadas desde una compra ya están pedidas (cuentan en `covered`); una marca manual anterior «Pedido al proveedor» también se respeta.
- * Se excluyen pedidos cancelados o rechazados, eliminados del panel y solicitudes mayoristas todavía sin aprobar.
+ *  - las unidades ya entregadas al cliente nunca figuran como faltantes.
+ * Se excluyen pedidos entregados, cancelados o rechazados, eliminados del panel y solicitudes mayoristas todavía sin aprobar.
  */
 export type ShoppingLine = {
   lineId: number; inquiryId: string; productId: string; sku: string; title: string;
@@ -34,13 +35,14 @@ export async function shoppingListOrders(db: Db | Tx, onlyIds?: string[]): Promi
       sql`${orderTracks.cancelledAt} is null`, recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`),
       // Una solicitud web sin importe ni avance todavía no es un pedido aprobado.
       sql`not (${inquiries.source} = 'web' and ${orderTracks.stage} = 'solicitud_recibida' and ${orderTracks.agreedMinor} is null)`,
-      sql`${orderTracks.stage} <> 'entregado'`,
+      // Entregado: por la etapa o por la casilla «Pedido entregado al cliente», que es independiente de la etapa.
+      sql`${orderTracks.stage} <> 'entregado'`, sql`${orderTracks.customerDeliveredAt} is null`,
       onlyIds ? inArray(orderTracks.inquiryId, onlyIds.length ? onlyIds : ["-"]) : undefined,
     )).orderBy(orderTracks.createdAt, inquiryLines.id);
   if (!rows.length) return [];
   const lineIds = rows.map((r) => r.line.id);
   const inquiryIds = [...new Set(rows.map((r) => r.line.inquiryId))];
-  const [allocated, legacy, sold, suggested, checks] = await Promise.all([
+  const [allocated, legacy, sold, suggested, checks, delivered] = await Promise.all([
     db.select({ lineId: importAllocations.orderLineId, n: sql<number>`sum(${importAllocations.quantity})::int` }).from(importAllocations)
       .where(inArray(importAllocations.orderLineId, lineIds)).groupBy(importAllocations.orderLineId),
     db.select({ lineId: shipmentItems.lineId, n: sql<number>`sum(${shipmentItems.quantity})::int` }).from(shipmentItems)
@@ -54,6 +56,8 @@ export async function shoppingListOrders(db: Db | Tx, onlyIds?: string[]): Promi
       .where(and(inArray(importPurchaseSuggestions.orderLineId, lineIds), eq(importPurchaseSuggestions.status, "pendiente"), recordArchiveFilter("purchase", sql`${costPurchases.id}`))),
     // Marca manual anterior «Pedido al proveedor» (la casilla ya no existe; la marca nueva sale de las unidades asignadas, que ya cuentan en `covered`).
     db.select({ key: adminSettings.key, value: adminSettings.value }).from(adminSettings).where(inArray(adminSettings.key, lineIds.map((id) => `wholesale_line_check:${id}`))),
+    db.select({ lineId: lineDeliveries.lineId, n: sql<number>`sum(${lineDeliveries.quantity})::int` }).from(lineDeliveries)
+      .where(inArray(lineDeliveries.lineId, lineIds)).groupBy(lineDeliveries.lineId),
   ]);
   const orderedLines = new Set(checks.filter((c) => { try { return (JSON.parse(c.value) as { ordered?: unknown }).ordered === true; } catch { return false; } })
     .map((c) => Number(c.key.slice("wholesale_line_check:".length))));
@@ -67,7 +71,8 @@ export async function shoppingListOrders(db: Db | Tx, onlyIds?: string[]): Promi
       if (take) saleLeft.set(k, (saleLeft.get(k) ?? 0) - take);
       return take;
     })();
-    const covered = Math.min(line.quantity, (allocated.find((a) => a.lineId === line.id)?.n ?? 0) + (legacy.find((a) => a.lineId === line.id)?.n ?? 0) + bySale);
+    // Lo ya entregado no se compra de nuevo, aunque nunca se haya asignado desde una compra (no se suma: suelen ser las mismas unidades).
+    const covered = Math.min(line.quantity, Math.max(delivered.find((d) => d.lineId === line.id)?.n ?? 0, (allocated.find((a) => a.lineId === line.id)?.n ?? 0) + (legacy.find((a) => a.lineId === line.id)?.n ?? 0) + bySale));
     const refs = suggested.filter((x) => x.lineId === line.id).map((x) => ({ purchaseId: x.purchaseId, quantity: x.n }));
     const inPurchase = Math.min(line.quantity - covered, refs.reduce((n, x) => n + x.quantity, 0));
     const ordered = orderedLines.has(line.id);

@@ -53,7 +53,7 @@ export function AdminOrderAssignments({ id, view, progress, conflicts, replaced,
     <section className="mt-6 rounded-xl border border-ink/15 bg-white p-4 sm:p-5" id="compras-asignadas" aria-labelledby="compras-asignadas-titulo" data-testid="compras-asignadas">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="compras-asignadas-titulo" className="text-base font-semibold">Compras asignadas y costo de mercadería</h2>
-        <Link href={`/admin/compras?vista=lista&pedido=${encodeURIComponent(id)}`} className="text-sm font-semibold underline">Armar lista de compra con este pedido</Link>
+        <Link href={`/admin/mayoristas/lista-de-compra?pedido=${encodeURIComponent(id)}`} className="text-sm font-semibold underline">Armar lista de compra con este pedido</Link>
       </div>
       {travel && <p className="mt-2 rounded-lg bg-gold/20 p-2.5 text-sm" data-testid="estado-viaje"><b>{travel.label}</b>
         {travel.traveling > 0 && ` · ${travel.traveling} u. en camino`}{travel.arrived > 0 && ` · ${travel.arrived} u. llegaron`}{travel.notShipped > 0 && ` · quedan ${travel.notShipped} u. sin despachar`}
@@ -109,7 +109,7 @@ export function AdminOrderAssignments({ id, view, progress, conflicts, replaced,
             {room > 0 && (line.candidates.length > 0
               ? <AdminAssignmentPicker endpoint={ep} lineId={line.lineId} lineTitle={line.title} room={room} candidates={line.candidates} recentIds={line.recentIds}
                 olderCount={line.olderCount} fallback={line.fallback} proposal={line.proposal} now={view.now} confirmText={hasManualProduct ? manualConfirm : undefined} />
-              : <p className="mt-2 text-xs text-ink/75">No hay compras con unidades libres de este producto. <Link href={`/admin/compras?vista=lista&pedido=${encodeURIComponent(id)}`} className="underline">Armá la lista de compra</Link>.</p>)}
+              : <p className="mt-2 text-xs text-ink/75">No hay compras con unidades libres de este producto. <Link href={`/admin/mayoristas/lista-de-compra?pedido=${encodeURIComponent(id)}`} className="underline">Armá la lista de compra</Link>.</p>)}
           </article>;
         })}
       </div>

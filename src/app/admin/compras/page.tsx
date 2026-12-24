@@ -20,7 +20,7 @@ import { AdminPurchaseDelete } from "@/components/admin-purchase-delete";
 import { purchaseArchiveModes, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { AdminPurchaseDispatches } from "@/components/admin-purchase-dispatches";
 import { AdminMiamiLegs } from "@/components/admin-miami-legs";
-import { AdminShoppingList } from "@/components/admin-shopping-list";
+import { redirect } from "next/navigation";
 import { bpsText, getTaobaoFeeBps } from "@/features/importaciones/taobao-settings";
 
 const field = "w-full min-w-0 rounded-lg border border-ink/40 bg-white p-2.5";
@@ -40,7 +40,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   if (get("vista") === "lista") {
     const raw = params.pedido;
     const selected = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id));
-    return <AdminShoppingList selected={[...new Set(selected)]} draft={get("borrador") === "1"} />;
+    // Pasó a Mayorista (24/12/2026): los enlaces viejos siguen funcionando.
+    redirect(`/admin/mayoristas/lista-de-compra?${new URLSearchParams([...selected.map((id) => ["pedido", id]), ...(get("borrador") === "1" ? [["borrador", "1"]] : [])])}`);
   }
   if (get("vista") === "miami") return <AdminMiamiLegs selectedPurchase={get("compra")} />;
   if (get("vista") === "despachos") return <AdminPurchaseDispatches selectedPurchase={get("compra")} showCustomerDispatches={get("clientes") === "1"} creating={get("nuevo") === "1"} />;

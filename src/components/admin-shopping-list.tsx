@@ -19,20 +19,19 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
   const chosen = orders.filter((o) => selected.includes(o.inquiryId));
   const products = groupShoppingList(chosen);
   const suppliers = draft && products.length ? await listTaobaoSuppliers(db) : [];
-  const qs = (extra: string) => `/admin/compras?vista=lista&${selected.map((id) => `pedido=${encodeURIComponent(id)}`).join("&")}${extra}`;
+  const qs = (extra: string) => `/admin/mayoristas/lista-de-compra?${selected.map((id) => `pedido=${encodeURIComponent(id)}`).join("&")}${extra}`;
   return (
     <div className="mx-auto max-w-[1680px] space-y-6 px-4 py-8 sm:px-8">
       <header>
         <p className="eyebrow text-emerald">Panel del dueño · privado</p>
-        <h1 className="mt-2 text-3xl font-semibold">Compras e importaciones</h1>
+        <h1 className="mt-2 text-3xl font-semibold">Lista de compra</h1>
         <p className="mt-2 text-sm text-ink/75">Elegí los pedidos y te armamos lo que falta comprar, agrupado por producto. Armar la lista o abrir el borrador no marca nada como comprado.</p>
       </header>
 
       <section className={card} aria-labelledby="lista-pedidos">
-        <h2 id="lista-pedidos" className="text-lg font-semibold">1. Pedidos con mercadería pendiente</h2>
-        <p className="mt-1 text-sm text-ink/75">Pedidos mayoristas aprobados y encargos. No aparecen los cancelados, rechazados, eliminados ni las solicitudes sin aprobar, y las unidades que ya asignaste desde una compra cuentan como pedidas (también se respetan los productos que marcaste a mano antes).</p>
-        {pendingOrders.length === 0 ? <p className="mt-3 text-sm">No hay pedidos con artículos pendientes de compra.</p> : <form method="get" action="/admin/compras" className="mt-3 space-y-3">
-          <input type="hidden" name="vista" value="lista" />
+        <h2 id="lista-pedidos" className="text-lg font-semibold">1. Pedidos que faltan entregar</h2>
+        <p className="mt-1 text-sm text-ink/75">Solo los que tienen algo por comprar. No figuran los entregados, los cancelados ni las solicitudes sin aprobar.</p>
+        {pendingOrders.length === 0 ? <p className="mt-3 text-sm">No hay pedidos con artículos pendientes de compra.</p> : <form method="get" action="/admin/mayoristas/lista-de-compra" className="mt-3 space-y-3">
           <ul className="divide-y divide-ink/10 rounded-lg border border-ink/15">
             {pendingOrders.map((o) => <li key={o.inquiryId} className="p-3">
               <label className="flex min-h-11 cursor-pointer items-start gap-3">
@@ -51,7 +50,7 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
 
       {selected.length > 0 && <section className={card} aria-labelledby="lista-productos" data-testid="lista-compra">
         <h2 id="lista-productos" className="text-lg font-semibold">2. Lo que tenés que comprar</h2>
-        {chosen.length < selected.length && <p className="mt-1 text-sm text-vermilion">Algunos pedidos elegidos ya no tienen mercadería pendiente o fueron cancelados: no se incluyen.</p>}
+        {chosen.length < selected.length && <p className="mt-1 text-sm text-vermilion">Algunos pedidos elegidos ya se entregaron, se cancelaron o no tienen mercadería pendiente: no se incluyen.</p>}
         {products.length === 0 ? <p className="mt-2 text-sm">Los pedidos elegidos no tienen faltantes: lo que piden ya está asignado o comprado.</p> : <>
           <p className="mt-1 text-sm text-ink/75">Solo el faltante: si ya compraste o asignaste parte de una línea, se descuenta.</p>
           <table className="mt-3 w-full text-sm">
