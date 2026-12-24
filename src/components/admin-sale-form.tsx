@@ -14,7 +14,7 @@ import { formatARS } from "@/lib/format";
 import { formatRate, formatUSD, parseRateInput, parseUsdInput, toRate10k, usdToArsExactMinor } from "@/features/fx/convert";
 import type { SalePreview } from "@/features/sales/service";
 
-export type SaleProduct = { id: string; sku: string; title: string; language: string; stock: number | null; priceMinor: number | null; low: boolean; orderOnly: boolean; /** Unidades por pack (accesorios): el stock se cuenta en packs. */ packSize?: number | null };
+export type SaleProduct = { id: string; sku: string; title: string; language: string; stock: number | null; priceMinor: number | null; low: boolean; orderOnly: boolean; /** Unidades por pack (accesorios): el stock se cuenta en packs. */ packSize?: number | null; /** Single publicado que todavía no llegó. */ incoming?: boolean };
 type Line = { productId: string; quantity: string; price: string; /** Descuento TOTAL de la línea en pesos (de la consulta: ya calculado; la venta no vuelve a aplicar promociones). */ discount: string; /** Descuento y cantidad de origen (consulta) para ajustar el descuento en proporción si se cambia la cantidad. */ origin?: { discount: number; quantity: number }; touched?: boolean };
 /** Consulta que se está convirtiendo en venta: la venta, el descuento de stock y el vínculo se guardan juntos. Las líneas vienen precargadas y se pueden editar. */
 export type InquiryPrefill = { id: string; customerId?: string | null; name: string; payment: string; lines: Array<{ productId: string; quantity: number; unitPriceMinor: number; discountMinor?: number }> };
@@ -168,7 +168,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                   <li key={p.id}>
                     <button type="button" onClick={() => add(p)} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gold/30" data-testid={`agregar-venta-${p.id}`}>
                       <span className="min-w-0"><b className="block truncate">{p.title}</b><span className="font-mono text-xs text-ink/60">{p.sku}</span></span>
-                      <span className="shrink-0 text-xs text-ink/70">{p.stock === null ? "stock pendiente" : `${p.packSize ? "packs" : "stock"} ${p.stock}`}{p.low ? " · bajo" : ""}</span>
+                      <span className="shrink-0 text-xs text-ink/70">{p.stock === null ? "stock pendiente" : `${p.packSize ? "packs" : "stock"} ${p.stock}`}{p.low ? " · bajo" : ""}{p.incoming ? " · todavía no llegó" : ""}</span>
                     </button>
                   </li>
                 ))}
@@ -241,6 +241,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                       {!discountOk(pr) && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">El descuento no puede superar el importe de la línea.</p>}
                     </div>}
                     {!finalMode && <p className="mt-1 hidden sm:block text-xs text-ink/65">{p.priceMinor ? `Precio de lista hoy: ${formatARS(p.priceMinor)}. ` : ""}{isUsd ? "Ingresá el precio cobrado en dólares." : "Ingresá el precio en pesos enteros."}{p.packSize ? ` Cada unidad es un pack de ${p.packSize}.` : ""}</p>}
+                    {p.incoming && !scheduled && <p className="mt-1 text-xs text-ink/75">Todavía no llegó. {inquiry ? "Al confirmar deja de ofrecerse en la tienda." : "Si la cobrás al entregarla, marcá «Agendar entrega y reservar stock»."}</p>}
                     {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">Stock insuficiente: hay {p.stock}.</p>}
                   </li>
                 );

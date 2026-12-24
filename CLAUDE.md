@@ -248,3 +248,4 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - La lista de compra está en **Mayorista → Armar lista** y muestra solo pedidos sin entregar.
 - **Stock en camino** cuenta solo compras hechas desde una fecha que el dueño edita en la pantalla (inicial: 12/12/2026, cuando empezó a marcar las compras de stock). Las anteriores se listan aparte, no suman en totales ni KPIs y no se modifican. También puede destildar compras puntuales («Quitar compra») y volver a contarlas.
 - **Singles:** figuran en **Stock en camino** (una fila por carta, con su propio estimado de envío e impuestos) y tienen sección propia en el inicio, que se puede ocultar en `/admin/tienda`.
+- Desde el panel se pueden vender cartas en «Próximamente»: la venta descuenta su única unidad y las saca de la tienda y de Stock en camino. En la tienda siguen sin poder comprarse hasta que llegan.

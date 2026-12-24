@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { AdminSaleForm, type SaleProduct } from "@/components/admin-sale-form";
+import { AdminSaleForm } from "@/components/admin-sale-form";
 import { AdminSalesList } from "@/components/admin-sales-list";
-import { catalog } from "@/content/catalog";
 import { getDb } from "@/db/client";
-import { getLowStock, isLowStock } from "@/features/admin/settings";
-import { adminProducts } from "@/features/catalog/overrides";
+import { saleProducts } from "@/features/sales/products";
 import { currentRate } from "@/features/fx/service";
 import { listSales } from "@/features/sales/service";
 import { currentAccountingMonth, parseAccountingPeriod } from "@/features/contabilidad/period";
@@ -35,10 +33,8 @@ export default async function Ventas({ searchParams }: { searchParams: Promise<{
   });
   if (typeof selectedMonth === "string" && monthEnd && !months.includes(selectedMonth)) months.push(selectedMonth);
   const filtered = Boolean(period.from || period.to);
-  const [fx, low, sales, scheduled] = await Promise.all([currentRate(db), getLowStock(db), listSales(db, 30, period), listSales(db, 500, undefined, true)]);
-  const products: SaleProduct[] = (await adminProducts(db, catalog.products, fx))
-    .filter((a) => !catalog.products.find((x) => x.id === a.product.id)?.retired)
-    .map((a) => ({ id: a.product.id, sku: a.product.sku, title: a.product.title, language: a.product.language, stock: a.product.stockQuantity, priceMinor: a.product.priceMinor, low: isLowStock(a.product.stockQuantity, Boolean(a.product.orderOnly), low.threshold), orderOnly: Boolean(a.product.orderOnly), packSize: a.product.packSize ?? null }));
+  const [fx, sales, scheduled] = await Promise.all([currentRate(db), listSales(db, 30, period), listSales(db, 500, undefined, true)]);
+  const products = await saleProducts(db, fx);
   return <div className="mx-auto max-w-[1680px] px-4 py-3 sm:px-8 sm:py-8">
     <p className="hidden sm:block eyebrow text-emerald">Ventas</p><h1 className="hidden sm:block mt-2 text-2xl font-semibold sm:text-3xl">Registrar y gestionar ventas</h1>
     <p className="mt-2 hidden sm:block text-sm text-ink/75">Registrá ventas en pesos o USD, seleccioná el cliente o agendá una entrega. Los importes se reflejan en Facturación cuando corresponde.</p>

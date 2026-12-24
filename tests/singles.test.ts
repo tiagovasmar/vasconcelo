@@ -25,7 +25,8 @@ import { createPurchase, confirmPurchase } from "@/features/costos/service";
 import { createInternalArticle } from "@/features/importaciones/internal-articles";
 import { incomingProducts } from "@/features/importaciones/service";
 import { listAllProducts, listProducts } from "@/features/catalog/data";
-import { registerSale, voidSale } from "@/features/sales/service";
+import { completeScheduledSale, previewSale, registerSale, voidSale } from "@/features/sales/service";
+import { saleProducts } from "@/features/sales/products";
 import { evaluateCart } from "@/features/inquiries/pricing";
 import { priceCampaigns } from "@/features/promos/campaign-pricing";
 import { CampaignConfig } from "@/features/promos/campaign-model";
@@ -231,6 +232,37 @@ describe("singles: estados, stock 1 y ventas", () => {
     await expect(registerSale(db, { items: [{ productId: `single-${b}`, quantity: 1, unitPriceMinor: 5000 }], paymentMethod: "efectivo", usdRate10k: 14_000_000, idempotencyKey: key() }, actor)).rejects.toMatchObject({ code: "not_found" });
     expect((await applyAction(db, { ids: [b], action: "excluir" }, actor)).done).toEqual([b]);
     expect((await listAllProducts(undefined, db)).some((x) => x.id === `single-${b}`)).toBe(false);
+  });
+
+  it("próximamente: se ofrece en Registrar venta, se vende una sola vez, se puede agendar y anular la devuelve", async () => {
+    const p = await cardPurchase({ managed: true, quantity: 2 });
+    await attach(p.purchaseId, "uno");
+    await attach(p.purchaseId, "dos");
+    const { created: [a, b] } = await createFromPurchase(db, { purchaseId: p.purchaseId }, actor, T);
+    await ready(a, 5000, "1111");
+    await applyAction(db, { ids: [a], action: "publicar" }, actor);
+    const state = async () => (await loadSingleStates(db, { ids: [a] }))[0].display;
+    const option = async (id = a) => (await saleProducts(db, await currentRate(db))).find((x) => x.id === `single-${id}`);
+    expect(await state()).toBe("proximamente");
+    expect(await option()).toMatchObject({ stock: 1, incoming: true, low: false });
+    expect(await option(b)).toBeUndefined(); // borrador: todavía no es un producto
+
+    const items = [{ productId: `single-${a}`, quantity: 1, unitPriceMinor: 5000 }];
+    const cash = () => ({ items, paymentMethod: "efectivo", usdRate10k: 14_000_000, idempotencyKey: key() });
+    expect(await previewSale(db, cash())).toMatchObject({ ok: true, lines: [{ stockNow: 1, stockAfter: 0 }] });
+    const { sale } = await registerSale(db, cash(), actor);
+    expect(await state()).toBe("vendido");
+    expect(await option()).toBeUndefined();
+    await expect(registerSale(db, cash(), actor)).rejects.toMatchObject({ code: "insufficient_stock" });
+    await voidSale(db, sale.id, "Prueba de anulación", actor);
+    expect(await state()).toBe("proximamente");
+    expect(await option()).toMatchObject({ stock: 1 });
+
+    const later = await registerSale(db, { ...cash(), paymentMethod: "pendiente", scheduledFor: "2030-01-10", customerContact: "Cliente de prueba" }, actor);
+    expect(later.sale.status).toBe("agendada");
+    expect(await option()).toBeUndefined();
+    await completeScheduledSale(db, later.sale.id, { paymentMethod: "efectivo", soldAt: Date.now() });
+    expect(await state()).toBe("vendido");
   });
 
   it("importación abierta: al publicar queda como stock propio privado, se ve «Próximamente» y no se ofrece si está asignada a un pedido", async () => {

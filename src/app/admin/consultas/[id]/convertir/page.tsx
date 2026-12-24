@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AdminSaleForm, type SaleProduct } from "@/components/admin-sale-form";
-import { catalog } from "@/content/catalog";
+import { AdminSaleForm } from "@/components/admin-sale-form";
 import { getDb } from "@/db/client";
-import { getLowStock, isLowStock } from "@/features/admin/settings";
-import { adminProducts } from "@/features/catalog/overrides";
+import { saleProducts } from "@/features/sales/products";
 import { getInquiryDetail } from "@/features/consultas/service";
 import { prefillSaleLines } from "@/features/consultas/sale-prefill";
 import { salePaymentOf } from "@/features/consultas/ui";
@@ -26,10 +24,8 @@ export default async function ConvertirConsulta({ params }: { params: Promise<{ 
   if (!d) notFound();
   if (d.activeSale) redirect(`/admin/consultas/${id}`);
   const { inquiry: i, lines } = d;
-  const [fx, low] = await Promise.all([currentRate(db), getLowStock(db)]);
-  const products: SaleProduct[] = (await adminProducts(db, catalog.products, fx))
-    .filter((a) => !catalog.products.find((x) => x.id === a.product.id)?.retired)
-    .map((a) => ({ id: a.product.id, sku: a.product.sku, title: a.product.title, language: a.product.language, stock: a.product.stockQuantity, priceMinor: a.product.priceMinor, low: isLowStock(a.product.stockQuantity, Boolean(a.product.orderOnly), low.threshold), orderOnly: Boolean(a.product.orderOnly), packSize: a.product.packSize ?? null }));
+  const fx = await currentRate(db);
+  const products = await saleProducts(db, fx);
   const known = new Set(products.map((p) => p.id));
   const stockLines = lines.filter((l) => l.fulfillment !== "encargo" && known.has(l.productId));
   const encargos = lines.filter((l) => l.fulfillment === "encargo");
