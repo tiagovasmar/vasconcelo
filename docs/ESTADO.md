@@ -4,7 +4,7 @@
 
 - Cuenta compras desde una fecha editable (inicial 12/12/2026) y permite quitar compras puntuales. Ver `docs/COMPRAS-IMPORTACIONES.md`.
 - Comprobado: 1066 pruebas en verde (1 omitida), tipos, estilo, catálogo y compilación; web publicada responde y el panel pide ingresar. Sin comprobar: el panel real con la sesión del dueño.
-- Pendiente del dueño: confirmar si la compra #14 está repetida con la #17 (afecta el reparto del envío del despacho del 21/12). No se tocó.
+- El dueño confirmó (24/12) que las compras #14 y #17 son distintas: no hay duplicado y el reparto del envío del despacho del 21/12 queda como está. Falta saber si la #14 (21 u., 10/12) es stock propio y debe contarse.
 
 ## 24/12/2026 · PUBLICADO en https://vasconcelo.shop (commit `fb3d0c3`, pedido del dueño «subí todos los cambios que hicimos»)
 
