@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./admin-sheet.css";
 import { COST_PARTS, PART_LABEL, type CostLine, type CostLines, type CostPart } from "@/features/costos/cost-lines";
-import { timesPair, type Pair } from "@/features/costos/unit-costs";
+import { timesPair, type Pair } from "@/features/costos/pairs";
 import { formatUSD } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 

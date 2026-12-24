@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { AdminSheetRow } from "@/components/admin-sheet-row";
 import { SheetBreakdown, SheetCell, SheetCostCells, SheetMoney, usedParts } from "@/components/admin-sheet";
 import { PART_LABEL, type CostPart } from "@/features/costos/cost-lines";
-import { addPairs, timesPair, type Pair } from "@/features/costos/unit-costs";
+import { addPairs, timesPair, type Pair } from "@/features/costos/pairs";
 import { formatRate, formatUSD } from "@/features/fx/convert";
 import { incomingProfit, type IncomingProfit, type IncomingTrip } from "@/features/importaciones/incoming-profit";
 import { requireAdmin } from "@/server/admin";

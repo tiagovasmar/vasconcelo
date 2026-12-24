@@ -1,5 +1,10 @@
 # Estado del proyecto
 
+## 24/12/2026 (4) · Precios y rentabilidad con el costo de «Costos» (local, SIN publicar, sin migración)
+
+- Costo: promedio completo de compras; si no, el cargado a mano; si no, pendiente. Pantalla en formato planilla. Ver `docs/PANEL-METRICAS-Y-OPERACIONES.md`, sección 4.
+- Batería completa: 1076 aprobadas, 1 omitida; `tsc` y `eslint` sin errores. Revisado en computadora y celular con datos ficticios. **Sin comprobar:** la compilación de producción y los datos reales con la sesión del dueño.
+
 ## 24/12/2026 (3) · Singles, planilla de Stock en camino y Costos (PUBLICADO, commit `eb1d7f5`, sin migración)
 
 - **Stock en camino:** sección «Singles», una fila por carta. Ver `docs/COMPRAS-IMPORTACIONES.md`. En producción deben aparecer 37 (compras #21 y #24).

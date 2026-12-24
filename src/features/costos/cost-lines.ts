@@ -1,4 +1,5 @@
-import { addPairs, timesPair, type Pair, type UnitBreakdown } from "./unit-costs";
+import { addPairs, timesPair, type Pair } from "./pairs";
+import type { UnitBreakdown } from "./unit-costs";
 
 export const COST_PARTS = ["goods", "commission", "other", "freight", "customs"] as const;
 export type CostPart = (typeof COST_PARTS)[number];

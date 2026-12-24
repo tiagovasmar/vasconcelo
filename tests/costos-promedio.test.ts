@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalog } from "@/content/catalog";
-import { adminRecordArchives, costExpenses, costPurchaseItems, costPurchases, shipments } from "@/db/schema";
+import { adminRecordArchives, costExpenses, costPurchaseItems, costPurchases, productOverrides, shipments, singleUnits } from "@/db/schema";
 import { saveProductChange } from "@/features/catalog/overrides";
 import { averageCostSheet } from "@/features/costos/average-sheet";
 import { saveProductCost } from "@/features/costos/product-costs";
+import { profitProducts } from "@/features/costos/profit";
 import { confirmPurchase, createPurchase } from "@/features/costos/service";
 import { setManualRate } from "@/features/fx/service";
+import { createInternalArticle } from "@/features/importaciones/internal-articles";
 import { createDispatchFromLines } from "@/features/importaciones/dispatch-lines";
 import { assignStockSource } from "@/features/importaciones/stock-sources";
 import { incomingProfit } from "@/features/importaciones/incoming-profit";
@@ -97,5 +99,33 @@ describe("Costos: promedio por producto", () => {
     await db.insert(adminRecordArchives).values({ kind: "purchase", recordId: p.id, archivedAt: T, updatedAt: T, updatedByEmail: actor.email });
     expect(await row()).toMatchObject({ units: 0, complete: false, profit: null, purchases: [], manual: { usd: 7_000 } });
     expect(await db.select().from(costPurchases)).toHaveLength(1);
+  });
+
+  it("Precios y rentabilidad usa el mismo promedio si está completo y, si no, el costo a mano", async () => {
+    const profit = async (id = CAJA) => (await profitProducts(db)).rows.find((r) => r.id === id)!;
+    expect(await profit()).toMatchObject({ cost: null, basis: null, missing: [], price: { usd: 20_000, ars: 30_000_000 } });
+    await purchase(2, 5_000);
+    expect(await profit()).toMatchObject({ cost: null, basis: null, missing: ["envío", "impuestos"] }); // incompleto: no inventa margen
+    await saveProductCost(db, { productId: CAJA, currency: "USD", amountMinor: 7_000, expectedVersion: 0 }, actor.email);
+    expect(await profit()).toMatchObject({ cost: { usd: 7_000, ars: 10_500_000 }, basis: "manual" });
+    await purchase(1, 10_000, [cost("envio", 1_000_000), cost("impuestos", 500_000)]);
+    const done = await profit();
+    expect(done.basis).toBe("promedio");
+    expect(round(done.cost)).toEqual(round((await row()).total));
+    expect(round(done.cost)?.usd).toBe(11_500);
+  });
+
+  it("cada carta usa el costo de su renglón, rotulado parcial mientras falte un importe", async () => {
+    const { article } = await createInternalArticle(db, { title: "Gengar de prueba", category: "carta" }, actor, T);
+    for (const [i, usd] of [3_000, 5_000].entries()) {
+      const { id } = await createPurchase(db, { supplier: "Agente (prueba)", purchasedAt: T, currency: "USD", rateToArs10k: 10_000_000, usdToArs10k: 10_000_000,
+        items: [{ productId: article.id, quantity: 1, unitPriceOriginalMinor: usd }], expenses: i ? [cost("envio", 100_000), cost("impuestos", 100_000)] as never : [], idempotencyKey: key() }, actor, T, { managedImport: true });
+      const [item] = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id));
+      await db.insert(singleUnits).values({ id: `r${i}`, productId: `single-r${i}`, source: "compra", purchaseId: id, itemId: item.id, unitIndex: 1, slug: `r${i}`, sku: `R${i}`, cardName: "Gengar", priceUsdMinor: 8_000, status: "publicado", createdAt: T, createdByEmail: actor.email, updatedAt: T });
+      await db.insert(productOverrides).values({ productId: `single-r${i}`, priceUsdMinor: 8_000, stockQuantity: 1, maxPerOrder: 1, visible: true, updatedAt: T, updatedByEmail: actor.email });
+    }
+    const rows = new Map((await profitProducts(db)).rows.map((r) => [r.id, r]));
+    expect(rows.get("single-r0")).toMatchObject({ basis: "parcial", missing: ["envío", "impuestos"], incoming: true, cost: { usd: 3_000 } });
+    expect(rows.get("single-r1")).toMatchObject({ basis: "promedio", missing: [], cost: { usd: 5_200 } });
   });
 });

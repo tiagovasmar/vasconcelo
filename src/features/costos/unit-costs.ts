@@ -4,13 +4,8 @@ import { costExpenses, costExpenseShares, costPurchaseItems, costPurchases, impo
 import { loadSizes } from "@/features/costos/product-size";
 import { expenseShares, itemBaseCostMinor } from "@/features/costos/service";
 import { RATE_SCALE } from "@/features/fx/convert";
+import { addPairs, pair, type Pair } from "@/features/costos/pairs";
 import { shipmentSplits } from "@/features/importaciones/order-assignments";
-
-/** Un importe por unidad en centavos (con decimales; se redondea al mostrar). El dólar sale de la cotización con la que se pagó, no de la de hoy. */
-export type Pair = { ars: number; usd: number | null };
-export const pair = (ars: number, rate10k: number | null | undefined): Pair => ({ ars, usd: rate10k ? ars * RATE_SCALE / rate10k : null });
-export const addPairs = (...list: Pair[]): Pair => list.reduce((a, b) => ({ ars: a.ars + b.ars, usd: a.usd === null || b.usd === null ? null : a.usd + b.usd }), { ars: 0, usd: 0 });
-export const timesPair = (p: Pair, n: number): Pair => ({ ars: p.ars * n, usd: p.usd === null ? null : p.usd * n });
 
 /** Costo por unidad desglosado. null = falta cargar el importe. */
 export type UnitBreakdown = {

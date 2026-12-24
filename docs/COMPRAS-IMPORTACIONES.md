@@ -253,4 +253,4 @@ Las vistas a Miami y a Argentina muestran cada despacho con su estado, su recorr
 - **Dólares:** cada importe se pasa a USD con la cotización con la que se pagó (la de la compra; en el despacho, la del envío o la de los impuestos). El precio de venta usa la de hoy. Por eso la ganancia en pesos no es siempre la de dólares por la cotización actual. El margen se calcula en dólares.
 - **Comisión de compra:** la de Taobao o la diferencia con lo pagado. Las comisiones de venta (medios de pago) no se restan.
 - **Costo promedio** (`average-sheet.ts`): todas las compras no archivadas, ponderado por unidades. Si hay unidades con todos los importes, usa solo esas; si no hay ninguna, muestra lo cargado como «hasta ahora» y no calcula ganancia. El costo cargado a mano se ve aparte y no entra. En una compra cerrada, el desglose siempre suma el total congelado.
-- «En qué invertir» y «Precios y rentabilidad» conservan sus propias reglas de costo.
+- «Precios y rentabilidad» usa este mismo promedio cuando está completo y, si no, el costo a mano. «En qué invertir» conserva su propia regla.

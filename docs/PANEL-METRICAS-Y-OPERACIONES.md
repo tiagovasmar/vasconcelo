@@ -28,7 +28,8 @@ Rama `feature/compras-ia-singles`, **solo local**. Migraciones `0043_metricas_ti
 
 ## 4. Precios y rentabilidad (`/admin/productos/rentabilidad`)
 
-- Costo unitario (promedio de compras, provisional o de referencia, rotulado), venta simulada con descuento, ganancia unitaria, margen sobre la venta y sugerido en USD (costo ÷ (1 − margen objetivo), redondeado hacia arriba al dólar).
+- **Costo (24/12/2026):** el mismo promedio de «Costos» cuando tiene todos los importes; si no, el cargado a mano; si no hay ninguno, queda pendiente y dice qué falta. Cada carta usa el costo de su renglón de compra, rotulado «hasta ahora» mientras falte un importe (`src/features/costos/profit.ts`).
+- Formato de planilla, USD arriba y pesos abajo. Muestra venta simulada con descuento, ganancia unitaria, margen sobre la venta y sugerido en USD (costo ÷ (1 − margen objetivo), redondeado hacia arriba al dólar).
 - Los productos sin costo muestran «Pendiente» y no suman ganancia ficticia. **Simular no cambia precios publicados**; se editan desde «Editar».
 
 ## 5. Inicio del panel

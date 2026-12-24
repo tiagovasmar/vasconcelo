@@ -9,9 +9,10 @@ import { loadSingleStates } from "@/features/singles/estado";
 import { titleOf } from "@/features/singles/productos";
 import { averageLines, isComplete, type CostLines, type CostPiece } from "./cost-lines";
 import { listProductCosts } from "./product-costs";
-import { pair, sourceKey, unitCosts, type Pair } from "./unit-costs";
+import { pair, type Pair } from "./pairs";
+import { sourceKey, unitCosts } from "./unit-costs";
 
-export type AveragePurchase = { id: string; title: string; at: number; units: number; lines: CostLines; total: Pair; complete: boolean };
+export type AveragePurchase = { id: string; itemId: number; title: string; at: number; units: number; lines: CostLines; total: Pair; complete: boolean };
 export type AverageRow = {
   productId: string; title: string; sku: string; image: string | null; href: string; group: "sellados" | "singles" | "internos";
   units: number;
@@ -72,7 +73,7 @@ export async function averageCostSheet(db: Db): Promise<{ rows: AverageRow[]; ra
       missing: own.length ? [lines.goods.missing && "cotización", lines.freight.missing && "envío", lines.customs.missing && "impuestos"].filter((v) => v !== false) : [],
       manual: !cost ? null : cost.currency === "ARS" ? pair(cost.amountMinor, rate10k) : { usd: cost.amountMinor, ars: rate10k ? cost.amountMinor * rate10k / 10_000 : 0 },
       price, profit, margin: profit?.usd != null && price?.usd ? profit.usd / price.usd * 100 : null,
-      purchases: own.map(({ item, purchase }) => ({ id: purchase.id, title: purchaseTitle(purchase), at: purchase.purchasedAt, units: item.quantity, ...averageLines(piecesOf((r) => r.itemId === item.id)) }))
+      purchases: own.map(({ item, purchase }) => ({ id: purchase.id, itemId: item.id, title: purchaseTitle(purchase), at: purchase.purchasedAt, units: item.quantity, ...averageLines(piecesOf((r) => r.itemId === item.id)) }))
         .sort((a, b) => b.at - a.at),
     };
   }).sort((a, b) => a.title.localeCompare(b.title, "es"));
