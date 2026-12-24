@@ -35,6 +35,7 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [copied, setCopied] = useState(false);
+  const [over, setOver] = useState(false);
 
   async function check(f: File) {
     setFile(f); setReview(null); setDone(null); setMsg(null); setBusy(true);
@@ -63,30 +64,49 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
   const counts = review ? { verde: review.rows.filter((r) => r.state === "verde").length, amarillo: review.rows.filter((r) => r.state === "amarillo").length, rojo: review.rows.filter((r) => r.state === "rojo").length } : null;
 
   return (
-    <div className="grid gap-4" data-testid="singles-excel">
-      <section className="rounded-xl border border-ink/15 bg-white p-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2" data-testid="singles-excel">
+      <p className="text-sm lg:col-span-2">Subís una planilla con las cartas que compraste y se cargan todas juntas, con su costo. Después les ponés precio y las publicás.</p>
+      <section className="min-w-0 rounded-xl border border-ink/15 bg-white p-4">
         <h2 className="text-lg font-semibold">1 · Armá la planilla</h2>
-        <p className="mt-1 text-sm text-ink/70">Una fila por carta comprada: nombre, gradeadora, nota, certificación, y lo que pagaste (el precio sugerido lo calcula el panel con un 57 % de margen sobre el precio de venta). Podés pedírsela a ChatGPT con el texto de abajo o completar la plantilla a mano.</p>
+        <p className="mt-1 text-sm text-ink/70">Una fila por carta. Solo son obligatorios el nombre y lo que pagaste; lo demás suma si lo tenés.</p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[24rem] border-collapse text-left text-xs">
+            <caption className="sr-only">Ejemplo de planilla</caption>
+            <thead><tr>{["carta *", "gradeadora", "nota", "precio_pagado *", "moneda"].map((h) => <th key={h} scope="col" className="border border-ink/15 bg-emerald/10 px-2 py-1 font-semibold">{h}</th>)}</tr></thead>
+            <tbody><tr>{["Jirachi ex", "PSA", "10", "350", "RMB"].map((v) => <td key={v} className="border border-ink/15 px-2 py-1">{v}</td>)}</tr></tbody>
+          </table>
+        </div>
+        <p className="mt-1 text-xs text-ink/60">Ejemplo. * Obligatorio. Si no ponés moneda, se toma RMB.</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <a href="/api/admin/singles/excel" download className={`${btn} inline-flex items-center border border-ink/30 bg-white hover:border-emerald`}>Descargar plantilla (.xlsx)</a>
-          <button type="button" onClick={copy} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>{copied ? "¡Copiado!" : "Copiar texto para ChatGPT"}</button>
+          <a href="/api/admin/singles/excel" download className={`${btn} inline-flex items-center border border-ink/30 bg-white hover:border-emerald`}>Descargar plantilla vacía</a>
+          <button type="button" onClick={copy} className={`${btn} border border-ink/30 bg-white hover:border-emerald`}>{copied ? "¡Copiado!" : "Copiar pedido para ChatGPT"}</button>
         </div>
         <details className="mt-3">
-          <summary className="min-h-11 cursor-pointer text-sm font-semibold underline underline-offset-4">Ver el texto para ChatGPT</summary>
+          <summary className="min-h-11 cursor-pointer text-sm font-semibold underline underline-offset-4">Cómo hacerla con ChatGPT</summary>
+          <p className="text-sm text-ink/70">Pegale este texto junto con las capturas de tus compras y te devuelve la planilla armada.</p>
           <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-ink/5 p-3 text-xs" data-testid="singles-excel-prompt">{prompt}</pre>
         </details>
       </section>
 
-      <section className="rounded-xl border border-ink/15 bg-white p-4">
-        <h2 className="text-lg font-semibold">2 · Subila y revisala</h2>
-        <label className="mt-2 block text-sm font-semibold" htmlFor="singles-excel-archivo">Planilla (.xlsx o .csv, hasta 4 MB)</label>
-        <input id="singles-excel-archivo" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled={busy}
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) void check(f); }} className="mt-2 block min-h-11 w-full text-sm" />
+      <section className="min-w-0 rounded-xl border border-ink/15 bg-white p-4">
+        <h2 className="text-lg font-semibold">2 · Subila acá</h2>
+        <label htmlFor="singles-excel-archivo" onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f && !busy) void check(f); }}
+          className={`mt-3 grid min-h-32 cursor-pointer place-content-center gap-1 rounded-xl border-2 border-dashed p-4 text-center focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-emerald ${over ? "border-emerald bg-emerald/10" : "border-emerald/50 bg-emerald/5 hover:border-emerald"}`}>
+          <input id="singles-excel-archivo" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled={busy}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void check(f); }} className="sr-only" />
+          <b className="break-all">{file ? file.name : "Elegir la planilla"}</b>
+          <span className="text-xs text-ink/70">{file ? "Tocá para cambiarla" : "o arrastrala hasta acá · Excel o CSV, hasta 4 MB"}</span>
+        </label>
+        <p className="mt-2 text-xs text-ink/70">Primero te mostramos qué se va a cargar. No se guarda nada hasta que toques «Importar».</p>
         {busy && <p role="status" className="mt-2 text-sm font-semibold">{review ? "Importando…" : "Leyendo la planilla…"}</p>}
         {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-emerald/10" : "bg-red-50 text-red-800"}`}>{msg.text}</p>}
+      </section>
+
         {review && counts && (
-          <>
-            <p className="mt-3 text-sm" data-testid="singles-excel-resumen">
+          <section className="min-w-0 rounded-xl border border-ink/15 bg-white p-4 lg:col-span-2">
+            <h2 className="text-lg font-semibold">3 · Revisá e importá</h2>
+            <p className="mt-1 text-sm" data-testid="singles-excel-resumen">
               <b>{review.rows.length}</b> fila(s): <span className="font-semibold text-emerald">{counts.verde} listas</span> · <span className="font-semibold text-amber-700">{counts.amarillo} con avisos</span> · <span className="font-semibold text-red-700">{counts.rojo} no se importan</span>
               {review.unknownColumns.length > 0 && <span className="block text-xs text-ink/60">Columnas que no se usan: {review.unknownColumns.join(", ")}.</span>}
             </p>
@@ -113,13 +133,12 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
                 <span className="text-xs text-ink/60">Se crea la compra con estos costos{review.byCurrency.RMB ? " (más la comisión de Taobao)" : ""} y las cartas quedan «Por publicar», sin precio de venta. Las filas en rojo no se importan.</span>
               </div>
             )}
-          </>
+          </section>
         )}
-      </section>
 
       {done && (
-        <section className="rounded-xl border border-emerald/40 bg-emerald/5 p-4" data-testid="singles-excel-listo">
-          <h2 className="text-lg font-semibold">3 · Poné los precios</h2>
+        <section className="rounded-xl border border-emerald/40 bg-emerald/5 p-4 lg:col-span-2" data-testid="singles-excel-listo">
+          <h2 className="text-lg font-semibold">4 · Poné los precios</h2>
           <p className="mt-1 text-sm">En la planilla, cada carta muestra el precio sugerido con un botón «Usar». El sugerido sale del costo de cada carta con un 57 % de margen. Las fotos del anuncio quedan listas para usar.</p>
           {done.warnings.map((w) => <p key={w} className="mt-1 rounded-md bg-amber-100 px-3 py-2 text-sm">{w}</p>)}
           <div className="mt-2 flex flex-wrap gap-3">

@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 const VIEWS = Object.keys(VIEW_LABEL) as SinglesView[];
 type Tab = SinglesView | "crear-compras" | "crear-fotos" | "crear-excel";
 const CREATE_TABS = ["crear-compras", "crear-fotos", "crear-excel"] as const;
+const CREATE_OPTIONS: Array<[(typeof CREATE_TABS)[number], string]> = [["crear-excel", "Subir un Excel"], ["crear-compras", "Desde una compra"], ["crear-fotos", "Desde fotos"]];
 const isCreate = (t: string): t is (typeof CREATE_TABS)[number] => (CREATE_TABS as readonly string[]).includes(t);
 
 export default async function SinglesAdmin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -27,7 +28,6 @@ export default async function SinglesAdmin({ searchParams }: { searchParams: Pro
   const href = (v: Tab) => `/admin/singles?${new URLSearchParams({ ...(v !== "todos" ? { vista: v } : {}), ...(compra && v !== "crear-fotos" && v !== "crear-excel" ? { compra } : {}) }).toString()}`;
   const tabs: Array<[Tab, string, number | null]> = [
     ...VIEWS.filter((v) => v !== "excluidos" || sheet.counts.excluidos > 0).map((v): [Tab, string, number] => [v, VIEW_LABEL[v], sheet.counts[v]]),
-    ["crear-compras", "Crear desde compras", null], ["crear-fotos", "Crear desde fotografías", null], ["crear-excel", "Cargar desde Excel", null],
   ];
   const fromPurchase = tab === "crear-compras" && compra ? await purchaseItemsForSingles(db, compra) : null;
   const purchases = tab === "crear-compras" && !compra ? await purchasesForSingles(db) : [];
@@ -43,6 +43,16 @@ export default async function SinglesAdmin({ searchParams }: { searchParams: Pro
         </div>
       </div>
       <p className="mt-1 max-w-3xl text-sm text-ink/70">Cada carta es un ejemplar único con su foto, certificación, costo, precio y estado. Comprar una carta no la pone a la venta: se publica desde acá. Costos y márgenes solo se ven en el panel.</p>
+      <nav aria-label="Cargar cartas" className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-emerald/30 bg-emerald/5 p-3" data-testid="singles-cargar">
+        <b className="mr-1 w-full text-sm sm:w-auto">Cargar cartas</b>
+        {CREATE_OPTIONS.map(([v, label]) => (
+          <Link key={v} href={href(v)} aria-current={v === tab ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 text-sm font-semibold ${v === tab ? "border-ink bg-ink text-paper" : v === "crear-excel" ? "border-emerald bg-emerald text-paper hover:bg-ink" : "border-ink/30 bg-white hover:border-emerald"}`}>
+            {v === "crear-excel" && <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="1.5" /><path d="M2 6h12M2 10h12M6.5 2v12" /></svg>}
+            {label}
+          </Link>
+        ))}
+        <span className="text-xs text-ink/70">Con Excel subís todas las cartas de una compra juntas.</span>
+      </nav>
       <nav aria-label="Vistas de singles" className="mt-4 flex gap-2 overflow-x-auto pb-1">
         {tabs.map(([v, label, n]) => (
           <Link key={v} href={href(v)} aria-current={v === tab ? "page" : undefined} className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${v === tab ? "border-emerald bg-emerald text-paper" : "border-ink/30 bg-white hover:border-emerald"}`}>
