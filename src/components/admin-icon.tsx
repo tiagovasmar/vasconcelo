@@ -1,4 +1,4 @@
-export type AdminIconName = "home" | "products" | "operations" | "accounting" | "settings" | "receipt" | "delivery" | "truck" | "bell" | "wholesale" | "customers" | "promotions" | "sales";
+export type AdminIconName = "home" | "products" | "operations" | "accounting" | "settings" | "receipt" | "delivery" | "truck" | "bell" | "wholesale" | "customers" | "promotions" | "sales" | "marketing";
 
 export function AdminIcon({ name }: { name: AdminIconName }) {
   const shapes = {
@@ -14,6 +14,7 @@ export function AdminIcon({ name }: { name: AdminIconName }) {
     wholesale: <><circle cx="9" cy="7" r="3" /><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 4v2" /></>,
     customers: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2M8 21h8" /></>,
     sales: <><path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2" /></>,
+    marketing: <><path d="M4 10v4a1 1 0 0 0 1 1h3l9 5V4L8 9H5a1 1 0 0 0-1 1zM8 15v5h3v-3.3M20.5 9.5a4 4 0 0 1 0 5" /></>,
     promotions: <><path d="M3 3h8l10 10-8 8L3 11z" /><circle cx="7.5" cy="7.5" r="1.5" /><path d="m10 15 5-5" /></>,
   };
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">{shapes[name]}</svg>;

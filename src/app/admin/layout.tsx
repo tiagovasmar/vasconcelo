@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Panel del dueño", robots: { index: 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="admin-shell min-h-dvh bg-paper" data-testid="admin-centro-operaciones">
-      <div className="mx-auto max-w-[1920px]">
+      <div>
         <header className="panel-header flex min-h-16 flex-wrap items-center justify-between gap-2 bg-emerald px-4 py-3 text-paper sm:px-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link href="/admin" className="display text-xl italic tracking-tight" aria-label={`${store.name}, inicio del administrador`}>{store.name}</Link>
@@ -29,7 +29,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link href="/" className="hidden lg:inline-flex min-h-10 items-center text-sm underline-offset-4 hover:underline">Ver la tienda ↗</Link>
           </div>
         </header>
-        <div className="grid min-h-[calc(100dvh-4rem)] min-w-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+        <div className="grid min-h-[calc(100dvh-4rem)] min-w-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)]">
           <Suspense fallback={<div className="min-w-0 lg:col-span-2">{children}</div>}>
             <AdminNavigation>{children}</AdminNavigation>
           </Suspense>

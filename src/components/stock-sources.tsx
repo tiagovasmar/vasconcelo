@@ -29,7 +29,7 @@ export function StockSources({ rows, tracking, rate }: { rows: Row[]; tracking: 
     const text = normalize(group.map(r => [r.title, r.sku, r.purchase, r.purchaseId, r.label].join(" ")).join(" "));
     return normalize(search).trim().split(/\s+/).every(word => text.includes(word));
   }).sort((a,b) => Number(!!sum(b,"free")) - Number(!!sum(a,"free")) || a[0].title.localeCompare(b[0].title,"es"));
-  return <div className="own-stock mx-auto max-w-[1080px] space-y-5 px-4 py-7 sm:px-8">
+  return <div className="own-stock mx-auto max-w-[1680px] space-y-5 px-4 py-7 sm:px-8">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="eyebrow text-emerald">Compras e importaciones</p>
         <h1 className="mt-2 text-3xl font-semibold">Stock propio</h1></div>
