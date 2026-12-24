@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## 24/12/2026 (5) · Historial de costo y descarga en Excel (local, SIN publicar, sin migración)
+
+- El dueño eligió estas dos ideas entre cinco; no eligió «Costos por completar», «Cambiar precios desde la planilla» ni «Ganancia por venta».
+- Historial por producto en Costos, aviso «Precio para revisar» y botón «Descargar Excel» en las tres planillas. Ver `docs/COMPRAS-IMPORTACIONES.md`.
+- Revisado en computadora y celular con datos ficticios; las tres descargas se abrieron y traen las filas de la pantalla. **Sin comprobar:** la compilación de producción y los datos reales con la sesión del dueño.
+
 ## 24/12/2026 (4) · Precios y rentabilidad con el costo de «Costos» (local, SIN publicar, sin migración)
 
 - Costo: promedio completo de compras; si no, el cargado a mano; si no, pendiente. Pantalla en formato planilla. Ver `docs/PANEL-METRICAS-Y-OPERACIONES.md`, sección 4.

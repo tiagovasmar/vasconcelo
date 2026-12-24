@@ -2,36 +2,23 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
-import { SheetCell, SheetMoney } from "@/components/admin-sheet";
+import { SheetCell, SheetDownload, SheetMoney } from "@/components/admin-sheet";
 import { addPairs, timesPair, type Pair } from "@/features/costos/pairs";
-import type { profitProducts, ProfitRow } from "@/features/costos/profit";
+import type { profitProducts } from "@/features/costos/profit";
+import { costNote, PROFIT_VIEWS, profitGoal, profitView, type ProfitMode } from "@/features/costos/sheet-views";
 import { formatRate, formatUSD } from "@/features/fx/convert";
-import { suggestedPrice } from "@/features/singles/modelo";
 
 const field = "mt-1 block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base";
-const VIEWS = { stock: "Con stock", todos: "Todos", costo: "Con costo", bajo: "Bajo el objetivo", perdida: "Con pérdida", pendiente: "Sin costo" } as const;
-const number = (text: string) => text.trim() ? Number(text.replace(",", ".")) : NaN;
 const list = new Intl.ListFormat("es");
-const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const costNote = (r: ProfitRow) => r.basis === "promedio" ? r.single ? "según su compra" : "promedio de compras" : r.basis === "manual" ? "cargado a mano" : `hasta ahora, falta ${list.format(r.missing)}`;
 
 export function Prices({ rows, rate }: Awaited<ReturnType<typeof profitProducts>>) {
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState("57");
-  const [mode, setMode] = useState<keyof typeof VIEWS>("stock");
+  const [mode, setMode] = useState<ProfitMode>("stock");
   const [discount, setDiscount] = useState("0");
   const [limit, setLimit] = useState(40);
-  const goal = number(target), off = number(discount);
-  const valid = goal > 0 && goal < 100 && off >= 0 && off < 100;
-  const terms = normalize(query).split(/\s+/).filter(Boolean);
-  const shown = rows.map((r) => {
-    const price = r.price && valid ? timesPair(r.price, (100 - off) / 100) : null;
-    const profit: Pair | null = price && r.cost ? addPairs(price, timesPair(r.cost, -1)) : null;
-    return { ...r, price, profit, margin: profit?.usd != null && price?.usd ? profit.usd / price.usd * 100 : null,
-      suggested: valid && r.cost?.usd ? suggestedPrice(Math.round(r.cost.usd), goal / 100) : null };
-  }).filter((r) => terms.every((t) => normalize(`${r.title} ${r.sku}`).includes(t)) && (mode === "todos" || (mode === "stock" ? (r.stock ?? 0) > 0 : mode === "bajo" ? r.margin !== null && r.margin < goal
-    : mode === "perdida" ? r.margin !== null && r.margin < 0 : mode === "pendiente" ? r.cost === null : r.cost !== null)))
-    .sort((a, b) => (a.margin ?? Infinity) - (b.margin ?? Infinity));
+  const goals = profitGoal(target, discount), { goal, off, valid } = goals;
+  const shown = profitView(rows, { q: query, mode, ...goals });
   const sum = (f: (r: (typeof shown)[number]) => Pair | null) => shown.reduce((n, r) => { const v = f(r); return v && (r.stock ?? 0) > 0 ? addPairs(n, timesPair(v, r.stock!)) : n; }, { ars: 0, usd: 0 } as Pair);
   const cards: [string, Pair | string][] = [["Costo del stock", sum((r) => r.cost)], ["Ganancia si vendés ese stock", valid ? sum((r) => r.profit) : "—"], ["Sin costo o sin precio", String(shown.filter((r) => !r.cost || !r.price).length)]];
   return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
@@ -39,14 +26,15 @@ export function Prices({ rows, rate }: Awaited<ReturnType<typeof profitProducts>
     <p className="max-w-3xl text-sm text-ink/75">Fijate si cada precio te deja el margen que buscás y probá un descuento. Nada de esto cambia los precios de la tienda.</p>
     <div className="mt-3 grid grid-cols-2 gap-3 text-sm font-semibold md:grid-cols-4">
       <label>Producto o SKU<input type="search" className={field} value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-      <label>Mostrar<select className={field} value={mode} onChange={(e) => setMode(e.target.value as keyof typeof VIEWS)}>{Object.entries(VIEWS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+      <label>Mostrar<select className={field} value={mode} onChange={(e) => setMode(e.target.value as ProfitMode)}>{Object.entries(PROFIT_VIEWS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <label>Margen objetivo (%)<input className={field} inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
       <label>Descuento a probar (%)<input className={field} inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
     </div>
     {!valid && <p role="alert" className="mt-2 text-sm font-semibold text-vermilion">El margen debe ser mayor a 0 y menor a 100. Usá un descuento entre 0 y menos de 100.</p>}
     <dl className="sheet-totals mt-4 grid grid-cols-2 border-l border-t border-ink/25 lg:grid-cols-3" data-testid="rentabilidad-totales">{cards.map(([label, value]) => <div key={label} className="min-w-0 border-b border-r border-ink/25 bg-white px-3 py-2">
       <dt className="text-xs text-ink/70">{label}</dt><dd className="text-base sm:text-lg">{typeof value === "string" ? <strong>{value}</strong> : <SheetMoney value={value} />}</dd></div>)}</dl>
-    <p className="mb-2 mt-2 text-xs text-ink/70">Totales de los {shown.length} productos que estás viendo, solo con unidades en stock.</p>
+    <div className="my-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-ink/70">Totales de los {shown.length} productos que estás viendo, solo con unidades en stock.</p>
+      {valid && shown.length > 0 && <SheetDownload sheet="rentabilidad" params={{ q: query, ver: mode, objetivo: target, descuento: discount }} />}</div>
     {shown.length > 0 && <div className="sheet-wrap" tabIndex={0} role="region" aria-label="Planilla de precios y rentabilidad"><table className="sheet">
       <thead><tr>{["Producto", "Stock", "Costo c/u", off > 0 && valid ? `Venta con ${discount} % menos` : "Precio de venta", "Ganancia c/u", "Margen", "Precio sugerido"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
       <tbody>{shown.slice(0, limit).map((r) => {

@@ -7,6 +7,7 @@ import { listInternalArticles } from "@/features/importaciones/internal-articles
 import { purchaseTitle } from "@/features/importaciones/purchase-number";
 import { loadSingleStates } from "@/features/singles/estado";
 import { titleOf } from "@/features/singles/productos";
+import { costHistory, type CostHistory } from "./cost-history";
 import { averageLines, isComplete, type CostLines, type CostPiece } from "./cost-lines";
 import { listProductCosts } from "./product-costs";
 import { pair, type Pair } from "./pairs";
@@ -23,6 +24,8 @@ export type AverageRow = {
   manual: Pair | null;
   price: Pair | null; profit: Pair | null; margin: number | null;
   purchases: AveragePurchase[];
+  /** Una entrada por compra. En las cartas no se compara una compra con otra: cada ejemplar es distinto. */
+  history: CostHistory;
 };
 
 /** Costo promedio de cada producto, ponderado por unidades, con todas las compras vigentes (abiertas o cerradas). Solo lee: no cambia costos ni precios. */
@@ -63,11 +66,17 @@ export async function averageCostSheet(db: Db): Promise<{ rows: AverageRow[]; ra
     const price: Pair | null = usd !== null ? { usd, ars: ars ?? (rate10k ? usd * rate10k / 10_000 : 0) } : ars !== null ? pair(ars, rate10k) : null;
     const profit = own.length && complete && price ? { ars: price.ars - total.ars, usd: price.usd === null || total.usd === null ? null : price.usd - total.usd } : null;
     const cost = manual.get(productId)?.cost;
+    const single = article?.category === "carta";
+    const history = costHistory([...Map.groupBy(own, (r) => r.purchase.id).values()].map((list) => {
+      const ids = new Set(list.map((r) => r.item.id)), purchase = list[0].purchase, sum = averageLines(piecesOf((r) => ids.has(r.itemId)));
+      return { id: purchase.id, title: purchaseTitle(purchase), at: purchase.purchasedAt, units: list.reduce((n, r) => n + r.item.quantity, 0), goods: sum.lines.goods.missing ? null : sum.lines.goods.value, total: sum.total, complete: sum.complete };
+    }), price);
     return {
       productId, title: cards.length === 1 ? titleOf(cards[0]) : product?.title ?? base?.title ?? article?.title ?? productId, sku: product?.sku ?? base?.sku ?? cards[0]?.row.sku ?? article?.code ?? "",
       image: cards.length ? photo ? photo.publicSrc ?? `/api/admin/singles/fotos?id=${photo.id}&modo=vista` : null : base?.images[0]?.src ?? null,
       href: product ? `/admin/productos/${productId}` : cards.length === 1 ? `/admin/singles/${cards[0].row.id}` : `/admin/compras/${own[0]?.purchase.id ?? ""}`,
-      group: !article ? "sellados" : article.category === "carta" ? "singles" : "internos",
+      history: single ? { entries: history.entries.map((e) => ({ ...e, change: null })), trend: null, review: null } : history,
+      group: !article ? "sellados" : single ? "singles" : "internos",
       units: all.reduce((n, p) => n + p.units, 0), completeUnits: done.reduce((n, p) => n + p.units, 0),
       lines, total, complete: own.length > 0 && complete,
       missing: own.length ? [lines.goods.missing && "cotización", lines.freight.missing && "envío", lines.customs.missing && "impuestos"].filter((v) => v !== false) : [],

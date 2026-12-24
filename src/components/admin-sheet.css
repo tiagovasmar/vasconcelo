@@ -50,5 +50,6 @@
   .sheet-detail > td > div { display:block; position:static; width:auto; max-width:none }
   .sheet-detail > td > div > * + * { margin-top:12px }
   .sheet-mini { width:100% }
-  .sheet-mini :is(th,td) { padding:5px 7px }
+  .sheet-mini :is(th,td) { padding:5px 6px }
+  .sheet-mini td :is(strong,strong + small,span) { white-space:nowrap }
 }

@@ -9,6 +9,12 @@ import { formatARS } from "@/lib/format";
 export function SheetMoney({ value, note }: { value: Pair; note?: ReactNode }) {
   return <><strong>{value.usd === null ? "Sin cotización" : formatUSD(Math.round(value.usd))}</strong><small>{formatARS(Math.round(value.ars))}</small>{note && <small>{note}</small>}</>;
 }
+/** Baja la planilla que se está viendo, con los mismos filtros. */
+export function SheetDownload({ sheet, params = {} }: { sheet: "en-camino" | "costos" | "rentabilidad"; params?: Record<string, string | string[] | undefined> }) {
+  const query = new URLSearchParams({ planilla: sheet });
+  for (const [k, v] of Object.entries(params)) if (typeof v === "string" && v) query.set(k, v);
+  return <a href={`/api/admin/productos/excel?${query}`} download className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ink/40 bg-white px-4 text-sm font-semibold hover:border-emerald"><span aria-hidden="true">↓</span>Descargar Excel</a>;
+}
 /** Celda numérica. `label` es el nombre del concepto en el celular; `wide` = solo se ve en la compu (en el celular está en el detalle). */
 export function SheetCell({ label, value, empty = "—", note, tone, wide }: { label: string; value: Pair | null; empty?: ReactNode; note?: ReactNode; tone?: "good" | "bad" | "cost"; wide?: boolean }) {
   return <td data-label={label} data-tone={tone} data-wide={wide || undefined}>{value ? <SheetMoney value={value} note={note} /> : <span className="sheet-empty">{empty}</span>}</td>;

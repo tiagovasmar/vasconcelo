@@ -4,9 +4,10 @@ import Link from "next/link";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { getDb } from "@/db/client";
 import { AdminSheetRow } from "@/components/admin-sheet-row";
-import { SheetBreakdown, SheetCell, SheetCostCells, SheetMoney, usedParts } from "@/components/admin-sheet";
+import { SheetBreakdown, SheetCell, SheetCostCells, SheetDownload, SheetMoney, usedParts } from "@/components/admin-sheet";
 import { PART_LABEL, type CostPart } from "@/features/costos/cost-lines";
 import { addPairs, timesPair, type Pair } from "@/features/costos/pairs";
+import { incomingGuesses } from "@/features/costos/sheet-views";
 import { formatRate, formatUSD } from "@/features/fx/convert";
 import { incomingProfit, type IncomingProfit, type IncomingTrip } from "@/features/importaciones/incoming-profit";
 import { requireAdmin } from "@/server/admin";
@@ -95,27 +96,21 @@ function Sheet({ rows, name }: { rows: IncomingProfit[]; name: string }) {
   </table></div>;
 }
 
-/** Importe en USD escrito por el dueño («3», «3,50»); vacío o inválido = sin estimado. */
-function usdParam(value: string | string[] | undefined) {
-  const text = typeof value === "string" ? value.trim().replace(",", ".") : "";
-  return /^\d{1,5}(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : null;
-}
 const usdText = (minor: number | null) => minor === null ? "" : String(minor / 100).replace(".", ",");
 const field = "mt-1 block min-h-11 w-full rounded-lg border border-ink/30 bg-white px-3 text-base";
 
 export default async function IncomingStockPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin("/admin/productos/en-camino");
   const params = await searchParams;
-  const shippingUsdMinor = usdParam(params.envio), customsUsdMinor = usdParam(params.impuestos);
-  const cardShipping = usdParam(params.envioSingles), cardCustoms = usdParam(params.impuestosSingles);
-  const { rows, totals, rate10k, since, purchases } = await incomingProfit(getDb(), { shippingUsdMinor, customsUsdMinor }, { shippingUsdMinor: cardShipping, customsUsdMinor: cardCustoms });
+  const [guess, cardGuess] = incomingGuesses(params);
+  const { rows, totals, rate10k, since, purchases } = await incomingProfit(getDb(), guess, cardGuess);
   const older = purchases.filter((p) => p.status === "anterior"), recent = purchases.filter((p) => p.status !== "anterior");
   const removed = recent.filter((p) => p.status === "quitada").length;
   const lacks = (p: IncomingProfit) => p.missing.includes("envío") || p.missing.includes("impuestos");
   // El envío y los impuestos de una carta no se parecen a los de una caja: cada grupo tiene su estimado.
   const groups = [
-    { id: "sellados", title: "Sellados y accesorios", rows: rows.filter((p) => !p.card), fields: [["Envío", "envio", shippingUsdMinor], ["Impuestos", "impuestos", customsUsdMinor]] as const },
-    { id: "singles", title: "Singles", rows: rows.filter((p) => p.card), fields: [["Envío", "envioSingles", cardShipping], ["Impuestos", "impuestosSingles", cardCustoms]] as const },
+    { id: "sellados", title: "Sellados y accesorios", rows: rows.filter((p) => !p.card), fields: [["Envío", "envio", guess.shippingUsdMinor], ["Impuestos", "impuestos", guess.customsUsdMinor]] as const },
+    { id: "singles", title: "Singles", rows: rows.filter((p) => p.card), fields: [["Envío", "envioSingles", cardGuess.shippingUsdMinor], ["Impuestos", "impuestosSingles", cardGuess.customsUsdMinor]] as const },
   ].filter((g) => g.rows.length);
   const estimates = groups.filter((g) => g.rows.some(lacks));
   const traveling = rows.reduce((n, p) => n + travelingUnits(p.sources), 0);
@@ -129,7 +124,8 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
   return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Stock en camino</h1>
-      <Link href="/admin/compras?vista=stock" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald underline underline-offset-4">Administrar stock propio</Link>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><Link href="/admin/compras?vista=stock" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald underline underline-offset-4">Administrar stock propio</Link>
+        {rows.length > 0 && <SheetDownload sheet="en-camino" params={params} />}</div>
     </div>
     <p className="max-w-2xl text-sm text-ink/70">Lo tuyo que todavía no llegó, sin lo que ya es de un pedido o de una venta.</p>
     <div className="mt-3 rounded-xl border border-ink/15 bg-white px-3 py-2 sm:px-4" data-testid="en-camino-desde">
