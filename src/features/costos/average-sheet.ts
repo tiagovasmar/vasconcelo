@@ -1,0 +1,80 @@
+import { and, eq, sql } from "drizzle-orm";
+import { catalog } from "@/content/catalog";
+import type { Db } from "@/db/client";
+import { adminRecordArchives, costPurchaseItems, costPurchases, importAllocations, importParcels } from "@/db/schema";
+import { adminProducts } from "@/features/admin/operations";
+import { listInternalArticles } from "@/features/importaciones/internal-articles";
+import { purchaseTitle } from "@/features/importaciones/purchase-number";
+import { loadSingleStates } from "@/features/singles/estado";
+import { titleOf } from "@/features/singles/productos";
+import { averageLines, isComplete, type CostLines, type CostPiece } from "./cost-lines";
+import { listProductCosts } from "./product-costs";
+import { pair, sourceKey, unitCosts, type Pair } from "./unit-costs";
+
+export type AveragePurchase = { id: string; title: string; at: number; units: number; lines: CostLines; total: Pair; complete: boolean };
+export type AverageRow = {
+  productId: string; title: string; sku: string; image: string | null; href: string; group: "sellados" | "singles" | "internos";
+  units: number;
+  /** Unidades con todos los importes. Si hay alguna, el promedio sale solo de esas; si no hay ninguna, es lo cargado hasta ahora. */
+  completeUnits: number;
+  lines: CostLines; total: Pair; complete: boolean; missing: string[];
+  /** Costo cargado a mano en «Costos por producto»: solo se muestra, no entra en el promedio. */
+  manual: Pair | null;
+  price: Pair | null; profit: Pair | null; margin: number | null;
+  purchases: AveragePurchase[];
+};
+
+/** Costo promedio de cada producto, ponderado por unidades, con todas las compras vigentes (abiertas o cerradas). Solo lee: no cambia costos ni precios. */
+export async function averageCostSheet(db: Db): Promise<{ rows: AverageRow[]; rate10k: number | null }> {
+  const archived = new Set((await db.select({ id: adminRecordArchives.recordId }).from(adminRecordArchives)
+    .where(and(eq(adminRecordArchives.kind, "purchase"), sql`${adminRecordArchives.archivedAt} is not null`))).map((r) => r.id));
+  const bought = (await db.select({ item: costPurchaseItems, purchase: costPurchases }).from(costPurchaseItems)
+    .innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId)).orderBy(costPurchaseItems.id)).filter((r) => !archived.has(r.purchase.id));
+  const sent = await db.select({ itemId: importAllocations.itemId, shipmentId: importParcels.shipmentId, units: sql<number>`sum(${importParcels.quantity})`.mapWith(Number) })
+    .from(importParcels).innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId)).groupBy(importAllocations.itemId, importParcels.shipmentId);
+  const [{ products, fx }, articles, states] = await Promise.all([adminProducts(db), listInternalArticles(db), loadSingleStates(db)]);
+  const rate10k = fx.rate10k;
+  // Cada renglón de compra, partido según el despacho en el que viajó.
+  const pieces = bought.flatMap(({ item, purchase }) => {
+    const own = sent.filter((s) => s.itemId === item.id && s.units > 0);
+    const rest = item.quantity - own.reduce((n, s) => n + s.units, 0);
+    return [...own.map((s) => ({ shipmentId: s.shipmentId as string | null, units: s.units })), ...(rest > 0 ? [{ shipmentId: null, units: rest }] : [])]
+      .map((s) => ({ ...s, itemId: item.id, purchaseId: purchase.id }));
+  });
+  const costs = await unitCosts(db, pieces, rate10k);
+  const manual = await listProductCosts(db, products.map((p) => p.id));
+  const byProduct = Map.groupBy(bought, (r) => r.item.productId);
+  const manualOnly = products.filter((p) => !byProduct.has(p.id) && manual.get(p.id)?.cost).map((p) => p.id);
+  const rows = [...byProduct.keys(), ...manualOnly].map((productId): AverageRow => {
+    const own = byProduct.get(productId) ?? [];
+    const piecesOf = (match: (r: (typeof pieces)[number]) => boolean): CostPiece[] => pieces.filter(match).map((r) => ({ units: r.units, cost: costs.get(sourceKey(r.itemId, r.shipmentId))! }));
+    const itemIds = new Set(own.map((r) => r.item.id));
+    const all = piecesOf((r) => itemIds.has(r.itemId)), done = all.filter(isComplete);
+    const { lines, total, complete } = averageLines(done.length ? done : all);
+    const product = products.find((p) => p.id === productId), base = catalog.products.find((p) => p.id === productId);
+    const article = articles.find((a) => a.id === productId);
+    const cards = states.filter((s) => s.row.itemId !== null && itemIds.has(s.row.itemId) && s.row.status !== "excluido");
+    const photo = cards[0]?.photos.find((p) => p.authorized) ?? cards[0]?.photos[0];
+    // Varias cartas del mismo renglón con precios distintos no tienen un único precio de venta.
+    const cardPrices = [...new Set(cards.map((s) => s.row.priceUsdMinor))];
+    const usd = article ? cardPrices.length === 1 ? cardPrices[0] : null : product?.usd ?? null;
+    const ars = article ? null : product?.ars ?? null;
+    const price: Pair | null = usd !== null ? { usd, ars: ars ?? (rate10k ? usd * rate10k / 10_000 : 0) } : ars !== null ? pair(ars, rate10k) : null;
+    const profit = own.length && complete && price ? { ars: price.ars - total.ars, usd: price.usd === null || total.usd === null ? null : price.usd - total.usd } : null;
+    const cost = manual.get(productId)?.cost;
+    return {
+      productId, title: cards.length === 1 ? titleOf(cards[0]) : product?.title ?? base?.title ?? article?.title ?? productId, sku: product?.sku ?? base?.sku ?? cards[0]?.row.sku ?? article?.code ?? "",
+      image: cards.length ? photo ? photo.publicSrc ?? `/api/admin/singles/fotos?id=${photo.id}&modo=vista` : null : base?.images[0]?.src ?? null,
+      href: product ? `/admin/productos/${productId}` : cards.length === 1 ? `/admin/singles/${cards[0].row.id}` : `/admin/compras/${own[0]?.purchase.id ?? ""}`,
+      group: !article ? "sellados" : article.category === "carta" ? "singles" : "internos",
+      units: all.reduce((n, p) => n + p.units, 0), completeUnits: done.reduce((n, p) => n + p.units, 0),
+      lines, total, complete: own.length > 0 && complete,
+      missing: own.length ? [lines.goods.missing && "cotización", lines.freight.missing && "envío", lines.customs.missing && "impuestos"].filter((v) => v !== false) : [],
+      manual: !cost ? null : cost.currency === "ARS" ? pair(cost.amountMinor, rate10k) : { usd: cost.amountMinor, ars: rate10k ? cost.amountMinor * rate10k / 10_000 : 0 },
+      price, profit, margin: profit?.usd != null && price?.usd ? profit.usd / price.usd * 100 : null,
+      purchases: own.map(({ item, purchase }) => ({ id: purchase.id, title: purchaseTitle(purchase), at: purchase.purchasedAt, units: item.quantity, ...averageLines(piecesOf((r) => r.itemId === item.id)) }))
+        .sort((a, b) => b.at - a.at),
+    };
+  }).sort((a, b) => a.title.localeCompare(b.title, "es"));
+  return { rows, rate10k };
+}

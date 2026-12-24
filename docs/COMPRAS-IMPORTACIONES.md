@@ -246,3 +246,11 @@ Las vistas a Miami y a Argentina muestran cada despacho con su estado, su recorr
 - Motivo: antes de esa fecha no se separaba el stock propio de lo de los pedidos, y mercadería ya entregada figuraba libre. Las compras anteriores se muestran en un desplegable; no se borran ni se modifican.
 - **Quitar compras a mano:** en «Elegir compras» se destilda la compra entera, o con «Quitar compra» dentro del producto. Es reversible y no borra ni modifica la compra. Se guarda una fila por compra en `admin_settings` (`stock_en_camino.quitada:<id>`).
 - No cambia «Stock propio» de Compras ni «Próximamente» de la tienda.
+
+## Planilla de costos (24/12/2026)
+
+- `src/features/costos/unit-costs.ts` calcula el costo por unidad desglosado de cada renglón de compra según su despacho; lo usan **Stock en camino** y **Productos → Costos**. Solo lee.
+- **Dólares:** cada importe se pasa a USD con la cotización con la que se pagó (la de la compra; en el despacho, la del envío o la de los impuestos). El precio de venta usa la de hoy. Por eso la ganancia en pesos no es siempre la de dólares por la cotización actual. El margen se calcula en dólares.
+- **Comisión de compra:** la de Taobao o la diferencia con lo pagado. Las comisiones de venta (medios de pago) no se restan.
+- **Costo promedio** (`average-sheet.ts`): todas las compras no archivadas, ponderado por unidades. Si hay unidades con todos los importes, usa solo esas; si no hay ninguna, muestra lo cargado como «hasta ahora» y no calcula ganancia. El costo cargado a mano se ve aparte y no entra. En una compra cerrada, el desglose siempre suma el total congelado.
+- «En qué invertir» y «Precios y rentabilidad» conservan sus propias reglas de costo.

@@ -99,8 +99,8 @@ async function goodsKpi(db: Db, today: string) {
   let money = 0, weighted = 0;
   for (const p of incoming.rows) for (const s of p.sources) {
     const at = dates.get(s.purchaseId);
-    if (s.cost.merch === null || at === undefined) continue;
-    const amount = (s.cost.merch + s.cost.miami + (s.cost.freight ?? 0) + (s.cost.customs ?? 0)) * s.units;
+    if (s.cost.goods === null || at === undefined) continue;
+    const amount = (s.cost.goods.ars + s.cost.commission.ars + s.cost.other.ars + s.cost.miami.ars + (s.cost.freight?.ars ?? 0) + (s.cost.customs?.ars ?? 0)) * s.units;
     money += amount; weighted += amount * Math.max(0, daysBetween(localDay(at), today));
   }
   return {

@@ -3,6 +3,7 @@
 ## 24/12/2026 (3) · Singles en Stock en camino y en el inicio (local, SIN publicar, sin migración)
 
 - **Stock en camino:** sección «Singles», una fila por carta. Ver `docs/COMPRAS-IMPORTACIONES.md`. En producción deben aparecer 37 (compras #21 y #24).
+- **Stock en camino como planilla y sección «Costos»:** cada producto muestra precio de compra, comisión, otros gastos, envío, impuestos, costo, venta y ganancia, con USD arriba y pesos abajo; «+» abre el desglose por filas y las compras. `/admin/productos/costos` muestra el costo promedio por producto, ponderado por unidades. Ver `docs/COMPRAS-IMPORTACIONES.md`.
 - **Registrar venta:** la lista incluye los singles sin vender, también los que están en «Próximamente» (antes solo mostraba sellados). Vale también al convertir una consulta y al editar una reserva (`src/features/sales/products.ts`).
 - **Inicio:** sección «Singles» después de «Los más vendidos», con hasta 8 cartas (4 en celular) y el enlace a `/singles`. Se puede ocultar en `/admin/tienda`. La tarjeta es la misma en `/singles` (`src/components/single-card.tsx`).
 - **Verificado:** batería completa de Vitest en tres partes: 1067 aprobadas, 1 omitida y 2 de respaldo vencidas por tiempo con la carga (repetidas solas: las 9 de esos dos archivos aprobaron). `tsc`, `eslint` y `catalog:check` sin errores. Inicio, `/singles` y panel recorridos en computadora y celular con datos ficticios. Sin comprobar: el panel real con la sesión del dueño.

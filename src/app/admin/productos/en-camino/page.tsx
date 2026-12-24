@@ -3,26 +3,18 @@ import { MoneyField } from "@/components/money-field";
 import Link from "next/link";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { getDb } from "@/db/client";
-import { arsMinorToUsdMinor, formatUSD } from "@/features/fx/convert";
+import { AdminSheetRow } from "@/components/admin-sheet-row";
+import { SheetBreakdown, SheetCell, SheetCostCells, SheetMoney, usedParts } from "@/components/admin-sheet";
+import { PART_LABEL, type CostPart } from "@/features/costos/cost-lines";
+import { addPairs, timesPair, type Pair } from "@/features/costos/unit-costs";
+import { formatRate, formatUSD } from "@/features/fx/convert";
 import { incomingProfit, type IncomingProfit, type IncomingTrip } from "@/features/importaciones/incoming-profit";
-import { formatARS } from "@/lib/format";
 import { requireAdmin } from "@/server/admin";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Stock en camino" };
 
 const count = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
-const money = (minor: number | null) => minor === null ? "Pendiente" : formatARS(Math.round(minor));
-
-function Figure({ label, minor, rate, note, strong }: { label: string; minor: number | null; rate: number | null; note?: string; strong?: boolean }) {
-  const usd = minor === null || minor < 0 ? null : arsMinorToUsdMinor(Math.round(minor), rate);
-  return <div className="min-w-0">
-    <dt className="text-xs text-ink/65">{label}</dt>
-    <dd className={`text-sm font-semibold tabular-nums ${minor === null ? "text-ink/60" : strong ? minor < 0 ? "text-vermilion" : "text-emerald" : ""}`}>{money(minor)}</dd>
-    {(note || usd !== null) && <dd className="text-xs text-ink/60">{note ?? formatUSD(usd!)}</dd>}
-  </div>;
-}
-
 const TRIP: Record<IncomingTrip["state"], { text: string; tone: string }> = {
   sin_despacho: { text: "Todavía no salió", tone: "bg-white text-ink/80" },
   preparando: { text: "Todavía no salió", tone: "bg-white text-ink/80" },
@@ -50,41 +42,57 @@ function Trip({ t }: { t: IncomingTrip }) {
   </li>;
 }
 
-function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
+const tone = (usd: number | null) => usd === null ? undefined : usd < 0 ? "bad" as const : "good" as const;
+
+function Row({ p, parts }: { p: IncomingProfit; parts: CostPart[] }) {
   const traveling = travelingUnits(p.sources);
   const sources = [...p.sources].sort((a, b) => Number(travelingUnits([b]) > 0) - Number(travelingUnits([a]) > 0));
-  const pending = p.missing.length ? `Falta ${new Intl.ListFormat("es").format(p.missing)}` : undefined;
   const href = !p.card ? `/admin/productos/${p.productId}` : p.card.singleId ? `/admin/singles/${p.card.singleId}` : `/admin/compras/${p.sources[0].purchaseId}`;
-  return <li className="p-3 sm:p-4" data-testid={`en-camino-${p.productId}`}>
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.9fr)] lg:items-center">
-      <div className="flex min-w-0 items-center gap-3">
-        <AdminOrderProductPhoto src={p.image ?? undefined} title={p.title} size={56} />
-        <div className="min-w-0">
-          <Link href={href} prefetch={false} className="block text-sm font-semibold leading-snug hover:underline">{p.title}</Link>
-          <p className="mt-0.5 text-xs text-ink/70"><strong className="text-ink">{count(p.units)}</strong> · {traveling === 0 ? p.units === 1 ? "todavía no salió" : "ninguna salió todavía" : traveling === p.units ? "en camino" : `${traveling} en camino`}{p.card && !p.card.singleId && " · sin publicación"}</p>
-        </div>
+  const price: Pair | null = p.priceMinor === null ? null : { ars: p.priceMinor, usd: p.priceUsdMinor };
+  const profit: Pair | null = p.profitMinor === null ? null : { ars: p.profitMinor, usd: p.profitUsdMinor };
+  const pending = p.priceMinor === null ? "Falta el precio" : "Falta costo";
+  return <AdminSheetRow name={p.title} columns={parts.length + 6} testId={`en-camino-${p.productId}`}
+    head={<div className="flex items-center gap-2"><AdminOrderProductPhoto src={p.image ?? undefined} title={p.title} size={36} />
+      <div className="min-w-0"><Link href={href} prefetch={false} className="font-semibold hover:underline">{p.title}</Link>
+        <small>{traveling === 0 ? "Todavía no salió" : traveling === p.units ? "En camino" : `${traveling} de ${p.units} en camino`}{p.card && !p.card.singleId && " · sin publicación"}</small></div></div>}
+    cells={<>
+      <td data-label="Unidades"><strong>{p.units}</strong></td>
+      <SheetCostCells lines={p.lines} parts={parts} />
+      <SheetCell label={p.complete ? "Costo final c/u" : "Costo hasta ahora c/u"} value={p.soFarMinor === null ? null : p.cost} empty={<em>Falta cotización</em>} tone="cost" note={!p.complete ? "hasta ahora" : p.usesReference ? "estimado" : undefined} />
+      <SheetCell label="Precio de venta c/u" value={price} empty={<em>Sin precio</em>} note={!price && p.suggestedUsdMinor ? `Sugerido ${formatUSD(p.suggestedUsdMinor)}` : undefined} />
+      <SheetCell label="Ganancia c/u" value={profit} empty={<em>{pending}</em>} tone={profit ? tone(profit.usd) : undefined} note={profit && p.margin !== null ? `${p.margin.toFixed(0)} % de la venta` : undefined} />
+      <SheetCell label="Ganancia total" value={profit && timesPair(profit, p.units)} tone={profit ? tone(profit.usd) : undefined} />
+    </>}
+    detail={<>
+      <SheetBreakdown title="Desglose" lines={p.lines} total={p.cost} complete={p.complete} units={p.units} extra={[["Precio de venta", price, undefined], ["Ganancia", profit, profit ? tone(profit.usd) : undefined]]} />
+      <div className="min-w-0 max-w-2xl text-xs" data-testid="en-camino-compras">
+        <p className="text-[13px] font-bold">Compras y despachos</p>
+        {!price && p.suggestedUsdMinor && <p>Precio sugerido: {formatUSD(p.suggestedUsdMinor)}</p>}
+        <ul className="mt-1 divide-y divide-ink/15 border border-ink/15 bg-white px-3">
+          {sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`} className="space-y-1 py-2" data-testid="en-camino-origen">
+            <p className="[overflow-wrap:anywhere]"><span className="text-ink/70">Compra </span><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="font-semibold underline underline-offset-2">{s.purchase}</Link> <AdminIncomingRemove purchaseId={s.purchaseId} title={s.purchase} /></p>
+            <ul className="space-y-1">{s.trips.map((t, i) => <Trip key={t.dispatch?.id ?? i} t={t} />)}</ul>
+          </li>)}
+        </ul>
       </div>
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
-        <Figure label="Costo hasta ahora c/u" minor={p.soFarMinor} rate={rate} note={pending} />
-        <Figure label={p.usesReference ? "Costo final estimado c/u" : "Costo final c/u"} minor={p.estimatedMinor} rate={rate} />
-        {p.priceMinor === null
-          ? <div><dt className="text-xs text-ink/65">Precio de venta</dt><dd className="text-sm font-semibold text-ink/60">Sin precio</dd>{p.suggestedUsdMinor && <dd className="text-xs text-ink/60">Sugerido {formatUSD(p.suggestedUsdMinor)}</dd>}</div>
-          : <Figure label="Precio de venta" minor={p.priceMinor} rate={rate} />}
-        <Figure label="Ganancia si vendés todo" minor={p.profitMinor === null ? null : p.profitMinor * p.units} rate={rate} strong
-          note={p.profitMinor === null ? p.priceMinor === null ? "Cargá el precio" : p.soFarMinor === null ? "Completá el costo" : `Hasta ${formatARS(p.priceMinor - p.soFarMinor)} c/u, menos lo que falta` : `${formatARS(p.profitMinor)} c/u · ${p.margin!.toFixed(0)} %`} />
-      </dl>
-    </div>
-    <details className="mt-1 text-xs" data-testid="en-camino-compras">
-      <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-emerald underline underline-offset-4 lg:min-h-8">Ver compras y despachos ({sources.length})</summary>
-      <ul className="mt-1 divide-y divide-ink/10 rounded-lg bg-paper-2 px-3" aria-label="De qué compra sale">
-        {sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`} className="grid gap-x-4 gap-y-1 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center" data-testid="en-camino-origen">
-          <p className="[overflow-wrap:anywhere]"><span className="text-ink/70">Compra </span><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="font-semibold underline underline-offset-2">{s.purchase}</Link> <AdminIncomingRemove purchaseId={s.purchaseId} title={s.purchase} /></p>
-          <ul className="space-y-1">{s.trips.map((t, i) => <Trip key={t.dispatch?.id ?? i} t={t} />)}</ul>
-          <p className="text-ink/75 lg:col-span-2">Costo c/u: mercadería {money(s.cost.merch)}{s.cost.miami > 0 && ` + tramo a Miami ${money(s.cost.miami)}`} + envío {money(s.cost.freight)} + impuestos {money(s.cost.customs)}</p>
-        </li>)}
-      </ul>
-    </details>
-  </li>;
+    </>} />;
+}
+
+function Sheet({ rows, name }: { rows: IncomingProfit[]; name: string }) {
+  const parts = usedParts(rows);
+  const sum = (f: (p: IncomingProfit) => Pair | null) => rows.reduce((n, p) => { const v = f(p); return v ? addPairs(n, timesPair(v, p.units)) : n; }, { ars: 0, usd: 0 } as Pair);
+  const profit = sum((p) => p.profitMinor === null ? null : { ars: p.profitMinor, usd: p.profitUsdMinor });
+  const priced = rows.filter((p) => p.profitMinor !== null).length;
+  return <div className="sheet-wrap" tabIndex={0} role="region" aria-label={`Planilla de ${name}`}><table className="sheet">
+    <thead><tr>{["Producto", "Unid.", ...parts.map((part) => PART_LABEL[part]), "Costo c/u", "Precio de venta", "Ganancia c/u", "Ganancia total"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+    <tbody>{rows.map((p) => <Row key={p.productId} p={p} parts={parts} />)}</tbody>
+    <tfoot><tr><th scope="row">Total de todas las unidades</th><td data-label="Unidades"><strong>{rows.reduce((n, p) => n + p.units, 0)}</strong></td>
+      {parts.map((part) => <SheetCell key={part} label={PART_LABEL[part]} value={sum((p) => p.lines[part].value)} />)}
+      <SheetCell label="Costo" value={sum((p) => p.cost)} />
+      <SheetCell label="Venta" value={sum((p) => p.priceMinor === null ? null : { ars: p.priceMinor, usd: p.priceUsdMinor })} />
+      <td data-wide /><SheetCell label="Ganancia" value={priced ? profit : null} empty={<em>Pendiente</em>} tone={priced ? tone(profit.usd) : undefined} note={priced < rows.length ? `${priced} de ${rows.length} productos` : undefined} />
+    </tr></tfoot>
+  </table></div>;
 }
 
 /** Importe en USD escrito por el dueño («3», «3,50»); vacío o inválido = sin estimado. */
@@ -111,11 +119,12 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
   ].filter((g) => g.rows.length);
   const estimates = groups.filter((g) => g.rows.some(lacks));
   const traveling = rows.reduce((n, p) => n + travelingUnits(p.sources), 0);
-  const cards: [string, string, string][] = [
+  const priced = totals.revenueMinor > 0;
+  const cards: [string, Pair | string, string?][] = [
     ["Unidades por llegar", String(totals.units), `${traveling} en camino · ${totals.units - traveling} sin salir`],
-    ["Invertido hasta ahora", formatARS(totals.investedMinor), usd(totals.investedMinor, rate10k)],
-    ["Venta estimada", totals.revenueMinor ? formatARS(totals.revenueMinor) : "Pendiente", totals.revenueMinor ? usd(totals.revenueMinor, rate10k) : "Falta completar costos o precios"],
-    ["Ganancia estimada", totals.revenueMinor ? formatARS(totals.profitMinor) : "Pendiente", totals.revenueMinor ? `${(totals.profitMinor / totals.revenueMinor * 100).toFixed(0)} % de la venta` : "Sin datos todavía"],
+    ["Invertido hasta ahora", { ars: totals.investedMinor, usd: totals.investedUsdMinor }],
+    ["Venta estimada", priced ? { ars: totals.revenueMinor, usd: totals.revenueUsdMinor } : "Pendiente", priced ? undefined : "Falta completar costos o precios"],
+    ["Ganancia estimada", priced ? { ars: totals.profitMinor, usd: totals.profitUsdMinor } : "Pendiente", priced && totals.revenueUsdMinor ? `${(totals.profitUsdMinor / totals.revenueUsdMinor * 100).toFixed(0)} % de la venta` : "Sin datos todavía"],
   ];
   return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -135,9 +144,9 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
       </details>}
     </div>
     {!rows.length ? <p className="mt-6 rounded-xl border border-ink/15 bg-white p-5 text-sm">No hay stock propio en camino con esa fecha y esas compras. Aparece acá cuando cargás una compra.</p> : <>
-      <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="en-camino-totales">
-        {cards.map(([label, value, note]) => <div key={label} className="min-w-0 rounded-xl border border-ink/15 bg-white p-3 sm:p-4">
-          <dt className="text-xs text-ink/65">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">{value}</dd><dd className="text-xs text-ink/60">{note}</dd>
+      <dl className="sheet-totals mt-4 grid grid-cols-2 border-l border-t border-ink/25 lg:grid-cols-4" data-testid="en-camino-totales">
+        {cards.map(([label, value, note]) => <div key={label} className="min-w-0 border-b border-r border-ink/25 bg-white px-3 py-2">
+          <dt className="text-xs text-ink/70">{label}</dt><dd className="text-base sm:text-lg">{typeof value === "string" ? <strong>{value}</strong> : <SheetMoney value={value} />}{note && <small>{note}</small>}</dd>
         </div>)}
       </dl>
       {estimates.length > 0 && <form action="/admin/productos/en-camino" className="mt-3 grid grid-cols-2 items-end gap-3 rounded-xl border border-ink/15 bg-white p-3 sm:p-4 lg:flex" data-testid="en-camino-estimar">
@@ -151,15 +160,10 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
       {totals.withoutProfit > 0 && <p className="mt-2 text-sm text-ink/75">La venta y la ganancia no incluyen {totals.withoutProfit === 1 ? "1 producto" : `${totals.withoutProfit} productos`} sin precio o con el costo incompleto.</p>}
       {groups.length > 1 && <nav aria-label="Ir a" className="mt-3 flex flex-wrap gap-2">{groups.map((g) => <a key={g.id} href={`#${g.id}`} className="inline-flex min-h-11 items-center rounded-full border border-ink/25 bg-white px-4 text-sm font-semibold hover:border-emerald">{g.title} ({g.rows.reduce((n, p) => n + p.units, 0)})</a>)}</nav>}
       {groups.map((g) => <section key={g.id} id={g.id} className="mt-5 scroll-mt-24" aria-labelledby={`${g.id}-titulo`} data-testid={`en-camino-${g.id}`}>
-        <h2 id={`${g.id}-titulo`} className="text-lg font-semibold">{g.title} <span className="text-sm font-normal text-ink/70">· {count(g.rows.reduce((n, p) => n + p.units, 0))} · invertido {formatARS(g.rows.reduce((n, p) => n + (p.soFarMinor ?? 0) * p.units, 0))}</span></h2>
-        <ul className="mt-2 divide-y divide-ink/10 rounded-xl border border-ink/15 bg-white">{g.rows.map((p) => <Row key={p.productId} p={p} rate={rate10k} />)}</ul>
+        <h2 id={`${g.id}-titulo`} className="text-lg font-semibold">{g.title} <span className="text-sm font-normal text-ink/70">· {count(g.rows.reduce((n, p) => n + p.units, 0))}</span></h2>
+        <div className="mt-2"><Sheet rows={g.rows} name={g.title} /></div>
       </section>)}
-      <p className="mt-3 text-xs text-ink/65">Lo que falta también se puede dejar fijo por formato en <Link href="/admin/costos-productos" prefetch={false} className="underline underline-offset-2">Costos por producto</Link>. La ganancia es al precio de hoy, sin descuentos ni comisiones.</p>
+      <p className="mt-3 max-w-4xl text-xs text-ink/70">Los costos en dólares usan la cotización con la que pagaste cada cosa; el precio de venta usa la de hoy{rate10k ? ` (${formatRate(rate10k)})` : ""}. «Comisión de compra» es la de Taobao o del agente: la ganancia es antes de descuentos y de lo que cobra cada medio de pago. El envío y los impuestos que faltan se pueden dejar fijos por formato en <Link href="/admin/costos-productos" prefetch={false} className="underline underline-offset-2">Costos por producto</Link>.</p>
     </>}
   </div>;
-}
-
-function usd(minor: number, rate: number | null) {
-  const value = arsMinorToUsdMinor(minor, rate);
-  return value === null ? "Sin cotización" : formatUSD(value);
 }

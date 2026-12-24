@@ -1,0 +1,54 @@
+/* Planilla del panel: cuadrícula, encabezado y primera columna fijos, números a la derecha. En el celular cada producto es un bloque con un concepto por fila. */
+.sheet-wrap { overflow:auto; max-height:78vh; border:1px solid #b9c4bf; background:white }
+.sheet { width:100%; border-collapse:separate; border-spacing:0; font-size:13px; line-height:1.25; font-variant-numeric:tabular-nums }
+.sheet > :is(thead,tbody,tfoot) > tr > * { border-right:1px solid #d5dcd9; border-bottom:1px solid #d5dcd9; padding:5px 8px; text-align:right; vertical-align:middle; white-space:nowrap; background:white }
+.sheet > thead > tr > * { position:sticky; top:0; z-index:2; background:#e3ebe7; font-size:12px; font-weight:700; text-align:center; white-space:normal; height:40px; border-color:#b9c4bf }
+.sheet > * > tr > :first-child { position:sticky; left:0; z-index:1; text-align:left; white-space:normal; min-width:250px; max-width:300px; font-weight:400; border-right-color:#8fa098 }
+.sheet > :is(thead,tfoot) > tr > :first-child { z-index:3; font-weight:700 }
+.sheet > tbody > tr:not(.sheet-detail):hover > * { background:#eef6f2 }
+.sheet > tfoot > tr > * { position:sticky; bottom:0; z-index:2; background:#e3ebe7; border-top:2px solid #7d9187 }
+.sheet-totals { font-variant-numeric:tabular-nums }
+:is(.sheet,.sheet-totals) strong { display:block; font-weight:600 }
+.sheet small, .sheet-totals small { display:block; font-size:12px; color:#4d5f58 }
+.sheet em { font-style:normal; font-size:12px; font-weight:600; color:#8a4b00 }
+.sheet .sheet-empty { color:#5c6d66 }
+.sheet > tbody > tr > [data-tone=cost] { background:#f6f3e4 }
+.sheet [data-tone=good] strong { color:var(--color-emerald) }
+.sheet [data-tone=bad] strong { color:var(--color-vermilion) }
+.sheet-head { display:flex; align-items:center; gap:8px }
+.sheet-head > :last-child { min-width:0; overflow-wrap:anywhere }
+.sheet-toggle { flex:none; width:24px; height:24px; border:1px solid #7d9187; background:white; font-size:16px; line-height:1; font-weight:700 }
+.sheet-toggle:hover { background:#e3ebe7 }
+.sheet > tbody > .sheet-detail > td { position:static; max-width:none; padding:12px; background:#f7f9f8; text-align:left; white-space:normal }
+.sheet-detail > td > div { display:flex; flex-wrap:wrap; align-items:flex-start; gap:12px 20px; position:sticky; left:12px; width:fit-content; max-width:min(100%, calc(100vw - 340px)) }
+.sheet-mini { border-collapse:collapse; background:white; font-size:13px }
+.sheet-mini caption { text-align:left; font-weight:700; padding-bottom:4px }
+.sheet-mini :is(th,td) { border:1px solid #d5dcd9; padding:4px 10px; text-align:right; vertical-align:top }
+.sheet-mini th { text-align:left; font-weight:500 }
+.sheet-mini thead th { background:#e3ebe7; font-weight:700 }
+.sheet-mini thead th + th { text-align:right }
+.sheet-mini .sheet-sum > * { background:#f6f3e4; font-weight:700 }
+@media (width < 64rem) {
+  .sheet-wrap { max-height:none; overflow:visible; border:none; background:none }
+  .sheet, .sheet > :is(tbody,tfoot), .sheet > :is(tbody,tfoot) > tr, .sheet > :is(tbody,tfoot) > tr > * { display:block; max-width:none; min-width:0 }
+  .sheet { font-size:14px }
+  .sheet > thead { display:none }
+  .sheet > * > tr > * { position:static !important; min-width:0 !important; max-width:none !important }
+  .sheet > :is(tbody,tfoot) > tr { border:1px solid #b9c4bf; margin-top:10px; background:white }
+  .sheet > tbody > tr[data-open] { margin-bottom:0 }
+  .sheet > tbody > .sheet-detail { margin-top:-1px }
+  .sheet > :is(tbody,tfoot) > tr > * { border-right:none }
+  .sheet > :is(tbody,tfoot) > tr > :first-child { background:#e3ebe7 }
+  .sheet > :is(tbody,tfoot) > tr:not(.sheet-detail) > td { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:10px; padding:6px 10px }
+  .sheet > :is(tbody,tfoot) > tr:not(.sheet-detail) > td::before { content:attr(data-label); grid-row:1 / span 3; align-self:center; text-align:left; white-space:normal }
+  .sheet > :is(tbody,tfoot) > tr:not(.sheet-detail) > td > * { grid-column:2 }
+  .sheet > tbody > tr:not(.sheet-detail) > [data-wide] { display:none }
+  .sheet > tfoot > tr > * { border-top:none }
+  .sheet > tfoot > tr > [data-wide] { display:none !important }
+  .sheet-toggle { width:44px; height:44px; font-size:22px }
+  .sheet > tbody > .sheet-detail > td { padding:10px; background:#f7f9f8 }
+  .sheet-detail > td > div { display:block; position:static; width:auto; max-width:none }
+  .sheet-detail > td > div > * + * { margin-top:12px }
+  .sheet-mini { width:100% }
+  .sheet-mini :is(th,td) { padding:5px 7px }
+}
