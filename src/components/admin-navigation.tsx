@@ -78,7 +78,7 @@ export function AdminNavigation({ children }: { children: React.ReactNode }) {
       </nav>
       <div className="panel-content min-w-0">
         {current && current.links.length > 1 && (
-          <nav ref={tabs} aria-label={current.label} className="flex gap-x-3 overflow-x-auto border-b border-ink/15 px-4 [scrollbar-width:thin] sm:flex-wrap sm:px-6">
+          <nav ref={tabs} aria-label={current.label} className="flex gap-x-3 overflow-x-auto border-b border-ink/15 px-4 [scrollbar-width:thin] sm:flex-wrap sm:px-6 lg:hidden">
             {current.links.map(([path, label]) => (
               <Link key={path} href={adminHref(path)} prefetch={false} aria-current={active?.link[0] === path ? "page" : undefined}
                 className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1 text-sm ${active?.link[0] === path ? "border-emerald font-bold text-emerald" : "border-transparent hover:border-ink/40"}`}>{label}{path === "mayoristas/solicitud-de-pedido" && <span className="ml-1.5">{badge(wholesale, "por revisar")}</span>}</Link>
