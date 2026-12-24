@@ -65,7 +65,7 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2" data-testid="singles-excel">
-      <p className="text-sm lg:col-span-2">Subís una planilla con las cartas que compraste y se cargan todas juntas, con su costo. Después les ponés precio y las publicás.</p>
+      <p className="text-sm lg:col-span-2">Subís una planilla con las cartas que compraste y se cargan todas juntas, con su costo. <b>La compra se crea sola en Compras.</b> Si ya la habías cargado ahí, usá «Desde una compra» para no duplicarla.</p>
       <section className="min-w-0 rounded-xl border border-ink/15 bg-white p-4">
         <h2 className="text-lg font-semibold">1 · Armá la planilla</h2>
         <p className="mt-1 text-sm text-ink/70">Una fila por carta. Solo son obligatorios el nombre y lo que pagaste; lo demás suma si lo tenés.</p>
@@ -130,7 +130,7 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
                 <button type="button" disabled={busy || !review.importable} onClick={importNow} className={`${btn} bg-emerald text-paper hover:bg-ink`} data-testid="singles-excel-importar">
                   Importar {review.units} carta(s)
                 </button>
-                <span className="text-xs text-ink/60">Se crea la compra con estos costos{review.byCurrency.RMB ? " (más la comisión de Taobao)" : ""} y las cartas quedan «Por publicar», sin precio de venta. Las filas en rojo no se importan.</span>
+                <span className="text-xs text-ink/60">Se crea la compra en la sección Compras con estos costos{review.byCurrency.RMB ? " (más la comisión de Taobao)" : ""} y las cartas quedan «Por publicar», sin precio de venta. Las filas en rojo no se importan.</span>
               </div>
             )}
           </section>
@@ -143,7 +143,10 @@ export function AdminSinglesExcel({ prompt }: { prompt: string }) {
           {done.warnings.map((w) => <p key={w} className="mt-1 rounded-md bg-amber-100 px-3 py-2 text-sm">{w}</p>)}
           <div className="mt-2 flex flex-wrap gap-3">
             {done.purchases.map((p) => (
-              <Link key={p.id} href={`/admin/singles?vista=por_publicar&compra=${encodeURIComponent(p.id)}`} className={`${btn} inline-flex items-center bg-emerald text-paper hover:bg-ink`}>Ir a poner precios ({p.currency})</Link>
+              <span key={p.id} className="flex flex-wrap gap-2">
+                <Link href={`/admin/singles?vista=por_publicar&compra=${encodeURIComponent(p.id)}`} className={`${btn} inline-flex items-center bg-emerald text-paper hover:bg-ink`}>Ir a poner precios ({p.currency})</Link>
+                <Link href={`/admin/compras/${encodeURIComponent(p.id)}`} className={`${btn} inline-flex items-center border border-ink/30 bg-white hover:border-emerald`}>Ver la compra ({p.currency})</Link>
+              </span>
             ))}
           </div>
         </section>
