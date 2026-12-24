@@ -231,3 +231,9 @@ Código: reglas puras en `src/features/importaciones/assignment-candidates.ts` (
 ## Pantalla de despachos simplificada (22/12/2026)
 
 Las vistas a Miami y a Argentina muestran cada despacho con su estado, su recorrido y un próximo paso. «Llegó todo bien» recibe todo lo pendiente; «Llegó una parte, o hay faltantes o daños» abre la recepción por producto; «Llegó, lo reviso después» solo registra la llegada. Productos, costos, fechas y seguimiento están en «Ver detalle». El armador se abre con «+ Nuevo despacho» y se guarda en un paso. Las reglas de reparto, stock y asignación no cambiaron.
+
+## Stock en camino: contar desde una fecha (24/12/2026)
+
+- `/admin/productos/en-camino` y «Cómo va el negocio» solo suman compras con fecha desde `stock_en_camino.desde` (`admin_settings`, editable en la pantalla; inicial 12/12/2026). Código: `src/features/importaciones/incoming-since.ts`.
+- Motivo: antes de esa fecha no se separaba el stock propio de lo de los pedidos, y mercadería ya entregada figuraba libre. Las compras anteriores se muestran en un desplegable; no se borran ni se modifican.
+- No cambia «Stock propio» de Compras ni «Próximamente» de la tienda.

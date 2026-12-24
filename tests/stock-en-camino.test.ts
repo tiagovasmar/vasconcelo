@@ -10,6 +10,8 @@ import { setManualRate } from "@/features/fx/service";
 import { createPurchase } from "@/features/costos/service";
 import { createDispatchFromLines } from "@/features/importaciones/dispatch-lines";
 import { incomingProfit } from "@/features/importaciones/incoming-profit";
+import { INCOMING_SINCE_DEFAULT, getIncomingSince, setIncomingSince } from "@/features/importaciones/incoming-since";
+import { localDay } from "@/features/metricas/model";
 import { assignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { assignStockSource } from "@/features/importaciones/stock-sources";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
@@ -30,6 +32,8 @@ async function purchase(quantity: number) {
   const [item] = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id));
   return { id, itemId: item.id };
 }
+/** Las pruebas de costos no dependen de la fecha de corte. */
+beforeEach(async () => { await setIncomingSince(db, { since: "2020-01-01" }, actor.email); });
 const row = async () => (await incomingProfit(db)).rows.find((r) => r.productId === CAJA)!;
 
 describe("Stock propio en camino: costo y ganancia", () => {
@@ -64,6 +68,20 @@ describe("Stock propio en camino: costo y ganancia", () => {
     await db.update(shipments).set({ status: "en_transito", transitAt: T }).where(eq(shipments.id, sh.id));
     expect((await row()).sources[0].trips[0].state).toBe("viaja");
   });
+});
+
+it("no cuenta las compras anteriores a la fecha elegida, avisa cuáles son y no las toca", async () => {
+  const p = await purchase(4);
+  const bought = localDay(T), after = localDay(T + 86_400_000);
+  await setIncomingSince(db, { since: bought }, actor.email); // el mismo día sí cuenta
+  expect(await incomingProfit(db)).toMatchObject({ since: bought, skipped: [], totals: { units: 4 } });
+  await setIncomingSince(db, { since: after }, actor.email);
+  expect(await incomingProfit(db)).toMatchObject({ rows: [], skipped: [{ id: p.id, day: bought, units: 4 }], totals: { units: 0, investedMinor: 0 } });
+  const [item] = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.id, p.itemId));
+  expect(item.quantity).toBe(4);
+  await expect(setIncomingSince(db, { since: "2026-02-31" }, actor.email)).rejects.toMatchObject({ status: 400 });
+  expect(await getIncomingSince(db)).toBe(after);
+  expect(INCOMING_SINCE_DEFAULT).toBe("2026-12-12");
 });
 
 it("un banner nuevo entra en su lugar aunque el dueño ya haya guardado un orden", () => {
