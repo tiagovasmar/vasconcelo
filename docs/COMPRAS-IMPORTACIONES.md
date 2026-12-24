@@ -232,6 +232,14 @@ Código: reglas puras en `src/features/importaciones/assignment-candidates.ts` (
 
 Las vistas a Miami y a Argentina muestran cada despacho con su estado, su recorrido y un próximo paso. «Llegó todo bien» recibe todo lo pendiente; «Llegó una parte, o hay faltantes o daños» abre la recepción por producto; «Llegó, lo reviso después» solo registra la llegada. Productos, costos, fechas y seguimiento están en «Ver detalle». El armador se abre con «+ Nuevo despacho» y se guarda en un paso. Las reglas de reparto, stock y asignación no cambiaron.
 
+## Stock en camino: singles (24/12/2026)
+
+- Las cartas se compran como artículos internos y por eso no aparecían. Ahora cada ejemplar es una fila en la sección «Singles», con su foto, costo, precio, ganancia y despacho.
+- No se cuentan los vendidos, excluidos ni recibidos. Una carta comprada sin publicación aparece con el nombre de la compra y «sin publicación». Los demás artículos internos (accesorios, otros) siguen afuera.
+- El estimado de envío e impuestos por unidad es distinto para singles y para sellados.
+- Valen la misma fecha «Contar compras desde» y las compras quitadas a mano.
+- En «Cómo va el negocio», un single publicado que todavía no llegó cuenta solo en camino, ya no también «en la tienda».
+
 ## Stock en camino: contar desde una fecha (24/12/2026)
 
 - `/admin/productos/en-camino` y «Cómo va el negocio» solo suman compras con fecha desde `stock_en_camino.desde` (`admin_settings`, editable en la pantalla; inicial 12/12/2026). Código: `src/features/importaciones/incoming-since.ts`.

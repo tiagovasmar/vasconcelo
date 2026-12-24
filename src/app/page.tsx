@@ -11,6 +11,8 @@ import { banners } from "@/content/banners";
 import { ProductCard } from "@/components/product-card";
 import { FxNote } from "@/components/fx-note";
 import { ProductImage } from "@/components/product-image";
+import { SingleCard } from "@/components/single-card";
+import { filterSingles, publicSingles } from "@/features/singles/publico";
 import { featuredProducts, inStockProducts, listProducts, listExpansions } from "@/features/catalog/data";
 import { hasAsset } from "@/components/slot";
 
@@ -60,12 +62,13 @@ async function bestSellers() {
 }
 
 export default async function Home() {
-  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections, homeCarousel }, content, ranking] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce(), storeContentOnce(), bestSellers()]);
+  const [allProducts, allInStock, expansions, destacados, incoming, { instagram, whatsappGroupUrl, homeSections, homeCarousel }, content, ranking, allSingles] = await Promise.all([listProducts(), inStockProducts(), listExpansions(), featuredProducts(4), publicUpcoming(), storefrontOnce(), storeContentOnce(), bestSellers(), publicSingles()]);
   const contact = resolvedContact(content);
   const products = allProducts.filter((product) => (product.game ?? "pokemon") === "pokemon");
   const enStock = allInStock;
   const byId = new Map(enStock.map(p => [p.id, p]));
   const popular = ranking.flatMap(({ id }) => byId.get(id) ?? []).slice(0, 4);
+  const singles = filterSingles(allSingles, {}); // las disponibles primero y después las más nuevas
   const upcoming = allProducts.filter((product) => incoming.has(product.id));
   // Un banner por colección que exista en el catálogo.
   const bannersById = new Map(banners.map((banner) => [banner.expansionId, banner]));
@@ -193,6 +196,17 @@ export default async function Home() {
           <h2 id="top-sales" className="title-rule mt-2 text-2xl font-semibold sm:text-3xl">Los más vendidos</h2>
           <ol className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">{popular.map((p, index) =>
             <li key={p.id} className="flex min-w-0 flex-col"><span className="mb-3 self-start rounded-md bg-emerald px-2 text-sm font-bold text-gold">#{index + 1}</span><div className="min-h-0 flex-1"><ProductCard product={p} lowPriority /></div></li>)}</ol>
+        </div>
+      </section>}
+
+      {homeSections.singles && singles.length > 0 && <section aria-labelledby="singles-title" className="border-b border-ink/10 bg-white" data-testid="home-singles">
+        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div><p className="eyebrow kicker text-emerald">Cartas individuales</p><h2 id="singles-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Singles.</h2></div>
+            <ArrowLink href="/singles">Ver todos los singles ({singles.length})</ArrowLink>
+          </div>
+          <p className="mt-3 text-sm text-ink/75">Cada carta es un ejemplar único: comprás exactamente la de la foto.</p>
+          <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">{singles.slice(0, 8).map((item, i) => <li key={item.product.id} className={`min-w-0 ${i >= 4 ? "max-lg:hidden" : ""}`}><SingleCard item={item} /></li>)}</ul>
         </div>
       </section>}
 

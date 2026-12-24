@@ -15,7 +15,7 @@ export function SingleBuy({ productId, title, imageSrc, priceMinor, available, s
   const h = size === "page" ? "min-h-12 text-base" : "min-h-11 text-sm";
   if (!ok) return null;
   return (
-    <div className={`grid gap-2 ${size === "page" ? "mt-4" : "mt-2 grid-cols-2"}`} data-testid="single-comprar">
+    <div className={`grid gap-2 ${size === "page" ? "mt-4" : "mt-2 sm:grid-cols-2"}`} data-testid="single-comprar">
       <button type="button" disabled={inCart} onPointerDown={preloadCartDrawer} onFocus={preloadCartDrawer}
         onClick={() => cartActions.add(productId, title, 1, priceMinor!, 1, "buy", imageSrc)}
         className={`${h} border border-ink bg-white px-3 font-bold hover:bg-gold disabled:cursor-not-allowed disabled:opacity-60`}>

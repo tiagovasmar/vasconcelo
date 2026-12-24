@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { costPurchaseItems, inquiryLines, shipments } from "@/db/schema";
+import { costPurchaseItems, inquiryLines, productOverrides, shipments, singleUnits } from "@/db/schema";
 import { catalog } from "@/content/catalog";
 import { banners } from "@/content/banners";
 import { normalizeCarousel } from "@/features/admin/storefront";
@@ -15,6 +15,9 @@ import { localDay } from "@/features/metricas/model";
 import { assignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { assignStockSource } from "@/features/importaciones/stock-sources";
 import { createManualWholesaleOrder } from "@/features/pedidos/mayorista-manual";
+import { createInternalArticle } from "@/features/importaciones/internal-articles";
+import { registerSale } from "@/features/sales/service";
+import { businessKpis } from "@/features/ventas/kpis";
 import { openTestDb, type TestDb } from "./helpers/pg";
 
 const actor = { id: "admin", email: "admin@example.test" };
@@ -102,4 +105,60 @@ it("un banner nuevo entra en su lugar aunque el dueño ya haya guardado un orden
   const saved = banners.map((b) => b.expansionId).filter((id) => id !== "cm1c").reverse();
   const { order } = normalizeCarousel({ order: saved, hidden: [], autoplay: true, placement: "top" });
   expect(order).toEqual(["cm1c", ...saved]);
+});
+
+describe("singles en camino", () => {
+  /** Dos cartas iguales en un renglón, a USD 30 cada una con el dólar a $1.000. */
+  async function cards(quantity = 2) {
+    const { article } = await createInternalArticle(db, { title: `Gengar de prueba ${n}`, category: "carta" }, actor, T);
+    const { id } = await createPurchase(db, { supplier: "Agente (prueba)", purchasedAt: T, currency: "USD", rateToArs10k: 10_000_000, usdToArs10k: 10_000_000,
+      items: [{ productId: article.id, quantity, unitPriceOriginalMinor: 3_000 }], expenses: [], idempotencyKey: key() }, actor, T, { managedImport: true });
+    const [item] = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id));
+    return { id, itemId: item.id, articleId: article.id };
+  }
+  const single = (itemId: number, purchaseId: string, unit: number, patch: Partial<typeof singleUnits.$inferInsert> = {}) => {
+    const id = `s${itemId}x${unit}`;
+    return db.insert(singleUnits).values({ id, productId: `single-${id}`, source: "compra", purchaseId, itemId, unitIndex: unit, slug: id, sku: id, cardName: "Gengar", customTitle: `Gengar ${unit}`,
+      priceUsdMinor: 8_000, status: "publicado", createdAt: T, createdByEmail: actor.email, updatedAt: T, ...patch }).then(() => `single-${id}`);
+  };
+
+  it("cada ejemplar es una fila con su precio; lo no publicado también se ve y otros artículos internos no", async () => {
+    const p = await cards(3);
+    const a = await single(p.itemId, p.id, 1), b = await single(p.itemId, p.id, 2, { priceUsdMinor: 9_000, status: "borrador" });
+    const { article } = await createInternalArticle(db, { title: "Folios", category: "accesorio" }, actor, T);
+    await createPurchase(db, { supplier: "Agente", purchasedAt: T, currency: "USD", rateToArs10k: 10_000_000, items: [{ productId: article.id, quantity: 5, unitPriceOriginalMinor: 100 }], expenses: [], idempotencyKey: key() }, actor, T, { managedImport: true });
+    const r = await incomingProfit(db, { shippingUsdMinor: 9_900, customsUsdMinor: 9_900 }, { shippingUsdMinor: 200, customsUsdMinor: 100 });
+    expect(r.totals.units).toBe(3);
+    expect(r.purchases.find((x) => x.id === p.id)?.units).toBe(3);
+    // El estimado de las cajas no se aplica a las cartas: USD 30 + 2 + 1.
+    expect(r.rows.find((x) => x.productId === a)).toMatchObject({ title: "Gengar 1", units: 1, card: { singleId: a.slice(7) }, soFarMinor: 3_000_000, estimatedMinor: 3_300_000, priceMinor: 8_000_000, profitMinor: 4_700_000 });
+    expect(r.rows.find((x) => x.productId === b)).toMatchObject({ units: 1, priceMinor: 9_000_000 });
+    expect(r.rows.find((x) => x.productId === p.articleId)).toMatchObject({ units: 1, card: { singleId: null }, priceMinor: null });
+  });
+
+  it("no cuenta los recibidos, excluidos ni vendidos, y muestra el despacho", async () => {
+    const p = await cards(4);
+    const a = await single(p.itemId, p.id, 1);
+    await single(p.itemId, p.id, 2, { receivedAt: T });
+    await single(p.itemId, p.id, 3, { status: "excluido" });
+    const sold = await single(p.itemId, p.id, 4);
+    await db.insert(productOverrides).values({ productId: sold, priceUsdMinor: 8_000, stockQuantity: 1, maxPerOrder: 1, visible: true, updatedAt: T, updatedByEmail: actor.email });
+    await registerSale(db, { items: [{ productId: sold, quantity: 1, unitPriceMinor: 8_000 }], paymentMethod: "transferencia", usdRate10k: 10_000_000, idempotencyKey: key() }, actor);
+    const sh = await createDispatchFromLines(db, { label: "Cartas", idempotencyKey: key(), lines: [{ itemId: p.itemId, quantity: 4, expectedPending: 4 }] }, actor, T);
+    await db.update(shipments).set({ status: "en_transito", transitAt: T }).where(eq(shipments.id, sh.id));
+    const r = await incomingProfit(db);
+    expect(r.rows.map((x) => x.productId)).toEqual([a]);
+    expect(r.rows[0].sources).toMatchObject([{ units: 1, trips: [{ state: "viaja", units: 1, dispatch: { id: sh.id } }] }]);
+  });
+
+  it("el tablero no cuenta un single en camino como mercadería en la tienda", async () => {
+    const goods = async () => (await businessKpis(db, localDay(Date.now()).slice(0, 7))).goods;
+    const before = (await goods()).stockUnits; // el catálogo de prueba ya trae stock
+    const p = await cards(1);
+    const a = await single(p.itemId, p.id, 1);
+    await db.insert(productOverrides).values({ productId: a, priceUsdMinor: 8_000, stockQuantity: 1, maxPerOrder: 1, visible: true, updatedAt: T, updatedByEmail: actor.email });
+    expect(await goods()).toMatchObject({ incomingUnits: 1, stockUnits: before });
+    await db.update(singleUnits).set({ receivedAt: T }).where(eq(singleUnits.productId, a));
+    expect(await goods()).toMatchObject({ incomingUnits: 0, stockUnits: before + 1 });
+  });
 });

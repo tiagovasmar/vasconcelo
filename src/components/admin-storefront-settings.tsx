@@ -7,6 +7,7 @@ import type { StorefrontConfig } from "@/features/admin/storefront";
 const homeSections = [
   { key: "games", label: "Comprá por juego" },
   { key: "inStock", label: "Productos en stock" },
+  { key: "singles", label: "Singles" },
   { key: "upcoming", label: "Próximos ingresos en la portada" },
   { key: "formats", label: "Formatos de productos" },
   { key: "cards", label: "Cartas destacadas" },

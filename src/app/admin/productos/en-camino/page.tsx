@@ -54,13 +54,14 @@ function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
   const traveling = travelingUnits(p.sources);
   const sources = [...p.sources].sort((a, b) => Number(travelingUnits([b]) > 0) - Number(travelingUnits([a]) > 0));
   const pending = p.missing.length ? `Falta ${new Intl.ListFormat("es").format(p.missing)}` : undefined;
+  const href = !p.card ? `/admin/productos/${p.productId}` : p.card.singleId ? `/admin/singles/${p.card.singleId}` : `/admin/compras/${p.sources[0].purchaseId}`;
   return <li className="p-3 sm:p-4" data-testid={`en-camino-${p.productId}`}>
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.9fr)] lg:items-center">
       <div className="flex min-w-0 items-center gap-3">
         <AdminOrderProductPhoto src={p.image ?? undefined} title={p.title} size={56} />
         <div className="min-w-0">
-          <Link href={`/admin/productos/${p.productId}`} prefetch={false} className="block text-sm font-semibold leading-snug hover:underline">{p.title}</Link>
-          <p className="mt-0.5 text-xs text-ink/70"><strong className="text-ink">{count(p.units)}</strong> · {traveling === 0 ? "ninguna salió todavía" : traveling === p.units ? "en camino" : `${traveling} en camino`}</p>
+          <Link href={href} prefetch={false} className="block text-sm font-semibold leading-snug hover:underline">{p.title}</Link>
+          <p className="mt-0.5 text-xs text-ink/70"><strong className="text-ink">{count(p.units)}</strong> · {traveling === 0 ? p.units === 1 ? "todavía no salió" : "ninguna salió todavía" : traveling === p.units ? "en camino" : `${traveling} en camino`}{p.card && !p.card.singleId && " · sin publicación"}</p>
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
@@ -98,10 +99,17 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
   await requireAdmin("/admin/productos/en-camino");
   const params = await searchParams;
   const shippingUsdMinor = usdParam(params.envio), customsUsdMinor = usdParam(params.impuestos);
-  const { rows, totals, rate10k, since, purchases } = await incomingProfit(getDb(), { shippingUsdMinor, customsUsdMinor });
+  const cardShipping = usdParam(params.envioSingles), cardCustoms = usdParam(params.impuestosSingles);
+  const { rows, totals, rate10k, since, purchases } = await incomingProfit(getDb(), { shippingUsdMinor, customsUsdMinor }, { shippingUsdMinor: cardShipping, customsUsdMinor: cardCustoms });
   const older = purchases.filter((p) => p.status === "anterior"), recent = purchases.filter((p) => p.status !== "anterior");
   const removed = recent.filter((p) => p.status === "quitada").length;
-  const incomplete = rows.some((p) => p.missing.includes("envío") || p.missing.includes("impuestos"));
+  const lacks = (p: IncomingProfit) => p.missing.includes("envío") || p.missing.includes("impuestos");
+  // El envío y los impuestos de una carta no se parecen a los de una caja: cada grupo tiene su estimado.
+  const groups = [
+    { id: "sellados", title: "Sellados y accesorios", rows: rows.filter((p) => !p.card), fields: [["Envío", "envio", shippingUsdMinor], ["Impuestos", "impuestos", customsUsdMinor]] as const },
+    { id: "singles", title: "Singles", rows: rows.filter((p) => p.card), fields: [["Envío", "envioSingles", cardShipping], ["Impuestos", "impuestosSingles", cardCustoms]] as const },
+  ].filter((g) => g.rows.length);
+  const estimates = groups.filter((g) => g.rows.some(lacks));
   const traveling = rows.reduce((n, p) => n + travelingUnits(p.sources), 0);
   const cards: [string, string, string][] = [
     ["Unidades por llegar", String(totals.units), `${traveling} en camino · ${totals.units - traveling} sin salir`],
@@ -132,14 +140,20 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
           <dt className="text-xs text-ink/65">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">{value}</dd><dd className="text-xs text-ink/60">{note}</dd>
         </div>)}
       </dl>
-      {incomplete && <form action="/admin/productos/en-camino" className="mt-3 grid grid-cols-2 items-end gap-3 rounded-xl border border-ink/15 bg-white p-3 sm:p-4 lg:flex" data-testid="en-camino-estimar">
+      {estimates.length > 0 && <form action="/admin/productos/en-camino" className="mt-3 grid grid-cols-2 items-end gap-3 rounded-xl border border-ink/15 bg-white p-3 sm:p-4 lg:flex" data-testid="en-camino-estimar">
         <p className="col-span-2 text-sm lg:mr-auto lg:max-w-md"><strong>¿Cuánto calculás que falta pagar por unidad?</strong> Completa solo lo que no tiene importe. No se guarda.</p>
-        <label className="text-xs font-semibold">Envío (USD c/u)<MoneyField currency="USD"><input name="envio" inputMode="decimal" defaultValue={usdText(shippingUsdMinor)} className={field} /></MoneyField></label>
-        <label className="text-xs font-semibold">Impuestos (USD c/u)<MoneyField currency="USD"><input name="impuestos" inputMode="decimal" defaultValue={usdText(customsUsdMinor)} className={field} /></MoneyField></label>
+        {estimates.map((g) => <fieldset key={g.id} className="col-span-2 grid min-w-0 grid-cols-2 gap-3">
+          <legend className="mb-1 text-xs font-bold">{g.title} (USD c/u)</legend>
+          {g.fields.map(([label, name, value]) => <label key={name} className="text-xs font-semibold">{label}<MoneyField currency="USD"><input name={name} inputMode="decimal" defaultValue={usdText(value)} className={field} /></MoneyField></label>)}
+        </fieldset>)}
         <button className="col-span-2 min-h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-paper">Calcular</button>
       </form>}
       {totals.withoutProfit > 0 && <p className="mt-2 text-sm text-ink/75">La venta y la ganancia no incluyen {totals.withoutProfit === 1 ? "1 producto" : `${totals.withoutProfit} productos`} sin precio o con el costo incompleto.</p>}
-      <ul className="mt-4 divide-y divide-ink/10 rounded-xl border border-ink/15 bg-white">{rows.map((p) => <Row key={p.productId} p={p} rate={rate10k} />)}</ul>
+      {groups.length > 1 && <nav aria-label="Ir a" className="mt-3 flex flex-wrap gap-2">{groups.map((g) => <a key={g.id} href={`#${g.id}`} className="inline-flex min-h-11 items-center rounded-full border border-ink/25 bg-white px-4 text-sm font-semibold hover:border-emerald">{g.title} ({g.rows.reduce((n, p) => n + p.units, 0)})</a>)}</nav>}
+      {groups.map((g) => <section key={g.id} id={g.id} className="mt-5 scroll-mt-24" aria-labelledby={`${g.id}-titulo`} data-testid={`en-camino-${g.id}`}>
+        <h2 id={`${g.id}-titulo`} className="text-lg font-semibold">{g.title} <span className="text-sm font-normal text-ink/70">· {count(g.rows.reduce((n, p) => n + p.units, 0))} · invertido {formatARS(g.rows.reduce((n, p) => n + (p.soFarMinor ?? 0) * p.units, 0))}</span></h2>
+        <ul className="mt-2 divide-y divide-ink/10 rounded-xl border border-ink/15 bg-white">{g.rows.map((p) => <Row key={p.productId} p={p} rate={rate10k} />)}</ul>
+      </section>)}
       <p className="mt-3 text-xs text-ink/65">Lo que falta también se puede dejar fijo por formato en <Link href="/admin/costos-productos" prefetch={false} className="underline underline-offset-2">Costos por producto</Link>. La ganancia es al precio de hoy, sin descuentos ni comisiones.</p>
     </>}
   </div>;

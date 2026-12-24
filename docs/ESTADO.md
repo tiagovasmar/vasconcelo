@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## 24/12/2026 (3) · Singles en Stock en camino y en el inicio (local, SIN publicar, sin migración)
+
+- **Stock en camino:** sección «Singles», una fila por carta. Ver `docs/COMPRAS-IMPORTACIONES.md`. En producción deben aparecer 37 (compras #21 y #24).
+- **Inicio:** sección «Singles» después de «Los más vendidos», con hasta 8 cartas (4 en celular) y el enlace a `/singles`. Se puede ocultar en `/admin/tienda`. La tarjeta es la misma en `/singles` (`src/components/single-card.tsx`).
+- **Verificado:** batería completa de Vitest en tres partes: 1067 aprobadas, 1 omitida y 2 de respaldo vencidas por tiempo con la carga (repetidas solas: las 9 de esos dos archivos aprobaron). `tsc`, `eslint` y `catalog:check` sin errores. Inicio, `/singles` y panel recorridos en computadora y celular con datos ficticios. Sin comprobar: el panel real con la sesión del dueño.
+
 ## 24/12/2026 (2) · Stock en camino por fecha y por compra (PUBLICADO, commit `0a45ba1`, sin migración)
 
 - Cuenta compras desde una fecha editable (inicial 12/12/2026) y permite quitar compras puntuales. Ver `docs/COMPRAS-IMPORTACIONES.md`.

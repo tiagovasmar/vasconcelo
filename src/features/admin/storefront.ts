@@ -39,7 +39,7 @@ function whatsappInvite(value: string): string | null {
 }
 
 const homeDefaults = {
-  games: true, inStock: true, upcoming: true, formats: true, cards: true,
+  games: true, inStock: true, singles: true, upcoming: true, formats: true, cards: true,
   carousel: true, collections: true, featured: true, community: true, buyingGuide: true, wholesale: true,
 };
 const bannerIds = banners.map((banner) => banner.expansionId);
@@ -53,6 +53,7 @@ const configSchema = z.object({
     games: z.boolean().default(true),
     community: z.boolean().default(true),
     inStock: z.boolean().default(true),
+    singles: z.boolean().default(true),
     upcoming: z.boolean().default(true),
     formats: z.boolean().default(true),
     cards: z.boolean().default(true),

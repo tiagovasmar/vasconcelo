@@ -1,11 +1,8 @@
 import { MoneyField } from "@/components/money-field";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Price } from "@/components/price";
-import { ProductImage, tileBg } from "@/components/product-image";
-import { SingleBuy } from "@/components/single-buy";
+import { SingleCard } from "@/components/single-card";
 import { FxNote } from "@/components/fx-note";
-import { hasAsset } from "@/components/slot";
 import { GRADER_LABEL, SINGLE_LANGUAGE_LABEL, type Grader, type SingleLanguage } from "@/features/singles/modelo";
 import { filterOptions, filterSingles, publicSingles, type SingleFilters } from "@/features/singles/publico";
 import { parseUsdInput } from "@/features/fx/convert";
@@ -74,25 +71,7 @@ export default async function Singles({ searchParams }: { searchParams: Promise<
           <p className="mt-6 border border-dashed border-ink/40 bg-white/60 p-10 text-center text-ink/70">{all.length ? "Ninguna carta coincide con los filtros." : "Todavía no hay cartas individuales publicadas."}</p>
         ) : (
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 xl:grid-cols-4" data-testid="singles-lista">
-            {items.map(({ product: p, card: c }) => {
-              const available = c.display === "publicado" && p.active && (p.stockQuantity ?? 0) > 0;
-              return (
-                <li key={p.id} className="flex flex-col border border-ink/15 bg-white" data-testid="single-tarjeta">
-                  <Link href={`/singles/${p.slug}`} className={`relative flex aspect-[3/4] items-center justify-center overflow-hidden ${tileBg(p)}`}>
-                    <ProductImage product={p} className="h-[94%] w-[94%] object-contain" sizes="(min-width:1280px) 330px, (min-width:768px) 30vw, 48vw" />
-                    {c.gradeText && <span className="absolute left-2 top-2 bg-ink px-2 py-1 text-xs font-bold text-paper">{c.gradeText}</span>}
-                    {c.display === "proximamente" && <span className="absolute right-2 top-2 bg-lime px-2 py-1 text-xs font-bold text-ink">Próximamente</span>}
-                  </Link>
-                  <div className="flex flex-1 flex-col p-3">
-                    <Link href={`/singles/${p.slug}`} className="font-semibold leading-tight hover:underline">{c.cardName}{c.cardNumber ? <span className="font-normal text-ink/70"> · {c.cardNumber}</span> : null}</Link>
-                    <p className="mt-1 text-xs text-ink/70">{[c.graded ? c.gradeText : "Sin gradear", langLabel(c.language), c.setCode].filter(Boolean).join(" · ")}</p>
-                    <Price product={p} className="mt-auto pt-2" />
-                    <p className={`mt-1 text-xs font-semibold ${available ? "text-emerald" : "text-ink/70"}`}>{available ? "Disponible · 1 unidad" : c.display === "proximamente" ? "Próximamente: todavía no llegó" : "No disponible"}</p>
-                    <SingleBuy productId={p.id} title={p.title} imageSrc={p.images[0] && hasAsset(p.images[0].src) ? p.images[0].src : null} priceMinor={p.priceMinor} available={available} />
-                  </div>
-                </li>
-              );
-            })}
+            {items.map((item) => <li key={item.product.id} className="min-w-0"><SingleCard item={item} /></li>)}
           </ul>
         )}
       </div>

@@ -19,12 +19,12 @@ type State = Awaited<ReturnType<typeof itemStates>>[number];
 const pending = (p: State["parcels"][number]["parcel"]) => p.quantity - p.accepted - p.damaged - p.missing;
 
 // Cada origen conserva su compra y, si ya está viajando, el despacho exacto.
-async function sources(db: Db | Tx, states: State[]) {
+async function sources(db: Db | Tx, states: State[], cards?: ReadonlySet<string>) {
   if (!states.length) return [];
   const suggestions = await db.select().from(importPurchaseSuggestions).where(and(
     eq(importPurchaseSuggestions.status, "pendiente"), inArray(importPurchaseSuggestions.itemId, states.map(s => s.item.id))));
   return states.flatMap(s => {
-    if (isInternalProduct(s.item.productId)) return [];
+    if (isInternalProduct(s.item.productId) && !cards?.has(s.item.productId)) return [];
     let protectedQty = suggestions.filter(r => r.itemId === s.item.id).reduce((n, r) => n + r.quantity, 0);
     const legs = new Map<string | null, string>([[null, s.inMiami ? "En Miami" : s.inTransitMiami ? "Camino a Miami" : "Sin despacho a Argentina"]]);
     for (const { shipment } of s.parcels) legs.set(shipment.id, shipment.label);
@@ -51,11 +51,12 @@ async function sources(db: Db | Tx, states: State[]) {
   });
 }
 
-export async function stockSources(db: Db) {
+/** `cards`: artículos internos (cartas) que además se quieren ver; sin eso, solo productos del catálogo. */
+export async function stockSources(db: Db, cards?: ReadonlySet<string>) {
   const archived = new Set((await db.select().from(adminRecordArchives).where(and(eq(adminRecordArchives.kind, "purchase"),
     sql`${adminRecordArchives.archivedAt} is not null`))).map(r => r.recordId));
   const states = (await itemStates(db)).filter(s => !archived.has(s.purchase.id));
-  const rows = await sources(db, states);
+  const rows = await sources(db, states, cards);
   const soldIds = rows.flatMap(r => r.committed.map(c => c.lineId));
   const sold = soldIds.length ? await db.select({ lineId: saleLines.id, id: sales.id, contact: sales.customerContact, note: sales.note })
     .from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).where(and(inArray(saleLines.id, soldIds), eq(sales.status, "agendada"))) : [];

@@ -91,8 +91,9 @@ export type BusinessKpis = Awaited<ReturnType<typeof businessKpis>>;
 /** Mercadería propia de HOY: en camino a lo que ya se puso (compra, envíos e impuestos cargados) y en la tienda a precio de venta. */
 async function goodsKpi(db: Db, today: string) {
   const incoming = await incomingProfit(db);
-  const { products: rows } = await adminProducts(db);
-  const stock = rows.filter((p) => (p.stock ?? 0) > 0);
+  const { products: rows, singles } = await adminProducts(db);
+  // Un single publicado tiene stock 1 aunque todavía viaje: hasta que llega cuenta solo en camino.
+  const stock = rows.filter((p) => (p.stock ?? 0) > 0 && singles.states.get(p.id)?.arrived !== false);
   const dates = new Map((await db.select({ id: costPurchases.id, at: costPurchases.purchasedAt }).from(costPurchases)).map((p) => [p.id, p.at]));
   // Antigüedad promedio, con el peso de la plata que hay en cada compra.
   let money = 0, weighted = 0;
