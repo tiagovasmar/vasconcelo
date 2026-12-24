@@ -1,4 +1,4 @@
-import { AdminIncomingSince } from "@/components/admin-incoming-since";
+import { AdminIncomingPurchases, AdminIncomingRemove, AdminIncomingSince } from "@/components/admin-incoming-since";
 import { MoneyField } from "@/components/money-field";
 import Link from "next/link";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
@@ -77,7 +77,7 @@ function Row({ p, rate }: { p: IncomingProfit; rate: number | null }) {
       <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-emerald underline underline-offset-4 lg:min-h-8">Ver compras y despachos ({sources.length})</summary>
       <ul className="mt-1 divide-y divide-ink/10 rounded-lg bg-paper-2 px-3" aria-label="De qué compra sale">
         {sources.map((s) => <li key={`${s.itemId}-${s.shipmentId ?? ""}`} className="grid gap-x-4 gap-y-1 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center" data-testid="en-camino-origen">
-          <p className="[overflow-wrap:anywhere]"><span className="text-ink/70">Compra </span><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="font-semibold underline underline-offset-2">{s.purchase}</Link></p>
+          <p className="[overflow-wrap:anywhere]"><span className="text-ink/70">Compra </span><Link href={`/admin/compras/${s.purchaseId}`} prefetch={false} className="font-semibold underline underline-offset-2">{s.purchase}</Link> <AdminIncomingRemove purchaseId={s.purchaseId} title={s.purchase} /></p>
           <ul className="space-y-1">{s.trips.map((t, i) => <Trip key={t.dispatch?.id ?? i} t={t} />)}</ul>
           <p className="text-ink/75 lg:col-span-2">Costo c/u: mercadería {money(s.cost.merch)}{s.cost.miami > 0 && ` + tramo a Miami ${money(s.cost.miami)}`} + envío {money(s.cost.freight)} + impuestos {money(s.cost.customs)}</p>
         </li>)}
@@ -98,7 +98,9 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
   await requireAdmin("/admin/productos/en-camino");
   const params = await searchParams;
   const shippingUsdMinor = usdParam(params.envio), customsUsdMinor = usdParam(params.impuestos);
-  const { rows, totals, rate10k, since, skipped } = await incomingProfit(getDb(), { shippingUsdMinor, customsUsdMinor });
+  const { rows, totals, rate10k, since, purchases } = await incomingProfit(getDb(), { shippingUsdMinor, customsUsdMinor });
+  const older = purchases.filter((p) => p.status === "anterior"), recent = purchases.filter((p) => p.status !== "anterior");
+  const removed = recent.filter((p) => p.status === "quitada").length;
   const incomplete = rows.some((p) => p.missing.includes("envío") || p.missing.includes("impuestos"));
   const traveling = rows.reduce((n, p) => n + travelingUnits(p.sources), 0);
   const cards: [string, string, string][] = [
@@ -115,12 +117,16 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
     <p className="max-w-2xl text-sm text-ink/70">Lo tuyo que todavía no llegó, sin lo que ya es de un pedido o de una venta.</p>
     <div className="mt-3 rounded-xl border border-ink/15 bg-white px-3 py-2 sm:px-4" data-testid="en-camino-desde">
       <AdminIncomingSince key={since} since={since} />
-      {skipped.length > 0 && <details className="text-xs">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-emerald underline underline-offset-4 lg:min-h-8">No se cuentan {count(skipped.reduce((n, p) => n + p.units, 0))} de {skipped.length === 1 ? "1 compra anterior" : `${skipped.length} compras anteriores`}</summary>
-        <ul className="grid gap-1 pb-2">{skipped.map((p) => <li key={p.id}><Link href={`/admin/compras/${p.id}`} prefetch={false} className="font-semibold underline underline-offset-2">{p.title}</Link> · {p.day.split("-").reverse().join("/")} · {count(p.units)}</li>)}</ul>
+      {recent.length > 0 && <details className="text-sm" data-testid="en-camino-elegir">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-emerald underline underline-offset-4 lg:min-h-8">Elegir compras ({recent.length - removed} de {recent.length} se cuentan)</summary>
+        <AdminIncomingPurchases purchases={recent} />
+      </details>}
+      {older.length > 0 && <details className="text-xs">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-emerald underline underline-offset-4 lg:min-h-8">No se cuentan {count(older.reduce((n, p) => n + p.units, 0))} de {older.length === 1 ? "1 compra anterior" : `${older.length} compras anteriores`}</summary>
+        <ul className="grid gap-1 pb-2">{older.map((p) => <li key={p.id}><Link href={`/admin/compras/${p.id}`} prefetch={false} className="font-semibold underline underline-offset-2">{p.title}</Link> · {p.day.split("-").reverse().join("/")} · {count(p.units)}</li>)}</ul>
       </details>}
     </div>
-    {!rows.length ? <p className="mt-6 rounded-xl border border-ink/15 bg-white p-5 text-sm">No tenés stock propio en camino desde esa fecha. Aparece acá cuando cargás una compra.</p> : <>
+    {!rows.length ? <p className="mt-6 rounded-xl border border-ink/15 bg-white p-5 text-sm">No hay stock propio en camino con esa fecha y esas compras. Aparece acá cuando cargás una compra.</p> : <>
       <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="en-camino-totales">
         {cards.map(([label, value, note]) => <div key={label} className="min-w-0 rounded-xl border border-ink/15 bg-white p-3 sm:p-4">
           <dt className="text-xs text-ink/65">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">{value}</dd><dd className="text-xs text-ink/60">{note}</dd>

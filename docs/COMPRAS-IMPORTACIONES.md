@@ -236,4 +236,5 @@ Las vistas a Miami y a Argentina muestran cada despacho con su estado, su recorr
 
 - `/admin/productos/en-camino` y «Cómo va el negocio» solo suman compras con fecha desde `stock_en_camino.desde` (`admin_settings`, editable en la pantalla; inicial 12/12/2026). Código: `src/features/importaciones/incoming-since.ts`.
 - Motivo: antes de esa fecha no se separaba el stock propio de lo de los pedidos, y mercadería ya entregada figuraba libre. Las compras anteriores se muestran en un desplegable; no se borran ni se modifican.
+- **Quitar compras a mano:** en «Elegir compras» se destilda la compra entera, o con «Quitar compra» dentro del producto. Es reversible y no borra ni modifica la compra. Se guarda una fila por compra en `admin_settings` (`stock_en_camino.quitada:<id>`).
 - No cambia «Stock propio» de Compras ni «Próximamente» de la tienda.

@@ -10,7 +10,7 @@ import { setManualRate } from "@/features/fx/service";
 import { createPurchase } from "@/features/costos/service";
 import { createDispatchFromLines } from "@/features/importaciones/dispatch-lines";
 import { incomingProfit } from "@/features/importaciones/incoming-profit";
-import { INCOMING_SINCE_DEFAULT, getIncomingSince, setIncomingSince } from "@/features/importaciones/incoming-since";
+import { INCOMING_SINCE_DEFAULT, getIncomingSince, setIncomingSince, setPurchaseCounted } from "@/features/importaciones/incoming-since";
 import { localDay } from "@/features/metricas/model";
 import { assignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { assignStockSource } from "@/features/importaciones/stock-sources";
@@ -74,14 +74,28 @@ it("no cuenta las compras anteriores a la fecha elegida, avisa cuáles son y no 
   const p = await purchase(4);
   const bought = localDay(T), after = localDay(T + 86_400_000);
   await setIncomingSince(db, { since: bought }, actor.email); // el mismo día sí cuenta
-  expect(await incomingProfit(db)).toMatchObject({ since: bought, skipped: [], totals: { units: 4 } });
+  expect(await incomingProfit(db)).toMatchObject({ since: bought, purchases: [{ id: p.id, status: "cuenta" }], totals: { units: 4 } });
   await setIncomingSince(db, { since: after }, actor.email);
-  expect(await incomingProfit(db)).toMatchObject({ rows: [], skipped: [{ id: p.id, day: bought, units: 4 }], totals: { units: 0, investedMinor: 0 } });
+  expect(await incomingProfit(db)).toMatchObject({ rows: [], purchases: [{ id: p.id, day: bought, units: 4, status: "anterior" }], totals: { units: 0, investedMinor: 0 } });
   const [item] = await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.id, p.itemId));
   expect(item.quantity).toBe(4);
   await expect(setIncomingSince(db, { since: "2026-02-31" }, actor.email)).rejects.toMatchObject({ status: 400 });
   expect(await getIncomingSince(db)).toBe(after);
   expect(INCOMING_SINCE_DEFAULT).toBe("2026-12-12");
+});
+
+it("quita una compra del stock en camino, conserva las demás y la vuelve a contar", async () => {
+  const a = await purchase(4), b = await purchase(3);
+  await setPurchaseCounted(db, { purchaseId: a.id, counted: false }, actor.email);
+  await setPurchaseCounted(db, { purchaseId: a.id, counted: false }, actor.email); // repetir no rompe nada
+  const r = await incomingProfit(db);
+  expect(r.totals.units).toBe(3);
+  expect(r.rows[0].sources.map((s) => s.purchaseId)).toEqual([b.id]);
+  expect(r.purchases.find((p) => p.id === a.id)).toMatchObject({ units: 4, status: "quitada" });
+  expect(await db.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, a.id))).toHaveLength(1);
+  await setPurchaseCounted(db, { purchaseId: a.id, counted: true }, actor.email);
+  expect((await incomingProfit(db)).totals.units).toBe(7);
+  await expect(setPurchaseCounted(db, { purchaseId: "no-existe", counted: false }, actor.email)).rejects.toMatchObject({ status: 404 });
 });
 
 it("un banner nuevo entra en su lugar aunque el dueño ya haya guardado un orden", () => {

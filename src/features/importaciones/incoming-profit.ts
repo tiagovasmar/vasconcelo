@@ -9,7 +9,7 @@ import { expenseShares, itemBaseCostMinor } from "@/features/costos/service";
 import { arsMinorToUsdMinor, usdToArsExactMinor } from "@/features/fx/convert";
 import { suggestedPrice } from "@/features/singles/modelo";
 import { localDay } from "@/features/metricas/model";
-import { getIncomingSince } from "./incoming-since";
+import { getIncomingSince, getRemovedPurchases } from "./incoming-since";
 import { shipmentSplits } from "./order-assignments";
 import { stockSources } from "./stock-sources";
 import { transitShares, type TransitShare } from "./tracking";
@@ -51,13 +51,15 @@ export type IncomingProfit = {
 export async function incomingProfit(db: Db, assumed: { shippingUsdMinor?: number | null; customsUsdMinor?: number | null } = {}) {
   const since = await getIncomingSince(db);
   const all = (await stockSources(db)).filter((r) => r.stock + r.free > 0);
-  const rows = all.filter((r) => localDay(r.date) >= since);
-  // Compras anteriores a la fecha: se informan aparte y no suman en ningún total.
-  const skipped = new Map<string, { id: string; title: string; day: string; units: number }>();
-  for (const r of all) if (localDay(r.date) < since) {
-    const p = skipped.get(r.purchaseId) ?? { id: r.purchaseId, title: r.purchase, day: localDay(r.date), units: 0 };
+  const removed = await getRemovedPurchases(db);
+  const rows = all.filter((r) => localDay(r.date) >= since && !removed.has(r.purchaseId));
+  // Todas las compras con stock propio por llegar. «anterior» (a la fecha) y «quitada» (por el dueño) se informan y no suman en ningún total.
+  const purchases = new Map<string, { id: string; title: string; day: string; units: number; status: "cuenta" | "quitada" | "anterior" }>();
+  for (const r of all) {
+    const day = localDay(r.date);
+    const p = purchases.get(r.purchaseId) ?? { id: r.purchaseId, title: r.purchase, day, units: 0, status: day < since ? "anterior" as const : removed.has(r.purchaseId) ? "quitada" as const : "cuenta" as const };
     p.units += r.stock + r.free;
-    skipped.set(r.purchaseId, p);
+    purchases.set(r.purchaseId, p);
   }
   const { products, fx } = await adminProducts(db);
   const purchaseIds = [...new Set(rows.map((r) => r.purchaseId))];
@@ -101,7 +103,7 @@ export async function incomingProfit(db: Db, assumed: { shippingUsdMinor?: numbe
   }).sort((a, b) => (b.profitMinor ?? -Infinity) * b.units - (a.profitMinor ?? -Infinity) * a.units || a.title.localeCompare(b.title, "es"));
   const priced = list.filter((p) => p.profitMinor !== null);
   const sum = (items: IncomingProfit[], f: (p: IncomingProfit) => number) => items.reduce((n, p) => n + f(p) * p.units, 0);
-  return { since, skipped: [...skipped.values()], rows: list, rate10k: fx.rate10k, totals: {
+  return { since, purchases: [...purchases.values()], rows: list, rate10k: fx.rate10k, totals: {
     units: list.reduce((n, p) => n + p.units, 0), investedMinor: sum(list, (p) => p.soFarMinor ?? 0),
     /** Solo productos con precio y costo final estimable. */
     revenueMinor: sum(priced, (p) => p.priceMinor!), costMinor: sum(priced, (p) => p.estimatedMinor!), profitMinor: sum(priced, (p) => p.profitMinor!),
