@@ -23,6 +23,33 @@ export function AdminNavigation({ children }: { children: React.ReactNode }) {
   const badge = (n: number, label: string) => n > 0 && <span className="ml-auto min-w-5 rounded-full bg-vermilion px-1.5 text-center text-xs font-bold leading-5 text-paper" data-testid="contador-mayorista">
     <span aria-hidden="true">{n > 99 ? "99+" : n}</span><span className="sr-only">{n} {label}</span>
   </span>;
+  // Un desplegable abierto a la vez: por defecto el de la pantalla actual; al navegar vuelve a ese.
+  const at = active?.link[0] ?? "";
+  const [toggled, setToggled] = useState<{ at: string; label: string | null } | null>(null);
+  const open = toggled?.at === at ? toggled.label : current?.label ?? null;
+  const sections = (id: string) => adminSections.map((group) => {
+    const on = current === group, many = group.links.length > 1, expanded = many && open === group.label;
+    const listId = `${id}-${group.icon}`;
+    return (
+      <li key={group.label} className={adminGroupStarts.has(group.label) ? "mt-2 border-t border-ink/10 pt-2" : ""}>
+        <div className={`flex items-stretch rounded-lg text-[.95rem] font-semibold ${on ? "bg-emerald text-white" : "text-ink/85 hover:bg-emerald/10 hover:text-emerald"}`}>
+          <Link href={adminHref(group.links[0][0])} prefetch={false} aria-current={on ? "true" : undefined} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg pl-3">
+            <AdminIcon name={group.icon} />{group.label}{group.icon === "wholesale" && badge(wholesale, wholesale === 1 ? "solicitud de pedido nueva" : "solicitudes de pedido nuevas")}
+          </Link>
+          {many && <button type="button" aria-expanded={expanded} aria-controls={listId} aria-label={`${expanded ? "Ocultar" : "Ver"} las pantallas de ${group.label}`} onClick={() => setToggled({ at, label: expanded ? null : group.label })} className="grid w-10 shrink-0 place-items-center rounded-lg">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`}><path d="m2 4 4 4 4-4" /></svg>
+          </button>}
+        </div>
+        {many && <ul id={listId} hidden={!expanded} className="my-1 ml-[1.35rem] border-l border-ink/15 pl-2">
+          {group.links.map(([path, label]) => {
+            const here = active?.link[0] === path;
+            return <li key={path}><Link href={adminHref(path)} prefetch={false} aria-current={here ? "page" : undefined}
+              className={`flex min-h-11 items-center rounded-md px-2.5 text-sm leading-tight lg:min-h-8 ${here ? "bg-emerald/10 font-bold text-emerald" : "text-ink/75 hover:bg-emerald/10 hover:text-emerald"}`}>{label}{path === "mayoristas/solicitud-de-pedido" && badge(wholesale, "por revisar")}</Link></li>;
+          })}
+        </ul>}
+      </li>
+    );
+  });
   return (
     <>
       <nav className="panel-dock lg:hidden" aria-label="Accesos rápidos">
@@ -40,24 +67,13 @@ export function AdminNavigation({ children }: { children: React.ReactNode }) {
       <dialog ref={menu} className="panel-menu" aria-label="Menú del panel" onClick={e => { if(e.target === e.currentTarget) menu.current?.close(); }}>
         <div className="p-4">
           <div className="flex items-center justify-between"><strong className="text-xl">Menú del panel</strong><button className="min-h-11 px-3 font-semibold" onClick={()=>menu.current?.close()}>Cerrar ×</button></div>
-          <div className="grid grid-cols-2 gap-2 py-3">
-            {adminSections.map(s => <Link key={s.label} prefetch={false} href={adminHref(s.links[0][0])} aria-current={current === s ? "true" : undefined} onClick={()=>menu.current?.close()}>
-              <AdminIcon name={s.icon}/>{s.label}{s.icon === "wholesale" && badge(wholesale,"solicitudes nuevas")}
-            </Link>)}
-            <Link href="/" onClick={()=>menu.current?.close()}>Ver la tienda ↗</Link>
-          </div>
-          <Link href="/admin/compras?vista=stock" onClick={()=>menu.current?.close()}>Asignar compras a stock propio →</Link>
-          <Link href="/admin/precios-mayoristas" onClick={()=>menu.current?.close()}>Precios mayoristas →</Link>
+          <ul className="grid gap-0.5 py-3" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) menu.current?.close(); }}>{sections("menu-celular")}</ul>
+          <Link href="/" className="panel-menu-store" onClick={()=>menu.current?.close()}>Ver la tienda ↗</Link>
         </div>
       </dialog>
       <nav aria-label="Panel del dueño" className="hidden min-w-0 border-r border-ink/15 bg-white px-3 py-4 lg:block">
-        <ul className="sticky top-4 grid gap-0.5">
-          {adminSections.map((group) => (
-            <li key={group.label} className={adminGroupStarts.has(group.label) ? "mt-2 border-t border-ink/10 pt-2" : ""}>
-              <Link href={adminHref(group.links[0][0])} prefetch={false} aria-current={current === group ? "true" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-lg px-3 text-[.95rem] font-semibold ${current === group ? "bg-emerald text-white" : "text-ink/85 hover:bg-emerald/10 hover:text-emerald"}`}><AdminIcon name={group.icon} />{group.label}{group.label === "Mayorista" && badge(wholesale, wholesale === 1 ? "solicitud de pedido nueva" : "solicitudes de pedido nuevas")}</Link>
-            </li>
-          ))}
+        <ul className="sticky top-4 grid max-h-[calc(100dvh-2rem)] gap-0.5 overflow-y-auto [scrollbar-width:thin]">
+          {sections("menu")}
         </ul>
       </nav>
       <div className="panel-content min-w-0">

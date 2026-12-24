@@ -2,9 +2,8 @@
 .panel-content [class*="max-w-[1680px]"] { max-width:2200px }
 .panel-menu { margin:auto auto 0; width:min(100%, 32rem); max-width:100%; max-height:86dvh; background:var(--color-paper); color:var(--color-ink); border-radius:20px 20px 0 0; padding-bottom:env(safe-area-inset-bottom); overscroll-behavior:contain }
 .panel-menu::backdrop { background:#031e19a6 }
-.panel-menu a { display:flex; align-items:center; gap:8px; padding:10px; min-height:48px; font-size:14px; font-weight:600; border-radius:10px; background:white }
+.panel-menu-store { display:flex; align-items:center; gap:8px; padding:10px; min-height:48px; font-size:14px; font-weight:600; border-radius:10px; background:white }
 .panel-menu svg { flex:none }
-.panel-menu a[aria-current] { background:var(--color-emerald); color:white }
 @media (width < 64rem) {
   html:has(.admin-shell) { scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom)) }
   .admin-shell { padding-bottom:calc(72px + env(safe-area-inset-bottom)) }
