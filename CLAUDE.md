@@ -244,4 +244,5 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 
 ## Cambios de alcance del dueño (24/12/2026, ofertas en historias)
 
-- El generador de historias arma ofertas: precio del catálogo tachado, precio de oferta y carteles. **Solo cambia la imagen**: no toca precios ni cobros. El precio anterior nunca se escribe a mano. Ver `docs/SINGLES-E-HISTORIAS.md`.
+- El generador de historias arma ofertas: precio del catálogo tachado, precio de oferta y carteles. «Crear historias» solo cambia la imagen; **«Aplicar en la tienda»** además cobra ese precio en la venta minorista hasta la fecha elegida y vuelve solo. No se suma con cupones ni caja + sobres, ni toca el catálogo o los mayoristas. El precio anterior nunca se escribe a mano. Ver `docs/SINGLES-E-HISTORIAS.md`.
+- La lista de compra está en **Mayorista → Armar lista** y muestra solo pedidos sin entregar.

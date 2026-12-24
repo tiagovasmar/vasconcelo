@@ -3,6 +3,7 @@ import { and, asc, gte, lte, inArray, isNotNull, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { productAudit, singleUnits } from "@/db/schema";
 import { listAllProducts } from "@/features/catalog/data";
+import { catalogPrices } from "@/features/catalog/ofertas-tienda";
 import type { EffectiveRate } from "@/features/fx/convert";
 import { freeIncomingProducts } from "@/features/importaciones/free-incoming";
 import { publicStoryItem, storyItemFromProduct } from "./privacidad";
@@ -48,7 +49,7 @@ export type NewsResult = { kind: NewsKind; days: number; items: StoryItem[]; not
 
 export async function loadNews(db: Db, fx: EffectiveRate, kind: NewsKind, days = 15, now = Date.now()): Promise<NewsResult> {
   const since = now - days * DAY;
-  const products = (await listAllProducts(fx, db)).filter((p) => p.kind !== "single" && !p.retired && !p.addonOnly);
+  const products = catalogPrices(await listAllProducts(fx, db)).filter((p) => p.kind !== "single" && !p.retired && !p.addonOnly);
   const byId = new Map(products.map((p) => [p.id, p]));
   const productItem = (id: string, patch: Partial<StoryItem> = {}) => {
     const p = byId.get(id);

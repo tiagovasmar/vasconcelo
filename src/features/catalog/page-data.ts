@@ -5,6 +5,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { getDb, type Db } from "@/db/client";
 import { adminSettings, fxSettings, productGalleries, productOverrides } from "@/db/schema";
 import { LOW_STOCK_KEY } from "@/features/admin/settings";
+import { parseStoreOffers, STORE_OFFERS_KEY, type StoreOffers } from "./ofertas-tienda";
 import type { GalleryRow, OverrideRow } from "./overrides";
 import type { FxRow } from "@/features/fx/service";
 import { releaseDueImportStock } from "@/features/importaciones/service";
@@ -21,6 +22,8 @@ export type PageData = {
   fxRow: FxRow | null;
   /** Valor guardado del umbral de «Bajo stock» (null = sin valor propio: rige el predeterminado). */
   lowStockRow: typeof adminSettings.$inferSelect | null;
+  /** Ofertas guardadas de la tienda (vigentes o no: la fecha se mira al aplicarlas). */
+  storeOffers: StoreOffers;
 };
 
 /** Convierte una fila `row_to_json` (nombres de columna de la base) en la fila que devolvería Drizzle (nombres de campo y conversión de cada tipo). */
@@ -40,13 +43,15 @@ export async function loadPageData(db: Db): Promise<PageData> {
       (select coalesce(json_agg(t), '[]'::json) from product_overrides t) as overrides,
       (select coalesce(json_agg(t), '[]'::json) from product_galleries t) as galleries,
       (select row_to_json(t) from fx_settings t where t.id = 1) as fx,
-      (select row_to_json(t) from admin_settings t where t.key = ${LOW_STOCK_KEY}) as low`)) as unknown as Array<{ overrides: Array<Record<string, unknown>>; galleries: Array<Record<string, unknown>>; fx: Record<string, unknown> | null; low: Record<string, unknown> | null }>;
+      (select row_to_json(t) from admin_settings t where t.key = ${LOW_STOCK_KEY}) as low,
+      (select t.value from admin_settings t where t.key = ${STORE_OFFERS_KEY}) as offers`)) as unknown as Array<{ overrides: Array<Record<string, unknown>>; galleries: Array<Record<string, unknown>>; fx: Record<string, unknown> | null; low: Record<string, unknown> | null; offers: string | null }>;
   const r = rows[0];
   return {
     overrides: new Map(r.overrides.map((o) => fromJson<OverrideRow>(productOverrides, o)).map((o) => [o.productId, o])),
     galleries: new Map(r.galleries.map((g) => fromJson<GalleryRow>(productGalleries, g)).map((g) => [g.productId, g])),
     fxRow: r.fx ? fromJson<FxRow>(fxSettings, r.fx) : null,
     lowStockRow: r.low ? fromJson<typeof adminSettings.$inferSelect>(adminSettings, r.low) : null,
+    storeOffers: parseStoreOffers(r.offers),
   };
 }
 

@@ -14,7 +14,7 @@ import { getComboConfig } from "@/features/promos/settings";
 import type { ComboConfig } from "@/features/promos/combo";
 import type { Language, Product } from "@/content/schema";
 import { legacyPaymentLabels, paymentMethods } from "@/content/checkout-options";
-import { evaluateCart, type EvaluatedLine } from "./pricing";
+import { campaignInput, evaluateCart, type EvaluatedLine } from "./pricing";
 import { buildLaunch, buildMessage, type Launch, type MessageData, type StoredDelivery } from "./message";
 import { quoteShipping, type SavedShipping } from "./envio";
 import { getShippingRates } from "./envio-tarifas";
@@ -208,7 +208,7 @@ export async function createInquiry(
   }
 
   const rules = await listCampaigns(db);
-  const pricingInput = ev.pricing.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPriceMinor: l.listUnitMinor, kind: products.find((p) => p.id === l.productId)!.kind }));
+  const pricingInput = campaignInput(ev);
   const campaign = priceCampaigns(pricingInput, ev.pricing, rules, { channel: "minorista", couponCode: input.couponCode, rate10k: fx.rate10k, now: ctx.now ?? Date.now() });
   if (campaign.couponError) throw new InquiryError({ status: 409, code: "invalid_input", message: campaign.couponError });
   const pr = campaign.pricing;

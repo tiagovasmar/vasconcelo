@@ -1,5 +1,6 @@
 import type { Product } from "@/content/schema";
 import { commercialState } from "@/features/catalog/commercial";
+import { comboWithoutOffers } from "@/features/catalog/ofertas-tienda";
 import { COMBO_OFF, priceCart, type ComboConfig, type Pricing, type PricingInput } from "@/features/promos/combo";
 import type { CartItemInput } from "./schemas";
 
@@ -69,6 +70,13 @@ export function evaluateCart(items: CartItemInput[], products: Product[], combo:
   const subtotalMinor = lines.reduce((n, l) => (l.unitPriceMinor !== undefined ? n + l.unitPriceMinor * l.requestedQuantity : n), 0);
   const pricingInput: PricingInput[] = lines
     .filter((l) => l.product && l.unitPriceMinor !== undefined && (l.status === "ok" || l.status === "price_changed"))
-    .map((l) => ({ productId: l.productId, kind: l.product!.kind, quantity: l.requestedQuantity, unitPriceMinor: l.unitPriceMinor! }));
-  return { lines, blocking, subtotalMinor, pricing: priceCart(pricingInput, combo) };
+    .map((l) => ({ productId: l.productId, kind: l.product!.kind, quantity: l.requestedQuantity, unitPriceMinor: l.unitPriceMinor!, ...(l.product!.offer ? { noPromo: true } : {}) }));
+  return { lines, blocking, subtotalMinor, pricing: priceCart(pricingInput, comboWithoutOffers(combo, products)) };
 }
+
+/** Líneas para cupones y descuentos automáticos, con lo que está en oferta marcado como excluido. */
+export const campaignInput = (ev: Evaluation): PricingInput[] =>
+  ev.pricing.lines.map((l) => {
+    const p = ev.lines.find((x) => x.productId === l.productId)!.product!;
+    return { productId: l.productId, quantity: l.quantity, unitPriceMinor: l.listUnitMinor, kind: p.kind, ...(p.offer ? { noPromo: true } : {}) };
+  });

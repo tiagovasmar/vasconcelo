@@ -67,7 +67,7 @@ function Line({ item, line, priced, onNavigate }: { item: CartItem; line?: Serve
             ? <p className="mt-0.5 text-xs text-ink/65" data-testid={`drawer-pack-${item.productId}`}>{kindLabel[p.kind]} · pack de {pack} unidades (cada unidad del carrito es un pack)</p>
             : <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65"><LanguageBadge language={p.language} size="plain" /> · {kindLabel[p.kind]}</p>)}
           <p className="mt-1 text-sm">
-            {porEncargo ? <b>Cotización a confirmar</b> : pendiente ? <b>Precio a confirmar</b> : unit > 0 || line ? <><b>{formatARS(unit)}</b> <span className="text-ink/60">{pack ? "por pack" : "c/u"}</span></> : <span className="text-ink/60">Verificando precio…</span>}
+            {porEncargo ? <b>Cotización a confirmar</b> : pendiente ? <b>Precio a confirmar</b> : unit > 0 || line ? <>{line?.offerPreviousMinor && <s className="mr-1.5 text-ink/60">{formatARS(line.offerPreviousMinor)}</s>}<b>{formatARS(unit)}</b> <span className="text-ink/60">{pack ? "por pack" : "c/u"}</span></> : <span className="text-ink/60">Verificando precio…</span>}
           </p>
         </div>
       </div>

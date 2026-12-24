@@ -11,6 +11,10 @@ import { AdminLowStockSettings } from "@/components/admin-low-stock";
 import { freeIncomingProducts } from "@/features/importaciones/free-incoming";
 import { releaseDueImportStock } from "@/features/importaciones/service";
 import { currentRate } from "@/features/fx/service";
+import { formatUSD } from "@/features/fx/convert";
+import { offerDate } from "@/features/marketing/ofertas";
+import { activeStoreOffers } from "@/features/marketing/ofertas-tienda";
+import { formatARS } from "@/lib/format";
 import { hasAsset } from "@/components/slot";
 import { requireAdmin } from "@/server/admin";
 import { productFilters, matchesProductFilter } from "@/features/admin/product-filters";
@@ -37,6 +41,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const incoming = await freeIncomingProducts(db);
   const fx = await currentRate(db);
   const low = await getLowStock(db);
+  const offers = new Map((await activeStoreOffers(db)).filter((o) => o.applies).map((o) => [o.productId, `${o.currency === "usd" ? formatUSD(o.priceMinor) : formatARS(o.priceMinor)} hasta el ${offerDate(o.until)}`]));
   const inStock = (r: { stock: number | null; state: RowState }) => r.state !== "retired" && (r.stock ?? 0) > 0;
   const expOf = (ids: string[]) => ids.map((id) => catalog.expansions.find((e) => e.id === id)).filter((e) => e !== undefined);
   const all = (await adminProducts(db, catalog.products, fx)).map((a): AdminRow & { search: string; lang: string; game: CatalogGame; kindId: string; expIds: string[]; createdAt: string } => {
@@ -47,7 +52,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
     return {
       id: p.id, sku: p.sku, title: p.title, expansion: exps.map((e) => e.name).join(", ") || "—", kind: kindLabel[p.kind], language: languageLabel[p.language], lang: p.language, game: p.game ?? "pokemon", state,
       lowStock: state !== "retired" && state !== "hidden" && state !== "draft" && isLowStock(p.stockQuantity, Boolean(p.orderOnly), low.threshold), kindId: p.kind, expIds: p.expansionIds,
-      usdMinor: p.priceUsdMinor ?? null, arsMinor: p.priceMinor, priceBase: base.priceBase ?? "usd", packSize: p.packSize ?? null, stock: p.stockQuantity, incoming: incoming.get(p.id)?.quantity ?? 0, orderOnly: Boolean(p.orderOnly), version: a.version, overridden: a.overridden,
+      usdMinor: p.priceUsdMinor ?? null, arsMinor: p.priceMinor, offer: offers.get(p.id) ?? null, priceBase: base.priceBase ?? "usd", packSize: p.packSize ?? null, stock: p.stockQuantity, incoming: incoming.get(p.id)?.quantity ?? 0, orderOnly: Boolean(p.orderOnly), version: a.version, overridden: a.overridden,
       thumb: p.images[0] && hasAsset(p.images[0].src) ? thumbOf(p.images[0].src) : null, slug: p.slug, createdAt: base.createdAt,
       search: norm(`${p.title} ${p.originalTitle ?? ""} ${p.sku} ${p.id} ${exps.map((e) => `${e.name} ${e.code ?? ""}`).join(" ")}`),
     };

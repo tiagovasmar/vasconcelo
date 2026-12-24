@@ -256,6 +256,7 @@ export function CartView({ walletEnabled = false, shippingRates = DEFAULT_SHIPPI
               {porEncargo ? <b data-testid={`cotizacion-${item.productId}`}>Cotización a confirmar</b> : (
                 <>
                   {line?.status === "price_changed" && line.previousPriceMinor !== null && <s className="mr-2 text-ink/50">{money(line.previousPriceMinor)}</s>}
+                  {line?.status !== "price_changed" && line?.offerPreviousMinor && <s className="mr-2 text-ink/60">{money(line.offerPreviousMinor)}</s>}
                   {pendingPrice ? <b>Precio a confirmar</b> : (<><b>{money(unit)}</b> <span className="text-ink/60">{line?.product?.packSize ? "por pack" : "c/u"}</span></>)}
                 </>
               )}

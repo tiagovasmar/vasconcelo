@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { applyOffer, offerCurrency, OFFER_MAX_PCT, parseOfferPrice } from "@/features/marketing/ofertas";
+import { applyOffer, offerCurrency, offerDate, OFFER_MAX_PCT, parseOfferPrice } from "@/features/marketing/ofertas";
 import { formatArsStory, formatUsdStory } from "@/features/marketing/precios";
-import type { CampaignSettings, StoryItem, StoryOffer } from "@/features/marketing/tipos";
+import type { ActiveStoreOffer, CampaignSettings, StoryItem, StoryOffer } from "@/features/marketing/tipos";
 
 const box = "min-h-10 w-full rounded-md border border-ink/30 bg-white px-2 text-sm";
 const money = (minor: number, currency: "usd" | "ars") => (currency === "usd" ? formatUsdStory(minor) : formatArsStory(minor));
@@ -38,14 +38,32 @@ function Row({ item, offer, settings, rate, change }: { item: StoryItem; offer?:
   );
 }
 
-/** Descuentos de la campaña. No tocan el catálogo: solo cambian lo que muestran las imágenes. */
-export function StoryOffers({ items, settings, rate, today, setOffers, setUntil, create }: {
-  items: StoryItem[]; settings: CampaignSettings; rate: number | null; today: string;
+/** Descuentos de la campaña. Cambian lo que muestran las imágenes; «Aplicar en la tienda» además los cobra hasta la fecha elegida, sin tocar el precio del catálogo. */
+export function StoryOffers({ items, settings, rate, today, setOffers, setUntil, create, storeOffers }: {
+  storeOffers: ActiveStoreOffer[]; items: StoryItem[]; settings: CampaignSettings; rate: number | null; today: string;
   setOffers: (o: Record<string, StoryOffer>) => void; setUntil: (d: string | null) => void; create: () => void;
 }) {
   const offers = settings.offers ?? {};
-  const active = items.filter((i) => applyOffer(i, offers[i.key], rate).offerPct !== undefined).length;
+  const onOffer = items.filter((i) => applyOffer(i, offers[i.key], rate).offerPct !== undefined);
+  const active = onOffer.length;
   const [all, setAll] = useState("");
+  const [live, setLive] = useState(storeOffers);
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const real = onOffer.filter((i) => i.source !== "demo");
+  const until = settings.offerUntil && settings.offerUntil >= today ? settings.offerUntil : null;
+  const send = async (method: "POST" | "DELETE", data: unknown, done: string) => {
+    setBusy(true); setMsg(null);
+    try {
+      const res = await fetch("/api/admin/marketing/ofertas-tienda", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+      const out = await res.json().catch(() => null) as { offers?: ActiveStoreOffer[]; error?: { message?: string } } | null;
+      if (!res.ok || !out?.offers) setMsg({ ok: false, text: out?.error?.message ?? "No se pudo guardar. Probá de nuevo." });
+      else { setLive(out.offers); setMsg({ ok: true, text: done }); }
+    } catch { setMsg({ ok: false, text: "No hay conexión. Probá de nuevo." }); }
+    setAsk(false); setBusy(false);
+  };
+  const applyStore = () => send("POST", { until, offers: real.map((i) => ({ productId: i.source === "single" ? `single-${i.id}` : i.id, ...offers[i.key] })) }, `Listo: la tienda ya cobra ${real.length === 1 ? "ese precio" : "esos precios"} hasta el ${offerDate(until)}.`);
   const applyAll = (value: number) => { setAll(String(value)); if (value > 0 && value <= OFFER_MAX_PCT) setOffers(Object.fromEntries(items.filter((i) => offerCurrency(i, settings.priceMode)).map((i) => [i.key, { mode: "pct" as const, value }]))); };
   return (
     <details open className="rounded-xl border border-vermilion/40 bg-white p-3" data-testid="historias-ofertas">
@@ -61,8 +79,23 @@ export function StoryOffers({ items, settings, rate, today, setOffers, setUntil,
         <label className="mt-2 block text-xs font-semibold">Vale hasta (opcional)<input type="date" min={today} value={settings.offerUntil ?? ""} onChange={(e) => setUntil(e.target.value || null)} className={`${box} mt-1`} /></label>
         {settings.offerUntil && settings.offerUntil < today && <p role="alert" className="mt-1 text-xs text-vermilion">Esa fecha ya pasó.</p>}
         <button type="button" disabled={!active} onClick={create} className="mt-3 min-h-11 w-full rounded-lg bg-gold px-3 text-sm font-semibold disabled:opacity-50" data-testid="crear-ofertas">Crear historias de oferta</button>
-        <p className="mt-2 text-xs text-ink/70">Solo cambia la imagen. Para cobrar ese precio en la tienda, cambialo en Productos.</p>
+        {!ask ? <button type="button" disabled={!real.length || !until || busy} onClick={() => { setMsg(null); setAsk(true); }} className="mt-2 min-h-11 w-full rounded-lg border border-emerald px-3 text-sm font-semibold text-emerald disabled:opacity-50" data-testid="aplicar-tienda">Aplicar en la tienda</button>
+          : <div className="mt-2 rounded-lg bg-emerald/10 p-2.5 text-sm" data-testid="confirmar-tienda">
+            <p>La tienda va a cobrar {real.length === 1 ? "este precio de oferta" : `estos ${real.length} precios de oferta`} hasta el <b>{offerDate(until)}</b> inclusive. Después vuelve solo al precio normal.</p>
+            <div className="mt-2 flex gap-2"><button type="button" disabled={busy || !real.length || !until} onClick={applyStore} className="min-h-10 flex-1 rounded-md bg-emerald px-3 font-semibold text-paper disabled:opacity-50">{busy ? "Guardando…" : "Confirmar"}</button><button type="button" disabled={busy} onClick={() => setAsk(false)} className="min-h-10 px-3 underline">Cancelar</button></div>
+          </div>}
+        <p className="mt-2 text-xs text-ink/70">{until ? "«Crear historias» solo hace la imagen. «Aplicar en la tienda» también cobra ese precio; no se suma con cupones ni con caja + sobres, ni cambia los mayoristas." : "Para cobrarlo en la tienda, elegí hasta qué día vale."}</p>
       </>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-sm ${msg.ok ? "text-emerald" : "text-vermilion"}`}>{msg.text}</p>}
+      {live.length > 0 && <div className="mt-3 border-t border-ink/15 pt-2" data-testid="ofertas-activas">
+        <p className="text-xs font-semibold">En oferta en la tienda ({live.length})</p>
+        <ul className="max-h-56 divide-y divide-ink/10 overflow-auto">
+          {live.map((o) => <li key={o.productId} className="flex items-center justify-between gap-2 py-1.5 text-xs">
+            <span className="min-w-0"><b className="block truncate text-sm">{o.title}</b>{o.applies && o.beforeMinor !== null && <s className="text-ink/60">{money(o.beforeMinor, o.currency)}</s>} <b>{money(o.priceMinor, o.currency)}</b> · hasta el {offerDate(o.until)}{!o.applies && <span className="block text-vermilion">No se aplica: el catálogo ya vale lo mismo o menos, o no tiene precio.</span>}</span>
+            <button type="button" disabled={busy} onClick={() => send("DELETE", { productId: o.productId }, "La oferta se quitó: vuelve el precio normal.")} aria-label={`Quitar de la tienda la oferta de ${o.title}`} className="min-h-10 shrink-0 px-1 font-semibold underline hover:text-vermilion disabled:opacity-50">Quitar</button>
+          </li>)}
+        </ul>
+      </div>}
     </details>
   );
 }

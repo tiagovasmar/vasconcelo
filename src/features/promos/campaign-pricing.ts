@@ -22,12 +22,13 @@ function shares(total: number, weights: number[]) {
 
 export function priceCampaigns(input: PricingInput[], base: Pricing, rules: Campaign[], opts: { channel: "minorista" | "mayorista"; couponCode?: string | null; rate10k: number | null; now: number }): { pricing: CampaignPricing; couponError: string | null } {
   const code = normalizeCoupon(opts.couponCode || "");
-  // Los singles (cartas individuales) no participan de cupones ni descuentos automáticos: precio por ejemplar, sin curvas ni promociones.
-  const singleIds = new Set(input.filter((l) => l.kind === "single").map((l) => l.productId));
-  const forRules = singleIds.size ? input.filter((l) => !singleIds.has(l.productId)) : input;
+  // Los singles (cartas individuales) y los productos en oferta no participan de cupones ni descuentos automáticos: su precio ya es el final.
+  const excluded = new Set(input.filter((l) => l.kind === "single" || l.noPromo).map((l) => l.productId));
+  const forRules = excluded.size ? input.filter((l) => !excluded.has(l.productId)) : input;
   const fresh = (): CampaignPricing => ({ ...base, lines: base.lines.map((l) => ({ ...l, promotionDiscountMinor: 0 })), promotionDiscountMinor: 0, promotions: [], couponNotice: null });
   const eligible = (r: Campaign) => {
     if (!campaignIsCurrent(r, opts.now) || (r.channel !== "ambos" && r.channel !== opts.channel)) return "El cupón no está disponible para este pedido.";
+    if (!forRules.length && input.some((l) => l.noPromo)) return "Los productos en oferta no suman cupones: ya tienen su descuento.";
     const selected = forRules.filter((l) => !r.productIds.length || r.productIds.includes(l.productId));
     if (!selected.length || selected.reduce((a, l) => a + l.quantity, 0) < r.minimumUnits) return "No se alcanza la cantidad mínima de productos del cupón.";
     if (r.requireAllProducts && r.productIds.some((id) => !selected.some((l) => l.productId === id))) return "Faltan productos de la combinación requerida por el cupón.";
@@ -41,7 +42,7 @@ export function priceCampaigns(input: PricingInput[], base: Pricing, rules: Camp
   if (coupon) { const error = eligible(coupon); if (error) return { pricing: fresh(), couponError: error }; }
   const selected = rules.filter((r) => (!r.code || r.code === code) && !eligible(r)).sort((a, b) => a.id.localeCompare(b.id));
   const apply = (current: CampaignPricing, rule: Campaign): CampaignPricing => {
-    const weights = current.lines.map((l) => !singleIds.has(l.productId) && (!rule.productIds.length || rule.productIds.includes(l.productId)) ? l.finalTotalMinor : 0);
+    const weights = current.lines.map((l) => !excluded.has(l.productId) && (!rule.productIds.length || rule.productIds.includes(l.productId)) ? l.finalTotalMinor : 0);
     const available = weights.reduce((a, b) => a + b, 0);
     const off = Math.min(available, rule.discountType === "percentage" ? percentOf(available, rule.value) : moneyInArs(rule.value, rule, opts.rate10k) ?? 0);
     if (!off) return current;

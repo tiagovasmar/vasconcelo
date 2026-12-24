@@ -4,7 +4,7 @@ import { getDb } from "@/db/client";
 import { listAllProducts } from "@/features/catalog/data";
 import { currentRate } from "@/features/fx/service";
 import { hasAsset } from "@/components/slot";
-import { evaluateCart } from "@/features/inquiries/pricing";
+import { campaignInput, evaluateCart } from "@/features/inquiries/pricing";
 import { ValidateRequestSchema } from "@/features/inquiries/schemas";
 import { COMBO, COMBO_HEADLINE } from "@/features/promos/combo";
 import { getComboConfig } from "@/features/promos/settings";
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   const combo = comboSetting.config;
   const ev = evaluateCart(parsed.data.items, products, combo);
   const rules = await listCampaigns(db);
-  const input = ev.pricing.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPriceMinor: l.listUnitMinor, kind: products.find((p) => p.id === l.productId)!.kind }));
+  const input = campaignInput(ev);
   const opts = { channel: "minorista" as const, couponCode: parsed.data.couponCode, rate10k: fx.rate10k, now: Date.now() };
   const result = priceCampaigns(input, ev.pricing, rules, opts);
   const pricing = result.couponError ? priceCampaigns(input, ev.pricing, rules, { ...opts, couponCode: "" }).pricing : result.pricing;
@@ -65,6 +65,7 @@ export async function POST(req: Request) {
         unitPriceMinor: l.unitPriceMinor ?? null,
         unitPriceUsdMinor: l.product?.priceUsdMinor ?? null,
         previousPriceMinor: l.previousPriceMinor ?? null,
+        offerPreviousMinor: l.product?.offer?.previousMinor ?? null,
         product: p && {
           slug: p.slug, title: p.title, sku: p.sku, language: p.language, kind: p.kind, fallbackTone: p.fallbackTone, packSize: p.packSize ?? null,
           imageSrc: img && hasAsset(img.src) ? img.src : null, imageAlt: img?.alt ?? p.title,

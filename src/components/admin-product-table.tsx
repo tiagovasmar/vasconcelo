@@ -22,6 +22,8 @@ export type AdminRow = {
   state: RowState;
   usdMinor: number | null;
   arsMinor: number | null;
+  /** Oferta que se está cobrando en la tienda: «US$ 131 hasta el 31/12». */
+  offer?: string | null;
   stock: number | null;
   incoming?: number;
   orderOnly: boolean;
@@ -334,6 +336,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
                         <div className="min-w-0">
                           <Link href={"/admin/productos/" + encodeURIComponent(r.id)} prefetch={false} className="block truncate font-semibold leading-tight hover:underline" title={r.title}>{r.title}</Link>
                           <p className="truncate text-[.69rem] leading-tight text-ink/75" title={[r.sku, r.kind, r.expansion].join(" · ")}><span className="font-mono">{r.sku}</span> · {r.kind}</p>
+                          {r.offer && <p className="text-[.69rem] font-semibold leading-tight text-vermilion" data-testid="fila-oferta">En oferta: {r.offer}</p>}
                         </div>
                       </div>
                     </th>

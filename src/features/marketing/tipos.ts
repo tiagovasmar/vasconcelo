@@ -80,6 +80,9 @@ export type StoryItem = {
   offerPct?: number;
 };
 
+/** Oferta que se está cobrando en la tienda, para la lista del panel. */
+export type ActiveStoreOffer = { productId: string; title: string; currency: "usd" | "ars"; beforeMinor: number | null; priceMinor: number; until: string; applies: boolean };
+
 /** Oferta de un producto: porcentaje, o precio final en centavos de dólar o de peso. */
 export type StoryOffer = { mode: "pct" | "usd" | "ars"; value: number };
 export type SignShape = "estrella" | "cinta" | "circulo";

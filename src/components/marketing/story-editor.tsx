@@ -11,7 +11,7 @@ import { FORMATS, formatOf, TEMPLATES, templateInfo } from "@/features/marketing
 import { photoFingerprint } from "@/features/marketing/huella";
 import type { StoryCrops } from "@/features/marketing/recortes";
 import { formatArsStory, formatUsdStory, snapshotOf, visualPriceEdits } from "@/features/marketing/precios";
-import type { CampaignSettings, FxSnapshot, NewsKind, OrderMode, PriceMode, PriceSnapshot, StoryDesign, StoryFormat, StoryItem, StoryOverrides, TemplateId } from "@/features/marketing/tipos";
+import type { ActiveStoreOffer, CampaignSettings, FxSnapshot, NewsKind, OrderMode, PriceMode, PriceSnapshot, StoryDesign, StoryFormat, StoryItem, StoryOverrides, TemplateId } from "@/features/marketing/tipos";
 import { downloadBlob, exportSvgElement, FONT_URLS, loadStoryFonts, measureText, pngSize, zipBlobs } from "./export";
 import { fileToDataUrl, preparePhoto, type PreparedPhoto } from "./foto";
 import { CropEditor, croppedDataUrl, type CropBox } from "@/components/crop-editor";
@@ -39,6 +39,8 @@ type Props = {
   news?: { kind: NewsKind; days: number; count: number; note: string | null } | null;
   /** Recortes guardados por producto (se reaplican solos si la foto no cambió). */
   savedCrops?: StoryCrops;
+  /** Ofertas que se están cobrando en la tienda. */
+  storeOffers?: ActiveStoreOffer[];
 };
 
 const NEWS_LINKS: Array<[NewsKind, string]> = [["proximos", "Próximos ingresos"], ["stock", "Nuevos en stock"], ["nuevos", "Nuevos productos"], ["precios", "Cambios de precio"]];
@@ -665,7 +667,7 @@ export function StoryEditor(props: Props) {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
         <div className="order-2 space-y-4 lg:order-1">
-          <StoryOffers items={items} settings={settings} rate={fx.rate10k} today={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())}
+          <StoryOffers storeOffers={props.storeOffers ?? []} items={items} settings={settings} rate={fx.rate10k} today={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())}
             setOffers={(offers) => setSettings((s) => ({ ...s, offers }))} setUntil={(offerUntil) => setSettings((s) => ({ ...s, offerUntil }))} create={createOffers} />
           {newsPanel}
           {generatePanel}

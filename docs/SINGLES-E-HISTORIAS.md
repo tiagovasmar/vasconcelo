@@ -156,7 +156,16 @@ Pedido del dueño: poder rotar las imágenes para que queden perfectas.
 ## Ofertas y carteles (24/12/2026)
 
 - Panel «Ofertas y descuentos» en el generador de historias: porcentaje para todos o por producto, o precio final. «Vale hasta» es opcional.
-- Solo cambia la imagen: el catálogo, el carrito y lo que se cobra no se tocan. El precio tachado es siempre el vigente del catálogo.
+- «Crear historias de oferta» solo cambia la imagen. El precio tachado es siempre el vigente del catálogo.
 - El porcentaje anunciado se redondea hacia abajo. Con porcentaje, desde US$20 el precio queda en dólares enteros (hacia abajo).
 - Plantilla «Oferta», precio tachado en las plantillas de producto, catálogos y listas, y cartel (texto, forma, color, tamaño y posición) en cualquier historia.
 - Las ofertas se guardan en el borrador de la campaña (`settings.offers`, `settings.offerUntil`), sin migración. Lógica en `src/features/marketing/ofertas.ts`.
+
+### Aplicar en la tienda
+
+- «Aplicar en la tienda» cobra esos precios en la venta minorista hasta el día elegido inclusive (hora de Buenos Aires). La fecha es obligatoria. Al vencer vuelve sola al precio del catálogo; «Quitar» la termina antes.
+- El precio del catálogo no se modifica. La tienda muestra el precio tachado, el descuento y la fecha; Productos avisa «En oferta». Los cambios quedan en Historial.
+- No se suma con cupones, descuentos automáticos ni caja + sobres: una caja en oferta no habilita sobres con descuento. No cambia los precios mayoristas.
+- Los pedidos ya creados conservan su importe, también en Mercado Pago. Un carrito viejo tiene que aceptar el precio nuevo.
+- Con precio o porcentaje en dólares, los pesos siguen a la cotización; con precio en pesos, queda fijo. Si el catálogo baja al mismo valor o menos, la oferta no se aplica.
+- Se guarda en `admin_settings` (`store_offers`), sin migración. Código: `src/features/catalog/ofertas-tienda.ts` y `src/features/marketing/ofertas-tienda.ts`.

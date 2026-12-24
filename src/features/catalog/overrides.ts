@@ -2,8 +2,9 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
-import { productAudit, productGalleries, productOverrides, stockMovements, systemFlags } from "@/db/schema";
+import { adminSettings, productAudit, productGalleries, productOverrides, stockMovements, systemFlags } from "@/db/schema";
 import { defaultStock } from "./commercial";
+import { parseStoreOffers, STORE_OFFERS_KEY, type StoreOffers } from "./ofertas-tienda";
 import { ImageAssetSchema, type ImageAsset, type Product } from "@/content/schema";
 import { usdToArsMinor, type EffectiveRate } from "@/features/fx/convert";
 
@@ -24,6 +25,10 @@ export type Actor = { id: string; email: string };
 
 export async function loadOverrides(db: Db): Promise<Map<string, OverrideRow>> {
   return new Map((await db.select().from(productOverrides)).map((r) => [r.productId, r]));
+}
+export async function loadStoreOffers(db: Db): Promise<StoreOffers> {
+  const [row] = await db.select().from(adminSettings).where(eq(adminSettings.key, STORE_OFFERS_KEY));
+  return parseStoreOffers(row?.value);
 }
 export async function loadGalleries(db: Db): Promise<Map<string, GalleryRow>> {
   return new Map((await db.select().from(productGalleries)).map((r) => [r.productId, r]));

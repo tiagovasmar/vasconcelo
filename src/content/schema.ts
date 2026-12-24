@@ -116,6 +116,8 @@ export const ProductSchema = z.object({
   orderOnly: z.boolean().optional(),
   /** Precio en pesos, derivado del USD con la cotización vigente (múltiplo de $100). `null` = precio PENDIENTE de confirmar (no es $0): el producto no se puede agregar a una consulta. */
   priceMinor: z.number().int().positive().nullable(),
+  /** Oferta de la tienda aplicada al leer el producto (`features/catalog/ofertas-tienda.ts`): `priceMinor` ya es el de oferta y acá queda el del catálogo. Nunca viene del código. */
+  offer: z.object({ previousMinor: z.number(), previousUsdMinor: z.number().nullable(), pct: z.number(), until: z.string() }).optional(),
   /** Unidades disponibles. `null` = disponibilidad PENDIENTE de confirmar (no es 0 ni «agotado»). */
   stockQuantity: z.number().int().nonnegative().nullable(),
   /** Máximo por pedido (opcional; el límite efectivo es el menor entre esto y el stock). */

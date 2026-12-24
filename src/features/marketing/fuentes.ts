@@ -2,6 +2,7 @@ import { publicUpcoming } from "@/features/importaciones/public-upcoming";
 import "server-only";
 import type { Db } from "@/db/client";
 import { listAllProducts } from "@/features/catalog/data";
+import { catalogPrices } from "@/features/catalog/ofertas-tienda";
 import type { EffectiveRate } from "@/features/fx/convert";
 import { simulatedAiAllowed } from "@/features/ia/modelo";
 import { demoSingles } from "./demo";
@@ -56,7 +57,7 @@ export async function singlesForPurchase(db: Db, fx: EffectiveRate, purchaseId: 
 export const catalogSource: StorySource = {
   kind: "producto",
   async list(db, fx, ids) {
-    const products = (await listAllProducts(fx, db)).filter(p => p.kind !== "single");
+    const products = catalogPrices(await listAllProducts(fx, db)).filter(p => p.kind !== "single");
     // Sin ids (selector): solo lo publicado y no retirado; con ids explícitos se respeta el pedido (p. ej. «VENDIDO» de un producto ya sin stock).
     const pool = ids ? products.filter((p) => !p.retired && !p.addonOnly) : products.filter((p) => p.active && !p.retired && !p.addonOnly);
     return byIds(pool.map(storyItemFromProduct).map(publicStoryItem), ids);

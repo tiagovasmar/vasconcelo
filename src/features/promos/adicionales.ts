@@ -1,3 +1,4 @@
+import { comboWithoutOffers } from "@/features/catalog/ofertas-tienda";
 import { kindLabel, languageLabel, type Product } from "@/content/schema";
 import { SLEEVES_ID, TOPLOADERS_ID } from "@/content/real/accesorios";
 import { evaluateCart, maxFor, type LineStatus } from "@/features/inquiries/pricing";
@@ -59,8 +60,9 @@ function option(p: Product, imageOf: ImageOf, withCombo: boolean): AddonOption {
 }
 
 /** Opciones de la ficha de una caja; null si el producto no es una caja. Solo productos publicados, no retirados, con precio confirmado y stock. */
-export function buildAddonCatalog(products: Product[], combo: ComboConfig, box: Product, imageOf: ImageOf): AddonCatalog | null {
+export function buildAddonCatalog(products: Product[], config: ComboConfig, box: Product, imageOf: ImageOf): AddonCatalog | null {
   if (box.kind !== "box") return null;
+  const combo = comboWithoutOffers(config, products);
   const byId = new Map(products.map((p) => [p.id, p]));
   const comboActive = combo.enabled && combo.boxIds.includes(box.id) && sellable(box);
   const boosters = comboActive

@@ -7,6 +7,7 @@ import { store } from "@/content/store";
 import { defaultFaq } from "@/content/faq";
 import type { Product } from "@/content/schema";
 import { listAllProducts } from "@/features/catalog/data";
+import { offerDate } from "@/features/marketing/ofertas";
 import { isPurchasable, priceLabel } from "@/features/catalog/commercial";
 import { isListedProduct } from "@/features/catalog/visibility";
 import { readStoreContent, resolvedContact } from "@/features/admin/storefront-content";
@@ -31,7 +32,7 @@ export function stateOf(p: Product): string {
 const hrefOf = (p: Product) => p.kind === "single" ? `/singles/${p.slug}` : `/productos/${p.slug}`;
 
 export function productLine(p: Product): string {
-  const price = p.priceMinor === null ? "Precio a confirmar" : `${formatARS(p.priceMinor)}${p.priceUsdMinor ? ` (${usd(p.priceUsdMinor)})` : ""}`;
+  const price = p.priceMinor === null ? "Precio a confirmar" : `${formatARS(p.priceMinor)}${p.priceUsdMinor ? ` (${usd(p.priceUsdMinor)})` : ""}${p.offer ? ` EN OFERTA hasta el ${offerDate(p.offer.until)}, antes ${formatARS(p.offer.previousMinor)}; no suma cupones ni la promoción caja + sobres` : ""}`;
   const contents = p.contents.map((c) => `${c.quantity ? `${c.quantity} ` : ""}${c.label}`).join(", ");
   return [p.slug, p.title, p.variant ?? "", kindLabel[p.kind], languageLabel[p.language], gameLabel[p.game ?? "pokemon"], price, stateOf(p), contents].map((x) => clean(x)).join(" | ");
 }

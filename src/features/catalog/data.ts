@@ -9,30 +9,31 @@ import { rateOncePerRequest } from "@/features/fx/request";
 import { pageDataOncePerRequest } from "./page-data";
 import { isInStock } from "./commercial";
 import { isListedProduct } from "./visibility";
-import { applyOverrides, loadGalleries, loadOverrides } from "./overrides";
+import { applyOverrides, loadGalleries, loadOverrides, loadStoreOffers } from "./overrides";
 import { releaseDueImportStock } from "@/features/importaciones/service";
 import { loadSingleProducts } from "@/features/singles/productos";
+import { applyStoreOffers } from "./ofertas-tienda";
 
 /**
  * Acceso a datos del catálogo. Los productos salen del catálogo por código con los valores comerciales administrados desde
  * /admin (precio, stock, máximo por pedido, visibilidad) aplicados encima: se leen de la base en cada pedido, así un cambio
  * del panel se ve enseguida en el catálogo, las fichas y la validación del carrito, sin recompilar. Las páginas que los
- * muestran son dinámicas (no se prerenderizan con precios viejos).
+ * muestran son dinámicas (no se prerenderizan con precios viejos). Las ofertas vigentes de la tienda ya vienen aplicadas; `catalogPrices` las quita.
  */
 const sealedOnce = cache(async () => {
   const [data, rate] = await Promise.all([pageDataOncePerRequest(), rateOncePerRequest()]);
-  return { products: applyOverrides(catalog.products, data.overrides, rate, data.galleries), overrides: data.overrides, rate };
+  return { products: applyStoreOffers(applyOverrides(catalog.products, data.overrides, rate, data.galleries), data.storeOffers, rate.rate10k), overrides: data.overrides, offers: data.storeOffers, rate };
 });
 async function loadAllProducts(fx: EffectiveRate | undefined, db: Db, perRequest = false, includeSingles = true): Promise<Product[]> {
   // Página: una sola consulta trae valores del panel, galerías, cotización y umbral de «Bajo stock» (antes eran cuatro seguidas). La cotización se comparte con la nota de cotización.
   if (perRequest) {
-    const { products, overrides, rate } = await sealedOnce();
-    return withSingles(products, await singlesOncePerRequest(), overrides, rate);
+    const { products, overrides, offers, rate } = await sealedOnce();
+    return applyStoreOffers(withSingles(products, await singlesOncePerRequest(), overrides, rate), offers, rate.rate10k);
   }
   await releaseDueImportStock(db);
   // Si la cotización venció, este pedido la renueva (con tiempo máximo corto); si falla, usa la guardada.
-  const [rate, overrides, galleries, singles] = await Promise.all([fx ? Promise.resolve(fx) : currentRate(db), loadOverrides(db), loadGalleries(db), includeSingles ? loadSingleProducts(db) : { products: [] }]);
-  return withSingles(applyOverrides(catalog.products, overrides, rate, galleries), singles.products, overrides, rate);
+  const [rate, overrides, galleries, singles, offers] = await Promise.all([fx ? Promise.resolve(fx) : currentRate(db), loadOverrides(db), loadGalleries(db), includeSingles ? loadSingleProducts(db) : { products: [] }, loadStoreOffers(db)]);
+  return applyStoreOffers(withSingles(applyOverrides(catalog.products, overrides, rate, galleries), singles.products, overrides, rate), offers, rate.rate10k);
 }
 
 /**

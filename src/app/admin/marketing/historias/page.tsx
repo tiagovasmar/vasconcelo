@@ -9,6 +9,7 @@ import { detectChanges } from "@/features/marketing/precios";
 import { isNewsKind, loadNews, parseNewsDays } from "@/features/marketing/novedades";
 import { requireAdmin } from "@/server/admin";
 import { cropStatus } from "@/features/ia/recorte";
+import { activeStoreOffers } from "@/features/marketing/ofertas-tienda";
 import { getStoryCrops } from "@/features/marketing/recortes";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,7 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
   const instagram = await getStoryInstagram(db, storefront.instagram);
   const stale = campaign ? detectChanges({ fx: { ...fxSnap, rate10k: campaign.fx.rate10k, asOf: campaign.fx.asOf }, prices: campaign.prices }, { fx: fxSnap, items: requested }) : null;
   const savedCrops = await getStoryCrops(db);
+  const storeOffers = await activeStoreOffers(db);
   const template = typeof sp.plantilla === "string" ? sp.plantilla : null;
   // Datos ficticios para probar el generador: solo con el lector simulado o en una base descartable (nunca en producción).
   const lab = demoAllowed();
@@ -54,6 +56,7 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
         initialTemplate={template}
         missing={campaign ? campaign.items.length - requested.length : 0}
         lab={lab}
+        storeOffers={storeOffers}
         cropAi={cropStatus().configured}
         savedCrops={Object.fromEntries([...requested, ...candidates].flatMap((i) => (savedCrops[i.key] ? [[i.key, savedCrops[i.key]]] : [])))}
         news={news ? { kind: news.kind, days: news.days, count: news.items.length, note: news.note } : null}

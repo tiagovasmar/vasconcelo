@@ -1,4 +1,5 @@
 import { kindLabel, languageLabel, type Product } from "@/content/schema";
+import { comboWithoutOffers } from "@/features/catalog/ofertas-tienda";
 import { maxFor } from "@/features/inquiries/pricing";
 import { percentOf } from "@/lib/money";
 import { SLEEVES_ID, TOPLOADERS_ID } from "@/content/real/accesorios";
@@ -67,7 +68,7 @@ export function buildSuggestions(products: Product[], cartIds: string[], pricing
   // Sobres elegibles: solo con una caja participante en el carrito y cupos libres; mayor precio primero (la misma regla estable del reparto).
   const boosters: Suggestion[] = [];
   if (combo.enabled && pricing.combo.boxes > 0 && pricing.combo.freeSlots > 0) {
-    const cands = combo.boosterIds.map((id) => byId.get(id)).filter((p): p is Product => sellable(p) && p.kind === "booster" && !inCart.has(p.id));
+    const cands = comboWithoutOffers(combo, products).boosterIds.map((id) => byId.get(id)).filter((p): p is Product => sellable(p) && p.kind === "booster" && !inCart.has(p.id));
     cands.sort((a, b) => (b.priceMinor as number) - (a.priceMinor as number) || a.id.localeCompare(b.id));
     for (const p of cands.slice(0, MAX_SUGGESTIONS)) boosters.push(make(p, REASON_BOOSTER, true));
   }

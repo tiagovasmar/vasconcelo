@@ -31,6 +31,10 @@ function value(field: string, raw: string, priceOnly = false, fixedArs = false):
   }
   if (field === "price_usd_minor") return v === null ? "pendiente" : formatUSD(v as number);
   if (field === "price_ars_minor") return v === null ? "el inicial del catálogo" : formatARS(v as number);
+  if (field === "store_offer") {
+    const o = v as { currency: "usd" | "ars"; priceMinor: number; until: string } | null;
+    return o ? `${o.currency === "usd" ? formatUSD(o.priceMinor) : formatARS(o.priceMinor)} hasta el ${o.until.slice(8, 10)}/${o.until.slice(5, 7)}` : "sin oferta";
+  }
   if (field === "promo_combo") {
     const c = v as { enabled?: boolean; boxIds?: string[]; boosterIds?: string[] };
     return `${c.enabled ? "activada" : "desactivada"} · ${c.boxIds?.length ?? 0} cajas · ${c.boosterIds?.length ?? 0} sobres`;

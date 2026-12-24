@@ -22,6 +22,8 @@ export type ServerLine = {
   unitPriceMinor: number | null;
   unitPriceUsdMinor?: number | null;
   previousPriceMinor: number | null;
+  /** Precio del catálogo cuando la línea está en oferta. */
+  offerPreviousMinor?: number | null;
   product?: { slug: string; title: string; sku: string; language: Language; kind: keyof typeof kindLabel; fallbackTone: keyof typeof toneBg; packSize?: number | null; imageSrc: string | null; imageAlt: string };
 };
 export type Fx = { rate10k: number; mode: "auto" | "manual"; warn: boolean };

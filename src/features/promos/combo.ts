@@ -26,7 +26,7 @@ export const COMBO_HEADLINE = `Sumá hasta ${COMBO.boostersPerBox} sobres con ${
 export type ComboConfig = { enabled: boolean; boxIds: string[]; boosterIds: string[] };
 export const COMBO_OFF: ComboConfig = { enabled: false, boxIds: [], boosterIds: [] };
 
-export type PricingInput = { productId: string; kind: ProductKind; quantity: number; unitPriceMinor: number };
+export type PricingInput = { productId: string; kind: ProductKind; quantity: number; unitPriceMinor: number; /** En oferta: no recibe cupones ni descuentos automáticos. */ noPromo?: boolean };
 
 export type PricedLine = {
   productId: string;
