@@ -76,14 +76,21 @@ export type StoryItem = {
   /** Solo en «Cambios de precio»: precio anterior (USD y pesos) para mostrarlo tachado si bajó. */
   previousPriceUsdMinor?: number | null;
   previousPriceArsMinor?: number | null;
+  /** Oferta de la campaña aplicada (ofertas.ts): descuento en %, redondeado hacia abajo. Solo en el navegador. */
+  offerPct?: number;
 };
+
+/** Oferta de un producto: porcentaje, o precio final en centavos de dólar o de peso. */
+export type StoryOffer = { mode: "pct" | "usd" | "ars"; value: number };
+export type SignShape = "estrella" | "cinta" | "circulo";
+export type SignColor = "rojo" | "lima" | "dorado";
 
 /** Historias rápidas: qué novedad se anuncia. */
 export type NewsKind = "proximos" | "stock" | "nuevos" | "precios";
 
 export type TemplateId =
   | "premium" | "personaje" | "catalogo" | "nuevos" | "accesible" | "estado"
-  | "encuesta" | "adivina" | "revela" | "traigamos" | "elegi" | "cierre" | "precio" | "grilla" | "grupos";
+  | "encuesta" | "adivina" | "revela" | "traigamos" | "elegi" | "cierre" | "precio" | "oferta" | "grilla" | "grupos";
 
 /** Formato del PNG: historia 9:16 (1080 × 1920), publicación 4:5 (1080 × 1350) o cuadrado 1:1 (1080 × 1080). */
 export type StoryFormat = "historia" | "publicacion" | "cuadrado";
@@ -129,6 +136,13 @@ export type StoryOverrides = {
   /** Tamaño del título y del nombre de las cartas (1 = automático). */
   titleScale?: number;
   nameScale?: number;
+  /** Cartel sobre la imagen. Sin dato = automático (el % si hay oferta); vacío = sin cartel. */
+  sign?: string;
+  signShape?: SignShape;
+  signColor?: SignColor;
+  signScale?: number;
+  signX?: number;
+  signY?: number;
 };
 
 export type StoryDesign = {
@@ -149,6 +163,9 @@ export type CampaignSettings = {
   theme?: NewsKind | null;
   /** Formato de toda la campaña (sin dato = historia 9:16). */
   format?: StoryFormat;
+  /** Ofertas por producto (solo en la imagen) y hasta cuándo valen (AAAA-MM-DD). */
+  offers?: Record<string, StoryOffer>;
+  offerUntil?: string | null;
 };
 
 export type FxSnapshot = { rate10k: number | null; asOf: number | null; source: string; mode: "auto" | "manual" };

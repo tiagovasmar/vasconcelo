@@ -241,3 +241,7 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 
 - **Reemplaza** la fórmula del 22/12: **ganancia = facturado − gastos de tarjeta marcados como del negocio**, y nada más. No restar gastos extra, efectivo, transferencias ni costos de producto. Rige en Inicio, Contabilidad y «Cómo va el negocio».
 - Compras en una fila por compra (un botón principal y el resto en «Más»), Clientes en tabla con los que más deben arriba, Contabilidad con los números primero y lo secundario plegado, Inicio sin las tarjetas que repiten el menú en la compu.
+
+## Cambios de alcance del dueño (24/12/2026, ofertas en historias)
+
+- El generador de historias arma ofertas: precio del catálogo tachado, precio de oferta y carteles. **Solo cambia la imagen**: no toca precios ni cobros. El precio anterior nunca se escribe a mano. Ver `docs/SINGLES-E-HISTORIAS.md`.

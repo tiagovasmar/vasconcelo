@@ -20,7 +20,7 @@ function itemSlug(item: StoryItem | undefined): string {
 const LABELS: Record<StoryDesign["template"], string> = {
   premium: "", personaje: "", estado: "", adivina: "Cuanto-Vale", revela: "Precio",
   catalogo: "Singles-Disponibles", nuevos: "Nuevos-Ingresos", accesible: "Precio-Accesible", encuesta: "Encuesta", traigamos: "Que-Traemos", elegi: "Elegi-Una", cierre: "Cierre-Vasconcelo", precio: "Nuevo-Precio",
-  grilla: "Grilla-Singles", grupos: "Lista-Precios",
+  oferta: "Oferta", grilla: "Grilla-Singles", grupos: "Lista-Precios",
 };
 
 /**
@@ -36,7 +36,7 @@ export function storyFileNames(stories: StoryDesign[], items: Map<string, StoryI
     if (s.template === "encuesta") base = `Encuesta-${itemSlug(first)}-vs-${itemSlug(items.get(s.itemKeys[1] ?? ""))}`;
     else if (s.template === "nuevos" && s.overrides.variant === "proximamente") base = "Proximamente";
     else if (s.template === "estado") base = `${itemSlug(first)}-${titleCase(fileSlug((s.overrides.stamp ?? "vendido").toUpperCase()))}`;
-    else if (s.template === "adivina" || s.template === "revela") base = `${LABELS[s.template]}-${itemSlug(first)}`;
+    else if (s.template === "adivina" || s.template === "revela" || s.template === "oferta") base = `${LABELS[s.template]}-${itemSlug(first)}`;
     else base = LABELS[s.template] || itemSlug(first);
     let name = `${String(index + 1).padStart(width, "0")}-${base}`;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${String(index + 1).padStart(width, "0")}-${base}-${n}`;

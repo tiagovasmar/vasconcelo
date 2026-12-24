@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BRAND, type StoryPalette } from "@/features/marketing/paleta";
 import { formatOf } from "@/features/marketing/plantillas";
+import { offerDate, offerLabel } from "@/features/marketing/ofertas";
 import { fromPriceText, priceLines } from "@/features/marketing/precios";
 import type { CampaignSettings, StoryDesign, StoryItem } from "@/features/marketing/tipos";
 
@@ -178,7 +179,7 @@ function Backdrop({ p, id, fr = STORY_FRAME, focus = { x: 540, y: 980 }, ghost, 
 /** Logo oficial: pokebola con la V y la palabra Vasconcelo en Anton inclinada (como en la cabecera de la tienda). */
 function Logo({ x, y, size = 60, align = "middle", tcg = true, color = BRAND.paper }: { x: number; y: number; size?: number; align?: "start" | "middle"; tcg?: boolean; color?: string }) {
   const word = size * 0.92;
-  const width = size + 16 + word * 2.95 + (tcg ? word * 0.9 : 0);
+  const width = size + 16 + word * 5.05 + (tcg ? word * 0.9 : 0);
   const left = align === "middle" ? x - width / 2 : x;
   const s = size / 512;
   return (
@@ -193,7 +194,7 @@ function Logo({ x, y, size = 60, align = "middle", tcg = true, color = BRAND.pap
       </g>
       <g transform={`translate(${size + 16} ${size * 0.8}) skewX(-10)`}>
         <text x="0" y="0" fontFamily={ANTON} fontSize={word} fill={color} letterSpacing="1">Vasconcelo</text>
-        {tcg && <text x={word * 2.95} y="0" fontFamily={ANTON} fontSize={word * 0.62} fill={BRAND.gold} letterSpacing="2">TCG</text>}
+        {tcg && <text x={word * 5.05} y="0" fontFamily={ANTON} fontSize={word * 0.62} fill={BRAND.gold} letterSpacing="2">TCG</text>}
       </g>
     </g>
   );
@@ -291,22 +292,86 @@ function capsuleBox(photo: PhotoInfo | undefined, maxH: number, maxW: number) {
   return { w, h };
 }
 
+const SALE = "#d23a22";
+/** Precio anterior de un producto en oferta, en la moneda principal. */
+const beforeText = (i: StoryItem, mode: CampaignSettings["priceMode"]) =>
+  i.offerPct === undefined ? null : priceLines({ priceUsdMinor: i.previousPriceUsdMinor ?? null, priceArsMinor: i.previousPriceArsMinor ?? null }, mode).main;
+
+/** Texto tachado (precio anterior), desde la izquierda. */
+function Struck({ x, y, text, size, m, color = BRAND.paper }: { x: number; y: number; text: string; size: number; m: Measure; color?: string }) {
+  const w = m(text, "anton", size);
+  return (
+    <g>
+      <text x={x} y={y} fontFamily={ANTON} fontSize={size} fill={color} fillOpacity=".75">{text}</text>
+      <line x1={x - size * 0.1} y1={y - size * 0.36} x2={x + w + size * 0.1} y2={y - size * 0.36} stroke={SALE} strokeWidth={Math.max(3, size * 0.11)} strokeLinecap="round" />
+    </g>
+  );
+}
+
+/** Descuento chico para las fichas de catálogos y listas. */
+function PctBadge({ x, y, r, pct }: { x: number; y: number; r: number; pct: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill={SALE} stroke="#fff" strokeWidth={r * 0.08} />
+      <text x={x} y={y + r * 0.29} textAnchor="middle" fontFamily={ANTON} fontSize={r * 0.8} fill="#fff">{`-${pct}%`}</text>
+    </g>
+  );
+}
+
+const SIGN_COLORS = { rojo: { bg: SALE, ink: "#fff" }, lima: { bg: BRAND.lime, ink: BRAND.ink }, dorado: { bg: BRAND.gold, ink: BRAND.ink } } as const;
+const SIGN_SOLO = new Set<StoryDesign["template"]>(["premium", "personaje", "precio", "oferta"]);
+
+/** Cartel de oferta: automático con el descuento, o el texto que se elija, sobre cualquier plantilla. */
+function Sign({ c }: { c: Ctx }) {
+  const o = c.o, solo = SIGN_SOLO.has(c.design.template);
+  const pct = solo && !o.priceText?.trim() && show(o, "showPrice") ? c.items[0]?.offerPct : undefined;
+  const text = up(o.sign ?? (pct ? `${pct}% OFF` : "")).trim();
+  if (!text) return null;
+  const { bg, ink } = SIGN_COLORS[o.signColor ?? "rojo"];
+  const shape = o.signShape ?? "estrella";
+  const k = (o.signScale ?? 1) * (NATIVE.has(c.design.template) ? 0.7 : 1);
+  const low = c.design.template === "oferta" || c.design.template === "precio";
+  const y = (NATIVE.has(c.design.template) ? (c.story ? 330 : 120) : c.design.template === "personaje" ? 560 : low ? 1215 : 730) + (o.signY ?? 0);
+  const t = titleLayout(c.m, text, shape === "cinta" ? 84 : 104, shape === "cinta" ? 400 : 220, shape === "cinta" ? 1 : 2);
+  const lh = t.size * 1.02, w = Math.max(...t.lines.map((l) => c.m(l, "anton", t.size))) + 70;
+  // Arranca siempre entero dentro de la imagen, por ancho que sea; después se mueve a gusto.
+  const x = Math.min(NATIVE.has(c.design.template) ? 950 : low ? 895 : 865, W - 24 - (shape === "cinta" ? w / 2 + 14 : 164) * k) + (o.signX ?? 0);
+  const points = Array.from({ length: 36 }, (_, i) => { const r = i % 2 ? 142 : 164, a = (i / 36) * Math.PI * 2; return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`; }).join(" ");
+  return (
+    <g data-cartel={shape} transform={`translate(${x} ${y}) rotate(${shape === "cinta" ? -7 : -10}) scale(${k})`} filter={`url(#${c.id}-tshadow)`}>
+      {shape === "estrella" && <polygon points={points} fill={bg} />}
+      {shape === "circulo" && <circle r="154" fill={bg} />}
+      {shape !== "cinta" && <circle r="130" fill="none" stroke={ink} strokeOpacity=".55" strokeWidth="3" />}
+      {shape === "cinta" && <path d={`M${-w / 2} ${-t.size * 0.72} H${w / 2} l-22 ${t.size * 0.72} l22 ${t.size * 0.72} H${-w / 2} l22 ${-t.size * 0.72} Z`} fill={bg} />}
+      {t.lines.map((l, i) => <text key={i} x="0" y={t.size * 0.37 + (i - (t.lines.length - 1) / 2) * lh} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={ink}>{l}</text>)}
+    </g>
+  );
+}
+
 /** Precio grande (lima) con la segunda moneda chica. */
-function Price({ id, x, y, item, mode, priceText, scale = 1, align = "middle", size = 120, m }: { id: string; x: number; y: number; item: StoryItem; mode: CampaignSettings["priceMode"]; priceText?: string; scale?: number; align?: "middle" | "start" | "end"; size?: number; m: Measure }) {
+function Price({ id, x, y, item, mode, priceText, scale = 1, align = "middle", size = 120, m, beforeBelow = false }: { id: string; x: number; y: number; item: StoryItem; mode: CampaignSettings["priceMode"]; priceText?: string; scale?: number; align?: "middle" | "start" | "end"; size?: number; m: Measure; beforeBelow?: boolean }) {
   const lines = priceLines(item, mode, priceText);
   if (!lines.main) return null;
-  const fs = size * scale;
+  // En oferta: el precio anterior tachado al lado (o debajo). Con un precio escrito a mano no se muestra.
+  const before = lines.edited ? null : beforeText(item, mode);
+  const side = before && !beforeBelow ? before : null;
+  let fs = size * scale;
+  if (side) fs *= Math.min(1, 980 / (m(side, "anton", fs * 0.55) + fs * 0.25 + m(lines.main, "anton", fs) + (lines.secondary ? 20 + m(lines.secondary, "figtree", Math.max(26, fs * 0.3), 700) : 0)));
+  const sideW = side ? m(side, "anton", fs * 0.55) + fs * 0.25 : 0;
   const mainW = m(lines.main, "anton", fs);
   const sec = lines.secondary;
   const secFs = Math.max(26, fs * 0.3);
   const secW = sec ? m(sec, "figtree", secFs, 700) : 0;
   const gap = sec ? 20 : 0;
-  const total = mainW + gap + secW;
-  const left = align === "middle" ? x - total / 2 : align === "end" ? x - total : x;
+  const total = sideW + mainW + gap + secW;
+  const start = align === "middle" ? x - total / 2 : align === "end" ? x - total : x;
+  const left = start + sideW;
   return (
     <g filter={`url(#${id}-tshadow)`}>
       <text x={left} y={y} fontFamily={ANTON} fontSize={fs} fill={BRAND.lime} letterSpacing="1">{lines.main}</text>
       {sec && <text x={left + mainW + gap} y={y - fs * 0.08} fontFamily={FIG} fontWeight={700} fontSize={secFs} fill={BRAND.paper}>{sec}</text>}
+      {side && <Struck x={start} y={y} text={side} size={fs * 0.55} m={m} />}
+      {before && beforeBelow && <Struck x={x - m(before, "anton", fs * 0.6)} y={y + fs * 0.78} text={before} size={fs * 0.6} m={m} />}
     </g>
   );
 }
@@ -367,8 +432,8 @@ type Ctx = StoryRenderProps & { m: Measure; id: string; o: StoryDesign["override
 const show = (o: StoryDesign["overrides"], key: keyof StoryDesign["overrides"], def = true) => (o[key] === undefined ? def : Boolean(o[key]));
 const ts = (o: StoryDesign["overrides"]) => o.titleScale ?? 1;
 
-function TopBrand({ o, y = 262 }: { o: StoryDesign["overrides"]; y?: number }) {
-  return show(o, "showLogo") ? <Logo x={540} y={y} size={58} /> : null;
+function TopBrand({ o, y = 262, left = false }: { o: StoryDesign["overrides"]; y?: number; left?: boolean }) {
+  return show(o, "showLogo") ? <Logo x={left ? 70 : 540} y={y} size={58} align={left ? "start" : "middle"} /> : null;
 }
 
 function Premium(c: Ctx) {
@@ -377,7 +442,7 @@ function Premium(c: Ctx) {
   const o = c.o;
   const name = o.title || displayName(item);
   const t = titleLayout(c.m, name, 170 * ts(o), 960, 1);
-  const eyebrow = o.eyebrow ?? (c.design.template === "estado" ? "SINGLE DESTACADO" : item?.status === "proximamente" ? "PRÓXIMAMENTE" : "NUEVO INGRESO");
+  const eyebrow = o.eyebrow ?? (item?.offerPct !== undefined ? offerLabel(c.settings.offerUntil) : c.design.template === "estado" ? "SINGLE DESTACADO" : item?.status === "proximamente" ? "PRÓXIMAMENTE" : "NUEVO INGRESO");
   const scale = o.cardScale ?? 1;
   const capH = 710 * scale;
   const capCy = 950 + (o.cardY ?? 0);
@@ -418,19 +483,19 @@ function Personaje(c: Ctx) {
       <Backdrop p={c.palette} id={c.id} fr={c.fr} focus={{ x: cx, y: cy }} ghost={ghost} ghostSize={ghostSize} ambient={photo} flip />
       {/* Luz lateral detrás de la cápsula (no la cubre). */}
       <polygon points={`${cx - box.w * 1.1},${cy - box.h * 0.75} ${cx - box.w * 0.2},${cy - box.h * 0.75} ${cx + box.w * 0.35},${cy + box.h * 0.75} ${cx - box.w * 0.55},${cy + box.h * 0.75}`} fill={`url(#${c.id}-side)`} opacity=".8" />
-      <TopBrand o={o} />
+      <TopBrand o={o} left={Boolean(item && show(o, "showPrice") && priceLines(item, c.settings.priceMode, o.priceText).main)} />
       {item && <Capsule id={c.id} photo={photo} cx={cx} cy={cy} maxH={capH} maxW={680 * scale} tilt={o.cardTilt ?? 5} shadow={o.shadow ?? 1} />}
-      {show(o, "showEyebrow") && <Pill x={540} y={1276} text={o.eyebrow ?? (item?.status === "proximamente" ? "PRÓXIMAMENTE" : "PERSONAJE DESTACADO")} m={c.m} size={26} />}
+      {show(o, "showEyebrow") && <Pill x={540} y={1276} text={o.eyebrow ?? (item?.offerPct !== undefined ? offerLabel(c.settings.offerUntil) : item?.status === "proximamente" ? "PRÓXIMAMENTE" : "PERSONAJE DESTACADO")} m={c.m} size={26} />}
       {show(o, "showTitle") && <text x={540} y={1346 + nameSize * 0.82} textAnchor="middle" fontFamily={ANTON} fontSize={nameSize} fill={BRAND.paper} letterSpacing="2" filter={`url(#${c.id}-tshadow)`}>{name}</text>}
       {item && <Chips id={c.id} cx={540} y={1366 + nameSize * 0.86} item={item} show={{ grade: show(o, "showGrade"), rarity: true, language: false }} m={c.m} size={26} />}
-      {item && show(o, "showPrice") && <Price id={c.id} x={1010} y={326} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={84} align="end" m={c.m} />}
+      {item && show(o, "showPrice") && <Price id={c.id} x={1010} y={326} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={84} align="end" m={c.m} beforeBelow />}
       <Footer y={1568} settings={c.settings} o={o} m={c.m} cta={o.cta} />
     </g>
   );
 }
 
 /** Ficha chica (catálogo, grillas, precio accesible, encuestas): cápsula + nombre + calificación + precio, sin huecos. */
-function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, number, tilt = 0, color = BRAND.paper }: { c: Ctx; item: StoryItem; cx: number; top: number; capH: number; capW: number; nameSize?: number; showPrice?: boolean; number?: number; tilt?: number; color?: string }) {
+function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, number, tilt = 0, color = BRAND.paper, nameMax }: { nameMax?: number; c: Ctx; item: StoryItem; cx: number; top: number; capH: number; capW: number; nameSize?: number; showPrice?: boolean; number?: number; tilt?: number; color?: string }) {
   const photo = c.photos[item.key];
   const k = c.o.cardScale ?? 1;
   const cy = top + capH / 2;
@@ -438,11 +503,15 @@ function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, n
   const capBottom = cy + box.h / 2;
   const name = displayName(item);
   const nameOn = show(c.o, "showName");
-  const ns = fit(c.m, name, "anton", nameSize * (c.o.nameScale ?? 1), Math.max(capW + 60, nameSize * 4), 16);
+  const ns = fit(c.m, name, "anton", nameSize * (c.o.nameScale ?? 1), nameMax ?? Math.max(capW + 60, nameSize * 4), 16);
   const price = showPrice && show(c.o, "showPrice") ? priceLines(item, c.settings.priceMode).main : null;
   const grade = show(c.o, "showGrade") ? item.gradeLabel : null;
-  const ps = Math.round(Math.min(46, Math.max(24, nameSize)) * (c.o.priceScale ?? 1));
+  const before = price ? beforeText(item, c.settings.priceMode) : null;
+  let ps = Math.round(Math.min(46, Math.max(24, nameSize)) * (c.o.priceScale ?? 1));
+  // En oferta entra también el precio anterior: si no alcanza el ancho, se achica todo el renglón.
+  if (before && price) ps = Math.floor(ps * Math.min(1, (capW + 12) / ((grade ? c.m(up(grade), "anton", ps * 0.74) + ps * 0.52 + 14 : 0) + c.m(before, "anton", ps * 0.68) + 12 + c.m(price, "anton", ps))));
   const gs = Math.round(ps * 0.74);
+  const badgeR = Math.min(62, Math.max(30, box.w * 0.17));
   const badge = Math.min(44, Math.max(22, box.w * 0.16));
   return (
     <g>
@@ -456,18 +525,21 @@ function Cell({ c, item, cx, top, capH, capW, nameSize = 46, showPrice = true, n
       {(item.status === "proximamente" || item.status === "reservado" || item.status === "vendido" || item.status === "agotado") && (
         <Pill x={cx} y={capBottom - Math.min(70, box.h * 0.2)} text={item.status === "proximamente" ? "EN CAMINO" : up(item.status)} m={c.m} size={Math.min(22, Math.max(14, box.w * 0.08))} fill={item.status === "reservado" ? BRAND.gold : "#d23a22"} color={item.status === "reservado" ? BRAND.ink : "#fff"} />
       )}
+      {item.offerPct ? <PctBadge x={Math.min(cx + box.w / 2 - 4, W - 14 - badgeR)} y={cy - box.h / 2 + 8} r={badgeR} pct={item.offerPct} /> : null}
       {nameOn && <text x={cx} y={capBottom + 22 + ns * 0.86} textAnchor="middle" fontFamily={ANTON} fontSize={ns} fill={color} letterSpacing="1">{name}</text>}
       {(grade || price) && (() => {
         const gw = grade ? c.m(up(grade), "anton", gs) + gs * 0.7 : 0;
         const pw = price ? c.m(price, "anton", ps) : 0;
         const gap = grade && price ? 14 : 0;
-        const left = cx - (gw + gap + pw) / 2;
+        const bw = before ? c.m(before, "anton", ps * 0.68) + 12 : 0;
+        const left = cx - (gw + gap + bw + pw) / 2;
         const y = capBottom + (nameOn ? 34 + ns * 0.86 : 16);
         return (
           <g>
             {grade && <rect x={left} y={y} width={gw} height={ps} rx={6} fill={`url(#${c.id}-gold)`} />}
             {grade && <text x={left + gw / 2} y={y + ps * 0.8} textAnchor="middle" fontFamily={ANTON} fontSize={gs} fill={BRAND.ink}>{up(grade)}</text>}
-            {price && <text x={left + gw + gap} y={y + ps * 0.89} fontFamily={ANTON} fontSize={ps} fill={BRAND.lime}>{price}</text>}
+            {before && <Struck x={left + gw + gap} y={y + ps * 0.89} text={before} size={ps * 0.68} m={c.m} color={color} />}
+            {price && <text x={left + gw + gap + bw} y={y + ps * 0.89} fontFamily={ANTON} fontSize={ps} fill={BRAND.lime}>{price}</text>}
           </g>
         );
       })()}
@@ -485,6 +557,7 @@ export function priceDropped(item: StoryItem): boolean | null {
 /** «Cambio de precio»: el producto con su precio nuevo grande; si bajó, el anterior tachado arriba. */
 function Precio(c: Ctx) {
   const item = c.items[0];
+  const sale = c.design.template === "oferta" || item?.offerPct !== undefined;
   const photo = item ? c.photos[item.key] : undefined;
   const o = c.o;
   const dropped = item ? priceDropped(item) : null;
@@ -494,7 +567,7 @@ function Precio(c: Ctx) {
   const capH = 640 * scale;
   const capCy = 960 + (o.cardY ?? 0);
   const now = item ? priceLines(item, c.settings.priceMode, o.priceText) : { main: null, secondary: null };
-  const before = item && dropped && show(o, "showPrice") && c.settings.priceMode !== "ninguno"
+  const before = item && dropped && !("edited" in now && now.edited && sale) && show(o, "showPrice") && c.settings.priceMode !== "ninguno"
     ? priceLines({ priceUsdMinor: item.previousPriceUsdMinor ?? null, priceArsMinor: item.previousPriceArsMinor ?? null }, c.settings.priceMode).main : null;
   const beforeSize = 64;
   const beforeW = before ? c.m(before, "anton", beforeSize) : 0;
@@ -503,7 +576,7 @@ function Precio(c: Ctx) {
     <g>
       <Backdrop p={c.palette} id={c.id} fr={c.fr} focus={{ x: 540 + (o.cardX ?? 0), y: capCy }} />
       <TopBrand o={o} />
-      {show(o, "showEyebrow") && <Pill x={540} y={346} text={o.eyebrow ?? (dropped ? "BAJÓ DE PRECIO" : "NUEVO PRECIO")} m={c.m} size={30} fill={dropped ? BRAND.gold : BRAND.lime} />}
+      {show(o, "showEyebrow") && <Pill x={540} y={346} text={o.eyebrow ?? (sale ? offerLabel(c.settings.offerUntil) : dropped ? "BAJÓ DE PRECIO" : "NUEVO PRECIO")} m={c.m} size={30} fill={dropped ? BRAND.gold : BRAND.lime} />}
       {show(o, "showTitle") && t.lines.map((line, k) => <text key={k} x={540} y={titleY + t.size * 0.86 + k * t.size * 0.92} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={BRAND.paper} filter={`url(#${c.id}-tshadow)`} letterSpacing="2">{line}</text>)}
       {item && <Capsule id={c.id} photo={photo} cx={540 + (o.cardX ?? 0)} cy={capCy + (t.lines.length > 1 ? 50 : 0)} maxH={capH - (t.lines.length > 1 ? 80 : 0)} maxW={600 * scale} tilt={o.cardTilt ?? 0} shadow={o.shadow ?? 1} />}
       {before && (
@@ -512,7 +585,7 @@ function Precio(c: Ctx) {
           <line x1={540 - beforeW / 2 - 10} y1={1380 - beforeSize * 0.32} x2={540 + beforeW / 2 + 10} y2={1380 - beforeSize * 0.32} stroke="#d23a22" strokeWidth="7" strokeLinecap="round" />
         </g>
       )}
-      {item && now.main && show(o, "showPrice") && <Price id={c.id} x={540} y={1508} item={item} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={124} m={c.m} />}
+      {item && now.main && show(o, "showPrice") && <Price id={c.id} x={540} y={1508} item={{ ...item, offerPct: undefined }} mode={c.settings.priceMode} priceText={o.priceText} scale={o.priceScale ?? 1} size={124} m={c.m} />}
       <Footer y={1568} settings={c.settings} o={o} m={c.m} cta={o.cta} />
     </g>
   );
@@ -533,7 +606,11 @@ function GroupTile({ c, item, x, y, w, h }: { c: Ctx; item: StoryItem; x: number
   const lines = priceLines(item, c.settings.priceMode === "ninguno" ? "usd" : c.settings.priceMode);
   const priceOn = show(o, "showPrice") && Boolean(lines.main);
   const nameOn = show(o, "showName", false);
-  const size = Math.max(20, Math.min(84, w * 0.125, h * 0.12)) * (o.priceScale ?? 1);
+  const before = priceOn ? beforeText(item, c.settings.priceMode === "ninguno" ? "usd" : c.settings.priceMode) : null;
+  const full = Math.max(20, Math.min(84, w * 0.125, h * 0.12)) * (o.priceScale ?? 1);
+  const size = before && lines.main ? Math.min(full, full * (w - 30) / (c.m(before, "anton", full * 0.62) + full * 0.25 + c.m(lines.main, "anton", full))) : full;
+  const beforeW = before ? c.m(before, "anton", size * 0.62) + size * 0.25 : 0;
+  const rowX = x + w / 2 - (beforeW + (lines.main ? c.m(lines.main, "anton", size) : 0)) / 2;
   const ns = fit(c.m, displayName(item), "figtree", Math.max(16, Math.min(40, w * 0.08)) * (o.nameScale ?? 1), w - 30, 12, 800);
   const bar = (priceOn ? size * (lines.secondary ? 2.25 : 1.55) : 0) + (nameOn ? ns * 1.6 : 0);
   const k = o.cardScale ?? 1;
@@ -549,8 +626,10 @@ function GroupTile({ c, item, x, y, w, h }: { c: Ctx; item: StoryItem; x: number
           : <text x={x + w / 2} y={y + (h - bar) / 2} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={24} fill={BRAND.ink} fillOpacity=".6">Sin foto</text>}
         {bar > 0 && <rect x={x} y={y + h - bar} width={w} height={bar} fill={BRAND.emerald} />}
         {nameOn && <text x={x + w / 2} y={y + h - bar + ns * 1.15} textAnchor="middle" fontFamily={FIG} fontWeight={800} fontSize={ns} fill="#fff">{displayName(item)}</text>}
-        {priceOn && <text x={x + w / 2} y={y + h - (lines.secondary ? size * 1.02 : size * 0.4)} textAnchor="middle" fontFamily={ANTON} fontSize={size} fill="#fff" letterSpacing="1">{lines.main}</text>}
+        {before && <Struck x={rowX} y={y + h - (lines.secondary ? size * 1.02 : size * 0.4)} text={before} size={size * 0.62} m={c.m} color="#fff" />}
+        {priceOn && <text x={before ? rowX + beforeW : x + w / 2} y={y + h - (lines.secondary ? size * 1.02 : size * 0.4)} textAnchor={before ? "start" : "middle"} fontFamily={ANTON} fontSize={size} fill="#fff" letterSpacing="1">{lines.main}</text>}
         {priceOn && lines.secondary && <text x={x + w / 2} y={y + h - size * 0.32} textAnchor="middle" fontFamily={FIG} fontWeight={800} fontSize={size * 0.6} fill="#f7d793">{lines.secondary}</text>}
+        {item.offerPct ? <PctBadge x={x + w - Math.min(62, w * 0.15) - 12} y={y + Math.min(62, w * 0.15) + 12} r={Math.min(62, w * 0.15)} pct={item.offerPct} /> : null}
       </g>
     </g>
   );
@@ -570,11 +649,14 @@ function Grid(c: Ctx, kind: "catalogo" | "grilla" | "grupos") {
   const ink = flat && isLight(bg) ? BRAND.ink : BRAND.paper;
   const available = c.items.every((i) => i.status === "disponible");
   const singlesOnly = c.items.every((i) => i.source !== "producto");
-  const title = o.title ?? (groups ? "PRECIOS" : available ? (singlesOnly ? "SINGLES DISPONIBLES" : "DISPONIBLES AHORA") : c.items.every((i) => i.status === "proximamente") ? "PRÓXIMAMENTE" : singlesOnly ? "SELECCIÓN DE SINGLES" : "SELECCIÓN VASCONCELO");
+  const allOffers = n > 0 && c.items.every((i) => i.offerPct !== undefined);
+  const until = offerDate(c.settings.offerUntil);
+  const subtitle = o.subtitle ?? (allOffers && until ? `Hasta el ${until}` : undefined);
+  const title = o.title ?? (allOffers ? "OFERTAS" : groups ? "PRECIOS" : available ? (singlesOnly ? "SINGLES DISPONIBLES" : "DISPONIBLES AHORA") : c.items.every((i) => i.status === "proximamente") ? "PRÓXIMAMENTE" : singlesOnly ? "SELECCIÓN DE SINGLES" : "SELECCIÓN VASCONCELO");
   const cta = o.cta ?? (available && c.settings.web ? `Comprá directamente en ${c.settings.web}` : "Escribinos por privado");
   const logoOn = show(o, "showLogo", !groups);
   const titleOn = show(o, "showTitle", !groups);
-  const subOn = show(o, "showSubtitle") && Boolean(o.subtitle);
+  const subOn = show(o, "showSubtitle") && Boolean(subtitle);
   const ctaOn = show(o, "showCta", !groups) && Boolean(cta);
   const big = c.story ? 1 : h >= 1300 ? 0.86 : 0.74;
   let y = c.story ? 262 : 40;
@@ -604,14 +686,14 @@ function Grid(c: Ctx, kind: "catalogo" | "grilla" | "grupos") {
       {flat ? <rect width={W} height={h} fill={bg} /> : <Backdrop p={c.palette} id={c.id} fr={c.fr} focus={{ x: 540, y: (y + bottom) / 2 }} />}
       {logoOn && <Logo x={540} y={logoY} size={logoSize} color={ink} />}
       {titleOn && <text x={540} y={titleY} textAnchor="middle" fontFamily={ANTON} fontSize={t.size} fill={ink} letterSpacing="2" filter={flat ? undefined : `url(#${c.id}-tshadow)`}>{t.lines[0]}</text>}
-      {subOn && <text x={540} y={subY} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={subSize} fill={flat ? ink : BRAND.gold}>{o.subtitle}</text>}
+      {subOn && <text x={540} y={subY} textAnchor="middle" fontFamily={FIG} fontWeight={600} fontSize={subSize} fill={flat ? ink : BRAND.gold}>{subtitle}</text>}
       {c.items.map((it, i) => {
         const row = Math.floor(i / cols);
         const inRow = Math.min(cols, n - row * cols);
         const x = mx + ((i % cols) + (cols - inRow) / 2) * (cw + gx);
         const top = y + row * (chh + gy);
         if (groups) return <GroupTile key={it.key} c={c} item={it} x={x} y={top} w={cw} h={chh} />;
-        return <Cell key={it.key} c={c} item={it} cx={x + cw / 2} top={top} capH={Math.max(40, chh - textH)} capW={cw - (cols === 1 ? 300 : 12)} nameSize={nameSize} color={ink} />;
+        return <Cell key={it.key} c={c} item={it} cx={x + cw / 2} top={top} capH={Math.max(40, chh - textH)} capW={cw - (cols === 1 ? 300 : 12)} nameSize={nameSize} nameMax={cw - 40} color={ink} />;
       })}
       {ctaOn && <text x={540} y={footY} textAnchor="middle" fontFamily={FIG} fontWeight={700} fontSize={fit(c.m, cta, "figtree", Math.round(36 * Math.max(big, 0.85)), 940, 20, 700)} fill={ink}>{cta}</text>}
     </g>
@@ -783,7 +865,7 @@ function Cierre(c: Ctx) {
 
 const RENDER: Record<StoryDesign["template"], (c: Ctx) => ReactNode> = {
   premium: Premium, estado: Premium, personaje: Personaje, catalogo: (c) => Grid(c, "catalogo"), grilla: (c) => Grid(c, "grilla"), grupos: (c) => Grid(c, "grupos"), nuevos: Nuevos, accesible: Accesible, encuesta: Encuesta,
-  adivina: (c) => Adivina(c, false), revela: (c) => Adivina(c, true), traigamos: (c) => Multi(c, "traigamos"), elegi: (c) => Multi(c, "elegi"), cierre: Cierre, precio: Precio,
+  adivina: (c) => Adivina(c, false), revela: (c) => Adivina(c, true), traigamos: (c) => Multi(c, "traigamos"), elegi: (c) => Multi(c, "elegi"), cierre: Cierre, precio: Precio, oferta: Precio,
 };
 
 /**
@@ -805,7 +887,7 @@ export function StorySvg(props: StoryRenderProps & { className?: string; title?:
   const fr = frameFor(props.design.template, props.settings.format);
   const story = fr.h === H;
   const ctx: Ctx = { ...props, m, id, o: props.design.overrides, fr, h: fr.h, story };
-  const body = RENDER[props.design.template](ctx);
+  const body = <>{RENDER[props.design.template](ctx)}<Sign c={ctx} /></>;
   return (
     <svg xmlns="http://www.w3.org/2000/svg" xmlnsXlink="http://www.w3.org/1999/xlink" width={W} height={fr.h} viewBox={`0 0 ${W} ${fr.h}`} className={props.className} role="img" aria-label={props.title ?? (story ? "Historia de Instagram" : "Publicación de Instagram")} data-historia={props.design.uid} data-export={props.exportUid}>
       <Defs p={props.palette} id={id} fonts={props.fonts} />

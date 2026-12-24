@@ -41,6 +41,13 @@ export function storiesForTemplate(template: TemplateId, items: StoryItem[]): St
   return out;
 }
 
+/** Historias de oferta: con 3 o más, primero todas juntas en catálogos; después una por producto (hasta 12). */
+export function storiesForOffers(items: StoryItem[]): StoryDesign[] {
+  const list = items.filter((i) => i.offerPct !== undefined);
+  const pages = list.length >= 3 ? catalogChunks(list.map((i) => i.key), 4).map((keys) => design("catalogo", keys)) : [];
+  return [...pages, ...list.slice(0, 12).map((i) => design("oferta", [i.key]))];
+}
+
 const SHOWCASE: ReadonlyArray<StoryItem["status"]> = ["disponible", "proximamente", "sin-confirmar", "borrador"];
 
 /** Cuántas cartas van en historia individual destacada según la cantidad seleccionada. */

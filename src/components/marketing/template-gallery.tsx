@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { demoSingles } from "@/features/marketing/demo";
+import { applyOffer } from "@/features/marketing/ofertas";
 import { resolvePalette, type Dominant } from "@/features/marketing/paleta";
 import { TEMPLATES } from "@/features/marketing/plantillas";
 import { storyItemFromSingle } from "@/features/marketing/privacidad";
@@ -17,7 +18,7 @@ const SETTINGS: CampaignSettings = { priceMode: "ambas", order: "personalizado",
 
 function exampleFor(t: TemplateId, items: StoryItem[]): StoryDesign {
   const k = (n: number) => items.slice(0, n).map((i) => i.key);
-  const keys: Record<TemplateId, string[]> = { premium: k(1), personaje: [items[0].key], catalogo: k(4), nuevos: k(5), accesible: [items[5].key, items[1].key, items[2].key], estado: [items[6].key], encuesta: [items[0].key, items[3].key], adivina: [items[2].key], revela: [items[2].key], traigamos: k(4), elegi: [items[1].key, items[2].key, items[5].key], cierre: k(3), precio: [items[1].key], grilla: k(9), grupos: k(6) };
+  const keys: Record<TemplateId, string[]> = { premium: k(1), personaje: [items[0].key], catalogo: k(4), nuevos: k(5), accesible: [items[5].key, items[1].key, items[2].key], estado: [items[6].key], encuesta: [items[0].key, items[3].key], adivina: [items[2].key], revela: [items[2].key], traigamos: k(4), elegi: [items[1].key, items[2].key, items[5].key], cierre: k(3), precio: [items[1].key], oferta: [items[1].key], grilla: k(9), grupos: k(6) };
   return { uid: `ej-${t}`, template: t, itemKeys: keys[t], overrides: t === "estado" ? { stamp: "vendido" } : {} };
 }
 
@@ -47,7 +48,7 @@ export function TemplateGallery() {
         return (
           <li key={t.id} className="rounded-xl border border-ink/15 bg-white p-2">
             <div className="overflow-hidden rounded-lg bg-ink" style={{ aspectRatio: "9 / 16" }}>
-              {fontsOk && <StorySvg design={d} items={d.itemKeys.map((k) => map.get(k)!).filter(Boolean)} photos={photos} settings={SETTINGS} palette={palette} fonts={FONT_URLS} measure={measureText} guides idPrefix={`g${t.id}`} className="h-full w-full" title={`Ejemplo: ${t.name}`} />}
+              {fontsOk && <StorySvg design={d} items={d.itemKeys.map((k) => (t.id === "oferta" ? applyOffer(items.find((i) => i.key === k)!, { mode: "pct", value: 15 }, EXAMPLE_RATE10K) : map.get(k)!)).filter(Boolean)} photos={photos} settings={SETTINGS} palette={palette} fonts={FONT_URLS} measure={measureText} guides idPrefix={`g${t.id}`} className="h-full w-full" title={`Ejemplo: ${t.name}`} />}
             </div>
             <h2 className="mt-2 font-semibold">{t.name}</h2>
             <p className="mt-1 text-xs text-ink/70">{t.description}</p>

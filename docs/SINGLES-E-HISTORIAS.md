@@ -153,3 +153,10 @@ Pedido del dueño: poder rotar las imágenes para que queden perfectas.
 - **Tamaños.** Hay controles para las cartas (0,6–1,5), el título, el nombre de las cartas y el precio. «Aplicar ajustes a todas» incluye los tamaños y las casillas nuevas.
 - Pruebas: `tests/historias-formatos.test.ts`.
 
+## Ofertas y carteles (24/12/2026)
+
+- Panel «Ofertas y descuentos» en el generador de historias: porcentaje para todos o por producto, o precio final. «Vale hasta» es opcional.
+- Solo cambia la imagen: el catálogo, el carrito y lo que se cobra no se tocan. El precio tachado es siempre el vigente del catálogo.
+- El porcentaje anunciado se redondea hacia abajo. Con porcentaje, desde US$20 el precio queda en dólares enteros (hacia abajo).
+- Plantilla «Oferta», precio tachado en las plantillas de producto, catálogos y listas, y cartel (texto, forma, color, tamaño y posición) en cualquier historia.
+- Las ofertas se guardan en el borrador de la campaña (`settings.offers`, `settings.offerUntil`), sin migración. Lógica en `src/features/marketing/ofertas.ts`.

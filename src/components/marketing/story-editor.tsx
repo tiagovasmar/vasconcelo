@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CampaignRecord } from "@/features/marketing/campanas";
 import { storyFileNames } from "@/features/marketing/archivos";
 import { resolvePalette, type Dominant } from "@/features/marketing/paleta";
-import { newStoryUid, planCampaign, sortItems, storiesForTemplate } from "@/features/marketing/plan";
+import { applyOffer } from "@/features/marketing/ofertas";
+import { newStoryUid, planCampaign, sortItems, storiesForOffers, storiesForTemplate } from "@/features/marketing/plan";
 import { FORMATS, formatOf, TEMPLATES, templateInfo } from "@/features/marketing/plantillas";
 import { photoFingerprint } from "@/features/marketing/huella";
 import type { StoryCrops } from "@/features/marketing/recortes";
@@ -15,6 +16,7 @@ import { downloadBlob, exportSvgElement, FONT_URLS, loadStoryFonts, measureText,
 import { fileToDataUrl, preparePhoto, type PreparedPhoto } from "./foto";
 import { CropEditor, croppedDataUrl, type CropBox } from "@/components/crop-editor";
 import { GroupCollage } from "./group-collage";
+import { StoryOffers } from "./story-offers";
 import { StorySvg, type PhotoInfo } from "./story-svg";
 
 /**
@@ -59,6 +61,7 @@ const btnGold = `${btn} bg-gold text-ink hover:brightness-105`;
 const btnLine = `${btn} border border-ink/25 bg-white hover:border-emerald`;
 const field = "mt-1 min-h-10 w-full rounded-md border border-ink/30 bg-white px-2 text-sm";
 
+const SIGNS = ["OFERTA", "SOLO POR HOY", "ÚLTIMAS UNIDADES", "PRECIO ESPECIAL"];
 const stampFor = (i: StoryItem | undefined): StoryOverrides["stamp"] => (i?.status === "reservado" ? "reservado" : i?.status === "agotado" ? "agotado" : "vendido");
 
 function itemLine(i: StoryItem) {
@@ -102,6 +105,8 @@ export function StoryEditor(props: Props) {
   const stripRef = useRef<HTMLDivElement>(null);
 
   const itemMap = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
+  /** Con las ofertas aplicadas: es lo que se dibuja. `itemMap` conserva siempre los precios del catálogo. */
+  const shownMap = useMemo(() => new Map(items.map((i) => [i.key, applyOffer(i, settings.offers?.[i.key], fx.rate10k)])), [items, settings.offers, fx.rate10k]);
   const story = stories[Math.min(current, Math.max(0, stories.length - 1))];
 
   /* -------------------------------------------------------------- fuentes y fotos -------------------------------------------------------------- */
@@ -147,14 +152,21 @@ export function StoryEditor(props: Props) {
     setMessage({ kind: "ok", text: `${templateInfo(t).name}: ${out.length} ${out.length === 1 ? "historia" : "historias"}.` });
   }, [items, settings.order, settings.featuredKeys, itemMap]);
 
+  const createOffers = () => {
+    const list = storiesForOffers(sortItems(items, settings.order, settings.featuredKeys).map((i) => shownMap.get(i.key)!));
+    if (!list.length) return;
+    setStories(list); setCurrent(0); setSelected(new Set());
+    setMessage({ kind: "ok", text: `Ofertas listas: ${list.length} ${list.length === 1 ? "historia" : "historias"}.` });
+  };
+
   /* -------------------------------------------------------------- edición -------------------------------------------------------------- */
   const patch = (o: Partial<StoryOverrides>) => setStories((all) => all.map((s, i) => (i === current ? { ...s, overrides: { ...s.overrides, ...o } } : s)));
   const setStoryTemplate = (t: TemplateId) => setStories((all) => all.map((s, i) => (i === current ? { ...s, template: t, itemKeys: s.itemKeys.slice(0, Math.max(templateInfo(t).max, 0)), overrides: t === "estado" ? { ...s.overrides, stamp: s.overrides.stamp ?? "vendido" } : s.overrides } : s)));
   const resetDesign = () => setStories((all) => all.map((s, i) => (i === current ? { ...s, overrides: s.template === "estado" ? { stamp: s.overrides.stamp ?? "vendido" } : s.template === "nuevos" && s.overrides.variant ? { variant: s.overrides.variant } : {} } : s)));
   const applyToAll = () => {
     if (!story) return;
-    const { bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, titleScale, nameScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram, showTitle, showSubtitle, showEyebrow, showCta, showName } = story.overrides;
-    const shared = Object.fromEntries(Object.entries({ bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, titleScale, nameScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram, showTitle, showSubtitle, showEyebrow, showCta, showName }).filter(([, v]) => v !== undefined));
+    const { bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, titleScale, nameScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram, showTitle, showSubtitle, showEyebrow, showCta, showName, sign, signShape, signColor, signScale, signX, signY } = story.overrides;
+    const shared = Object.fromEntries(Object.entries({ bgMode, bgColor, cardScale, cardX, cardY, cardTilt, shadow, priceScale, titleScale, nameScale, showLogo, showWeb, showGrade, showSet, showLanguage, showPrice, showInstagram, showTitle, showSubtitle, showEyebrow, showCta, showName, sign, signShape, signColor, signScale, signX, signY }).filter(([, v]) => v !== undefined));
     setStories((all) => all.map((s) => ({ ...s, overrides: { ...s.overrides, ...shared } })));
     setMessage({ kind: "ok", text: "Ajustes visuales aplicados a todas las historias (títulos y precios propios de cada una se conservan)." });
   };
@@ -279,7 +291,7 @@ export function StoryEditor(props: Props) {
   /* -------------------------------------------------------------- guardar -------------------------------------------------------------- */
   const payload = () => ({
     name, template: (stories.length && stories.every((s) => s.template === stories[0].template) ? stories[0].template : "campana") as TemplateId | "campana",
-    items: items.map((i) => ({ source: i.source, id: i.id })), stories, settings: { ...settings, featuredKeys: settings.featuredKeys.filter((k) => itemMap.has(k)) },
+    items: items.map((i) => ({ source: i.source, id: i.id })), stories, settings: { ...settings, featuredKeys: settings.featuredKeys.filter((k) => itemMap.has(k)), ...(settings.offers ? { offers: Object.fromEntries(Object.entries(settings.offers).filter(([k]) => shownMap.get(k)?.offerPct !== undefined)) } : {}) },
     fx: { rate10k: fx.rate10k, asOf: fx.asOf }, prices: Object.fromEntries(items.map((i) => [i.key, prices[i.key] ?? { usdMinor: i.priceUsdMinor, arsMinor: i.priceArsMinor }])),
   });
   const save = async () => {
@@ -318,7 +330,7 @@ export function StoryEditor(props: Props) {
 
   /* -------------------------------------------------------------- exportar -------------------------------------------------------------- */
   const fileNames = useMemo(() => storyFileNames(stories, itemMap), [stories, itemMap]);
-  const edits = visualPriceEdits(stories, itemMap, settings.priceMode);
+  const edits = visualPriceEdits(stories, shownMap, settings.priceMode);
   const waiting = items.filter((i) => photoSrc(i) && !photos[i.key]).length;
 
   const format: StoryFormat = settings.format ?? "historia";
@@ -333,7 +345,7 @@ export function StoryEditor(props: Props) {
   };
   const record = (kind: "zip" | "png" | "compartir", indexes: number[], names: string[]) => {
     const chosen = indexes.map((i) => stories[i]);
-    fetch("/api/admin/marketing/exportaciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ campaignId, kind, fileNames: names, itemKeys: [...new Set(chosen.flatMap((s) => s.itemKeys))], templates: chosen.map((s) => s.template), final: true, visualPriceEdits: chosen.some((s) => edits.includes(s.uid)) }) }).catch(() => undefined);
+    fetch("/api/admin/marketing/exportaciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ campaignId, kind, fileNames: names, itemKeys: [...new Set(chosen.flatMap((s) => s.itemKeys))], templates: chosen.map((s) => s.template), final: true, visualPriceEdits: chosen.some((s) => edits.includes(s.uid) || s.itemKeys.some((k) => shownMap.get(k)?.offerPct !== undefined)) }) }).catch(() => undefined);
   };
   const render = async (index: number) => {
     const svg = svgFor(stories[index].uid);
@@ -411,14 +423,14 @@ export function StoryEditor(props: Props) {
   };
   const renderStory = (s: StoryDesign, opts: { guides: boolean; exportId?: boolean; className: string }) => (
     <StorySvg
-      design={s} items={s.itemKeys.map((k) => itemMap.get(k)).filter((i): i is StoryItem => Boolean(i))} photos={photoInfo} settings={settings} palette={paletteFor(s)}
+      design={s} items={s.itemKeys.map((k) => shownMap.get(k)).filter((i): i is StoryItem => Boolean(i))} photos={photoInfo} settings={settings} palette={paletteFor(s)}
       fonts={FONT_URLS} measure={fontsOk ? measureText : undefined} guides={opts.guides} idPrefix={`s${s.uid}${opts.exportId ? "x" : "p"}`}
       className={opts.className} title={fileNames[stories.indexOf(s)]} exportUid={opts.exportId ? s.uid : undefined}
     />
   );
 
   const o = story?.overrides ?? {};
-  const firstItem = story ? itemMap.get(story.itemKeys[0] ?? "") : undefined;
+  const firstItem = story ? shownMap.get(story.itemKeys[0] ?? "") : undefined;
   const rank = (p: StoryItem) => p.source === "demo" ? 3 : p.status === "disponible" ? 0 : p.status === "proximamente" ? 1 : 2;
   const filteredPool = pool.filter((p) => !search || `${p.title} ${p.characterName ?? ""} ${p.setName ?? ""}`.toLowerCase().includes(search.toLowerCase())).sort((a,b) => rank(a)-rank(b));
   const check = (label: string, key: keyof StoryOverrides, def = true) => (
@@ -539,6 +551,22 @@ export function StoryEditor(props: Props) {
         {range("Inclinación", "cardTilt", -15, 15, 0.5, story.template === "personaje" ? 5 : 0)}
         {range("Sombra", "shadow", 0, 1, 0.05, 1)}
       </fieldset>
+      <fieldset className="space-y-2" data-testid="historia-cartel">
+        <legend className="text-xs font-semibold">Cartel de oferta</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {([["Automático", undefined], ["Sin cartel", ""], ...SIGNS.map((s) => [s, s])] as Array<[string, string | undefined]>).map(([label, value]) => <button key={label} type="button" onClick={() => patch({ sign: value })} aria-pressed={o.sign === value} className={`min-h-9 rounded-full border px-2.5 text-[11px] font-semibold ${o.sign === value ? "border-emerald bg-emerald text-paper" : "border-ink/25 bg-white"}`}>{label}</button>)}
+        </div>
+        <label className="block text-xs">Otro texto<input value={o.sign ?? ""} onChange={(e) => patch({ sign: e.target.value })} placeholder={firstItem?.offerPct ? `${firstItem.offerPct}% OFF` : "Ej. 2 x 1"} maxLength={30} className={field} /></label>
+        {o.sign !== "" && (o.sign || firstItem?.offerPct) && <>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs">Forma<select value={o.signShape ?? "estrella"} onChange={(e) => patch({ signShape: e.target.value as StoryOverrides["signShape"] })} className={field}><option value="estrella">Estrella</option><option value="circulo">Círculo</option><option value="cinta">Cinta</option></select></label>
+            <label className="text-xs">Color<select value={o.signColor ?? "rojo"} onChange={(e) => patch({ signColor: e.target.value as StoryOverrides["signColor"] })} className={field}><option value="rojo">Rojo</option><option value="lima">Lima</option><option value="dorado">Dorado</option></select></label>
+          </div>
+          {range("Tamaño del cartel", "signScale", 0.5, 1.6, 0.05, 1)}
+          {range("Mover a los costados", "signX", -800, 150, 10, 0)}
+          {range("Mover arriba o abajo", "signY", -600, 900, 10, 0)}
+        </>}
+      </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-xs font-semibold">Textos</legend>
         <label className="block text-xs">Título<input value={o.title ?? ""} onChange={(e) => patch({ title: e.target.value || undefined })} placeholder="Automático" maxLength={80} className={field} /></label>
@@ -606,7 +634,7 @@ export function StoryEditor(props: Props) {
 
   return (
     <div data-testid="generador-historias">
-      {collage && <GroupCollage items={items} photos={photoInfo} mode={settings.priceMode} close={() => setCollage(false)} />}
+      {collage && <GroupCollage items={[...shownMap.values()]} photos={photoInfo} mode={settings.priceMode} close={() => setCollage(false)} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow text-emerald">Marketing y contenido</p>
@@ -637,6 +665,8 @@ export function StoryEditor(props: Props) {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
         <div className="order-2 space-y-4 lg:order-1">
+          <StoryOffers items={items} settings={settings} rate={fx.rate10k} today={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())}
+            setOffers={(offers) => setSettings((s) => ({ ...s, offers }))} setUntil={(offerUntil) => setSettings((s) => ({ ...s, offerUntil }))} create={createOffers} />
           {newsPanel}
           {generatePanel}
           <button type="button" onClick={() => setMobilePanel((x) => (x === "productos" ? null : "productos"))} aria-expanded={mobilePanel === "productos"} className={`${btnLine} w-full lg:hidden`}>Productos ({items.length}) {mobilePanel === "productos" ? "▲" : "▼"}</button>

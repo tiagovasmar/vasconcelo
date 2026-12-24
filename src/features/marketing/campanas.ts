@@ -23,6 +23,7 @@ const OverridesSchema = z.object({
   showLogo: z.boolean(), showWeb: z.boolean(), showGrade: z.boolean(), showSet: z.boolean(), showLanguage: z.boolean(), showPrice: z.boolean(), showInstagram: z.boolean(), followLine: z.boolean(),
   showTitle: z.boolean(), showSubtitle: z.boolean(), showEyebrow: z.boolean(), showCta: z.boolean(), showName: z.boolean(),
   titleScale: num(0.4, 2), nameScale: num(0.4, 2),
+  sign: text(30), signShape: z.enum(["estrella", "cinta", "circulo"]), signColor: z.enum(["rojo", "lima", "dorado"]), signScale: num(0.4, 2), signX: num(-1000, 1000), signY: num(-1000, 1200),
 }).partial().strict();
 
 const itemKey = z.string().regex(/^(single|producto|demo):[A-Za-z0-9_.:-]{1,120}$/);
@@ -32,6 +33,11 @@ const SettingsSchema = z.object({
   noRepeat: z.boolean(), featuredKeys: z.array(itemKey).max(60), instagram: z.string().max(60), web: z.string().max(60),
   theme: z.enum(["proximos", "stock", "nuevos", "precios"]).nullable().optional(),
   format: z.enum(["historia", "publicacion", "cuadrado"]).optional(),
+  offers: z.record(itemKey, z.union([
+    z.object({ mode: z.literal("pct"), value: z.number().int().min(1).max(90) }).strict(),
+    z.object({ mode: z.enum(["usd", "ars"]), value: z.number().int().positive().max(1_000_000_000_000) }).strict(),
+  ])).optional(),
+  offerUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 }).strict();
 const priceValue = z.number().int().positive().nullable();
 
