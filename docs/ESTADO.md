@@ -1,5 +1,10 @@
 # Estado del proyecto
 
+## 24/12/2026 (6) · Inicio: ganancia aclarada, falta cobrar y selector de mes (local, SIN publicar, sin migración)
+
+- Pedido del dueño con dos capturas. Ver `docs/VENTAS-Y-PANEL-DIC-2026.md`. La fórmula de ganancia no cambió.
+- Batería completa: 1082 aprobadas, 1 omitida; `tsc` y `eslint` sin errores. Revisado con datos ficticios en computadora y celular. **Sin comprobar:** la compilación de producción y los datos reales con la sesión del dueño.
+
 ## 24/12/2026 (5) · Historial de costo y descarga en Excel (local, SIN publicar, sin migración)
 
 - El dueño eligió estas dos ideas entre cinco; no eligió «Costos por completar», «Cambiar precios desde la planilla» ni «Ganancia por venta».

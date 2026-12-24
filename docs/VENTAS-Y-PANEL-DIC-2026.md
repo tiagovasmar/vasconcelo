@@ -7,6 +7,7 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin comm
 ### 1. «Todas las ventas» (`/admin/ventas/todas`)
 Hay una sección nueva, **Ventas**, en el menú (Inicio → Ventas → Todas las ventas / Registrar venta).
 
+- **Inicio (24/12/2026):** selector de mes junto al título (`/admin?mes=AAAA-MM`, del mes actual al de la primera operación). Cambia ventas, barras (por día en el mes actual, por semana en los anteriores), tarjeta, ganancia, cobrado y saldo del mes. «Vendido hoy» y «Falta cobrar (todos los meses)» no dependen del mes; este último sale de `salesListing`, igual que en Todas las ventas. Se sacó la sección «Ganancia de…» de abajo, que repetía lo mismo.
 - **Arriba, «A cobrar».** Muestra las ventas que ya se organizaron pero no se cobraron del todo: ventas con saldo (cobro parcial), pedidos con importe acordado y saldo, entregas agendadas y compras web que esperan la transferencia (todavía sin comprobante ni pago confirmado). Aparecen las de **cualquier mes**, de la más vieja a la más nueva, con la fecha y «hace N días».
 - **Por mayor / por menor.** Cada venta lleva su etiqueta. Las ventas por mayor tienen además un color propio: borde y fondo dorados.
 - **Moneda.** El día y el subtotal se muestran en la moneda de la venta. Una venta en USD se muestra y se suma en USD, y una en pesos, en pesos; los dos totales no se mezclan. En las ventas en USD, «Falta» es la parte proporcional del saldo en pesos. La tarjeta «Falta cobrar (todo)» da además el equivalente total en pesos.

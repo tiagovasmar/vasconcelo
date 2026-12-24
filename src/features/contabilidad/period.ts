@@ -7,10 +7,25 @@ export type AccountingChannel = "todos" | "minorista" | "mayorista";
 
 export function currentAccountingMonth(now = new Date()) {
   const month = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(now).slice(0, 7);
+  return { month, period: monthPeriod(month) };
+}
+
+/** Del primer al último día de un mes «AAAA-MM». */
+export function monthPeriod(month: string) {
   const from = `${month}-01`;
   const end = new Date(`${from}T00:00:00Z`);
   end.setUTCMonth(end.getUTCMonth() + 1, 0);
-  return { month, period: { from, to: end.toISOString().slice(0, 10) } };
+  return { from, to: end.toISOString().slice(0, 10) };
+}
+
+/** Meses para elegir, del actual al de la primera operación. */
+export function monthsSince(firstDay: string | undefined, current: string) {
+  const months = [current];
+  while (firstDay && months[months.length - 1] > firstDay.slice(0, 7)) {
+    const [year, n] = months[months.length - 1].split("-").map(Number);
+    months.push(n === 1 ? `${year - 1}-12` : `${year}-${String(n - 1).padStart(2, "0")}`);
+  }
+  return months;
 }
 
 export function parseAccountingPeriod(from: unknown, to: unknown) {

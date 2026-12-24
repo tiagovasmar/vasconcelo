@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { customers, inquiries, inquiryLines, inquirySales, orderPayments, orderTracks, saleLines, salePayments, sales } from "@/db/schema";
 import type { AccountingPeriod } from "@/features/contabilidad/period";
-import { profitReport, type ProfitRow } from "@/features/costos/service";
+import { profitReport, type ProfitReport, type ProfitRow } from "@/features/costos/service";
 
 /**
  * Listado único de ventas «tipo tienda online»: ventas registradas, pedidos con importe acordado, ventas agendadas y, por separado, consultas web por transferencia
@@ -51,8 +51,9 @@ function stateOf(r: { collectedArs: number | null; outstandingArs: number }): Sa
   return "a_cobrar";
 }
 
-export async function salesListing(db: Db, period: AccountingPeriod, filters: SaleListFilters = {}) {
-  const report = await profitReport(db, {});
+/** `history`: el `profitReport` de todo el historial, si la pantalla ya lo tiene. */
+export async function salesListing(db: Db, period: AccountingPeriod, filters: SaleListFilters = {}, history?: ProfitReport) {
+  const report = history ?? await profitReport(db, {});
   const profitRows = report.rows.filter((r): r is ProfitRow & { kind: "venta" | "pedido" } => r.kind === "venta" || r.kind === "pedido");
   const saleIds = profitRows.filter((r) => r.kind === "venta").map((r) => r.ref);
   const orderIds = profitRows.filter((r) => r.kind === "pedido").map((r) => r.ref);
