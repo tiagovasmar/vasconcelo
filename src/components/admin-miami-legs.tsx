@@ -11,7 +11,6 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { AdminForm } from "@/components/admin-form";
 import { DispatchCard, DispatchOption, dispatchBox as card, NewDispatch } from "@/components/dispatch-card";
 import { DispatchQuantity } from "@/components/dispatch-quantity";
-import { OpenOnHash } from "@/components/open-on-hash";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
 import { legCostText, ShipmentCostForm } from "@/components/shipment-cost-form";
 import { productTitles } from "@/features/importaciones/internal-articles";
@@ -30,7 +29,7 @@ const EP = "/api/admin/envios";
  * Despachos a Miami: primer tramo de las compras que pasan por Miami. Cada envío lleva unidades de una o varias compras; su envío (yenes o dólares) y sus impuestos
  * se reparten según el tamaño y el valor de cada producto. Al llegar a Miami las unidades quedan esperando y se suman a un despacho a Argentina, que puede juntar varios envíos y compras hechas en Miami.
  */
-export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: string }) {
+export async function miamiDispatches({ selectedPurchase }: { selectedPurchase?: string }) {
   const db = getDb();
   const legs = await db.select().from(shipmentsTable).where(eq(shipmentsTable.leg, "miami")).orderBy(desc(shipmentsTable.createdAt));
   const units = legs.length ? await db.select({ t: importTransitParcels, item: costPurchaseItems, purchase: costPurchases }).from(importTransitParcels)
@@ -147,15 +146,14 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
       ]} />;
   }
 
-  return <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
-    <p className="eyebrow text-emerald">Panel del dueño</p>
-    <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Despachos a Miami</h1>
-    <OpenOnHash />
-    <NewDispatch label="Nuevo despacho a Miami" open={Boolean(selectedPurchase)}>
+  const inMiami = legs.filter((l) => l.status === "recibido_origen").map((l) => l.id);
+  const waitingUnits = units.reduce((n, u) => n + (inMiami.includes(u.t.shipmentId) ? u.t.quantity - u.t.forwarded : 0), 0);
+  return { travelling: legs.filter((l) => l.status === "enviado_proveedor").length, waitingUnits, node: <>
+    <NewDispatch id="crear-despacho-miami" label="Nuevo despacho a Miami" open={Boolean(selectedPurchase)}>
       {purchases.length > 0 ? <DispatchLinesBuilder key={selectedPurchase ?? ""} purchases={purchases} initialPurchaseId={selectedPurchase} leg="miami" /> : <p className="text-sm text-ink/75">No hay compras con unidades sin enviar.</p>}
     </NewDispatch>
-    <section className="mt-6" aria-labelledby="miami-activos">
-      <h2 id="miami-activos" className="text-lg font-semibold">En curso{active.length > 0 && ` (${active.length})`}</h2>
+    <section className="mt-4" aria-labelledby="miami-activos">
+      <h3 id="miami-activos" className="font-semibold">En curso{active.length > 0 && ` (${active.length})`}</h3>
       {active.length ? active.map(legCard) : <p className="mt-2 text-sm text-ink/75">No hay despachos a Miami en curso.</p>}
     </section>
     {hidden.length > 0 && <details className={card}>
@@ -167,5 +165,5 @@ export async function AdminMiamiLegs({ selectedPurchase }: { selectedPurchase?: 
       <summary className="cursor-pointer font-semibold">Ya salieron a Argentina ({history.length})</summary>
       {history.map(legCard)}
     </details>}
-  </div>;
+  </> };
 }

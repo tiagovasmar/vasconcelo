@@ -12,6 +12,6 @@ El estado del transportista es informativo. La llegada estimada aparece si la in
 
 ## Miami a Argentina por kilo
 
-En Despacho a Argentina, abrí Envío, impuestos y reparto y elegí Miami → Argentina por kilo. Cargá el peso facturado en kg y revisá la tarifa en USD por kg. Si dejás vacía la cotización, se usa la de la tienda. El total reemplaza el flete de este tramo y los impuestos adicionales quedan en cero. Se mantiene el reparto por unidad. El tramo previo a Miami mantiene sus propios costos y guía.
+En Despachos → A Argentina, abrí Envío, impuestos y reparto y elegí Miami → Argentina por kilo. Cargá el peso facturado en kg y revisá la tarifa en USD por kg. Si dejás vacía la cotización, se usa la de la tienda. El total reemplaza el flete de este tramo y los impuestos adicionales quedan en cero. Se mantiene el reparto por unidad. El tramo previo a Miami mantiene sus propios costos y guía.
 
 Al guardar, verificá el total y registrá la salida cuando corresponda. El precio del flete por sí solo no confirma que salió el bolso. Para dejar de usar este método seleccioná costos separados, revisá los importes y guardá el formulario de costos.

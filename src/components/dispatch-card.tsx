@@ -47,8 +47,8 @@ export function DispatchOption({ label, primary = false, children, testId }: { l
 }
 
 /** «+ Nuevo despacho»: cerrado para que la página empiece por lo que está en curso. */
-export function NewDispatch({ label, open, children }: { label: string; open: boolean; children: ReactNode }) {
-  return <details id="crear-despacho-compras" open={open || undefined} className="mt-5 scroll-mt-4 rounded-xl border border-ink/15 bg-white">
+export function NewDispatch({ id = "crear-despacho-compras", label, open, children }: { id?: string; label: string; open: boolean; children: ReactNode }) {
+  return <details id={id} open={open || undefined} className="mt-5 scroll-mt-4 rounded-xl border border-ink/15 bg-white">
     <summary className="flex min-h-12 cursor-pointer list-none items-center px-4 font-semibold text-emerald [&::-webkit-details-marker]:hidden sm:px-5"><span aria-hidden className="mr-2 text-xl leading-none">+</span>{label}</summary>
     <div className="border-t border-ink/10 p-4 sm:p-5">{children}</div>
   </details>;

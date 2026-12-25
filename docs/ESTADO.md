@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## 25/12/2026 · En qué invertir por monto y Despachos unificados (local, SIN publicar, sin migración)
+
+- **En qué invertir:** monto editable (1.000.000 al abrir), venta por mayor o por menor, y tabla de precios por producto con % sobre el costo y margen sobre la venta. Cuentas en `src/features/ventas/inversion-model.ts`. El tiempo de venta incluye el stock y lo que está en camino. No cambia precios ni registra compras.
+- **Despachos:** una pantalla (`src/components/admin-dispatches.tsx`) con «Todos», «A Miami» y «A Argentina». Los enlaces viejos con `vista=miami` siguen funcionando. No cambió ninguna operación ni costo.
+- Revisado con datos ficticios en computadora y celular. **Sin comprobar:** la compilación de producción y los datos reales con la sesión del dueño.
+
 ## 24/12/2026 (6) · Inicio: ganancia aclarada, falta cobrar y selector de mes (local, SIN publicar, sin migración)
 
 - Pedido del dueño con dos capturas. Ver `docs/VENTAS-Y-PANEL-DIC-2026.md`. La fórmula de ganancia no cambió.

@@ -4,7 +4,7 @@ export const adminSections: ReadonlyArray<{ label: string; icon: AdminIconName; 
   { label: "Inicio", icon: "home", description: "Pendientes del día y resumen de la tienda.", links: [["", "Inicio"], ["kpis", "Cómo va el negocio"]] },
   { label: "Ventas", icon: "sales", description: "Todas las ventas por mayor y por menor, lo que falta cobrar, la carga de ventas y las consultas.", links: [["ventas/todas", "Todas las ventas"], ["ventas", "Registrar venta"], ["ventas/presupuesto", "Presupuesto rápido"], ["consultas", "Consultas y reservas"]] },
   { label: "Mayorista", icon: "wholesale", description: "Pedidos mayoristas, solicitudes, nuevo pedido, lista de compra, precios y configuración.", links: [["pedidos?tipo=mayorista", "Pedidos"], ["mayoristas/solicitud-de-pedido", "Solicitudes"], ["pedidos/nuevo-mayorista", "Nuevo pedido"], ["mayoristas/lista-de-compra", "Armar lista"], ["precios-mayoristas", "Precios"], ["mayoristas", "Configuración"]] },
-  { label: "Compras", icon: "truck", description: "Compras, despachos a Miami y a Argentina, proveedores y reposición.", links: [["compras", "Compras"], ["compras?vista=stock", "Stock propio"], ["compras?vista=miami", "Despacho a Miami"], ["compras?vista=despachos", "Despacho a Argentina"], ["proveedores", "Proveedores"], ["reposicion", "Reposición"]] },
+  { label: "Compras", icon: "truck", description: "Compras, despachos a Miami y a Argentina, proveedores y reposición.", links: [["compras", "Compras"], ["compras?vista=stock", "Stock propio"], ["compras?vista=despachos", "Despachos"], ["proveedores", "Proveedores"], ["reposicion", "Reposición"]] },
   { label: "Productos", icon: "products", description: "Catálogo, precios, costos, stock, movimientos e historial de cambios.", links: [["productos", "Precios y stock"], ["productos/en-camino", "Stock en camino"], ["productos/costos", "Costos"], ["productos/inversion", "En qué invertir"], ["productos/rentabilidad", "Precios y rentabilidad"], ["productos/control", "Control físico"], ["singles", "Singles"], ["ventas/movimientos", "Movimientos"], ["historial", "Historial"]] },
   { label: "Clientes", icon: "customers", description: "Perfiles, historial de compras, pedidos, deudas y saldos a favor.", links: [["clientes", "Clientes"]] },
   { label: "Cobros", icon: "receipt", description: "Resumen de importes, cobros, señas, saldos pendientes y comprobantes.", links: [["facturacion", "Resumen y cobros"], ["facturacion#comprobantes", "Comprobantes"]] },
@@ -27,6 +27,6 @@ export function activeAdminLink(pathname: string, params: Pick<URLSearchParams, 
     .filter(({ link: [destination] }) => {
       const [route, query] = destination.split("?");
       if (route ? path !== route && !path.startsWith(`${route}/`) : path !== "") return false;
-      return !query || [...new URLSearchParams(query)].every(([key, value]) => params.get(key) === value);
+      return !query || [...new URLSearchParams(query)].every(([key, value]) => (params.get(key) === "miami" ? "despachos" : params.get(key)) === value);
     }).sort((a, b) => b.link[0].length - a.link[0].length)[0];
 }

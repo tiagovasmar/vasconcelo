@@ -18,8 +18,7 @@ import { requireAdmin } from "@/server/admin";
 import { PurchaseForm } from "@/components/purchase-form";
 import { AdminPurchaseDelete } from "@/components/admin-purchase-delete";
 import { purchaseArchiveModes, purchaseDependencies } from "@/features/importaciones/purchase-delete";
-import { AdminPurchaseDispatches } from "@/components/admin-purchase-dispatches";
-import { AdminMiamiLegs } from "@/components/admin-miami-legs";
+import { AdminDispatches } from "@/components/admin-dispatches";
 import { redirect } from "next/navigation";
 import { bpsText, getTaobaoFeeBps } from "@/features/importaciones/taobao-settings";
 
@@ -43,8 +42,12 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
     // Pasó a Mayorista (24/12/2026): los enlaces viejos siguen funcionando.
     redirect(`/admin/mayoristas/lista-de-compra?${new URLSearchParams([...selected.map((id) => ["pedido", id]), ...(get("borrador") === "1" ? [["borrador", "1"]] : [])])}`);
   }
-  if (get("vista") === "miami") return <AdminMiamiLegs selectedPurchase={get("compra")} />;
-  if (get("vista") === "despachos") return <AdminPurchaseDispatches selectedPurchase={get("compra")} showCustomerDispatches={get("clientes") === "1"} creating={get("nuevo") === "1"} />;
+  if (get("vista") === "miami" || get("vista") === "despachos") {
+    // «vista=miami» quedó en enlaces guardados: abre la parte de Miami. Cargar una compra o crear un despacho abre la parte que corresponde.
+    const customers = get("clientes") === "1", creating = get("nuevo") === "1";
+    const leg = get("vista") === "miami" || get("tramo") === "miami" ? "miami" : get("tramo") === "argentina" || get("compra") || customers || creating ? "argentina" : "todos";
+    return <AdminDispatches leg={leg} selectedPurchase={get("compra")} showCustomerDispatches={customers} creating={creating} />;
+  }
   const q = get("q").trim().toLowerCase();
   const supplier = get("proveedor").trim().toLowerCase();
   const from = get("desde");

@@ -8,7 +8,6 @@ import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
 import { DispatchCard, DispatchOption, dispatchBox as card, NewDispatch } from "@/components/dispatch-card";
-import { OpenOnHash } from "@/components/open-on-hash";
 import { legCostText, ShipmentCostForm } from "@/components/shipment-cost-form";
 import { DispatchQuantity } from "@/components/dispatch-quantity";
 import { DispatchReceiveForm } from "@/components/dispatch-receive-form";
@@ -30,7 +29,7 @@ const STEPS = ["Preparado", "En viaje", "Llegó", "Recibido"];
 const DESTINATION: Record<string, string> = { reventa: "Stock libre", encargo: "Encargo de cliente", vendido: "Apartada o vendida a cliente", personal: "Uso personal" };
 
 /** Envíos internacionales agrupados: llevan artículos de varios encargos o pedidos mayoristas. Avanzarlos refleja el viaje SOLO en los artículos (y cantidades) que viajaron en cada uno. */
-export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDispatches, creating = false }: { selectedPurchase?: string; showCustomerDispatches: boolean; creating?: boolean }) {
+export async function argentinaDispatches({ selectedPurchase, showCustomerDispatches, creating = false }: { selectedPurchase?: string; showCustomerDispatches: boolean; creating?: boolean }) {
   const db = getDb();
   const [shipments, lines, purchases, records, contents, splits, titles] = await Promise.all([
     listShipments(db).then((all) => all.filter((x) => x.leg !== "miami")), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db), productTitles(db),
@@ -202,11 +201,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
     );
   }
 
-  return (
-    <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-8 sm:py-10">
-      <p className="eyebrow text-emerald">Panel del dueño</p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Despachos a Argentina</h1>
-      <OpenOnHash />
+  return { travelling: current.filter((s) => s.status === "en_transito").length, toReview: current.filter((s) => s.status === "recibido_argentina").length, node: (
+    <>
       <NewDispatch label="Nuevo despacho a Argentina" open={Boolean(selectedPurchase) || showCustomerDispatches || creating}>
         {purchases.length > 0 ? <DispatchLinesBuilder key={selectedPurchase ?? ""} purchases={purchases} initialPurchaseId={selectedPurchase} /> : <p className="text-sm text-ink/75">No hay compras con unidades pendientes de despachar.</p>}
       <details className="mt-5 border-t border-ink/10 pt-3 text-sm" id="envios-clientes" open={showCustomerDispatches || undefined}>
@@ -223,8 +219,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
       </details>
       </NewDispatch>
 
-      <section className="mt-6" aria-labelledby="despachos-activos">
-        <h2 id="despachos-activos" className="text-lg font-semibold">En curso{active.length > 0 && ` (${active.length})`}</h2>
+      <section className="mt-4" aria-labelledby="despachos-activos">
+        <h3 id="despachos-activos" className="font-semibold">En curso{active.length > 0 && ` (${active.length})`}</h3>
         {active.length ? active.map(shipmentCard) : <p className="mt-2 text-sm text-ink/75">No hay despachos en curso.</p>}
       </section>
       {hidden.length > 0 && <details className={card}>
@@ -236,8 +232,8 @@ export async function AdminPurchaseDispatches({ selectedPurchase, showCustomerDi
         <summary className="cursor-pointer font-semibold">Ya recibidos ({history.length})</summary>
         {history.map(shipmentCard)}
       </details>}
-    </div>
-  );
+    </>
+  ) };
 }
 
 /** Reparto del envío y de los impuestos entre las unidades que viajan: por producto y por destino (pedidos, stock propio, ventas), con la verificación de la suma. */
