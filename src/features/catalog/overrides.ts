@@ -1,3 +1,4 @@
+import { keepCode } from "@/content/real/codigos";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -71,7 +72,7 @@ export function applyOverrides(base: Product[], rows: Map<string, OverrideRow>, 
     void _unused;
     return {
       ...rest,
-      title: o.title ?? p.title,
+      title: o.title ? keepCode(o.title, p.title) : p.title,
       description: o.description ?? p.description,
       priceUsdMinor: usd,
       priceMinor: ars,

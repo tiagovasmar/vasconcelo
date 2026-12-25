@@ -612,3 +612,7 @@ Detalle funcional: [PEDIDOS.md](PEDIDOS.md). Capturas: `docs/capturas/pedidos/` 
 - Código: `src/features/pedidos/estado-mayorista.ts` (reglas puras), `wholesaleLogisticsFacts`/`wholesaleOrderLogistics` en `src/features/pedidos/service.ts`, `src/app/admin/pedidos/page.tsx`, `src/components/admin-wholesale-order.tsx`.
 - Probado: `tsc` y eslint de los archivos tocados OK; vitest `estado-mayorista` (6, nuevo), `pedidos`, `registros-eliminados`, `mayorista-directo`: 54/54 OK. Navegador (vista desechable 3146, datos ficticios sembrados con `.local/estado-mayorista/sembrar.ts`): A sin pago y B con seña en Pendientes; C con saldo pagado en Finalizados y «Sin despachar»; D pasó en la interfaz Sin pedir → Sin despachar (pago de producto) → En camino (envío) → Próxima entrega (aduana). Escritorio 1366 y celular 375 sin desborde de página.
 - No corrido: Playwright e2e. Sin commit porque los archivos tocados ya tenían cambios previos sin commitear de otras tandas.
+
+## 25/12/2026 — Código de la colección en los títulos (sin publicar)
+
+Ver `docs/NOMBRES-INGLES.md`. Batería completa con el cambio: solo fallaron cuatro pruebas que esperaban el título anterior; se actualizaron y pasan. Prueba nueva: `tests/titulos-codigo.test.ts`. Revisado en pantalla con datos de ejemplo: inicio, sellados, ficha, panel, mayorista directo y búsqueda por código, en compu y celular, sin títulos cortados. No se corrieron las pruebas e2e ni la compilación de producción.

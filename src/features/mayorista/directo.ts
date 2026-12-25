@@ -94,11 +94,11 @@ export function sectionFor(game: string | undefined, language: string, languageN
   return { label: `${g.label} · ${languageName}`, order: g.order * 10 + (LANGUAGE_ORDER[language] ?? 9) };
 }
 
-/** Nombre y código de la colección: de la expansión si hay una sola; si no, del título («Paramount War (OP-02) · Caja…»). */
+/** Nombre y código de la colección: de la expansión si hay una sola; si no, del título («Paramount War · Caja de 24 sobres (OP-02)»). */
 export function collectionFromTitle(title: string): { name: string; code: string | null } {
-  const head = title.split(" · ")[0].trim();
-  const m = head.match(/^(.*?)\s*\(([A-Za-z]{1,4}-?\d{1,3}[A-Za-z]?)\)\s*$/);
-  return m ? { name: m[1].trim(), code: m[2] } : { name: head, code: null };
+  const code = title.match(/\(((?=[^)]*\d)[A-Za-z0-9.-]{2,8})\)/)?.[1] ?? null;
+  const name = title.split(" · ")[0].trim();
+  return { name: code ? name.replace(`(${code})`, "").trim() : name, code };
 }
 
 /**

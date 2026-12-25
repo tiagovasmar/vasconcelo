@@ -24,12 +24,13 @@ import * as lorcana from "./lorcana";
 import { pullRates } from "./pull-rates";
 import { withSupplierPhotos, withWholesaleCover } from "./fotos-proveedor";
 import { withSlimPackPhoto } from "./fotos-slim";
+import { collectionCode, withCode } from "./codigos";
 
 /**
  * Catálogo comercial real: 8 colecciones japonesas (caja y sobre individual por separado, 16 fichas) y las ediciones en chino simplificado
  * importadas desde publicaciones de proveedores (china.ts). Los dos lotes no comparten colecciones, SKU ni galerías.
  */
-export const realCatalog: Catalog = {
+const base: Catalog = {
   // Destacados del inicio, en orden. Storm Emeralda es la expansión destacada del hero.
   featuredIds: ["storm-caja", "storm-sobre", "abyss-eye-caja", "30th-celebration-caja"],
   sources: [...sourcesJa, ...jaCajas.sources, ...jaNoviembre.sources, ...december.sources, ...auraSeeker.sources, ...vstarUniverse.sources, ...zh.sources, china30thSets.source, ...chinaFigures.sources, chinaPikachuBalls.source, ...chinaBlackWhite.sources, ...bandai.sources, ...lorcana.sources, ...japonMiamiSources],
@@ -38,3 +39,7 @@ export const realCatalog: Catalog = {
   pullRates,
   guarantees: [...guaranteesJa, ...jaCajas.guarantees, ...zh.guarantees],
 };
+
+const byExpansion = new Map(base.expansions.map((e) => [e.id, e]));
+/** Todos los títulos terminan con el código de su colección (ver `codigos.ts`). */
+export const realCatalog: Catalog = { ...base, products: base.products.map((p) => ({ ...p, title: withCode(p.title, collectionCode(p, byExpansion)) })) };

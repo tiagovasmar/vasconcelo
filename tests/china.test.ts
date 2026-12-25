@@ -282,7 +282,7 @@ describe("catálogo chino: nombre principal en inglés, nombres anteriores como 
   it("el título principal es «nombre inglés · formato en español» y no empieza con caracteres chinos", () => {
     for (const p of zh) {
       expect(p.title, p.id).not.toMatch(/^[\u3400-\u9fff]/);
-      expect(p.title, p.id).toMatch(/ · (Sobre de \d+ cartas|Caja|Caja de 18 sobres|Caja especial|Set con monedas|Kit de mazo|Kit de 4 mazos|Vol\.\d|Bulbasaur)$/);
+      expect(p.title, p.id).toMatch(/ · (Sobre de \d+ cartas|Caja|Caja de 18 sobres|Caja especial|Set con monedas|Kit de mazo|Kit de 4 mazos|Vol\.\d|Bulbasaur)(?: \((?=[^)]*\d)[A-Za-z0-9.]+\))?$/);
       expect(p.originalTitle, p.id).toMatch(CJK);
       if (p.active) expect(f({ q: p.originalTitle! }).map((x) => x.id), p.id).toContain(p.id);
     }
@@ -323,7 +323,7 @@ describe("catálogo chino: nombre principal en inglés, nombres anteriores como 
   });
   it("kits y cajas especiales: nombre inglés propio con su denominación y sin colección única", () => {
     const kit = zh.find((p) => p.id === "zh-kit-mengleigu-ex")!;
-    expect(kit.title).toBe("Master Strategy Deck Building Set: Raging Bolt ex · Kit de mazo");
+    expect(kit.title).toBe("Master Strategy Deck Building Set: Raging Bolt ex · Kit de mazo (CSVM2aC)");
     expect(kit.nameInfo!.kind).toBe("community");
     expect(zh.find((p) => p.id === "zh-caja-ogerpon-fuego")!.nameInfo!.certainty).toBe("inferred");
     expect(zh.find((p) => p.id === "zh-30-zhounian-ilustraciones-vol2")!.nameInfo!.kind).toBe("descriptive");
@@ -359,7 +359,7 @@ describe("catálogo chino: sobres individuales de 20 cartas retirados", () => {
     const ev = evaluateCart([{ productId: "zh-zhenshi-xuanxu-sobre-20", quantity: 1, expectedPriceMinor: 100 }, { productId: "zh-jiajiang-huihe-sobre-20", quantity: 2, mode: "encargo" }], all);
     expect(ev.lines.map((l) => l.status)).toEqual(["retired", "retired"]);
     expect(ev.blocking).toHaveLength(2);
-    expect(ev.lines[0].product?.title).toBe("Arcane Truth · Sobre de 20 cartas");
+    expect(ev.lines[0].product?.title).toBe("Arcane Truth · Sobre de 20 cartas (CSV6C)");
   });
   it("el panel del dueño no puede volver a mostrarlos", () => {
     const p = retirados[0];
@@ -377,7 +377,7 @@ describe("catálogo chino: cajas con cantidades confirmadas o pendientes, sin co
   const caja = (id: string) => zh.find((p) => p.id === id)!;
   it("宝石包 VOL.6: la ficha del proveedor confirma 18 sobres de 4 cartas por caja, y ningún texto sigue dudando si es caja o sobre", () => {
     const p = caja("zh-baoshibao-vol6-caja");
-    expect(p.title).toBe("Gem Pack Vol. 6 · Caja de 18 sobres");
+    expect(p.title).toBe("Gem Pack Vol. 6 · Caja de 18 sobres (CBB6C)");
     expect(p.contents[0]).toMatchObject({ label: "Sobres por caja", quantity: 18 });
     expect(p.contents[1]).toMatchObject({ label: "Cartas por sobre", quantity: 4 });
     expect(p.description + p.contents.map((c) => c.note ?? "").join(" ")).not.toMatch(/se confirma con el proveedor|盲盒|unidad de venta/);

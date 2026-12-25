@@ -82,7 +82,7 @@ test.describe("catálogo y destacados", () => {
 test.describe("ficha: caja y sobre", () => {
   test("caja de Storm Emeralda: imágenes reales (cerrada primero), precio pendiente y compra deshabilitada", async ({ page }) => {
     await go(page, "/productos/storm-emeralda-caja");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Storm Emeralda · Caja de 30 sobres");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Storm Emeralda · Caja de 30 sobres (M6)");
     await expect(page.getByTestId("precio").first()).toHaveText("Precio a confirmar");
     await expect(page.getByTestId("disponibilidad").first()).toHaveText("Sin stock");
     await expect(page.getByTestId("pendiente-comercial")).toContainText("Sin stock disponible");
@@ -111,7 +111,7 @@ test.describe("ficha: caja y sobre", () => {
 
   test("sobre individual: una sola imagen y contenido propio (no el de la caja)", async ({ page }) => {
     await go(page, "/productos/storm-emeralda-sobre");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Storm Emeralda · Sobre individual");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Storm Emeralda · Sobre individual (M6)");
     await expect(page.getByRole("list", { name: "Miniaturas" })).toHaveCount(0);
     const img = page.getByRole("img", { name: /Sobre individual de Storm Emeralda/ }).first();
     expect(await img.getAttribute("src")).toContain("sobre-original");

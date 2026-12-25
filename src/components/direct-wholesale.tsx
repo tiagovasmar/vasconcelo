@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutCode } from "@/content/real/codigos";
 import { Flag } from "./language-badge";
 import { StoreSignature } from "./store-signature";
 import { aliases, holder } from "@/content/wholesale-bank";
@@ -65,7 +66,7 @@ const usdCents = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maxi
 /** «USD 1.240» o «USD 67,30»: los centavos solo cuando existen. */
 const usd = (minor: number) => `USD ${(minor % 100 === 0 ? usdWhole : usdCents).format(minor / 100)}`;
 /** «Storm Emeralda · Caja de 30 sobres» → formato «Caja de 30 sobres». */
-const formatOf = (c: DirectCard) => { const i = c.title.indexOf(" · "); return i >= 0 ? c.title.slice(i + 3) : c.kindName; };
+const formatOf = (c: DirectCard) => { const i = c.title.indexOf(" · "); return i >= 0 ? withoutCode(c.title.slice(i + 3)) : c.kindName; };
 
 /** Lee los UTM del enlace (reel, anuncio) y los conserva para esta visita aunque la persona navegue o recargue. */
 function useUtm(): Utm {

@@ -46,7 +46,7 @@ test("太晶盛聚 y 宝石包 VOL.6: foto principal de la caja (1080 px, de la 
   await go(page, "/productos/zh-taijing-shengju-caja");
   expect(await imagenCargada(page, /Caja de 太晶盛聚 \(edición china simplificada\) sostenida en la mano/)).toBe(true);
   await go(page, "/productos/zh-baoshibao-vol6-caja");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gem Pack Vol. 6 · Caja de 18 sobres");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gem Pack Vol. 6 · Caja de 18 sobres (CBB6C)");
   const main = page.locator("main");
   await expect(main).toContainText("18 sobres de 4 cartas");
   await expect(main).not.toContainText(/盲盒|si la unidad de venta final es la caja o un sobre/);
