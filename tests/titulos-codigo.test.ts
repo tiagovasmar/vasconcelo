@@ -10,7 +10,7 @@ describe("Código de la colección al final del título", () => {
     for (const p of realCatalog.products) {
       const codes = p.title.match(/\((?=[^)]*\d)[A-Za-z0-9.-]{2,8}\)/g) ?? [];
       expect(codes.length, p.title).toBeLessThanOrEqual(1);
-      if (codes.length) expect(p.title.endsWith(codes[0]), p.title).toBe(true);
+      if (codes.length) expect(p.title.endsWith(codes[0] ?? ""), p.title).toBe(true);
     }
     expect(realCatalog.products.filter((p) => p.kind === "box" && !p.id.startsWith("lorcana")).filter((p) => !/\d[^()]*\)$/.test(p.title)).map((p) => p.id)).toEqual([]);
   });
