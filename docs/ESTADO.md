@@ -620,3 +620,7 @@ Ver `docs/NOMBRES-INGLES.md`. Batería completa con el cambio: solo fallaron cua
 ## 25/12/2026 — Subdespachos desde Miami e impuestos opcionales (sin publicar)
 
 Ver `docs/SEGUIMIENTO-DESPACHOS.md`. Sin migración. Batería completa: 1095 aprobadas, 1 omitida; tipos y estilo sin errores. Recorrido en pantalla con datos de ejemplo: llegada a Miami, un despacho con parte de las unidades y otro con el resto. Falta la compilación de producción.
+
+## 25/12/2026 — Publicado en vasconcelo.shop
+
+Con autorización del dueño se publicó hasta `b6c3bf1`: Precios y rentabilidad, historial de costos y Excel, Inicio con selector de mes, En qué invertir, Despachos unificados, códigos en los títulos y subdespachos desde Miami. Esto reemplaza los «sin publicar» y «falta la compilación» de esas entradas. Sin migraciones. La compilación de producción se probó antes en local (tienda y panel). En la web real se revisaron inicio, sellados, búsqueda por código, una ficha, singles y mayorista directo; el panel real no se abrió porque pide la cuenta del dueño.
