@@ -26,7 +26,7 @@ Rama `feature/compras-ia-singles`, **solo local**. Migraciones `0043_metricas_ti
 - El mensaje incluye el alias en pesos `vasconcelotiago`, el alias en dólares `vasconcelotiagousd` y el titular Tiago Vasconcelo Marostica, y pide confirmar disponibilidad antes de transferir.
 - Se copia con un botón: **no se envía solo, no registra venta y no reserva stock**.
 
-## 4. Precios y rentabilidad (`/admin/productos/rentabilidad`)
+## 4. Precios y rentabilidad (unificada el 25/12/2026 en `/admin/productos/costos`)
 
 - **Costo (24/12/2026):** el mismo promedio de «Costos» cuando tiene todos los importes; si no, el cargado a mano; si no hay ninguno, queda pendiente y dice qué falta. Cada carta usa el costo de su renglón de compra, rotulado «hasta ahora» mientras falte un importe (`src/features/costos/profit.ts`).
 - Formato de planilla, USD arriba y pesos abajo. Muestra venta simulada con descuento, ganancia unitaria, margen sobre la venta y sugerido en USD (costo ÷ (1 − margen objetivo), redondeado hacia arriba al dólar).
@@ -34,9 +34,11 @@ Rama `feature/compras-ia-singles`, **solo local**. Migraciones `0043_metricas_ti
 
 ## 5. Inicio del panel
 
-Franja «Hoy» con ventas del día, importe, ganancia con costo conocido y ventas del mes sin costo, más accesos directos a presupuesto, rentabilidad, control físico, métricas e historias. Se conservan los pendientes y avisos existentes.
+Franja «Hoy» con ventas del día, importe, ganancia con costo conocido y ventas del mes sin costo, más accesos directos a presupuesto, costos y rentabilidad, métricas e historias. Se conservan los pendientes y avisos existentes.
 
 ## 6. Control físico (`/admin/productos/control`)
+
+**25/12/2026:** se sacó del menú y del Inicio. Lo reemplaza el conteo por despacho del Inicio (ver `docs/COMPRAS-IMPORTACIONES.md`). La página y las constancias se conservan.
 
 - Por producto: ubicación (estante, caja) y cantidad contada; muestra la diferencia con el stock del sistema.
 - Guardar deja constancia en `inventory_counts` y **no corrige el stock**: la corrección se hace desde la ficha con su motivo. Si el stock cambió mientras se contaba, el servidor rechaza el conteo (409).

@@ -124,8 +124,7 @@ export default async function IncomingStockPage({ searchParams }: { searchParams
   return <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Stock en camino</h1>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><Link href="/admin/compras?vista=stock" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald underline underline-offset-4">Administrar stock propio</Link>
-        {rows.length > 0 && <SheetDownload sheet="en-camino" params={params} />}</div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">{rows.length > 0 && <SheetDownload sheet="en-camino" params={params} />}</div>
     </div>
     <p className="max-w-2xl text-sm text-ink/70">Lo tuyo que todavía no llegó, sin lo que ya es de un pedido o de una venta.</p>
     <div className="mt-3 rounded-xl border border-ink/15 bg-white px-3 py-2 sm:px-4" data-testid="en-camino-desde">

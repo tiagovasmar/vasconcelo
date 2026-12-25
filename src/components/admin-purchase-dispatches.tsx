@@ -8,8 +8,11 @@ import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { DispatchLinesBuilder } from "@/components/dispatch-lines-builder";
 import { DispatchCard, DispatchOption, dispatchBox as card, NewDispatch } from "@/components/dispatch-card";
-import { legCostText, ShipmentCostForm } from "@/components/shipment-cost-form";
+import { legCostText, ShipmentCostForm, toStockField } from "@/components/shipment-cost-form";
 import { DispatchQuantity } from "@/components/dispatch-quantity";
+import { DispatchFixForm } from "@/components/dispatch-fix-form";
+import { dispatchExtras } from "@/features/importaciones/ingreso-stock";
+import { catalog } from "@/content/catalog";
 import { DispatchReceiveForm } from "@/components/dispatch-receive-form";
 import { WholesaleDispatchForm } from "@/components/wholesale-dispatch-form";
 import { productTitles } from "@/features/importaciones/internal-articles";
@@ -35,6 +38,8 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
     listShipments(db).then((all) => all.filter((x) => x.leg !== "miami")), shippableLines(db), dispatchablePurchases(db), listPurchases(db), shipmentPurchaseContents(db), shipmentSplits(db), productTitles(db),
   ]);
   const sizes = await loadSizes(db);
+  const extras = await dispatchExtras(db, shipments.filter((s) => s.status === "recibido_argentina").map((s) => s.id));
+  const storeProducts = catalog.products.filter((p) => !p.retired).map((p) => ({ id: p.id, title: p.title }));
   const weights = await weightRates(db, shipments.map((s) => s.id));
   const costsByItem = new Map(records.flatMap((purchase) => {
     const base = purchase.items.map((item) => itemBaseCostMinor(purchase, item.unitPriceOriginalMinor, item.quantity));
@@ -83,6 +88,15 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
     const toReview = pendingReception(s.id);
     const units = s.importedUnits + s.items.reduce((qty, item) => qty + item.quantity, 0);
     const received = historyIds.has(s.id);
+    const pendingCount = rows.reduce((n, row) => n + row.quantity - row.accepted - row.damaged - row.missing, 0);
+    const receiveRow = (row: (typeof rows)[number]) => {
+      const purchase = s.purchases.find((p) => p.purchaseId === row.purchaseId);
+      return { parcelId: row.parcelId, productId: row.productId, revision: row.revision, purchaseId: row.purchaseId, purchaseLabel: `${purchase?.reference ?? row.purchaseId} · ${row.purchaseId}`, title: titles.get(row.productId) ?? row.productId,
+        destination: DESTINATION[row.destination] ?? row.destination, quantity: row.quantity, accepted: row.accepted, damaged: row.damaged, missing: row.missing };
+    };
+    const reviewed = arrived ? rows.filter((row) => row.quantity > 0 && row.accepted + row.damaged + row.missing === row.quantity).map(receiveRow) : [];
+    const fix = reviewed.length > 0 && <DispatchFixForm shipmentId={s.id} rows={reviewed} products={storeProducts}
+      extras={[...(extras.get(s.id) ?? [])].filter(([, quantity]) => quantity > 0).map(([productId, quantity]) => ({ productId, quantity, title: titles.get(productId) ?? catalog.products.find((p) => p.id === productId)?.title ?? productId }))} />;
     const moveForm = (status: "en_transito" | "recibido_argentina") => <AdminForm key={status} endpoint={EP} compact fixed={{ action: "status", shipmentId: s.id, status }}
       fields={[
         { name: "occurredAt", label: status === "en_transito" ? "Fecha de salida" : "Fecha de llegada", type: "date", required: true },
@@ -92,15 +106,11 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
     const receive = toReview && <>
       <AdminButton primary endpoint={EP} body={{ action: "receive_group", shipmentId: s.id }} label="Llegó todo bien" ok="Recepción guardada."
         confirmText="¿Llegaron en buen estado todas las unidades pendientes de este despacho? Si hubo faltantes o daños, usá «Llegó una parte, o hay faltantes o daños»." />
-      <DispatchReceiveForm shipmentId={s.id} rows={rows.map((row) => {
-        const purchase = s.purchases.find((p) => p.purchaseId === row.purchaseId);
-        return { parcelId: row.parcelId, revision: row.revision, purchaseId: row.purchaseId, purchaseLabel: `${purchase?.reference ?? row.purchaseId} · ${row.purchaseId}`, title: titles.get(row.productId) ?? row.productId,
-          destination: DESTINATION[row.destination] ?? row.destination, quantity: row.quantity, accepted: row.accepted, damaged: row.damaged, missing: row.missing };
-      })} />
+      <DispatchReceiveForm shipmentId={s.id} rows={rows.map(receiveRow)} />
     </>;
     // Un solo próximo paso según la etapa. Recibir sin haber cargado la salida sigue siendo posible desde «Fechas y seguimiento».
     const action = !hasItems ? <p className="text-sm text-ink/75">Sumale productos desde «Ver detalle».</p>
-      : arrived ? receive || undefined
+      : arrived ? (receive || fix ? <>{receive}{fix}</> : undefined)
       : travelling ? (toReview ? <>{receive}<DispatchOption label="Llegó, lo reviso después">{moveForm("recibido_argentina")}</DispatchOption></> : <DispatchOption primary label="Registrar llegada a Argentina">{moveForm("recibido_argentina")}</DispatchOption>)
       : <DispatchOption key={s.status} primary label="Registrar salida a Argentina">{moveForm("en_transito")}</DispatchOption>;
     return (
@@ -157,12 +167,13 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
             </>}
           <DispatchMethod id={s.id} weight={weight} rate={s.freightUsdMinor !== null ? s.freightRate10k : null}>
             <div className="border-t border-ink/10 pt-3">
-              <ShipmentCostForm shipment={s} leg="argentina" />
+              <ShipmentCostForm shipment={s} leg="argentina" pending={pendingCount} />
             </div>
 
           <div className="border-t border-ink/10 pt-3">
             <AdminForm key={s.customsPaidAt ?? "sin-pago"} endpoint={EP} fixed={{ action: "customs_payment", shipmentId: s.id }} fields={[
                 { name: "customsPaidAt", label: "Fecha de pago de impuestos de aduana", type: "date", defaultValue: s.customsPaidAt ? dateInput.format(s.customsPaidAt) : "", help: "Dejá la fecha vacía para quitarla. Cargá el importe en los costos del despacho." },
+                ...(s.customsMinor ? toStockField(pendingCount) : []),
             ]} submit="Guardar fecha de pago" ok="Fecha de pago guardada." />
           </div>
           </DispatchMethod>

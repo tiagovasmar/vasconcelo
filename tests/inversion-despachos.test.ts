@@ -38,6 +38,5 @@ describe("En qué invertir", () => {
 
 it("los enlaces viejos a Miami marcan «Despachos» en el menú", () => {
   for (const q of ["vista=despachos", "vista=miami&compra=1", "vista=despachos&tramo=miami"]) expect(activeAdminLink("/admin/compras", new URLSearchParams(q))?.link[1]).toBe("Despachos");
-  expect(activeAdminLink("/admin/compras", new URLSearchParams("vista=stock"))?.link[1]).toBe("Stock propio");
   expect(activeAdminLink("/admin/compras", new URLSearchParams())?.link[1]).toBe("Compras");
 });

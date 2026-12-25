@@ -169,3 +169,7 @@ Pedido del dueño: poder rotar las imágenes para que queden perfectas.
 - Los pedidos ya creados conservan su importe, también en Mercado Pago. Un carrito viejo tiene que aceptar el precio nuevo.
 - Con precio o porcentaje en dólares, los pesos siguen a la cotización; con precio en pesos, queda fijo. Si el catálogo baja al mismo valor o menos, la oferta no se aplica.
 - Se guarda en `admin_settings` (`store_offers`), sin migración. Código: `src/features/catalog/ofertas-tienda.ts` y `src/features/marketing/ofertas-tienda.ts`.
+
+## Guardar la imagen en el celular (25/12/2026)
+
+En el celular, historias, collages y ofertas tienen «Guardar imagen»: abre el menú de compartir del teléfono, donde se elige guardarla en la galería. Si el navegador no lo permite, se mantiene apretada la imagen. Una página web no puede escribir sola en la galería. Código: `src/components/marketing/save-images.tsx`.

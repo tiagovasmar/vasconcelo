@@ -197,3 +197,11 @@ Pruebas: `tests/pedidos-plazo-entregas.test.ts`. Capturas en `docs/capturas/pedi
 
 - **Lista mayorista:** los pedidos activos con un despacho del tramo a Argentina que ya salió (fecha de salida o estado «en tránsito») y todavía no llegó (ni «Recibido en Argentina» ni «En Argentina · por revisar») van al grupo **«En camino»**, arriba de todo. Es la misma condición con la que el despacho muestra «Salió hacia Argentina» (`travelingToArgentina` en `src/features/pedidos/estado-mayorista.ts`). El grupo arranca **plegado** y se despliega con su encabezado o con el enlace «En camino (N)». Solo ordena la lista: no cambia etapa, pagos, entrega ni stock. Con un filtro de saldo (`?saldo=activos`) no se separa.
 - **Compras asignadas (detalle del pedido):** cada producto lleva marco **rojo** si faltan unidades por asignar y **verde** si está completo.
+
+## Productos del stock propio en un pedido mayorista (25/12/2026)
+
+- En el pedido, «Agregar productos de tu stock» suma unidades que ya están en Argentina, en cualquier etapa. En una sola transacción descuenta el stock, suma al total y deja las unidades listas para entregar. Reintentar no duplica.
+- Esas líneas no entran en la lista de compra ni piden asignar compras. Corregir la cantidad o quitarlas mueve solo la diferencia; cancelar devuelve una vez lo que no se entregó.
+- Mientras el stock esté descontado no se puede eliminar el pedido ni registrar otra venta sobre él. Si falta el costo, queda «Costo pendiente».
+- Los singles no se agregan por acá: se venden desde «Registrar venta».
+- Código: `src/features/pedidos/stock-lines.ts` y `wholesale-additions.ts`. Pruebas: `tests/stock-en-mayorista.test.ts`.

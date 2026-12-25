@@ -11,7 +11,7 @@ const TARGET_MARGIN = 57;
 
 export const basisPrice = (r: InvestRow, basis: PriceBasis) => basis === "mayor" ? r.unitPriceMinor : r.retailMinor;
 
-/** `onCost` = ganancia sobre lo que pagaste; `margin` = ganancia sobre el precio de venta (el «Margen» de Precios y rentabilidad). */
+/** `onCost` = ganancia sobre lo que pagaste; `margin` = ganancia sobre el precio de venta (el «Margen» de Costos y rentabilidad). */
 export function priceResult(costMinor: number, priceMinor: number) {
   const profitMinor = priceMinor - costMinor;
   return { profitMinor, onCost: profitMinor / costMinor * 100, margin: priceMinor > 0 ? profitMinor / priceMinor * 100 : 0 };

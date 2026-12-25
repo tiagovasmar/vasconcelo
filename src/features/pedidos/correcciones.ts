@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
@@ -9,6 +9,7 @@ import { isRecordArchived } from "@/features/admin/record-archives";
 import { formatUSD, usdToArsExactMinor } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 import { SaleError } from "@/features/sales/errors";
+import { isOwnStockLine, moveOrderStock } from "./stock-lines";
 import { trackLock } from "./service";
 
 /**
@@ -19,7 +20,8 @@ import { trackLock } from "./service";
  *   Un producto con registros vinculados (asignaciones, envíos, entregas, pérdidas, sugerencias o costo congelado) no se borra: queda con su mínimo.
  * - El total acordado se recalcula con la diferencia de los renglones («calcular»), se deja igual («mantener») o se fija a mano («fijar»).
  *   Los pagos anteriores se conservan; si el total baja de lo cobrado, queda saldo a favor del cliente (no se devuelve ni se descuenta solo).
- * - Queda en el historial interno con el antes y el después y el motivo. No avisa al cliente ni mueve stock.
+ * - Queda en el historial interno con el antes y el después y el motivo. No avisa al cliente.
+ * - Solo mueve stock lo que se agregó desde el stock propio: subir la cantidad descuenta y bajarla o quitarlo devuelve.
  * - Idempotente por clave; el pedido no puede haber cambiado desde que se abrió el formulario (`version`).
  */
 const Money = z.number().int().min(0).max(100_000_000_000);
@@ -47,7 +49,8 @@ export async function orderLineLimits(db: Db | Tx, lineIds: number[]): Promise<O
     db.select({ lineId: shipmentItems.lineId, n: shipmentItems.quantity }).from(shipmentItems).where(inArray(shipmentItems.lineId, lineIds)),
     db.select({ lineId: orderLossLines.lineId }).from(orderLossLines).where(inArray(orderLossLines.lineId, lineIds)),
     db.select({ lineId: importPurchaseSuggestions.orderLineId }).from(importPurchaseSuggestions).where(inArray(importPurchaseSuggestions.orderLineId, lineIds)),
-    db.select({ refId: appliedCosts.refId }).from(appliedCosts).where(and(eq(appliedCosts.refKind, "order_line"), inArray(appliedCosts.refId, lineIds))),
+    // El costo de un producto del stock propio se borra con él: no lo ata al pedido.
+    db.select({ refId: appliedCosts.refId }).from(appliedCosts).innerJoin(inquiryLines, eq(inquiryLines.id, appliedCosts.refId)).where(and(sql`not (${inquiryLines.fulfillment} = 'stock' and ${inquiryLines.additionId} is not null)`, eq(appliedCosts.refKind, "order_line"), inArray(appliedCosts.refId, lineIds))),
   ]);
   const lost = allocs.length ? await db.select({ allocationId: importParcels.allocationId, missing: importParcels.missing, damaged: importParcels.damaged })
     .from(importParcels).where(inArray(importParcels.allocationId, allocs.map((a) => a.id))) : [];
@@ -97,7 +100,7 @@ export async function fixOrderLines(db: Db, inquiryId: string, body: unknown, ac
     const current = await tx.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, inquiryId)).orderBy(inquiryLines.id);
     const byId = new Map(current.map((l) => [l.id, l]));
     if (input.lines.some((l) => !byId.has(l.lineId))) throw new SaleError(409, "stale", "Uno de los productos ya no está en el pedido. Recargá la página.");
-    const repeated = input.add.find((a) => current.some((l) => l.productId === a.productId));
+    const repeated = input.add.find((a) => current.some((l) => l.productId === a.productId && !isOwnStockLine(l)));
     if (repeated) throw new SaleError(400, "invalid_input", `«${products.get(repeated.productId)!.title}» ya está en el pedido: cambiá su cantidad en lugar de agregarlo otra vez.`);
     if (new Set(input.add.map((a) => a.productId)).size !== input.add.length) throw new SaleError(400, "invalid_input", "Un producto nuevo aparece dos veces.");
 
@@ -157,9 +160,12 @@ export async function fixOrderLines(db: Db, inquiryId: string, body: unknown, ac
 
     // Aplicar.
     const removed: Line[] = [];
+    const own = changes.filter((c) => isOwnStockLine(c.line));
+    await moveOrderStock(tx, own.map((c) => ({ productId: c.line.productId, delta: c.line.quantity - c.quantity })), { inquiryId, reason: "corrección de productos" }, actor, now);
     for (const c of changes) {
       if (c.quantity === 0) {
         await tx.delete(adminSettings).where(eq(adminSettings.key, `wholesale_line_check:${c.line.id}`));
+        if (isOwnStockLine(c.line)) await tx.delete(appliedCosts).where(and(eq(appliedCosts.refKind, "order_line"), eq(appliedCosts.refId, c.line.id)));
         await tx.delete(inquiryLines).where(eq(inquiryLines.id, c.line.id));
         removed.push(c.line);
       } else {

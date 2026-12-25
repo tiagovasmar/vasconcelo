@@ -36,8 +36,10 @@ export function wholesaleResult({ costs, agreed, agreedUsd, received, refunded, 
   const commission = activeCosts.some((cost) => cost.category === "comision") ? 0 : saleCommission;
   const recorded = wholesaleCostTotal(activeCosts, rate);
   const commissionUsd = orderUsdEquivalent(commission, rate);
-  const total = (!activeCosts.length && commission === 0) || recorded === null || commissionUsd === null ? null : recorded + commissionUsd;
-  const complete = BASIC_COSTS.every((category) => activeCosts.some((cost) => cost.category === category));
+  const known = activeCosts.some((cost) => cost.category !== "stock_sin_costo");
+  const total = (!known && commission === 0) || recorded === null || commissionUsd === null ? null : recorded + commissionUsd;
+  // Un producto de stock propio sin costo cargado deja el resultado como preliminar.
+  const complete = BASIC_COSTS.every((category) => activeCosts.some((cost) => cost.category === category)) && !activeCosts.some((cost) => cost.category === "stock_sin_costo");
   const saleUsd = agreedUsd ?? (agreed === null ? null : orderUsdEquivalent(agreed, rate));
   const revenue = cancelled ? orderUsdEquivalent(received - refunded, rate) : saleUsd;
   // Devolver dinero recibido de más no es una devolución de la venta ni reduce su ganancia.

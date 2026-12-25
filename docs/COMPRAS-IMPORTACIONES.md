@@ -256,3 +256,22 @@ Las vistas a Miami y a Argentina muestran cada despacho con su estado, su recorr
 - **Historial de costo (24/12/2026, `cost-history.ts`):** al abrir un producto, una fila por compra con el cambio en dólares contra la anterior. Compara el costo final solo si las dos compras tienen todos los importes; si no, el precio de compra. Menos de 1 % cuenta como sin cambios. «Precio para revisar» = la última compra subió y el precio de hoy no llega al 57 % con ese costo. Las cartas no se comparan entre sí.
 - **Descargar Excel** en Stock en camino, Costos y Precios y rentabilidad (`/api/admin/productos/excel`, solo administrador): usa los mismos filtros y estimados que la pantalla (`sheet-views.ts`), importes numéricos en USD y pesos, y el historial en otra hoja. Solo lee.
 - «Precios y rentabilidad» usa este mismo promedio cuando está completo y, si no, el costo a mano. «En qué invertir» conserva su propia regla.
+
+## Impuestos pagos → stock, y conteo al llegar (25/12/2026)
+
+- Al guardar los impuestos de un despacho a Argentina (importe mayor a 0) con la casilla marcada, lo propio pasa a stock disponible. Lo de los clientes queda para su pedido. El tramo a Miami nunca suma stock.
+- Desde ese momento el **Inicio** muestra el recuadro «Contá lo que llegó»: por producto, cuánto se pidió y cuánto llegó. Al confirmar se corrige el stock y el recuadro desaparece. También aparece si un despacho figura recibido y quedó algo sin revisar.
+- Lo que falta sale primero del stock propio y recién después de lo asignado a clientes. Lo que sobra se suma al stock. Una corrección que dejaría el stock en negativo, o por debajo de lo entregado, se rechaza entera.
+- Unidades dañadas u otro producto: «Corregir lo que llegó», en el despacho.
+- Un despacho sin impuestos (por kilo) no pide el conteo al cargar costos: se recibe con «Llegó todo bien».
+- El aviso se guarda en `admin_settings` (`conteo_despacho:<id>`), sin migración. Código: `src/features/importaciones/ingreso-stock.ts` y `src/components/arrival-count.tsx`.
+
+## «Stock propio» retirado (25/12/2026)
+
+Se sacó del menú de Compras por pedido del dueño. Asignar stock y vender una preventa se hacen dentro de cada compra. El enlace viejo lleva a «Stock en camino». No se borró ningún dato.
+
+## Costos y rentabilidad, una sola pantalla (25/12/2026)
+
+- `/admin/productos/costos` reúne «Costos» y «Precios y rentabilidad»: desglose del costo, costo promedio, precio, ganancia, margen y sugerido. «+» abre el historial por compra. Probar un margen o un descuento no cambia precios. El enlace viejo redirige.
+- El Excel trae tres hojas: rentabilidad, costos e historial de compras.
+- **Calculadora:** se elige un producto y su precio de compra, y estima comisión, envío e impuestos con las compras completas ya cargadas. No guarda nada. Código: `src/features/costos/estimador.ts`.

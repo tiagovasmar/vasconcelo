@@ -37,7 +37,7 @@ export async function listWholesaleLineChecks(db: Db | Tx, lineIds: number[]) {
  * Las marcas manuales anteriores (cuando existía la casilla) se respetan como «marcado a mano antes» hasta que el dueño las quite.
  */
 export type WholesaleLineOrderStatus = {
-  assigned: number; quantity: number; ordered: boolean; legacy: boolean; check: WholesaleLineCheck;
+  assigned: number; quantity: number; ordered: boolean; legacy: boolean; fromStock: boolean; check: WholesaleLineCheck;
   /** Unidades compradas para el progreso: las asignadas desde compras (aunque vengan de varias), o la línea completa si quedó marcada a mano antes. Nunca se suman las dos. */
   bought: number;
   state: "comprado" | "parcial" | "sin_comprar";
@@ -55,18 +55,21 @@ export async function wholesaleLineOrderStatus(db: Db | Tx, lines: Array<{ id: n
   const out = new Map<number, WholesaleLineOrderStatus>();
   if (lines.length === 0) return out;
   const ids = lines.map(line => line.id);
-  const [checks, allocated] = await Promise.all([
+  const [checks, own, allocated] = await Promise.all([
     listWholesaleLineChecks(db, ids),
+    db.select({ id: inquiryLines.id }).from(inquiryLines).where(and(inArray(inquiryLines.id, ids), eq(inquiryLines.fulfillment, "stock"))),
     db.select({ lineId: importAllocations.orderLineId, n: sql<number>`coalesce(sum(${importAllocations.quantity}), 0)::int` }).from(importAllocations)
       .where(inArray(importAllocations.orderLineId, ids)).groupBy(importAllocations.orderLineId),
   ]);
   const byLine = new Map(allocated.map(row => [row.lineId, row.n]));
+  // Lo que salió del stock propio no se compra: cuenta como cubierto.
+  const fromStock = new Set(own.map(row => row.id));
   for (const line of lines) {
     const check = checks.get(line.id) ?? emptyWholesaleLineCheck;
-    const assigned = Math.min(line.quantity, byLine.get(line.id) ?? 0);
+    const assigned = fromStock.has(line.id) ? line.quantity : Math.min(line.quantity, byLine.get(line.id) ?? 0);
     const full = line.quantity > 0 && assigned >= line.quantity;
     const bought = full || check.ordered ? line.quantity : assigned;
-    out.set(line.id, { assigned, quantity: line.quantity, ordered: full || check.ordered, legacy: check.ordered && !full, check, bought,
+    out.set(line.id, { assigned, quantity: line.quantity, ordered: full || check.ordered, legacy: check.ordered && !full, fromStock: fromStock.has(line.id), check, bought,
       state: line.quantity > 0 && bought >= line.quantity ? "comprado" : bought > 0 ? "parcial" : "sin_comprar" });
   }
   return out;

@@ -1,7 +1,3 @@
-import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
-import { currentRate } from "@/features/fx/service";
-import { StockSources } from "@/components/stock-sources";
-import { stockSources } from "@/features/importaciones/stock-sources";
 import { importProgress } from "@/features/importaciones/service";
 import { SHIPMENT_LABEL, SHIPMENT_STATUSES, shipmentRank } from "@/features/pedidos/etapas";
 import Link from "next/link";
@@ -29,13 +25,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   await requireAdmin("/admin/compras");
   const params = await searchParams;
   const get = (key: string) => typeof params[key] === "string" ? params[key] : "";
-  if (get("vista") === "stock") {
-    const sources = await stockSources(getDb());
-    const tracking: Record<number, React.ReactNode> = {};
-    for (const row of sources) if (row.tracking.length && !tracking[row.itemId])
-      tracking[row.itemId] = <AdminDispatchLinks compact links={row.tracking} />;
-    return <StockSources rows={sources} tracking={tracking} rate={(await currentRate(getDb())).rate10k} />;
-  }
+  // «Stock propio» se retiró del menú (25/12/2026): el stock se asigna dentro de cada compra. Los enlaces viejos llevan a lo que está por llegar.
+  if (get("vista") === "stock") redirect("/admin/productos/en-camino");
   if (get("vista") === "lista") {
     const raw = params.pedido;
     const selected = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id));

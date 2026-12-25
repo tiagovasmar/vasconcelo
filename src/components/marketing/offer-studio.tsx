@@ -4,6 +4,7 @@ import { MoneyField } from "@/components/money-field";
 import { useEffect, useRef, useState } from "react";
 import type { StoryItem } from "@/features/marketing/tipos";
 import { preparePhoto } from "./foto";
+import { SaveImages, useTouchDevice } from "./save-images";
 
 const field = "mt-1 block min-h-11 w-full rounded-lg border border-ink/25 bg-white px-3 py-2 text-base font-normal";
 const button = "min-h-11 rounded-lg bg-emerald px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
@@ -12,6 +13,8 @@ const parse = (s: string) => /^\d{1,9}([.,]\d{1,2})?$/.test(s.trim()) ? Math.rou
 function amount(n:number) { return (n/100).toLocaleString("es-AR",{ maximumFractionDigits:2 }); }
 
 export function OfferStudio({products,provider}:{products:StoryItem[];provider:{configured:boolean;simulated:boolean}}) {
+  const phone = useTouchDevice();
+  const [saving, setSaving] = useState<File[] | null>(null);
   const [query,setQuery] = useState("");
   const [key,setKey] = useState(products.find(p=>p.imageSrc && p.priceArsMinor)?.key);
   const product=products.find(p=>p.key===key);
@@ -129,7 +132,8 @@ export function OfferStudio({products,provider}:{products:StoryItem[];provider:{
       <section className="min-w-0 space-y-3">
         <canvas className="w-full rounded-xl" width="1080" height="1080" ref={canvas} aria-label="Vista previa de la oferta" />
         {photo?.key===key && !photo?.image && <p>Elegí un producto con foto disponible.</p>}
-        <div className="flex flex-wrap gap-2"><button className={button} disabled={!ready} onClick={()=>{const a=document.createElement("a");a.href=canvas.current!.toDataURL("image/png");a.download="oferta-"+product?.id+".png";a.click();}}>Descargar PNG</button>
+        {saving && <SaveImages files={saving} close={() => setSaving(null)} />}
+        <div className="flex flex-wrap gap-2">{phone && <button className={button} disabled={!ready} onClick={() => canvas.current!.toBlob((blob) => { if (blob) setSaving([new File([blob], "oferta-" + product?.id + ".png", { type: "image/png" })]); else setNotice("No se pudo preparar la imagen."); }, "image/png")}>Guardar imagen</button>}<button className={button} disabled={!ready} onClick={()=>{const a=document.createElement("a");a.href=canvas.current!.toDataURL("image/png");a.download="oferta-"+product?.id+".png";a.click();}}>Descargar PNG</button>
         <button className={button} disabled={!ready} onClick={async()=>{try{await navigator.clipboard.writeText(message);setNotice("Mensaje copiado.");}catch{setNotice("Seleccioná el mensaje de abajo para copiarlo.");}}}>Copiar mensaje</button></div>
         <p role="status">{notice}</p>{ready&&<p className="whitespace-pre-line rounded-xl bg-white p-4 text-sm">{message}</p>}
       </section>

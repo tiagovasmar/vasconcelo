@@ -3,6 +3,8 @@ import { formatUSD } from "@/features/fx/convert";
 import { localDay } from "@/features/metricas/model";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ArrivalCounts } from "@/components/arrival-count";
+import { pendingCounts } from "@/features/importaciones/ingreso-stock";
 import { AdminMonthPicker } from "@/components/admin-month-picker";
 import { getDb } from "@/db/client";
 import { adminAttention } from "@/features/admin/attention";
@@ -37,7 +39,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const months = monthsSince(history.rows.reduce<string | undefined>((min, r) => !min || r.day < min ? r.day : min, undefined), currentMonth);
   const month = typeof params.mes === "string" && months.includes(params.mes) ? params.mes : currentMonth;
   const isCurrent = month === currentMonth, period = monthPeriod(month);
-  const [attention, report, alerts, spending] = await Promise.all([adminAttention(db), profitReport(db, period), operationalAlerts(db), cashSpending(db, period)]);
+  const [counts, attention, report, alerts, spending] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), cashSpending(db, period)]);
   const { receipt, ready, purchase, failed } = attention;
   const today = todayKey();
   const todayRows = history.rows.filter(r => r.day === today);
@@ -69,6 +71,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <div className="max-sm:order-last max-sm:w-full sm:ml-auto"><AdminMonthPicker month={month} months={months} path="/admin" /></div>
         <Link href="/admin/ventas" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald px-3 text-sm font-bold text-white shadow-sm hover:bg-ink sm:px-5"><span aria-hidden className="text-xl">+</span>Registrar venta</Link>
       </div>
+      <ArrivalCounts dispatches={counts} />
       <section aria-label="Resumen de ventas" className="mt-4 grid gap-3 md:grid-cols-[1.1fr_1fr]">
         <Link href={`/admin/ventas/todas?mes=${month}`} prefetch={false} className="flex items-end justify-between gap-4 rounded-xl bg-gradient-to-br from-emerald to-[#062e26] p-5 text-white sm:p-6">
           <div className="my-auto">
@@ -105,7 +108,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         </div>
       </section>
       <nav aria-label="Accesos rápidos" className="mt-3 flex flex-wrap gap-2">
-        {[["Control físico","productos/control","products"],["Presupuesto rápido","ventas/presupuesto","receipt"],["Rentabilidad","productos/rentabilidad","accounting"],["Métricas","marketing/metricas","operations"],["Historias y collages","marketing/historias","promotions"]].map(([title,url,icon])=><Link prefetch={false} key={url} href={"/admin/"+url} className="inline-flex min-h-11 grow items-center justify-center gap-2 rounded-lg border border-emerald/15 bg-white px-2 text-xs font-semibold text-emerald hover:border-emerald sm:text-sm"><AdminIcon name={icon as AdminIconName}/>{title}</Link>)}
+        {[["Presupuesto rápido","ventas/presupuesto","receipt"],["Costos y rentabilidad","productos/costos","accounting"],["Métricas","marketing/metricas","operations"],["Historias y collages","marketing/historias","promotions"]].map(([title,url,icon])=><Link prefetch={false} key={url} href={"/admin/"+url} className="inline-flex min-h-11 grow items-center justify-center gap-2 rounded-lg border border-emerald/15 bg-white px-2 text-xs font-semibold text-emerald hover:border-emerald sm:text-sm"><AdminIcon name={icon as AdminIconName}/>{title}</Link>)}
       </nav>
       <section className="mt-5 grid gap-2" aria-labelledby="h-colgado" data-testid="avisos-pendientes">
         <h2 id="h-colgado" className="text-lg font-bold tracking-tight">Qué necesita atención</h2>

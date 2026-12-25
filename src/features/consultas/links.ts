@@ -2,6 +2,7 @@ import { and, desc, eq, like } from "drizzle-orm";
 import { lockKey, type Tx } from "@/db/lock";
 import { inquiries, inquiryEvents, inquirySales, orderEvents, orderTracks } from "@/db/schema";
 import { ensureTrack, trackLock } from "@/features/pedidos/service";
+import { ownStockUnits } from "@/features/pedidos/stock-lines";
 import { SaleError } from "@/features/sales/errors";
 import type { Actor } from "@/features/catalog/overrides";
 import { formatARS } from "@/lib/format";
@@ -23,6 +24,8 @@ export async function assertConvertible(tx: Tx, inquiryId: string): Promise<Inqu
   if (!inquiry) throw new SaleError(404, "not_found", "La consulta no existe.");
   const [active] = await tx.select().from(inquirySales).where(and(eq(inquirySales.inquiryId, inquiryId), eq(inquirySales.active, true)));
   if (active) throw new SaleError(409, "already_converted", `Esta consulta ya tiene una venta vigente (${active.saleId}). Si fue un error, anulala primero.`, { saleId: active.saleId });
+  const own = await ownStockUnits(tx, inquiryId);
+  if (own > 0) throw new SaleError(409, "order_rule", `Este pedido mayorista ya descontó ${own} ${own === 1 ? "unidad" : "unidades"} de tu stock al agregarlas: no hace falta registrar una venta aparte.`);
   return inquiry;
 }
 

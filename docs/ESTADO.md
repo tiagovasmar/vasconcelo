@@ -1,5 +1,15 @@
 # Estado del proyecto
 
+## 25/12/2026 (2) · Stock en pedidos, conteo al llegar, costos unificados y precios de la competencia (local, SIN publicar, sin migración)
+
+- Pedidos mayoristas con productos del stock propio. Ver `docs/PEDIDOS.md`.
+- Impuestos pagos → stock, con el recuadro «Contá lo que llegó» en el Inicio y correcciones en el despacho; «Costos y rentabilidad» en una sola pantalla con calculadora. Ver `docs/COMPRAS-IMPORTACIONES.md`.
+- «Precios de la competencia». Ver `docs/PRECIOS-COMPETENCIA.md`.
+- «Guardar imagen» en el celular para historias, collages y ofertas. Ver `docs/SINGLES-E-HISTORIAS.md`.
+- Fuera del menú: «Stock propio», «Historial» y «Control físico». No se borraron datos.
+- Batería completa: 1121 aprobadas, 1 omitida; `tsc`, `eslint`, `catalog:check` y `next build` sin errores. Revisado con datos ficticios en computadora y celular.
+- **Sin comprobar:** «Guardar imagen» en un teléfono real, la batería `tests/e2e`, la lectura de Dojo Manga Store y los datos reales con la sesión del dueño.
+
 ## 25/12/2026 · En qué invertir por monto y Despachos unificados (local, SIN publicar, sin migración)
 
 - **En qué invertir:** monto editable (1.000.000 al abrir), venta por mayor o por menor, y tabla de precios por producto con % sobre el costo y margen sobre la venta. Cuentas en `src/features/ventas/inversion-model.ts`. El tiempo de venta incluye el stock y lo que está en camino. No cambia precios ni registra compras.

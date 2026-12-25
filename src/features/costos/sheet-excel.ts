@@ -69,8 +69,11 @@ export function incomingWorkbook(rows: IncomingProfit[], rate10k: number | null,
   }) }], [...base(rate10k, now), ["Costo total", "Incluye productos con el costo incompleto, con lo cargado hasta ahora. La ganancia total no los incluye."]]);
 }
 
+const COST_NOTE: [string, string] = ["Cambio", "En dólares, contra la compra anterior del mismo producto. Compara el costo final si las dos compras tienen todos los importes; si no, el precio de compra."];
 export function costsWorkbook(rows: AverageRow[], rate10k: number | null, now = Date.now()) {
-  return workbook([{ name: "Costos", columns: [
+  return workbook(costSheets(rows), [...base(rate10k, now), COST_NOTE]);
+}
+const costSheets = (rows: AverageRow[]): Sheet[] => [{ name: "Costos", columns: [
     { header: "Producto", kind: "text", width: 46 }, { header: "SKU", kind: "text" }, { header: "Tipo", kind: "text" }, { header: "Unidades compradas", kind: "int" }, { header: "Unidades con costo completo", kind: "int" }, ...lineColumns,
     ...money("Costo promedio c/u"), { header: "Estado del costo", kind: "text", width: 34 }, ...money("Costo cargado a mano"), ...money("Precio de venta c/u"), ...money("Ganancia c/u"), { header: "Margen", kind: "pct" },
     { header: "Cambio de la última compra", kind: "pct" }, { header: "Precio para revisar", kind: "text" },
@@ -83,11 +86,11 @@ export function costsWorkbook(rows: AverageRow[], rate10k: number | null, now = 
     { header: "Producto", kind: "text", width: 46 }, { header: "SKU", kind: "text" }, { header: "Compra", kind: "text", width: 34 }, { header: "Fecha", kind: "date" }, { header: "Unidades", kind: "int" },
     ...money("Precio de compra"), ...money("Costo c/u"), { header: "Estado del costo", kind: "text" }, { header: "Cambio", kind: "pct" }, { header: "Qué se compara", kind: "text" },
   ], rows: rows.flatMap((r) => r.history.entries.map((p): Cell[] => [r.title, r.sku, p.title, day(p.at), p.units, ...amounts(p.goods, "Falta cotización"), ...amounts(p.goods && p.total, "Falta cotización"), p.complete ? "Completo" : "Hasta ahora",
-    p.change ? Math.round(p.change.pct) : null, p.change ? p.change.basis === "total" ? "Costo final" : "Precio de compra" : null])) }],
-  [...base(rate10k, now), ["Cambio", "En dólares, contra la compra anterior del mismo producto. Compara el costo final si las dos compras tienen todos los importes; si no, el precio de compra."]]);
-}
+    p.change ? Math.round(p.change.pct) : null, p.change ? p.change.basis === "total" ? "Costo final" : "Precio de compra" : null])) }];
 
 export function profitWorkbook(rows: ReturnType<typeof profitView>, rate10k: number | null, { goal, off }: { goal: number; off: number }, now = Date.now()) {
+  // Todo en un archivo: rentabilidad, desglose del costo e historial de compras de los mismos productos.
+  const averages = [...new Set(rows.flatMap((r) => r.average ?? []))];
   return workbook([{ name: "Precios y rentabilidad", columns: [
     { header: "Producto", kind: "text", width: 46 }, { header: "SKU", kind: "text" }, { header: "Stock", kind: "int" }, ...money("Costo c/u"), { header: "De dónde sale el costo", kind: "text", width: 34 },
     ...money(off > 0 ? `Venta con ${off} % menos` : "Precio de venta"), ...money("Ganancia c/u"), { header: "Margen", kind: "pct" }, { header: "Precio sugerido (USD)", kind: "usd" }, ...money("Costo del stock", true), ...money("Ganancia del stock", true),
@@ -95,5 +98,5 @@ export function profitWorkbook(rows: ReturnType<typeof profitView>, rate10k: num
     const stock = Math.max(0, r.stock ?? 0);
     return [r.title, r.sku, r.stock, ...amounts(r.cost), r.basis ? costNote(r) : r.missing.length ? `Falta ${list.format(r.missing)}` : "Sin costo", ...amounts(r.price, "Sin precio"), ...amounts(r.profit), r.margin === null ? null : Math.round(r.margin),
       r.suggested === null ? null : r.suggested / 100, ...amounts(r.cost && timesPair(r.cost, stock)), ...amounts(r.profit && timesPair(r.profit, stock))];
-  }) }], [...base(rate10k, now), ["Margen objetivo", `${goal} %`], ["Descuento probado", `${off} %`]]);
+  }) }, ...costSheets(averages)], [...base(rate10k, now), COST_NOTE, ["Margen objetivo", `${goal} %`], ["Descuento probado", `${off} %`]]);
 }

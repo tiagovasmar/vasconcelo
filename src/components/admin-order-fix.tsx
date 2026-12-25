@@ -8,7 +8,7 @@ import { formatUSD } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 
 type Product = { id: string; title: string; sku: string };
-export type FixLine = { lineId: number; productId: string; title: string; sku: string; quantity: number; unit: number | null; min: number; removable: boolean; reasons: string[] };
+export type FixLine = { fromStock?: boolean; lineId: number; productId: string; title: string; sku: string; quantity: number; unit: number | null; min: number; removable: boolean; reasons: string[] };
 type Row = { quantity: string; price: string };
 type Added = { productId: string; quantity: string; price: string };
 
@@ -86,7 +86,7 @@ export function AdminOrderFix({ endpoint, version, currency, agreed, lines, prod
   return <details className="mt-4 rounded-xl border-2 border-ink/20 bg-white" data-testid="corregir-pedido" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) setRows(initial()); }}>
     <summary className="flex min-h-12 cursor-pointer items-center px-4 text-base font-bold">✏️ Corregir productos del pedido</summary>
     <div className="grid gap-4 border-t border-ink/10 p-4">
-      <p className="text-sm text-ink/75">Para cuando algo no llegó, faltó o se cargó mal: cambiá cantidades o precios, quitá productos (cantidad 0) o agregá los que faltan. Los pagos se conservan y la corrección queda en el historial. No avisa al cliente ni mueve stock.</p>
+      <p className="text-sm text-ink/75">Para cuando algo no llegó, faltó o se cargó mal: cambiá cantidades o precios, quitá productos (cantidad 0) o agregá los que faltan. Los pagos se conservan y la corrección queda en el historial. No avisa al cliente. Solo lo agregado de tu stock mueve stock: si bajás la cantidad o lo quitás, vuelve.</p>
       {blocked ? <p className="rounded-lg bg-gold/20 p-3 text-sm font-semibold">{blocked}</p> : <>
         <ul className="grid gap-3">
           {lines.map((l) => {
@@ -96,7 +96,7 @@ export function AdminOrderFix({ endpoint, version, currency, agreed, lines, prod
             return <li key={l.lineId} className={`grid gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem_auto] sm:items-end ${removing ? "border-vermilion/50 bg-vermilion/5" : changed ? "border-emerald bg-emerald/5" : "border-ink/15"}`} data-testid="corregir-linea">
               <div className="min-w-0 text-sm">
                 <p className={`font-semibold ${removing ? "line-through" : ""}`}>{l.title}</p>
-                <p className="text-xs text-ink/70">{l.sku} · hoy {l.quantity} u.{l.unit !== null ? ` a ${money(l.unit)}` : " · sin precio"}</p>
+                <p className="text-xs text-ink/70">{l.sku} · {l.fromStock ? "de tu stock · " : ""}hoy {l.quantity} u.{l.unit !== null ? ` a ${money(l.unit)}` : " · sin precio"}</p>
                 {l.min > 0 && <p className="text-xs font-semibold text-ink/80">Mínimo {l.min}: {l.reasons.join(", ")}.</p>}
               </div>
               <label className="grid gap-1 text-xs font-semibold">Cantidad
@@ -120,7 +120,7 @@ export function AdminOrderFix({ endpoint, version, currency, agreed, lines, prod
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nombre o código" className={input} data-testid="corregir-buscar" />
           </label>
           {search.trim().length >= 2 && <ul className="max-h-56 overflow-y-auto rounded border border-ink/20" data-testid="corregir-resultados">
-            {products.filter((p) => `${p.title} ${p.sku}`.toLowerCase().includes(search.trim().toLowerCase()) && !added.some((a) => a.productId === p.id) && !lines.some((l) => l.productId === p.id)).slice(0, 30)
+            {products.filter((p) => `${p.title} ${p.sku}`.toLowerCase().includes(search.trim().toLowerCase()) && !added.some((a) => a.productId === p.id) && !lines.some((l) => l.productId === p.id && !l.fromStock)).slice(0, 30)
               .map((p) => <li key={p.id}><button type="button" disabled={busy} className="w-full p-2 text-left text-sm hover:bg-paper-2" onClick={() => { setAdded((old) => [...old, { productId: p.id, quantity: "1", price: "" }]); setSearch(""); }}>{p.title} · {p.sku}</button></li>)}
           </ul>}
           {added.map((a, index) => <fieldset key={a.productId} className="grid gap-2 rounded-lg border border-emerald bg-emerald/5 p-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem_auto] sm:items-end" data-testid="corregir-agregado">

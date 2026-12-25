@@ -30,9 +30,9 @@ export const incomingGuesses = (params: Params) => [
   { shippingUsdMinor: usdParam(params.envioSingles), customsUsdMinor: usdParam(params.impuestosSingles) },
 ] as const;
 
-export const PROFIT_VIEWS = { stock: "Con stock", todos: "Todos", costo: "Con costo", bajo: "Bajo el objetivo", perdida: "Con pérdida", pendiente: "Sin costo" } as const;
+export const PROFIT_VIEWS = { mios: "Con stock o comprados", stock: "Con stock", todos: "Todos", costo: "Con costo", bajo: "Bajo el objetivo", perdida: "Con pérdida", pendiente: "Sin costo", falta: "Falta un importe", subio: "Subió el costo", revisar: "Precio para revisar" } as const;
 export type ProfitMode = keyof typeof PROFIT_VIEWS;
-export const profitMode = (value: string | string[] | undefined): ProfitMode => Object.hasOwn(PROFIT_VIEWS, text(value)) ? text(value) as ProfitMode : "stock";
+export const profitMode = (value: string | string[] | undefined): ProfitMode => Object.hasOwn(PROFIT_VIEWS, text(value)) ? text(value) as ProfitMode : "mios";
 const number = (value: string) => value.trim() ? Number(value.replace(",", ".")) : NaN;
 /** Margen objetivo y descuento a probar, tal como se escriben. */
 export function profitGoal(target: string, discount: string) {
@@ -46,7 +46,7 @@ export function profitView(rows: ProfitRow[], { q, mode, goal, off, valid }: { q
     const profit: Pair | null = price && r.cost ? addPairs(price, timesPair(r.cost, -1)) : null;
     return { ...r, price, profit, margin: profit?.usd != null && price?.usd ? profit.usd / price.usd * 100 : null,
       suggested: valid && r.cost?.usd ? suggestedPrice(Math.round(r.cost.usd), goal / 100) : null };
-  }).filter((r) => found(`${r.title} ${r.sku}`) && (mode === "todos" || (mode === "stock" ? (r.stock ?? 0) > 0 : mode === "bajo" ? r.margin !== null && r.margin < goal
+  }).filter((r) => found(`${r.title} ${r.sku}`) && (mode === "todos" || (mode === "mios" ? (r.stock ?? 0) > 0 || r.bought !== null : mode === "falta" ? r.missing.length > 0 : mode === "subio" ? r.average?.history.trend === "up" : mode === "revisar" ? Boolean(r.average?.history.review) : mode === "stock" ? (r.stock ?? 0) > 0 : mode === "bajo" ? r.margin !== null && r.margin < goal
     : mode === "perdida" ? r.margin !== null && r.margin < 0 : mode === "pendiente" ? r.cost === null : r.cost !== null)))
     .sort((a, b) => (a.margin ?? Infinity) - (b.margin ?? Infinity));
 }

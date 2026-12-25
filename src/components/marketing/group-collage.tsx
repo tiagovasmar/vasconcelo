@@ -5,6 +5,7 @@ import { COLLAGE_LIMIT, COLLAGE_SIZE, collageGrid, collageTile, type CollageMode
 import type { PriceMode, StoryItem } from "@/features/marketing/tipos";
 import { loadImageEl } from "../crop-editor";
 import { downloadBlob } from "./export";
+import { SaveImages, useTouchDevice } from "./save-images";
 import type { PhotoInfo } from "./story-svg";
 
 type Tile = NonNullable<ReturnType<typeof collageTile>>;
@@ -54,6 +55,8 @@ async function draw(tiles: Tile[]) {
 function Preview({ tiles }: { tiles: Tile[] }) {
   const [image, setImage] = useState<{ url: string; file: File } | null>(null);
   const [error, setError] = useState("");
+  const phone = useTouchDevice();
+  const [saving, setSaving] = useState<File[] | null>(null);
   useEffect(() => {
     let active = true, url = "";
     draw(tiles).then(file => {
@@ -72,8 +75,10 @@ function Preview({ tiles }: { tiles: Tile[] }) {
     {image ? <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="mx-auto aspect-square w-full max-w-[55dvh] rounded-lg" src={image.url} alt="Vista previa del collage" />
+      {saving && <SaveImages files={saving} close={() => setSaving(null)} />}
+      {phone && <button className="mt-3 min-h-12 w-full rounded-lg bg-emerald px-3 font-semibold text-white" onClick={() => setSaving([image.file])}>Guardar imagen</button>}
       <div className="mt-3 flex gap-2">
-        <button className="min-h-11 flex-1 rounded-lg bg-emerald px-3 font-semibold text-white" onClick={() => downloadBlob(image.file, image.file.name)}>Descargar PNG</button>
+        <button className={`min-h-11 flex-1 rounded-lg px-3 font-semibold ${phone ? "border" : "bg-emerald text-white"}`} onClick={() => downloadBlob(image.file, image.file.name)}>Descargar PNG</button>
         {navigator.canShare?.({ files: [image.file] }) && <button className="min-h-11 rounded-lg border px-3 font-semibold" onClick={() => share(image.file)}>Compartir</button>}
       </div>
     </> : !error && <p role="status">Preparando collage…</p>}

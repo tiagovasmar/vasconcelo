@@ -460,6 +460,11 @@ export async function averageCosts(q: Q, productIds: string[]): Promise<Map<stri
 /** Congela el costo de cada línea de una venta recién registrada (dentro de la misma transacción de la venta). Las líneas sin costo conocido quedan «pendiente». */
 export async function snapshotSaleCosts(tx: Tx, saleId: string, now: number, rate10k: number | null): Promise<number> {
   const lines = await tx.select().from(saleLines).where(eq(saleLines.saleId, saleId));
+  return freezeUnitCosts(tx, "sale_line", lines, now, rate10k);
+}
+
+/** Guarda el costo por unidad vigente (promedio de compras o, si no hay, el cargado a mano) de cada línea que todavía no lo tiene. Lo desconocido queda pendiente. */
+export async function freezeUnitCosts(tx: Tx, refKind: "sale_line" | "order_line", lines: Array<{ id: number; productId: string }>, now: number, rate10k: number | null): Promise<number> {
   const ids = [...new Set(lines.map((l) => l.productId))];
   const avg = await averageCosts(tx, ids);
   const reference = await listProductCosts(tx, ids.filter((id) => !avg.has(id)));
@@ -471,7 +476,7 @@ export async function snapshotSaleCosts(tx: Tx, saleId: string, now: number, rat
       ? divRound(BigInt(manual.amountMinor) * BigInt(rate10k), BigInt(RATE_SCALE))
       : undefined);
     if (c === undefined) continue;
-    const r = await tx.insert(appliedCosts).values({ refKind: "sale_line", refId: l.id, unitCostMinor: c, basis: average === undefined ? "referencia_producto" : "promedio_compras", createdAt: now }).onConflictDoNothing().returning({ id: appliedCosts.id });
+    const r = await tx.insert(appliedCosts).values({ refKind, refId: l.id, unitCostMinor: c, basis: average === undefined ? "referencia_producto" : "promedio_compras", createdAt: now }).onConflictDoNothing().returning({ id: appliedCosts.id });
     n += r.length;
   }
   return n;

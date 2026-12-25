@@ -2,6 +2,7 @@ import { carrierStatus } from "@/features/importaciones/carrier-status";
 import { setDispatchHidden } from "@/features/importaciones/dispatch-visibility";
 import { addPurchasesToShipment, receiveGroupedDispatch, receiveShipment } from "@/features/importaciones/service";
 import { saveNextLeg } from "@/features/importaciones/miami-next";
+import { closeCountIfReviewed, confirmArrival, correctDispatch, receiveAfterTaxes } from "@/features/importaciones/ingreso-stock";
 import { getDb } from "@/db/client";
 import { addLinesToShipment, createDispatchFromLines, receiveDispatchLines, setTransitParcel } from "@/features/importaciones/dispatch-lines";
 import { flushQuietly } from "@/features/avisos/outbox";
@@ -18,12 +19,18 @@ export async function POST(req: Request) {
     const db = getDb();
     if (b.action === "carrier_status") return carrierStatus(db, String(b.shipmentId ?? ""), user.email);
     if (b.action === "visibility") return setDispatchHidden(db, String(b.shipmentId ?? ""), b.hidden, user.email);
-    if (b.action === "customs_payment") return updateShipmentCustomsPayment(db, String(b.shipmentId ?? ""), b);
-    if (b.action === "costs") return updateShipmentCosts(db, String(b.shipmentId ?? ""), b, Date.now(), user.email);
     if (b.action === "availability") return scheduleShipmentStock(db, String(b.shipmentId ?? ""), b);
     const actor = { id: user.id, email: user.email };
     const out = await (async (): Promise<unknown> => {
       switch (b.action) {
+        // Impuestos pagados = la mercadería ya está: con la casilla marcada, pasa al stock en el mismo paso.
+        case "costs": case "customs_payment": {
+          const shipmentId = String(b.shipmentId ?? "");
+          const saved = b.action === "costs" ? await updateShipmentCosts(db, shipmentId, b, Date.now(), user.email) : await updateShipmentCustomsPayment(db, shipmentId, b);
+          return b.action === "customs_payment" && !b.customsPaidAt ? saved : { ...saved, ...await receiveAfterTaxes(db, shipmentId, b, actor) };
+        }
+        case "confirm_arrival": return confirmArrival(db, b, actor);
+        case "correct_dispatch": return correctDispatch(db, b, actor);
         case "receive_all": return receiveShipment(db, String(b.shipmentId ?? ""), actor);
         case "receive_group": return receiveGroupedDispatch(db, b, actor);
         case "create": return createShipment(db, b, actor);
@@ -48,6 +55,7 @@ export async function POST(req: Request) {
         default: throw new SaleError(400, "invalid_input", "Acción desconocida.");
       }
     })();
+    if (b.action === "receive_group" || b.action === "receive_all" || b.action === "receive_lines") await closeCountIfReviewed(db, String(b.shipmentId ?? ""));
     await flushQuietly(db);
     return out;
   });

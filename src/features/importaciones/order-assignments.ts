@@ -1,4 +1,5 @@
 import { frozenDispatchSizes, loadSizes, sizeOf } from "@/features/costos/product-size";
+import { ownStockCosts } from "@/features/pedidos/stock-lines";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -299,9 +300,9 @@ export function effectiveWholesaleCosts(manual: readonly WholesaleCost[], linked
 
 /** Costos que usa el margen de varios pedidos mayoristas (para el informe de ganancia). */
 export async function effectiveCostsFor(q: Q, manual: readonly WholesaleCost[], inquiryIds: string[]) {
-  const [linked, reconciled] = await Promise.all([orderLinkedCosts(q, inquiryIds), reconciledCategories(q, inquiryIds)]);
+  const [linked, reconciled, ownStock] = await Promise.all([orderLinkedCosts(q, inquiryIds), reconciledCategories(q, inquiryIds), ownStockCosts(q, inquiryIds)]);
   const out: WholesaleCost[] = [];
-  for (const id of inquiryIds) out.push(...effectiveWholesaleCosts(manual.filter((c) => c.inquiryId === id), linked.get(id), reconciled.get(id) ?? [], id).costs);
+  for (const id of inquiryIds) out.push(...effectiveWholesaleCosts(manual.filter((c) => c.inquiryId === id), linked.get(id), reconciled.get(id) ?? [], id).costs, ...(ownStock.get(id) ?? []));
   return out;
 }
 

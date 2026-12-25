@@ -25,7 +25,7 @@ export async function GET(req: Request) {
     const goals = profitGoal(params.objetivo ?? "57", params.descuento ?? "0");
     if (!goals.valid) return Response.json({ code: "invalid", message: "El margen o el descuento no son válidos." }, { status: 400 });
     const { rows, rate } = await profitProducts(db);
-    [file, name] = [await profitWorkbook(profitView(rows, { q: params.q ?? "", mode: profitMode(params.ver), ...goals }), rate, goals), "precios-y-rentabilidad"];
+    [file, name] = [await profitWorkbook(profitView(rows, { q: params.q ?? "", mode: profitMode(params.ver), ...goals }), rate, goals), "costos-y-rentabilidad"];
   } else return Response.json({ code: "invalid", message: "Esa planilla no existe." }, { status: 400 });
   return new Response(new Uint8Array(file), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "Content-Disposition": `attachment; filename="${name}-${localDay(Date.now())}.xlsx"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });

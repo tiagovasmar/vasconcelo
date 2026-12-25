@@ -5,6 +5,7 @@ import { lockKey, type Tx } from "@/db/lock";
 import { adminRecordArchives, costPurchases, customers, orderEvents, orderTracks } from "@/db/schema";
 import { visibleCustomerFilter } from "@/features/customers/aliases";
 import type { Actor } from "@/features/catalog/overrides";
+import { ownStockUnits } from "@/features/pedidos/stock-lines";
 import { SaleError } from "@/features/sales/errors";
 
 const kinds = ["purchase", "wholesale", "customer"] as const;
@@ -42,6 +43,8 @@ export async function setRecordArchived(db: Db, body: unknown, actor: Actor, now
     } else {
       const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, recordId));
       if (!track || track.kind !== "mayorista") throw new SaleError(404, "not_found", "El pedido mayorista no existe.");
+      const own = archived ? await ownStockUnits(tx, recordId) : 0;
+      if (own > 0 && track.customerDeliveredAt === null) throw new SaleError(409, "order_rule", `El pedido tiene ${own} ${own === 1 ? "unidad descontada" : "unidades descontadas"} de tu stock. Cancelalo (vuelven al stock) o registrá la entrega antes de eliminarlo.`);
     }
     const where = and(eq(adminRecordArchives.kind, kind), eq(adminRecordArchives.recordId, recordId));
     const [current] = await tx.select().from(adminRecordArchives).where(where);

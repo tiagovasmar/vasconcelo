@@ -58,7 +58,7 @@ export function InvestBoard({ rows, rate }: { rows: InvestRow[]; rate: number | 
           <p className="max-w-xs text-sm">Costo {formatARS(r.costMinor)}: mercadería {formatARS(r.merchMinor!)}, envío {formatARS(r.freightMinor!)} e impuestos {formatARS(r.customsMinor!)}. Sale de {r.complete === r.units ? units(r.units) : `${r.complete} de ${units(r.units)}`} de pedidos con compras asignadas.</p></div></td></tr>}
         </Fragment>;
       })}</tbody></table></div>
-    <p className="mt-3 max-w-4xl text-xs text-ink/70">El % de ganancia es sobre lo que pagaste; el margen es sobre el precio de venta, igual que en Precios y rentabilidad. El tiempo cuenta también lo que ya tenés en stock y en camino, al ritmo al que vendés hoy: con otro precio puede cambiar. Es una estimación antes de descuentos y de lo que cobra cada medio de pago. Nada de esto cambia tus precios.</p>
+    <p className="mt-3 max-w-4xl text-xs text-ink/70">El % de ganancia es sobre lo que pagaste; el margen es sobre el precio de venta, igual que en Costos y rentabilidad. El tiempo cuenta también lo que ya tenés en stock y en camino, al ritmo al que vendés hoy: con otro precio puede cambiar. Es una estimación antes de descuentos y de lo que cobra cada medio de pago. Nada de esto cambia tus precios.</p>
   </>;
 }
 

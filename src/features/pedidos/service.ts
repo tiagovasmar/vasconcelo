@@ -17,6 +17,7 @@ import type { Actor } from "@/features/catalog/overrides";
 import { noticeForOrder, type NoticeEvent } from "@/features/avisos/outbox";
 import { SaleError, type SaleErrorCode } from "@/features/sales/errors";
 import { formatARS } from "@/lib/format";
+import { returnOrderStock } from "./stock-lines";
 import { NO_LOGISTICS, type LogisticsFacts } from "./estado-mayorista";
 import { formatUSD, toRate10k, usdToArsMinor } from "@/features/fx/convert";
 import {
@@ -386,7 +387,7 @@ export async function addNote(db: Db, inquiryId: string, body: unknown, actor: A
 
 export const CancelSchema = z.object({ reason: z.string().trim().min(3, "Escribí el motivo.").max(300), publicText: TEXT(300), idempotencyKey: KEY });
 
-/** Cancela el pedido. NO reintegra dinero ni devuelve stock: los reintegros se registran aparte (y el stock, si correspondiera, con la anulación de la venta). */
+/** Cancela el pedido. NO reintegra dinero: los reintegros se registran aparte. El stock de una venta vuelve al anularla; lo que un pedido mayorista tomó del stock propio y no se entregó vuelve acá. */
 export async function cancelOrder(db: Db, inquiryId: string, body: unknown, actor: Actor, now = Date.now(), rejectWholesaleRequest = false): Promise<{ changed: boolean }> {
   const input = parseOr400(CancelSchema, body);
   return db.transaction(async (tx) => {
@@ -395,8 +396,9 @@ export async function cancelOrder(db: Db, inquiryId: string, body: unknown, acto
     if (track.cancelledAt) return { changed: false };
     if (rejectWholesaleRequest && !await isWholesaleRequestForTrack(tx, track)) return fail(409, "order_rule", "La solicitud ya fue revisada. Recargá la ficha.");
     if (track.stage === "entregado") return fail(409, "order_rule", "Un pedido entregado no se puede cancelar.");
+    const returned = track.kind === "mayorista" ? await returnOrderStock(tx, inquiryId, actor, now) : 0;
     await tx.update(orderTracks).set({ cancelledAt: now, updatedAt: now }).where(eq(orderTracks.inquiryId, inquiryId));
-    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: input.publicText ?? (rejectWholesaleRequest ? "La tienda no pudo aprobar esta solicitud mayorista." : "El pedido fue cancelado. Si corresponde un reintegro, su estado se informa acá."), internalText: `Cancelado: ${input.reason}`, occurredAt: now, createdAt: now, actorEmail: actor.email, opKey: `cancel:${input.idempotencyKey}` });
+    await tx.insert(orderEvents).values({ inquiryId, kind: "system", publicText: input.publicText ?? (rejectWholesaleRequest ? "La tienda no pudo aprobar esta solicitud mayorista." : "El pedido fue cancelado. Si corresponde un reintegro, su estado se informa acá."), internalText: `Cancelado: ${input.reason}${returned ? `. Volvieron al stock ${returned} ${returned === 1 ? "unidad" : "unidades"}` : ""}`, occurredAt: now, createdAt: now, actorEmail: actor.email, opKey: `cancel:${input.idempotencyKey}` });
     return { changed: true };
   });
 }

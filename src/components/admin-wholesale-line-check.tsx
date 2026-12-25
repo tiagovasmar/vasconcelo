@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import type { WholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks";
 
 /** Estado de compra de la línea: sale de las unidades asignadas desde compras (pueden venir de varias). No se marca a mano. */
-function OrderStatus({ assigned, quantity, legacy }: { assigned: number; quantity: number; legacy: boolean }) {
+function OrderStatus({ assigned, quantity, legacy, fromStock }: { assigned: number; quantity: number; legacy: boolean; fromStock: boolean }) {
+  if (fromStock) return <p className="text-sm font-semibold text-emerald" data-testid="linea-de-stock">📦 Sale de tu stock · ya descontado</p>;
   const full = assigned >= quantity && quantity > 0;
   const shown = legacy && !full ? quantity : assigned;
   const state = full || legacy ? "comprado" : assigned > 0 ? "parcial" : "sin_comprar";
@@ -17,8 +18,8 @@ function OrderStatus({ assigned, quantity, legacy }: { assigned: number; quantit
   </p>;
 }
 
-export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, editable, assigned, quantity, legacy }: {
-  endpoint: string; lineId: number; title: string; initial: WholesaleLineCheck; editable: boolean; assigned: number; quantity: number; legacy: boolean;
+export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, editable, assigned, quantity, legacy, fromStock = false }: {
+  endpoint: string; lineId: number; title: string; initial: WholesaleLineCheck; editable: boolean; assigned: number; quantity: number; legacy: boolean; fromStock?: boolean;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState(initial);
@@ -59,7 +60,7 @@ export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, edit
   }
 
   if (!editable) return <div className="text-xs text-ink/75">
-    <OrderStatus assigned={assigned} quantity={quantity} legacy={legacy} />
+    <OrderStatus fromStock={fromStock} assigned={assigned} quantity={quantity} legacy={legacy} />
     {initial.note && <p className="mt-1 whitespace-pre-wrap break-words"><b>Nota interna</b> {initial.note}</p>}
   </div>;
 
@@ -69,7 +70,7 @@ export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, edit
   }
 
   return <div className="text-sm">
-    <OrderStatus assigned={assigned} quantity={quantity} legacy={legacy && (pendingOrdered ?? saved.ordered)} />
+    <OrderStatus fromStock={fromStock} assigned={assigned} quantity={quantity} legacy={legacy && (pendingOrdered ?? saved.ordered)} />
     {assigned < quantity && !(legacy && (pendingOrdered ?? saved.ordered)) && <p className="mt-0.5 text-xs text-ink/75">Se marca solo cuando asignás las unidades desde una compra (en «Asignar unidades de una compra», más arriba).</p>}
     {legacy && (pendingOrdered ?? saved.ordered) && <p className="mt-0.5 text-xs text-ink/75">
       Quedó marcado con la casilla anterior. Ahora la marca sale de las unidades asignadas.{" "}

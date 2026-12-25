@@ -29,7 +29,11 @@ function freightNow(s: Shipment) {
 type Suggested = { currency: string; amountMinor: number; rate10k: number | null };
 export type CostSuggestion = { freight?: Suggested; customs?: Suggested; source: string };
 
-export function ShipmentCostForm({ shipment: s, leg, suggest }: { shipment: Shipment; leg: "argentina" | "miami"; suggest?: CostSuggestion }) {
+/** Casilla que pasa la mercadería al stock al guardar los impuestos. Solo si el despacho a Argentina tiene unidades sin recibir. */
+export const toStockField = (pending: number) => pending > 0 ? [{ name: "toStock", type: "checkbox" as const, defaultValue: true,
+  label: `Con los impuestos pagos, pasar ${pending === 1 ? "la unidad" : `las ${pending} unidades`} a mi stock ahora (lo de clientes queda para sus pedidos)` }] : [];
+
+export function ShipmentCostForm({ shipment: s, leg, suggest, pending = 0 }: { shipment: Shipment; leg: "argentina" | "miami"; suggest?: CostSuggestion; pending?: number }) {
   const saved = freightNow(s);
   const f = suggest?.freight && s.freightMinor === null ? { currency: suggest.freight.currency, original: suggest.freight.amountMinor, rate: suggest.freight.rate10k } : saved;
   const sc = suggest?.customs && s.customsMinor === null ? suggest.customs : null;
@@ -46,6 +50,7 @@ export function ShipmentCostForm({ shipment: s, leg, suggest }: { shipment: Ship
     { name: "customsAmountMinor", label: leg === "miami" ? "Impuestos" : "Impuestos y aduana", type: "usd", currencyFrom: "customsCurrency", placeholder: "0", defaultValue: sc ? amount(sc.amountMinor) : amount(s.customsOriginalMinor ?? s.customsMinor),
       help: leg === "miami" ? "Opcional: ya están incluidos en el envío. Cargalos solo si pagaste aparte." : "Escribí 0 si no pagaste. Vacío = pendiente." },
     { name: "customsRateText", label: "Pesos por 1 dólar o 1 yen de los impuestos", currency: "ARS", defaultValue: customsCurrency === "ARS" ? "" : rate(sc ? sc.rate10k : s.customsRate10k), help: "Solo si los impuestos no se pagaron en pesos." },
+    ...(leg === "argentina" ? toStockField(pending) : []),
   ]} secondary={{ names: ["freightRateText", "customsRateText", ...(foldCustoms ? ["customsCurrency", "customsAmountMinor"] : [])],
     summary: `${foldCustoms ? "impuestos, solo si pagaste aparte, y " : ""}cotizaciones (obligatoria si pagaste en yenes)` }}
     submit="Guardar costos" />

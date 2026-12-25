@@ -12,6 +12,7 @@ import { photoFingerprint } from "@/features/marketing/huella";
 import type { StoryCrops } from "@/features/marketing/recortes";
 import { formatArsStory, formatUsdStory, snapshotOf, visualPriceEdits } from "@/features/marketing/precios";
 import type { ActiveStoreOffer, CampaignSettings, FxSnapshot, NewsKind, OrderMode, PriceMode, PriceSnapshot, StoryDesign, StoryFormat, StoryItem, StoryOverrides, TemplateId } from "@/features/marketing/tipos";
+import { SaveImages, useTouchDevice } from "./save-images";
 import { downloadBlob, exportSvgElement, FONT_URLS, loadStoryFonts, measureText, pngSize, zipBlobs } from "./export";
 import { fileToDataUrl, preparePhoto, type PreparedPhoto } from "./foto";
 import { CropEditor, croppedDataUrl, type CropBox } from "@/components/crop-editor";
@@ -370,6 +371,18 @@ export function StoryEditor(props: Props) {
       setMessage({ kind: "ok", text: `Descargadas ${files.length} ${format === "historia" ? "historias" : "imágenes"} (PNG ${F.w}×${F.h}).` });
     } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
   };
+  const phone = useTouchDevice();
+  const [saving, setSaving] = useState<{ files: File[]; indexes: number[] } | null>(null);
+  const saveToGallery = async (indexes: number[]) => {
+    if (!indexes.length || !preflight(indexes)) return;
+    if (waiting) { setMessage({ kind: "info", text: "Esperá a que terminen de prepararse las fotos." }); return; }
+    setBusy("exportar");
+    try {
+      const files: File[] = [];
+      for (const i of indexes) files.push(new File([await render(i)], fileNames[i], { type: "image/png" }));
+      setSaving({ files, indexes });
+    } catch (e) { setMessage({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
   const share = async (indexes: number[]) => {
     if (!indexes.length || !preflight(indexes)) return;
     setBusy("compartir");
@@ -626,7 +639,9 @@ export function StoryEditor(props: Props) {
 
   const exportBar = (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => download([current], false)} disabled={!story || busy !== null} className={`${btnMain} max-sm:flex-1 max-sm:min-h-12 max-sm:text-base`} data-testid="descargar-actual">Descargar PNG</button>
+      {phone && <button type="button" onClick={() => saveToGallery([current])} disabled={!story || busy !== null} className={`${btnMain} max-sm:min-h-12 max-sm:w-full max-sm:text-base`} data-testid="guardar-actual">{busy === "exportar" ? "Preparando…" : "Guardar imagen"}</button>}
+      {phone && stories.length > 1 && <button type="button" onClick={() => saveToGallery(stories.map((_, i) => i))} disabled={busy !== null} className={btnGold} data-testid="guardar-todas">Guardar las {stories.length} imágenes</button>}
+      <button type="button" onClick={() => download([current], false)} disabled={!story || busy !== null} className={`${phone ? btnLine : btnMain} max-sm:flex-1 max-sm:min-h-12 max-sm:text-base`} data-testid="descargar-actual">Descargar PNG</button>
       <button type="button" onClick={() => setCurrent((x) => Math.min(stories.length - 1, x + 1))} disabled={current >= stories.length - 1} className={`${btnLine} sm:hidden max-sm:flex-1 max-sm:min-h-12 max-sm:text-base`}>Siguiente →</button>
       <button type="button" onClick={() => download(stories.map((_, i) => i), true)} disabled={!stories.length || busy !== null} className={btnGold} data-testid="descargar-todas">Descargar todas (ZIP)</button>
       <button type="button" onClick={() => download([...selected].map((uid) => stories.findIndex((s) => s.uid === uid)).filter((i) => i >= 0).sort((a, b) => a - b), true)} disabled={!selected.size || busy !== null} className={btnLine}>Solo seleccionadas ({selected.size})</button>
@@ -636,6 +651,7 @@ export function StoryEditor(props: Props) {
 
   return (
     <div data-testid="generador-historias">
+      {saving && <SaveImages files={saving.files} close={() => setSaving(null)} onShared={() => record("compartir", saving.indexes, saving.files.map((f) => f.name))} />}
       {collage && <GroupCollage items={[...shownMap.values()]} photos={photoInfo} mode={settings.priceMode} close={() => setCollage(false)} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

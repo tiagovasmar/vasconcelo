@@ -569,7 +569,7 @@ export async function receivePurchase(db: Db, body: unknown, actor: Actor, now =
   });
 }
 
-export async function receiveGroupedDispatch(db: Db, body: unknown, actor: Actor, now = Date.now()) {
+export async function receiveGroupedDispatch(db: Db | Tx, body: unknown, actor: Actor, now = Date.now()) {
   const { shipmentId, idempotencyKey } = parse(z.object({ shipmentId: ref, idempotencyKey: key }), body);
   return db.transaction(async (tx) => {
     await updateShipmentStatus(tx, shipmentId, { status: "recibido_argentina", occurredAt: receiptTime(now), idempotencyKey }, actor, now);

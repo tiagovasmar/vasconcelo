@@ -123,13 +123,15 @@ export function AdminWholesaleOrder({ id, costs, resultCosts, agreed, agreedUsd,
       </div>
       <dl className="mt-4 grid gap-3 rounded-lg bg-paper-2 p-3 sm:grid-cols-3" data-testid="resultado-mayorista">
         <div><dt className="text-xs text-ink/75">{cancelled ? "Cobrado neto" : "Venta acordada"}</dt><dd className="font-bold">{revenue === null ? "Pendiente" : formatUSD(revenue)}</dd></div>
-        <div><dt className="text-xs text-ink/75">Costo total cargado</dt><dd className="font-bold">{!activeCosts.length && commission === 0 ? "Pendiente" : total === null ? "Falta tipo de cambio" : formatUSD(total)}</dd></div>
+        <div><dt className="text-xs text-ink/75">Costo total cargado</dt><dd className="font-bold">{!activeCosts.some((c) => c.category !== "stock_sin_costo") && commission === 0 ? "Pendiente" : total === null ? "Falta tipo de cambio" : formatUSD(total)}</dd></div>
         <div><dt className="text-xs text-ink/75">{profit !== null && profit < 0 ? "Pérdida" : "Ganancia"}{complete ? "" : " preliminar"}</dt>
           <dd className="font-bold">{profit === null ? "Pendiente" : formatUSD(profit)}</dd>
           {margin !== null && <dd className="text-xs text-ink/75">Margen {new Intl.NumberFormat("es-AR", { style: "percent", maximumFractionDigits: 1 }).format(margin)}</dd>}
         </div>
       </dl>
       {fromPurchases.length > 0 && <p className="mt-2 text-xs text-ink/75" data-testid="costo-desde-compras">Incluye el costo real de las compras asignadas: {fromPurchases.map((c) => `${COST_LABELS[c.category as keyof typeof COST_LABELS]} ${money(c.amountMinor)}`).join(" · ")}. <a href="#compras-asignadas" className="underline">Ver el cálculo</a></p>}
+      {activeCosts.filter((c) => c.category === "stock").map((c) => <p key={c.id} className="mt-2 text-xs text-ink/75" data-testid="costo-desde-stock">Incluye {money(c.amountMinor)} de los productos que salieron de tu stock.</p>)}
+      {activeCosts.some((c) => c.category === "stock_sin_costo") && <p className="mt-2 text-xs font-semibold text-vermilion">Falta el costo de un producto que salió de tu stock. Cargalo en Productos → Precios y stock y tocá «Aplicar» en «Envíos y costo por artículo».</p>}
       {commission > 0 && <p className="mt-2 text-xs text-ink/75">Comisión de la venta vinculada: {commissionUsd === null ? money(commission) : formatUSD(commissionUsd)}.</p>}
       {!complete && <p className="mt-2 text-xs text-ink/75">El resultado se completa al registrar Producto, Envío y Aduana, incluso si alguno fue cero.</p>}
       <p className="mt-1 text-sm text-ink/75">Abrí un rubro para cargar un pago o ver su historial.</p>
