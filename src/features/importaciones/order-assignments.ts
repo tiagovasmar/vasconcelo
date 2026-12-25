@@ -94,6 +94,11 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
     .from(costPurchaseItems).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
     .where(inArray(costPurchaseItems.id, itemIds)) : [];
   const values = new Map(costs.map(c => [c.id, c]));
+  // El envío a Miami ya incluye los impuestos: sin importe cargado valen 0, no «pendiente». La excepción es una compra que sí trae impuestos en su factura:
+  // ahí se espera que el dueño los confirme en el tramo (o ponga 0), para no perder ese gasto.
+  const transitPurchases = [...new Set(transitItems.map((i) => i.purchaseId))];
+  const taxed = new Set(transitPurchases.length ? (await q.selectDistinct({ id: costExpenses.purchaseId }).from(costExpenses)
+    .where(and(inArray(costExpenses.purchaseId, transitPurchases), eq(costExpenses.kind, "impuestos"), sql`${costExpenses.amountMinor} > 0`))).map((r) => r.id) : []);
   const [sizes, frozen] = await Promise.all([loadSizes(q), frozenDispatchSizes(q, ids)]);
   for (const s of list) {
     const rows: SplitUnit[] = [
@@ -119,6 +124,7 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
         };
       }),
     ];
+    const customsMinor = s.customsMinor ?? (s.leg === "miami" && !rows.some((r) => r.purchaseId && taxed.has(r.purchaseId)) ? 0 : null);
     const units = rows.reduce((n, r) => n + r.quantity, 0);
     const weights = rows.map((r) => r.quantity);
     // El envío va por tamaño (cantidad × tamaño del producto); con costos cerrados se usan los tamaños de ese momento.
@@ -130,11 +136,11 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
       return c ? itemBaseCostMinor(c, c.price, row.quantity) : null;
     });
     const taxWeights = bases.every((v): v is number => v !== null) && bases.some(v => v > 0) ? bases : weights;
-    if (units > 0 && s.customsMinor !== null) allocateProportional(s.customsMinor, taxWeights).forEach((share, i) => { rows[i].customsMinor = share; });
+    if (units > 0 && customsMinor !== null) allocateProportional(customsMinor, taxWeights).forEach((share, i) => { rows[i].customsMinor = share; });
     const sum = (f: (r: SplitUnit) => number | null) => rows.reduce((n, r) => n + (f(r) ?? 0), 0);
     out.set(s.id, {
-      shipmentId: s.id, label: s.label, status: s.status, units, leg: s.leg, freightMinor: s.freightMinor, freightUsdMinor: s.freightUsdMinor, customsMinor: s.customsMinor, rows,
-      freightCheck: s.freightMinor === null || !units ? null : sum((r) => r.freightMinor), customsCheck: s.customsMinor === null || !units ? null : sum((r) => r.customsMinor),
+      shipmentId: s.id, label: s.label, status: s.status, units, leg: s.leg, freightMinor: s.freightMinor, freightUsdMinor: s.freightUsdMinor, customsMinor, rows,
+      freightCheck: s.freightMinor === null || !units ? null : sum((r) => r.freightMinor), customsCheck: customsMinor === null || !units ? null : sum((r) => r.customsMinor),
     });
   }
   return out;

@@ -616,3 +616,7 @@ Detalle funcional: [PEDIDOS.md](PEDIDOS.md). Capturas: `docs/capturas/pedidos/` 
 ## 25/12/2026 — Código de la colección en los títulos (sin publicar)
 
 Ver `docs/NOMBRES-INGLES.md`. Batería completa con el cambio: solo fallaron cuatro pruebas que esperaban el título anterior; se actualizaron y pasan. Prueba nueva: `tests/titulos-codigo.test.ts`. Revisado en pantalla con datos de ejemplo: inicio, sellados, ficha, panel, mayorista directo y búsqueda por código, en compu y celular, sin títulos cortados. No se corrieron las pruebas e2e ni la compilación de producción.
+
+## 25/12/2026 — Subdespachos desde Miami e impuestos opcionales (sin publicar)
+
+Ver `docs/SEGUIMIENTO-DESPACHOS.md`. Sin migración. Batería completa: 1095 aprobadas, 1 omitida; tipos y estilo sin errores. Recorrido en pantalla con datos de ejemplo: llegada a Miami, un despacho con parte de las unidades y otro con el resto. Falta la compilación de producción.

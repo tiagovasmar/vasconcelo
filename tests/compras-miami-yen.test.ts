@@ -203,6 +203,39 @@ describe("Miami → Argentina por kilo desde el envío a Miami, tamaños y ranki
     expect(rows[0]).toMatchObject({ productId: CAJA, sold: 2, profitMinor: tracked.unitPriceMinor! - tracked.unitCostMinor! });
   });
 
+  it("un envío a Miami se reparte en varios despachos a Argentina y sus impuestos vacíos cuentan como incluidos", async () => {
+    const a = await order("Mayorista subdespacho (prueba)", [{ productId: CAJA, quantity: 3 }]);
+    const p = await purchase(yen([{ productId: CAJA, quantity: 3, unitPriceOriginalMinor: 1_000_000 }]));
+    await assignPurchaseUnits(db, { inquiryId: a.id, orderLineId: a.line(CAJA), itemId: p.item(), quantity: 3, idempotencyKey: key() }, actor, T);
+    const l = await leg("Miami C (prueba)", [{ itemId: p.item(), quantity: 3, expectedPending: 3 }], "miami");
+    await updateShipmentCosts(db, l.id, { freightCurrency: "ARS", freightAmountMinor: 300_000, customsCurrency: "ARS", customsAmountMinor: null }, T);
+    await status(l.id, "enviado_proveedor", T + 2 * DAY);
+    await status(l.id, "recibido_origen", T + 3 * DAY);
+    expect((await shipmentSplits(db, [l.id])).get(l.id)).toMatchObject({ customsMinor: 0, customsCheck: 0, freightCheck: 300_000 });
+
+    const send = (quantity: number, k = key()) => saveNextLeg(db, { shipmentId: l.id, kg: "1", price: "40", freightRateText: "1.000", dispatch: true, lines: [{ itemId: p.item(), quantity }], idempotencyKey: k }, actor, T + 4 * DAY);
+    expect(await code(send(4))).toBe("order_rule");
+    expect(await code(send(0))).toBe("invalid_input");
+    const first = await send(1);
+    expect((await db.select().from(importTransitParcels))[0]).toMatchObject({ quantity: 3, forwarded: 1 });
+    expect((await orderLinkedCosts(db, [a.id])).get(a.id)!.complete.customs).toBe(false); // faltan 2 cajas por despachar
+    expect(await code(send(3))).toBe("order_rule");
+    const second = await send(2);
+    expect((await nextLegs(db, [l.id])).get(l.id)!.dispatchIds).toEqual([first.id, second.id]);
+    // Tramo a Miami ($3.000) + dos despachos por kilo ($40.000 cada uno); sin impuestos y sin nada pendiente.
+    expect((await orderLinkedCosts(db, [a.id])).get(a.id)).toMatchObject({ freightMinor: 300_000 + 8_000_000, customsMinor: 0, complete: { freight: true, customs: true } });
+    expect((await trackedCosts(db)).products.get(CAJA)).toMatchObject({ units: 3, complete: 3, missing: [] });
+  });
+
+  it("si la factura de la compra trae impuestos, el tramo a Miami los pide; con 0 quedan resueltos", async () => {
+    const p = await purchase(yen([{ productId: CAJA, quantity: 1, unitPriceOriginalMinor: 1_000_000 }], { expenses: [{ kind: "impuestos", amountMinor: 50_000, currency: "ARS", certainty: "definitivo", allocation: "valor" }] }));
+    const l = await leg("Miami D (prueba)", [{ itemId: p.item(), quantity: 1, expectedPending: 1 }], "miami");
+    const customs = async () => (await shipmentSplits(db, [l.id])).get(l.id)!.customsMinor;
+    expect(await customs()).toBeNull();
+    await updateShipmentCosts(db, l.id, { freightCurrency: "ARS", freightAmountMinor: 0, customsCurrency: "ARS", customsAmountMinor: 0 }, T);
+    expect(await customs()).toBe(0);
+  });
+
   it("el tamaño corregido cambia el reparto abierto y queda fijo al cerrar", async () => {
     expect([defaultSize(CAJA).cards, defaultSize(SOBRE).cards, defaultSize("interno-gengar-pcg-10-s12a").cards]).toEqual([150, 5, 20]);
     const { confirmPurchase } = await import("@/features/costos/service");

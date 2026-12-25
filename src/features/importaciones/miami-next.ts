@@ -12,7 +12,7 @@ import { createDispatchFromLines, itemStates } from "./dispatch-lines";
 /**
  * Tramo Miami → Argentina cargado desde el mismo envío a Miami (decisión del dueño, 23/12/2026): se paga por kilo, todo incluido.
  * Antes de que llegue a Miami, el peso y la tarifa quedan anotados y no suman a ningún costo. Con la mercadería en Miami se crea el despacho a Argentina
- * con las unidades de ESTE envío que siguen esperando y el flete por kilo ya cargado, todo en una transacción.
+ * con las unidades de ESTE envío que siguen esperando (todas, o las que el dueño elija: el resto queda para otro despacho) y el flete por kilo ya cargado, todo en una transacción.
  */
 export type NextLeg = WeightRate & { rateText: string | null; dispatchIds: string[] };
 const nextKey = (id: string) => `miami_next:${id}`;
@@ -24,7 +24,9 @@ export async function nextLegs(db: Db, ids: string[]): Promise<Map<string, NextL
 
 const Body = z.object({
   shipmentId: z.string().trim().min(1).max(80), kg: z.string().trim(), price: z.string().trim(), freightRateText: z.string().trim().max(30).nullish(),
-  dispatch: z.boolean().default(false), idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, "Falta la clave de la operación."),
+  dispatch: z.boolean().default(false),
+  lines: z.array(z.object({ itemId: z.number().int().positive(), quantity: z.number().int("Usá cantidades enteras.").min(0).max(1_000_000) })).max(300).optional(),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, "Falta la clave de la operación."),
 });
 
 export async function saveNextLeg(db: Db, body: unknown, actor: Actor, now = Date.now()) {
@@ -45,10 +47,19 @@ export async function saveNextLeg(db: Db, body: unknown, actor: Actor, now = Dat
       if (leg.status !== "recibido_origen") throw new SaleError(409, "order_rule", "Registrá primero la llegada a Miami.");
       const waiting = (await tx.select().from(importTransitParcels).where(eq(importTransitParcels.shipmentId, leg.id))).filter((t) => t.quantity > t.forwarded);
       if (!waiting.length) throw new SaleError(409, "order_rule", "Este envío ya no tiene unidades esperando en Miami.");
-      const states = await itemStates(tx, waiting.map((t) => t.itemId));
+      const chosen = v.lines
+        ? v.lines.filter((l) => l.quantity > 0)
+        : waiting.map((t) => ({ itemId: t.itemId, quantity: t.quantity - t.forwarded }));
+      if (!chosen.length) throw new SaleError(400, "invalid_input", "Elegí al menos una unidad para despachar.");
+      if (new Set(chosen.map((l) => l.itemId)).size !== chosen.length) throw new SaleError(400, "invalid_input", "Hay un producto repetido.");
+      for (const l of chosen) {
+        const t = waiting.find((x) => x.itemId === l.itemId);
+        if (!t || l.quantity > t.quantity - t.forwarded) throw new SaleError(409, "order_rule", "Hay más unidades de las que esperan en Miami. Recargá la página.");
+      }
+      const states = await itemStates(tx, chosen.map((l) => l.itemId));
       const label = `Miami → Argentina · ${leg.label}`.slice(0, 74) + (dispatchIds.length ? ` (${dispatchIds.length + 1})` : "");
       const out = await createDispatchFromLines(inner, { label, idempotencyKey: v.idempotencyKey, fromLeg: leg.id,
-        lines: waiting.map((t) => ({ itemId: t.itemId, quantity: t.quantity - t.forwarded, expectedPending: states.find((s) => s.item.id === t.itemId)!.pending })) }, actor, now);
+        lines: chosen.map((l) => ({ ...l, expectedPending: states.find((s) => s.item.id === l.itemId)!.pending })) }, actor, now);
       await updateShipmentCosts(inner, out.id, { method: "miami_kg", kg: v.kg, price: v.price, freightRateText: v.freightRateText ?? null }, now, actor.email);
       created = out.id;
     }

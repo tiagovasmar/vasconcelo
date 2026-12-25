@@ -23,7 +23,7 @@ function freightNow(s: Shipment) {
 }
 
 /**
- * Costos de un tramo en la moneda en que se pagaron. Japón → Miami: envío (yenes o dólares) e impuestos. Miami → Argentina: envío en dólares e impuestos
+ * Costos de un tramo en la moneda en que se pagaron. Hacia Miami: envío (yenes o dólares); los impuestos ya vienen incluidos, así que son opcionales y van plegados. Miami → Argentina: envío en dólares e impuestos
  * solo si hubo (0 = sin impuestos; vacío = pendiente). Se guarda el importe original y la cotización; se reparten los pesos.
  */
 type Suggested = { currency: string; amountMinor: number; rate10k: number | null };
@@ -34,6 +34,8 @@ export function ShipmentCostForm({ shipment: s, leg, suggest }: { shipment: Ship
   const f = suggest?.freight && s.freightMinor === null ? { currency: suggest.freight.currency, original: suggest.freight.amountMinor, rate: suggest.freight.rate10k } : saved;
   const sc = suggest?.customs && s.customsMinor === null ? suggest.customs : null;
   const customsCurrency = sc?.currency ?? s.customsCurrency ?? "ARS";
+  // Hacia Miami los impuestos quedan plegados, salvo que ya haya un importe guardado o sugerido por la factura.
+  const foldCustoms = leg === "miami" && !sc && !s.customsMinor;
   return <>
   {suggest && <p className="mb-2 rounded-md bg-gold/25 p-2 text-sm" data-testid="sugerencia-factura">Completamos envío e impuestos con los de la compra <b>{suggest.source}</b> (factura), con su cotización. Revisalos y tocá guardar.</p>}
   <AdminForm key={`${s.updatedAt}`} endpoint="/api/admin/envios" fixed={{ action: "costs", shipmentId: s.id }} fields={[
@@ -42,9 +44,10 @@ export function ShipmentCostForm({ shipment: s, leg, suggest }: { shipment: Ship
     { name: "freightRateText", label: "Pesos por 1 dólar o 1 yen del envío", currency: "ARS", defaultValue: rate(f.rate), help: "En dólares, vacío = cotización de la tienda. En yenes es obligatoria (ej. 9,15)." },
     { name: "customsCurrency", label: "Moneda de los impuestos", type: "select", required: true, options: CURRENCIES, defaultValue: customsCurrency },
     { name: "customsAmountMinor", label: leg === "miami" ? "Impuestos" : "Impuestos y aduana", type: "usd", currencyFrom: "customsCurrency", placeholder: "0", defaultValue: sc ? amount(sc.amountMinor) : amount(s.customsOriginalMinor ?? s.customsMinor),
-      help: "Escribí 0 si no pagaste. Vacío = pendiente." },
+      help: leg === "miami" ? "Opcional: ya están incluidos en el envío. Cargalos solo si pagaste aparte." : "Escribí 0 si no pagaste. Vacío = pendiente." },
     { name: "customsRateText", label: "Pesos por 1 dólar o 1 yen de los impuestos", currency: "ARS", defaultValue: customsCurrency === "ARS" ? "" : rate(sc ? sc.rate10k : s.customsRate10k), help: "Solo si los impuestos no se pagaron en pesos." },
-  ]} secondary={{ names: ["freightRateText", "customsRateText"], summary: "cotizaciones (obligatoria si pagaste en yenes)" }}
+  ]} secondary={{ names: ["freightRateText", "customsRateText", ...(foldCustoms ? ["customsCurrency", "customsAmountMinor"] : [])],
+    summary: `${foldCustoms ? "impuestos, solo si pagaste aparte, y " : ""}cotizaciones (obligatoria si pagaste en yenes)` }}
     submit="Guardar costos" />
   </>;
 }
