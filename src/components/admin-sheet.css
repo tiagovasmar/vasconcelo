@@ -7,6 +7,15 @@
 .sheet > :is(thead,tfoot) > tr > :first-child { z-index:3; font-weight:700 }
 .sheet > tbody > tr:not(.sheet-detail):hover > * { background:#eef6f2 }
 .sheet > tfoot > tr > * { position:sticky; bottom:0; z-index:2; background:#e3ebe7; border-top:2px solid #7d9187 }
+.sheet > tbody > tr > [data-text] { text-align:left; white-space:normal }
+.sheet > tbody > tr > [data-text=wide] { min-width:240px }
+.sheet > tbody > tr[data-off] > * { color:#5c6d66 }
+.sheet .sheet-open { font-weight:700; text-decoration:underline; text-underline-offset:3px; color:var(--color-vermilion); min-height:28px }
+.sheet tr[data-estado] .sheet-name { flex-wrap:wrap }
+.sheet .sheet-open { flex:none }
+.sheet .sheet-name { display:flex; flex:1; align-items:center; justify-content:space-between; gap:0 14px }
+@media (width >= 64rem) { .sheet > tbody > tr:not(.sheet-detail) > td button { min-height:28px; padding-block:3px } }
+.sheet-detail .sheet-form { flex:1 1 320px; max-width:760px }
 .sheet-totals { font-variant-numeric:tabular-nums }
 :is(.sheet,.sheet-totals) strong { display:block; font-weight:600 }
 .sheet small, .sheet-totals small { display:block; font-size:12px; color:#4d5f58 }
@@ -45,6 +54,11 @@
   .sheet > tbody > tr:not(.sheet-detail) > [data-wide] { display:none }
   .sheet > tfoot > tr > * { border-top:none }
   .sheet > tfoot > tr > [data-wide] { display:none !important }
+  .sheet > tbody > tr > [data-text] { text-align:right; min-width:0 }
+  .sheet > tbody > tr:not(.sheet-detail) > td[data-text] { grid-template-columns:auto minmax(0,1fr) }
+  .sheet > tbody > tr > td[data-empty=true] { display:none }
+  .sheet .sheet-name { flex-wrap:wrap }
+  .sheet .sheet-open { min-height:44px }
   .sheet-toggle { width:44px; height:44px; font-size:22px }
   .sheet > tbody > .sheet-detail > td { padding:10px; background:#f7f9f8 }
   .sheet-detail > td > div { display:block; position:static; width:auto; max-width:none }

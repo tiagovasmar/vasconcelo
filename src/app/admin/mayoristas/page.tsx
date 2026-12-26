@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { WholesaleExport } from "@/components/wholesale-export";
@@ -88,19 +89,16 @@ export default async function AdminMayoristas() {
         {rows.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">Todavía no hay solicitudes.</p>
         ) : (
-          <ul className="mt-3 space-y-3">
-            {[...pending, ...reviewed].map((r) => (
-              <li key={r.reference} id={r.reference} className="scroll-mt-4 rounded-xl border border-ink/15 p-4 text-sm" data-testid="mayorista-fila">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <b className="text-base">{r.businessName}</b>
-                  <span className="rounded-full border border-ink/30 px-3 py-0.5 text-xs font-semibold">{statusLabel[r.status]}</span>
-                </div>
-                <p className="mt-1 break-words text-ink/75">{r.name} · {r.email} · {r.locality}, {r.province}</p>
-                {r.note && <p className="mt-2 whitespace-pre-wrap border-l-4 border-emerald pl-3">{r.note}</p>}
-                <p className="mt-2 text-xs text-ink/75">{r.reference} · solicitada el {when(r.createdAt)}{r.reviewedAt ? ` · revisada el ${when(r.reviewedAt)}${r.reviewedByEmail ? ` por ${r.reviewedByEmail}` : ""}` : ""}</p>
-              </li>
-            ))}
-          </ul>
+          <Sheet label="Cuentas mayoristas" head={["Negocio", "Estado", "Contacto", "Localidad", "Nota", "Solicitud"]}><tbody>
+            {[...pending, ...reviewed].map((r) => <tr key={r.reference} id={r.reference} className="scroll-mt-4" data-testid="mayorista-fila">
+              <th scope="row" className="font-semibold">{r.businessName}</th>
+              <td data-label="Estado" data-text="">{statusLabel[r.status]}</td>
+              <td data-label="Contacto" data-text="wide">{r.name}<small className="break-words">{r.email}</small></td>
+              <td data-label="Localidad" data-text="">{r.locality}, {r.province}</td>
+              <td data-label="Nota" data-text="wide">{r.note ? <span className="whitespace-pre-wrap">{r.note}</span> : <span className="sheet-empty">—</span>}</td>
+              <td data-label="Solicitud" data-text="wide">{r.reference}<small>{when(r.createdAt)}{r.reviewedAt ? ` · revisada el ${when(r.reviewedAt)}${r.reviewedByEmail ? ` por ${r.reviewedByEmail}` : ""}` : ""}</small></td>
+            </tr>)}
+          </tbody></Sheet>
         )}
       </section>
 

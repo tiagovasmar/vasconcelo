@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import type { reservedSalesToCollect } from "@/features/contabilidad/service";
 import type { ProfitReport } from "@/features/costos/service";
@@ -26,34 +27,27 @@ export function AdminReceivables({ report, reservations, filtered }: { report: P
       {reservations && <p className="mt-2 text-xs text-ink/75">Las reservas abiertas se muestran aunque cambies el mes. Se suman a la facturación cuando confirmás el cobro.</p>}
       {reserved.length > 0 && <details className="mt-3 border-t border-ink/10 pt-3" open>
         <summary className="cursor-pointer text-sm font-semibold">Ventas reservadas ({reserved.length})</summary>
-        <ul className="mt-1 divide-y divide-ink/10">
-          {reserved.map((sale) => (
-            <li key={sale.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
-              <div>
-                <Link href={`/admin/ventas/${sale.id}`} className="font-semibold underline">{sale.customer || sale.id}</Link>
-                <p className="text-xs text-ink/75">{sale.stockFromImport ? "Reserva de importación" : "Entrega agendada"}{sale.scheduledFor ? ` · ${sale.scheduledFor.split("-").reverse().join("/")}` : " · Fecha a coordinar"}</p>
-              </div>
-              <b className="tabular-nums">{sale.totalUsdMinor === null ? formatARS(sale.totalMinor) : formatUSD(sale.totalUsdMinor)}</b>
-            </li>
-          ))}
-        </ul>
+        <Sheet label="Ventas reservadas" className="mt-1" head={["Cliente", "Tipo", "Entrega", "Falta cobrar"]}><tbody>
+          {reserved.map((sale) => <tr key={sale.id}>
+            <th scope="row"><Link href={`/admin/ventas/${sale.id}`} className="font-semibold underline">{sale.customer || sale.id}</Link></th>
+            <td data-label="Tipo" data-text="">{sale.stockFromImport ? "Reserva de importación" : "Entrega agendada"}</td>
+            <td data-label="Entrega">{sale.scheduledFor ? sale.scheduledFor.split("-").reverse().join("/") : "A coordinar"}</td>
+            <td data-label="Falta cobrar"><strong>{sale.totalUsdMinor === null ? formatARS(sale.totalMinor) : formatUSD(sale.totalUsdMinor)}</strong></td>
+          </tr>)}
+        </tbody></Sheet>
       </details>}
       {billed.length > 0 && <details className="mt-3 border-t border-ink/10 pt-3">
         <summary className="cursor-pointer text-sm font-semibold">Ventas y pedidos facturados con saldo ({billed.length})</summary>
-        <ul className="mt-1 divide-y divide-ink/10">
+        <Sheet label="Ventas y pedidos con saldo" className="mt-1" head={["Venta o pedido", "Total", "Cobrado", "Falta cobrar"]}><tbody>
           {billed.map((row) => {
             const orderRef = row.wholesale?.reference ?? (row.kind === "pedido" ? row.ref : null);
-            return (
-              <li key={row.ref} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
-                <div>
-                  <Link href={orderRef ? `/admin/pedidos/${orderRef}` : `/admin/ventas/${row.ref}`} className="font-semibold underline">{row.label || row.ref}</Link>
-                  <p className="text-xs text-ink/75">Cobrado {formatARS(row.collectedMinor ?? 0)} · Total {formatARS(row.revenueMinor)}</p>
-                </div>
-                <b className="tabular-nums">{formatARS(row.outstandingMinor)}</b>
-              </li>
-            );
+            return <tr key={row.ref}>
+              <th scope="row"><Link href={orderRef ? `/admin/pedidos/${orderRef}` : `/admin/ventas/${row.ref}`} className="font-semibold underline">{row.label || row.ref}</Link></th>
+              <td data-label="Total">{formatARS(row.revenueMinor)}</td><td data-label="Cobrado">{formatARS(row.collectedMinor ?? 0)}</td>
+              <td data-label="Falta cobrar"><strong>{formatARS(row.outstandingMinor)}</strong></td>
+            </tr>;
           })}
-        </ul>
+        </tbody></Sheet>
       </details>}
       {!reserved.length && !billed.length && <p className="mt-3 text-sm text-ink/75">No hay cobros pendientes en esta vista.</p>}
     </section>

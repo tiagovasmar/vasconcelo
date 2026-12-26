@@ -71,7 +71,6 @@ export function AdminWholesaleLineCheck({ endpoint, lineId, title, initial, edit
 
   return <div className="text-sm">
     <OrderStatus fromStock={fromStock} assigned={assigned} quantity={quantity} legacy={legacy && (pendingOrdered ?? saved.ordered)} />
-    {assigned < quantity && !(legacy && (pendingOrdered ?? saved.ordered)) && <p className="mt-0.5 text-xs text-ink/75">Se marca solo cuando asignás las unidades desde una compra (en «Asignar unidades de una compra», más arriba).</p>}
     {legacy && (pendingOrdered ?? saved.ordered) && <p className="mt-0.5 text-xs text-ink/75">
       Quedó marcado con la casilla anterior. Ahora la marca sale de las unidades asignadas.{" "}
       <button type="button" disabled={busy} onClick={() => { void save({ ordered: false }); }} className="font-semibold underline disabled:opacity-50" aria-label={`Quitar la marca manual de ${title}`}>Quitar marca</button>

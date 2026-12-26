@@ -205,3 +205,9 @@ Pruebas: `tests/pedidos-plazo-entregas.test.ts`. Capturas en `docs/capturas/pedi
 - Mientras el stock esté descontado no se puede eliminar el pedido ni registrar otra venta sobre él. Si falta el costo, queda «Costo pendiente».
 - Los singles no se agregan por acá: se venden desde «Registrar venta».
 - Código: `src/features/pedidos/stock-lines.ts` y `wholesale-additions.ts`. Pruebas: `tests/stock-en-mayorista.test.ts`.
+
+### Cubrir con stock lo que todavía no se compró
+
+- En «Productos del pedido» y en «Compras asignadas», «Usar mi stock» aparece solo si faltan comprar unidades y hay stock inmediato de ese producto. Se elige cuántas y se descuentan en la misma transacción (`src/features/pedidos/stock-cover.ts`).
+- La línea se divide: lo cubierto figura «Sale de tu stock · ya descontado» y no pide compra; el resto sigue pendiente. El precio, el total acordado y los pagos no cambian.
+- «Devolver a mi stock y comprarlo» lo deshace una sola vez, mientras no esté entregado. No se puede cubrir lo ya asignado, despachado, entregado o perdido.

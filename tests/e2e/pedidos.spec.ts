@@ -489,6 +489,7 @@ test.skip("flujo anterior con cuenta: solicitud, tramos, pedido, seña y envío 
   const search = pricesPage.getByRole("search");
   await search.getByRole("searchbox", { name: "Producto o SKU" }).fill("storm");
   await search.getByRole("button", { name: "Buscar" }).click();
+  await pricesPage.getByTestId("mayorista-precio-storm-sobre").getByRole("button", { name: "Editar precios" }).click();
   const tramos = pricesPage.getByTestId("mayorista-precio-storm-sobre").getByTestId("mayorista-en-producto");
   await tramos.locator("summary").click();
   for (const [cantidad, precio] of [["10", "10"], ["50", "8"]]) {
@@ -527,7 +528,7 @@ test.skip("flujo anterior con cuenta: solicitud, tramos, pedido, seña y envío 
 
   await tramos.getByRole("button", { name: "Publicar precios mayoristas" }).click();
   await expect(tramos.getByText("Publicado", { exact: true })).toHaveCount(2);
-  await expect(pricesPage.locator('li[data-testid^="mayorista-precio-"]').first()).toHaveAttribute("data-testid", "mayorista-precio-storm-sobre");
+  await expect(pricesPage.locator('tbody[data-testid^="mayorista-precio-"]').first()).toHaveAttribute("data-testid", "mayorista-precio-storm-sobre");
   await pricesPage.close();
   await ownerPage.reload();
   await ownerPage.getByRole("button", { name: "Habilitar catálogo mayorista" }).click();

@@ -1,5 +1,6 @@
 "use client";
 
+import { Sheet } from "@/components/admin-sheet";
 import { ReservationEditor } from "./reservation-editor";
 import type { SaleProduct } from "./admin-sale-form";
 import Link from "next/link";
@@ -44,23 +45,28 @@ export function AdminSalesList({ sales, products }: { sales: SaleView[]; product
 
   if (!sales.length) return <p className="rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70" data-testid="ventas-vacio">Todavía no registraste ventas.</p>;
   return (
-    <ul className="space-y-3" data-testid="ventas-lista">
-      {sales.map((s) => (
-        <li key={s.id} className={`rounded-xl border bg-white p-4 ${s.status === "anulada" ? "border-vermilion/40" : "border-ink/15"}`} data-testid={`venta-${s.id}`}>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-mono text-sm font-semibold">{s.id}{s.status === "anulada" && <span className="ml-2 rounded bg-vermilion px-2 py-0.5 font-sans text-xs font-bold text-white">ANULADA</span>}</p>
-            <p className="text-sm text-ink/70">{s.soldOn ? s.soldOn.split("-").reverse().join("/") : when(s.createdAt)} · {s.createdByEmail}</p>
-          </div>
-          {s.customerId && <p className="mt-1 text-sm"><Link href={`/admin/clientes/${s.customerId}`} className="font-semibold underline">Ver perfil e historial del cliente</Link></p>}
-          {s.stockFromImport && <p className="mt-1 text-sm font-semibold">Venta de importación{s.customerContact && ` · ${s.customerContact}`}</p>}
-          {s.scheduledFor && <p className="mt-1 text-sm font-semibold">{s.status === "agendada" ? "Entrega agendada" : "Entrega acordada"} · {s.scheduledFor.split("-").reverse().join("/")}{s.customerContact && ` · ${s.customerContact}`}</p>}
-          {s.inquiry && <p className="mt-1 text-sm" data-testid="venta-origen">Cliente: <b>{s.inquiry.name ?? "Sin nombre"}</b> · consulta <Link href={`/admin/consultas/${s.inquiry.id}`} className="font-mono underline underline-offset-4">{s.inquiry.id}</Link>{s.inquiry.kind === "vinculada" ? " (vinculada)" : ""}</p>}
-          <ul className="mt-2 text-sm">
-            {s.lines.map((l, index) => <li key={`${l.productId}-${index}`} className="flex justify-between gap-3"><span>{l.quantity} × {l.title}{l.packSize && !/pack de/i.test(l.title) ? ` (pack de ${l.packSize})` : ""} <span className="font-mono text-xs text-ink/70">{l.sku}</span></span><span className="shrink-0 text-right">{money(l.unitPriceMinor, l.unitPriceUsdMinor)} {l.packSize ? "por pack" : "c/u"}{l.discountMinor > 0 && <span className="block text-xs font-semibold text-emerald" data-testid={`venta-desc-${l.productId}`}>−{money(l.discountMinor, l.discountUsdMinor)} ({l.discountKind === "combo" ? "combo caja + sobres" : l.discountKind === "transferencia" ? "transferencia" : l.discountKind === "promocion" ? "cupón / promoción" : l.discountKind === "mixto" ? "descuentos combinados" : "descuento"})</span>}</span></li>)}
-          </ul>
-          <p className="mt-2 flex flex-wrap items-baseline justify-between gap-2 border-t border-ink/10 pt-2 text-sm"><span>{s.status === "agendada" || s.paymentMethod === "pendiente" ? "Cobro pendiente" : s.paymentLabel}{s.note ? ` · ${s.note}` : ""}</span><b className="text-lg">{money(s.totalMinor, s.totalUsdMinor)}</b></p>
-          {s.totalUsdMinor != null && s.fxRate10k && <p className="mt-1 text-right text-xs text-ink/75">{formatARS(s.totalMinor)} en contabilidad · {formatRate(s.fxRate10k)} por USD</p>}
-          {s.receivedMinor !== null && <p className="mt-1 text-sm">Neto recibido: <b>{money(s.receivedMinor, s.receivedUsdMinor)}</b>{s.installments && ` · ${s.installments} cuotas`}</p>}
+    <Sheet label="Ventas" testId="ventas-lista" className="" head={["Venta", "Fecha", "Cliente", "Productos", "Cobro", "Total", "Acciones"]}>
+      {sales.map((s) => <tbody key={s.id} data-testid={`venta-${s.id}`}>
+        <tr data-off={s.status === "anulada" || undefined}>
+          <th scope="row"><Link href={`/admin/ventas/${encodeURIComponent(s.id)}`} className="font-mono font-semibold underline">{s.id}</Link>{s.status === "anulada" && <span className="ml-2 rounded bg-vermilion px-2 py-0.5 text-xs font-bold text-white">ANULADA</span>}
+            <small className="break-words">{s.createdByEmail}</small></th>
+          <td data-label="Fecha">{s.soldOn ? s.soldOn.split("-").reverse().join("/") : when(s.createdAt)}
+            {s.scheduledFor && <small>{s.status === "agendada" ? "Entrega agendada" : "Entrega acordada"} · {s.scheduledFor.split("-").reverse().join("/")}</small>}</td>
+          <td data-label="Cliente" data-text=""><div>
+            {s.inquiry && <div data-testid="venta-origen"><b>{s.inquiry.name ?? "Sin nombre"}</b> · consulta <Link href={`/admin/consultas/${s.inquiry.id}`} className="font-mono underline underline-offset-4">{s.inquiry.id}</Link>{s.inquiry.kind === "vinculada" ? " (vinculada)" : ""}</div>}
+            {s.customerContact && <div>{s.customerContact}</div>}
+            {s.customerId && <Link href={`/admin/clientes/${s.customerId}`} className="font-semibold underline">Ver perfil</Link>}
+            {s.stockFromImport && <small>Venta de importación</small>}
+            {!s.inquiry && !s.customerContact && !s.customerId && <span className="sheet-empty">—</span>}</div></td>
+          <td data-label="Productos" data-text="wide"><div>
+            {s.lines.map((l, index) => <div key={`${l.productId}-${index}`}><span>{l.quantity} × {l.title}{l.packSize && !/pack de/i.test(l.title) ? ` (pack de ${l.packSize})` : ""} <span className="font-mono text-xs text-ink/70">{l.sku}</span></span><span> · {money(l.unitPriceMinor, l.unitPriceUsdMinor)} {l.packSize ? "por pack" : "c/u"}{l.discountMinor > 0 && <span className="block text-xs font-semibold text-emerald" data-testid={`venta-desc-${l.productId}`}>−{money(l.discountMinor, l.discountUsdMinor)} ({l.discountKind === "combo" ? "combo caja + sobres" : l.discountKind === "transferencia" ? "transferencia" : l.discountKind === "promocion" ? "cupón / promoción" : l.discountKind === "mixto" ? "descuentos combinados" : "descuento"})</span>}</span></div>)}
+          </div></td>
+          <td data-label="Cobro" data-text=""><div>{s.status === "agendada" || s.paymentMethod === "pendiente" ? "Cobro pendiente" : s.paymentLabel}{s.note && <small>{s.note}</small>}
+            {s.receivedMinor !== null && <small>Neto recibido: {money(s.receivedMinor, s.receivedUsdMinor)}{s.installments && ` · ${s.installments} cuotas`}</small>}</div></td>
+          <td data-label="Total"><strong>{money(s.totalMinor, s.totalUsdMinor)}</strong>{s.totalUsdMinor != null && s.fxRate10k && <small>{formatARS(s.totalMinor)} · {formatRate(s.fxRate10k)} por USD</small>}</td>
+          <td data-label="Acciones" data-text="">{s.status === "anulada" || open === s.id ? <span className="sheet-empty">—</span> : <button type="button" onClick={() => { setOpen(s.id); setError(""); }} className="min-h-11 text-left lg:min-h-8 font-semibold underline hover:text-vermilion" data-testid={`anular-${s.id}`}>{s.status === "agendada" ? (s.stockFromImport ? "Cancelar y liberar unidades…" : "Cancelar y devolver stock…") : "Anular esta venta…"}</button>}</td>
+        </tr>
+        {(s.status === "agendada" || s.status === "anulada" || open === s.id) && <tr className="sheet-detail"><td colSpan={7}><div>
           {s.status === "agendada" && products && <ReservationEditor key={s.revision} sale={s} products={products} />}
           {s.status === "agendada" && <details className="my-3">
             <summary className="min-h-11 cursor-pointer text-sm font-semibold underline">Confirmar entrega y cobro</summary>
@@ -84,11 +90,9 @@ export function AdminSalesList({ sales, products }: { sales: SaleView[]; product
                 <button type="button" onClick={() => { setOpen(null); setReason(""); setError(""); }} className="min-h-11 px-3 text-sm font-semibold underline">Cancelar</button>
               </div>
             </div>
-          ) : (
-            <button type="button" onClick={() => { setOpen(s.id); setError(""); }} className="mt-2 min-h-11 text-sm font-semibold underline hover:text-vermilion" data-testid={`anular-${s.id}`}>{s.status === "agendada" ? (s.stockFromImport ? "Cancelar y liberar unidades…" : "Cancelar y devolver stock…") : "Anular esta venta…"}</button>
-          )}
-        </li>
-      ))}
-    </ul>
+          ) : null}
+        </div></td></tr>}
+      </tbody>)}
+    </Sheet>
   );
 }

@@ -18,6 +18,7 @@ import { saveWholesaleLineCheck } from "@/features/pedidos/wholesale-line-checks
 import { setDirectShippingCost } from "@/features/mayorista/directo";
 import { addNote, cancelOrder, confirmWholesaleWhatsapp, issueAccessLink, openTracking, setAgreedAmount, setStage } from "@/features/pedidos/service";
 import { SaleError } from "@/features/sales/errors";
+import { coverLineFromStock, releaseStockCover } from "@/features/pedidos/stock-cover";
 import { assignPurchaseUnits, dismissSuggestion, reconcileWholesaleCosts, unassignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { adminAction } from "@/server/admin-api";
 
@@ -69,6 +70,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         case "fix_lines": return fixOrderLines(db, id, b, actor);
         case "wholesale_contact": return updateWholesaleContact(db, id, b, actor);
         case "assign_purchase": return assignPurchaseUnits(db, { ...b, inquiryId: id, itemId: Number(b.itemId), orderLineId: Number(b.orderLineId) }, actor);
+        case "cover_from_stock": return coverLineFromStock(db, id, b, actor);
+        case "release_stock_cover": return releaseStockCover(db, id, b, actor);
         case "unassign_purchase": return unassignPurchaseUnits(db, { ...b, allocationId: Number(b.allocationId) }, actor);
         case "dismiss_suggestion": return dismissSuggestion(db, { suggestionId: Number(b.suggestionId) });
         case "reconcile_costs": return reconcileWholesaleCosts(db, id, b, actor);

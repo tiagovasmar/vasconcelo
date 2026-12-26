@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { AccountingChart } from "@/components/accounting-chart";
 import { AdminAccountingSummary } from "@/components/admin-accounting-summary";
@@ -192,12 +193,15 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
         <h2 id="cobros-mayoristas" className="font-semibold">Ingresos mayoristas por fecha de cobro</h2>
         <p className="mt-2 text-xl font-bold" data-testid="mayorista-ingresos-periodo">{formatARS(wholesaleCash.totalMinor)}</p>
         <p className="mt-1 text-xs text-ink/75">Incluye señas y saldos confirmados en estas fechas, aunque el pedido sea anterior. Son ingresos brutos; los excedentes quedan a revisar. No se suman otra vez a lo vendido.</p>
-        {wholesaleCash.rows.length === 0 ? <p className="mt-3 text-sm text-ink/75">Sin ingresos mayoristas en estas fechas.</p> : <ul className="mt-3 divide-y divide-ink/10">
-          {wholesaleCash.rows.map((payment) => <li key={payment.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-            <span><Link href={`/admin/pedidos/${payment.reference}`} className="font-semibold underline">{payment.reference}</Link> · {payment.kind === "sena" ? "Seña" : payment.kind === "saldo" ? "Saldo" : "Pago"} · {new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(payment.paidAt)}</span>
-            <span className="text-right"><b>{payment.currency === "USD" && payment.amountUsdMinor !== null ? formatUSD(payment.amountUsdMinor) : formatARS(payment.amountMinor)}</b>{payment.currency === "USD" && <span className="block text-xs text-ink/70">Equivalente {formatARS(payment.amountMinor)}</span>}</span>
-          </li>)}
-        </ul>}
+        {wholesaleCash.rows.length === 0 ? <p className="mt-3 text-sm text-ink/75">Sin ingresos mayoristas en estas fechas.</p> : <Sheet label="Ingresos mayoristas" head={["Pedido", "Tipo", "Fecha", "Importe", "En pesos"]}><tbody>
+          {wholesaleCash.rows.map((payment) => <tr key={payment.id}>
+            <th scope="row"><Link href={`/admin/pedidos/${payment.reference}`} className="font-semibold underline">{payment.reference}</Link></th>
+            <td data-label="Tipo" data-text="">{payment.kind === "sena" ? "Seña" : payment.kind === "saldo" ? "Saldo" : "Pago"}</td>
+            <td data-label="Fecha">{new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(payment.paidAt)}</td>
+            <td data-label="Importe"><strong>{payment.currency === "USD" && payment.amountUsdMinor !== null ? formatUSD(payment.amountUsdMinor) : formatARS(payment.amountMinor)}</strong></td>
+            <td data-label="En pesos">{formatARS(payment.amountMinor)}</td>
+          </tr>)}
+        </tbody></Sheet>}
       </section>}
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
@@ -209,19 +213,13 @@ export default async function Facturacion({ searchParams }: { searchParams: Prom
         <section className="mt-6 rounded-lg border border-ink/15 bg-white p-4" aria-labelledby="facturacion-mayorista">
           <h2 id="facturacion-mayorista" className="font-semibold">Pedidos mayoristas del período</h2>
           {report.rows.length === 0 ? <p className="mt-2 text-sm text-ink/75">No hay pedidos mayoristas con importe acordado en estas fechas.</p> : (
-            <ul className="mt-2 divide-y divide-ink/10">
-              {report.rows.map((row) => (
-                <li key={row.ref} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-sm">
-                  <div className="min-w-0 break-words">
-                    <Link href={row.wholesale ? `/admin/pedidos/${row.wholesale.reference}` : `/admin/ventas/${row.ref}`} className="font-semibold underline">
-                      {row.wholesale?.reference ?? row.ref}
-                    </Link>
-                    <p className="text-ink/75">{row.label} · {row.day.split("-").reverse().join("/")}</p>
-                  </div>
-                  <p className="text-ink/75"><b className="text-ink">{formatARS(row.revenueMinor)}</b> · Cobrado {formatARS(row.collectedMinor ?? 0)}</p>
-                </li>
-              ))}
-            </ul>
+            <Sheet label="Pedidos mayoristas del período" head={["Pedido", "Cliente", "Fecha", "Total", "Cobrado"]}><tbody>
+              {report.rows.map((row) => <tr key={row.ref}>
+                <th scope="row"><Link href={row.wholesale ? `/admin/pedidos/${row.wholesale.reference}` : `/admin/ventas/${row.ref}`} className="font-semibold underline">{row.wholesale?.reference ?? row.ref}</Link></th>
+                <td data-label="Cliente" data-text="wide">{row.label}</td><td data-label="Fecha">{row.day.split("-").reverse().join("/")}</td>
+                <td data-label="Total"><strong>{formatARS(row.revenueMinor)}</strong></td><td data-label="Cobrado">{formatARS(row.collectedMinor ?? 0)}</td>
+              </tr>)}
+            </tbody></Sheet>
           )}
         </section>
       )}

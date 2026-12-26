@@ -33,7 +33,7 @@ export default async function DocumentoInterno({ params }: { params: Promise<{ i
         <div className="text-right text-sm"><p className="font-semibold">{doc.number}</p><p>{day.format(doc.issuedAt)}</p><p>Venta {sale.id}</p></div>
       </header>
       {(sale.customerContact || sale.note) && <p className="mt-4 text-sm">Cliente / referencia: {sale.customerContact ?? sale.note}</p>}
-      <table className="mt-6 w-full text-sm">
+      <table className="no-grid mt-6 w-full text-sm">
         <thead><tr className="border-b border-ink text-left"><th className="py-1">Producto</th><th className="text-right">Cant.</th><th className="text-right">Precio</th><th className="text-right">Desc.</th><th className="text-right">Importe</th></tr></thead>
         <tbody>{lines.map((l) => <tr key={l.id} className="border-b border-ink/20"><td className="py-1">{l.title}</td><td className="text-right">{l.quantity}</td><td className="text-right">{formatARS(l.unitPriceMinor)}</td><td className="text-right">{l.discountMinor ? `−${formatARS(l.discountMinor)}` : ""}</td><td className="text-right">{formatARS(l.lineTotalMinor)}</td></tr>)}</tbody>
         <tfoot><tr className="font-semibold"><td colSpan={4} className="py-2 text-right">Total</td><td className="text-right">{formatARS(doc.amountMinor)}</td></tr></tfoot>

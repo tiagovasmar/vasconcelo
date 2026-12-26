@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { CRM_STATUSES, crmLabel, inquiryMetrics, listInquiries, type CrmStatus, type InquiryFilters } from "@/features/consultas/service";
@@ -101,22 +102,19 @@ export default async function AdminConsultas({ searchParams }: { searchParams: P
         {list.rows.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70" data-testid="consultas-vacio">{filtered ? "No hay consultas con estos filtros." : "Todavía no hay consultas."}</p>
         ) : (
-          <ul className="mt-3 space-y-3">
-            {list.rows.map((r) => (
-              <li key={r.id} data-testid="consulta-fila">
-                <Link href={`/admin/consultas/${r.id}`} className="block rounded-xl border border-ink/15 bg-white p-4 text-sm hover:border-emerald">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <b className="text-base">{r.name ?? "Sin nombre"}{r.phone ? <span className="font-normal text-ink/70"> · {r.phone}</span> : null}</b>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ring-1 ${tone[r.crmStatus]}`} data-testid="consulta-estado">{crmLabel[r.crmStatus]}</span>
-                      <span className="rounded-full border border-ink/30 px-3 py-0.5 text-xs font-semibold" data-testid="consulta-contacto">{r.contactConfirmedAt ? "Contacto confirmado" : "Consulta generada"}</span>
-                    </span>
-                  </div>
-                  <p className="mt-1 text-ink/75"><span className="font-mono">{r.id}</span> · {when(r.createdAt)} · {r.source === "manual" ? "Cargada a mano" : "Desde la tienda"} · {r.units} {r.units === 1 ? "unidad" : "unidades"} en {r.lineCount} {r.lineCount === 1 ? "producto" : "productos"}{r.encargoLines ? ` (${r.encargoLines} por encargo)` : ""} · {formatARS(r.subtotalMinor - r.discountMinor - r.comboDiscountMinor - r.promotionDiscountMinor)}{r.saleId ? ` · venta ${r.saleId}` : ""}</p>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Sheet label="Consultas" head={["Persona", "Consulta", "Fecha", "Origen", "Estado", "Contacto", "Unidades", "Importe", "Venta"]}><tbody>
+            {list.rows.map((r) => <tr key={r.id} data-testid="consulta-fila">
+              <th scope="row"><Link href={`/admin/consultas/${r.id}`} className="font-semibold underline underline-offset-4">{r.name ?? "Sin nombre"}</Link>{r.phone && <small>{r.phone}</small>}</th>
+              <td data-label="Consulta" className="font-mono">{r.id}</td>
+              <td data-label="Fecha">{when(r.createdAt)}</td>
+              <td data-label="Origen" data-text="">{r.source === "manual" ? "Cargada a mano" : "Desde la tienda"}</td>
+              <td data-label="Estado"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${tone[r.crmStatus]}`} data-testid="consulta-estado">{crmLabel[r.crmStatus]}</span></td>
+              <td data-label="Contacto" data-text=""><span data-testid="consulta-contacto">{r.contactConfirmedAt ? "Contacto confirmado" : "Consulta generada"}</span></td>
+              <td data-label="Unidades">{r.units}<small>{r.lineCount} {r.lineCount === 1 ? "producto" : "productos"}{r.encargoLines ? ` (${r.encargoLines} por encargo)` : ""}</small></td>
+              <td data-label="Importe"><strong>{formatARS(r.subtotalMinor - r.discountMinor - r.comboDiscountMinor - r.promotionDiscountMinor)}</strong></td>
+              <td data-label="Venta">{r.saleId ?? <span className="sheet-empty">—</span>}</td>
+            </tr>)}
+          </tbody></Sheet>
         )}
         {list.total > PAGE && (
           <nav aria-label="Páginas" className="mt-4 flex items-center gap-4 text-sm">

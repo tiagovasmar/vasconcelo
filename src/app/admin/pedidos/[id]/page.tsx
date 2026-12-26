@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import { deliveryText } from "@/features/consultas/ui";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
@@ -37,6 +38,9 @@ import { paymentLabelOf } from "@/features/sales/service";
 import { CopyButton } from "@/components/copy-button";
 import { WALLET_REVIEW } from "@/features/pedidos/pago-mercadopago";
 import { stockStateFor } from "@/features/pedidos/stock-comprobante";
+import { orderCoverage } from "@/features/pedidos/stock-cover";
+import { isStockCover } from "@/features/pedidos/stock-cover-id";
+import { AdminStockCover, AdminStockRelease } from "@/components/admin-stock-cover";
 import { isOwnStockLine, ownStockCosts } from "@/features/pedidos/stock-lines";
 import { boughtProgress, emptyWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { AdminWholesaleDelivery } from "@/components/admin-wholesale-delivery";
@@ -98,6 +102,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const combined = effectiveWholesaleCosts(wholesaleCosts, assignmentView?.costs, reconciled, id);
   const effective = { ...combined, costs: [...combined.costs, ...(kind === "mayorista" ? (await ownStockCosts(db, [id])).get(id) ?? [] : [])] };
   const [additions, additionBlock, stockBlock, storeProducts] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id), stockAdditionBlock(db, id), listAllProducts()]) : [[], null, null, []] as const;
+  const coverage = kind === "mayorista" && !review ? await orderCoverage(db, id) : new Map<number, number>();
+  const stockByProduct = new Map(storeProducts.map((p) => [p.id, p.stockQuantity ?? 0]));
   const additionsById = new Map(additions.map((a) => [a.id, a]));
   const [productChecks, galleries, savedPrices] = kind === "mayorista" ? await Promise.all([
     wholesaleLineOrderStatus(db, items.map(item => ({ id: item.lineId, quantity: item.quantity }))), loadGalleries(db),
@@ -331,7 +337,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
         <AdminDispatchLinks links={dispatchLinks} />
         <AdminWholesaleTracking id={id} carrier={track.customerCarrier} trackingNumber={track.customerTrackingNumber} />
       </section>}
-      {assignmentView && <AdminOrderAssignments id={id} view={assignmentView} progress={items} conflicts={effective.conflicts} replaced={effective.replaced}
+      {assignmentView && <AdminOrderAssignments id={id} stockCover={Object.fromEntries(items.filter((x) => coverage.has(x.lineId)).map((x) => [x.lineId, { room: coverage.get(x.lineId)!, stock: stockByProduct.get(x.productId) ?? 0 }]))} view={assignmentView} progress={items} conflicts={effective.conflicts} replaced={effective.replaced}
         manualCategories={[...new Set(wholesaleCosts.filter((c) => c.voidedAt === null).map((c) => c.category))]} chargedShippingMinor={kind === "mayorista" ? track?.shippingCostMinor ?? null : null} />}
       {!review && track && kind === "mayorista" && <AdminWholesaleOrder id={id} resultCosts={effective.costs}
         costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
@@ -360,36 +366,31 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
               {track?.shippingCostMinor ? <dd className="text-xs text-ink/75">Envío cotizado: {formatARS(track.shippingCostMinor)}</dd> : null}
             </div>
           </dl>
-          <ul className="mt-2 divide-y divide-ink/10">
+          <Sheet label="Productos del pedido" head={["Producto", "Cantidad", "Precio unitario", "Subtotal", "Estado"]}><tbody>
             {items.map(item => {
               const price = linePrices.get(item.lineId);
               const gallery = parseGallery(galleries.get(item.productId));
-              return <li key={item.lineId} className="py-3" data-testid="mayorista-control-producto">
-                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.7fr)] sm:items-center sm:gap-5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(item.productId)} title={item.title} size={56} />
-                    <div className="min-w-0">
-                      {(() => { const done = !review && productChecks.get(item.lineId)?.ordered === true; return <>
-                        <p className={`break-words text-sm font-semibold ${done ? "text-ink/55 line-through decoration-2" : ""}`} data-testid={done ? "producto-pedido-proveedor" : undefined}>
-                          {!review && <span aria-hidden className="mr-1 no-underline">{done ? "✅" : productChecks.get(item.lineId)?.state === "parcial" ? "🟡" : "⬜"}</span>}{item.title}
-                          {!review && <span className="ml-1 text-xs font-bold tabular-nums no-underline">· {productChecks.get(item.lineId)?.bought ?? 0}/{item.quantity}</span>}</p>
-                        <p className={`text-xs text-ink/75 ${done ? "line-through" : ""}`}>{item.quantity} u. · {item.sku}{item.additionId ? " · Agregado posterior" : ""}{done && !productChecks.get(item.lineId)?.fromStock && <span className="sr-only"> · ya pedido al proveedor</span>}</p>
-                      </>; })()}
-                    </div>
-                  </div>
-                  {price ? <dl className="grid grid-cols-2 gap-2 rounded-md bg-paper-2 px-3 py-2 tabular-nums" aria-label="Precios del producto">
-                    <div><dt className="text-xs text-ink/75">Precio unitario</dt><dd className="text-sm font-semibold">{formatWholesaleLinePrice(price.unit, price.currency)}</dd></div>
-                    <div><dt className="text-xs text-ink/75">Subtotal</dt><dd className="text-base font-extrabold">{formatWholesaleLinePrice(price.subtotal, price.currency)}</dd></div>
-                  </dl> : <p className="rounded-md bg-paper-2 px-3 py-2 text-sm font-semibold">Precio unitario pendiente</p>}
-                </div>
-                {!review && <div className="mt-2">
+              const check = productChecks.get(item.lineId);
+              const done = !review && check?.ordered === true;
+              return <tr key={item.lineId} data-testid="mayorista-control-producto">
+                <th scope="row"><div className="sheet-head">
+                  <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(item.productId)} title={item.title} size={40} />
+                  <div><span className={`font-semibold ${done ? "text-ink/55 line-through decoration-2" : ""}`} data-testid={done ? "producto-pedido-proveedor" : undefined}>{item.title}</span>
+                    <small className={done ? "line-through" : ""}>{item.sku}{item.additionId && !isStockCover(item.additionId) ? " · Agregado posterior" : ""}{done && !check?.fromStock && <span className="sr-only"> · ya pedido al proveedor</span>}</small></div>
+                </div></th>
+                <td data-label="Cantidad"><strong>{item.quantity}</strong></td>
+                <td data-label="Precio unitario">{price ? formatWholesaleLinePrice(price.unit, price.currency) : <em>Pendiente</em>}</td>
+                <td data-label="Subtotal">{price ? <strong>{formatWholesaleLinePrice(price.subtotal, price.currency)}</strong> : <span className="sheet-empty">—</span>}</td>
+                <td data-label="Estado" data-text="wide">{review ? <span className="sheet-empty">Por revisar</span> : <div>
                   <AdminWholesaleLineCheck endpoint={ep} lineId={item.lineId} title={item.title}
-                    editable={!archived && track?.cancelledAt === null} initial={productChecks.get(item.lineId)?.check ?? emptyWholesaleLineCheck}
-                    assigned={productChecks.get(item.lineId)?.assigned ?? 0} quantity={item.quantity} legacy={productChecks.get(item.lineId)?.legacy ?? false} fromStock={productChecks.get(item.lineId)?.fromStock ?? false} />
-                </div>}
-              </li>;
+                    editable={!archived && track?.cancelledAt === null} initial={check?.check ?? emptyWholesaleLineCheck}
+                    assigned={check?.assigned ?? 0} quantity={item.quantity} legacy={check?.legacy ?? false} fromStock={check?.fromStock ?? false} />
+                  {!archived && !check?.legacy && <AdminStockCover endpoint={ep} lineId={item.lineId} title={item.title} room={coverage.get(item.lineId) ?? 0} stock={stockByProduct.get(item.productId) ?? 0} />}
+                  {!stockBlock && isStockCover(item.additionId) && item.fulfillment === "stock" && item.delivered === 0 && <AdminStockRelease endpoint={ep} lineId={item.lineId} title={item.title} quantity={item.quantity} />}
+                </div>}</td>
+              </tr>;
             })}
-          </ul>
+          </tbody></Sheet>
         </> : <p className="mt-2 text-sm text-ink/75">Este pedido todavía no tiene productos cargados.</p>}
         {!review && track && !archived && !track.cancelledAt && <AdminWholesaleAdditions source="stock" endpoint={ep} version={track.updatedAt} blocked={stockBlock} agreedUsd={track.agreedUsdMinor} agreedArs={track.agreedMinor}
           needsRate={!i.fxRate10k && !(track.agreedMinor !== null && track.agreedUsdMinor)}
@@ -526,7 +527,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
                 <tbody>
                   {items.map((l) => (
                     <tr key={l.lineId} className="border-t border-ink/10" data-testid="admin-articulo">
-                      <td className="py-1.5 pr-2">{l.title}{(l.lost ?? 0) > 0 && <span className="block text-xs font-semibold text-vermilion">Perdidas: {l.lost}</span>}{l.additionId && <span className="block text-xs font-semibold text-emerald">Agregado posterior · {when(additionsById.get(l.additionId)?.occurredAt ?? i.createdAt)}</span>}<span className="block text-xs text-ink/75">{l.fulfillment === "stock" && kind === "mayorista" ? "de tu stock" : l.fulfillment}{l.shipments.length ? ` · ${l.shipments.map((s) => `${s.quantity} en ${s.label} (${shipmentProgressLabel(s.status)})`).join(", ")}` : ""}</span></td>
+                      <td className="py-1.5 pr-2">{l.title}{(l.lost ?? 0) > 0 && <span className="block text-xs font-semibold text-vermilion">Perdidas: {l.lost}</span>}{l.additionId && !isStockCover(l.additionId) && <span className="block text-xs font-semibold text-emerald">Agregado posterior · {when(additionsById.get(l.additionId)?.occurredAt ?? i.createdAt)}</span>}<span className="block text-xs text-ink/75">{l.fulfillment === "stock" && kind === "mayorista" ? "de tu stock" : l.fulfillment}{l.shipments.length ? ` · ${l.shipments.map((s) => `${s.quantity} en ${s.label} (${shipmentProgressLabel(s.status)})`).join(", ")}` : ""}</span></td>
                       <td className="pr-2">{l.quantity}</td><td className="pr-2">{l.arrived}</td><td className="pr-2">{l.inTransit}</td><td className="pr-2">{l.notShipped}</td><td className="pr-2">{l.delivered}</td>
                       <td className="text-xs">{avg.has(l.productId) ? `Prom. ${formatARS(avg.get(l.productId)!)}` : <b>Costo pendiente</b>}{kind !== "stock" && avg.has(l.productId) && <span className="ml-1"><AdminButton endpoint={ep} body={{ action: "apply_cost", lineId: l.lineId }} label="Aplicar" ok="Costo aplicado." /></span>}</td>
                     </tr>
@@ -611,7 +612,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
                 {!track.cancelledAt && track.stage !== "entregado" && (
                   <div>
                     <h3 className="text-sm font-semibold">Cancelar el pedido</h3>
-                    <p className="mb-2 text-xs text-ink/70">No devuelve dinero: los reintegros se registran arriba. {items.some((l) => l.additionId && l.fulfillment === "stock") ? "Lo que agregaste de tu stock y no entregaste vuelve al stock." : "No mueve stock."}</p>
+                    <p className="mb-2 text-xs text-ink/70">No devuelve dinero: los reintegros se registran arriba. {items.some((l) => l.additionId && l.fulfillment === "stock") ? "Lo que salió de tu stock y no entregaste vuelve al stock." : "No mueve stock."}</p>
                     <AdminForm endpoint={ep} fixed={{ action: "cancel" }} fields={[{ name: "reason", label: "Motivo (interno)", required: true }, { name: "publicText", label: "Mensaje para la cliente (opcional)", optional: true }]} submit="Cancelar pedido" ok="Pedido cancelado." confirmText="¿Cancelar este pedido? No se puede deshacer." />
                   </div>
                 )}

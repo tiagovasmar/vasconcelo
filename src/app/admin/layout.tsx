@@ -1,4 +1,5 @@
 import "./mobile.css";
+import "./lists.css";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";

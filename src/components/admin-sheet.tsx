@@ -5,6 +5,14 @@ import { timesPair, type Pair } from "@/features/costos/pairs";
 import { formatUSD } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 
+/**
+ * Lista del panel en formato planilla. La primera columna queda fija al desplazar; cada celda lleva `data-label` (su nombre en el celular)
+ * y `data-text` cuando es texto y no un número.
+ */
+export function Sheet({ label, head, children, testId, className = "mt-3" }: { label: string; head: ReactNode[]; children: ReactNode; testId?: string; className?: string }) {
+  return <div className={`sheet-wrap ${className}`} tabIndex={0} role="region" aria-label={label}><table className="sheet" data-testid={testId}>
+    <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>{children}</table></div>;
+}
 /** Dólares arriba y pesos abajo. */
 export function SheetMoney({ value, note }: { value: Pair; note?: ReactNode }) {
   return <><strong>{value.usd === null ? "Sin cotización" : formatUSD(Math.round(value.usd))}</strong><small>{formatARS(Math.round(value.ars))}</small>{note && <small>{note}</small>}</>;

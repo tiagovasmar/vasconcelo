@@ -1,3 +1,6 @@
+import { formatUSD } from "@/features/fx/convert";
+import { Sheet } from "@/components/admin-sheet";
+import { AdminSheetRow } from "@/components/admin-sheet-row";
 import Link from "next/link";
 import { AdminWholesalePrices } from "@/components/admin-wholesale-prices";
 import { WholesaleExport } from "@/components/wholesale-export";
@@ -56,23 +59,15 @@ export default async function PreciosMayoristas({ searchParams }: { searchParams
       </form>
       <p className="mt-3 text-sm text-ink/70" role="status">{rows.length} {rows.length === 1 ? "producto" : "productos"}</p>
       {rows.length === 0 ? <p className="mt-4 rounded-lg border border-ink/15 bg-white p-4">Ningún producto coincide con la búsqueda.</p> : (
-        <ul className="mt-4 space-y-3">
-          {rows.map(({ p, prices, base, draft }) => (
-            <li key={p.id} className="min-w-0 rounded-lg border border-ink/15 bg-white p-3 sm:p-4" data-testid={`mayorista-precio-${p.id}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="break-words font-semibold">{p.title}</h2>
-                  <p className="mt-1 break-words text-xs text-ink/70">{p.sku} · {kindLabel[p.kind]} · {languageLabel[p.language]}{p.active ? "" : " · Ficha oculta"}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="rounded-full border border-ink/20 px-3 py-1 text-xs font-semibold">{base ? (draft ? "Publicado · con borradores" : "Publicado") : draft ? "Borrador" : "Sin precio"}</p>
-                  <Link href={`/admin/productos?q=${encodeURIComponent(p.id)}`} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Precio minorista y stock</Link>
-                </div>
-              </div>
-              <AdminWholesalePrices productId={p.id} title={p.title} initialTiers={prices.map(({ minQty, unitPriceUsdMinor, state }) => ({ minQty, unitPriceUsdMinor, state: state === "publicado" ? "publicado" : "borrador" }))} />
-            </li>
-          ))}
-        </ul>
+        <Sheet label="Precios mayoristas" className="mt-4" head={["Producto", "Tipo", "Estado", "Tramos en USD", "Precio minorista y stock"]}>
+          {rows.map(({ p, prices, base, draft }) => <tbody key={p.id} data-testid={`mayorista-precio-${p.id}`}><AdminSheetRow name={p.title} columns={5} openLabel="Editar precios" defaultOpen={rows.length === 1}
+            head={<><h2 className="font-semibold">{p.title}</h2><small>{p.sku}</small></>}
+            cells={<><td data-label="Tipo" data-text="">{kindLabel[p.kind]} · {languageLabel[p.language]}{p.active ? "" : " · Ficha oculta"}</td>
+              <td data-label="Estado" data-text="">{base ? (draft ? "Publicado · con borradores" : "Publicado") : draft ? "Borrador" : "Sin precio"}</td>
+              <td data-label="Tramos en USD">{prices.length ? <div>{prices.map((t) => <div key={`${t.minQty}-${t.state}`}>{t.minQty}+ u.: <b>{formatUSD(t.unitPriceUsdMinor)}</b></div>)}</div> : <span className="sheet-empty">—</span>}</td>
+              <td data-label="Precio minorista y stock"><Link href={`/admin/productos?q=${encodeURIComponent(p.id)}`} prefetch={false} className="font-semibold underline underline-offset-4">Ver producto</Link></td></>}
+            detail={<div className="sheet-form"><AdminWholesalePrices productId={p.id} title={p.title} initialTiers={prices.map(({ minQty, unitPriceUsdMinor, state }) => ({ minQty, unitPriceUsdMinor, state: state === "publicado" ? "publicado" : "borrador" }))} /></div>} /></tbody>)}
+        </Sheet>
       )}
     </div>
   );

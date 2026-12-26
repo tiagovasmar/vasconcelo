@@ -41,8 +41,8 @@ export default async function Ventas({ searchParams }: { searchParams: Promise<{
 
     <div className="my-2 flex flex-wrap gap-3 text-sm font-bold text-emerald"><Link className="rounded-lg border px-3 py-3" href="/admin/ventas/unidades">Más vendidos y cuánto comprar →</Link><a className="py-3 underline" href="#entregas">Reservas ({scheduled.length})</a></div>
     <div className="hidden sm:block"><nav className="mt-4 flex flex-wrap gap-4 text-sm" aria-label="Gestión de ventas"><Link href="/admin/ventas/presupuesto" className="font-bold underline">Presupuesto rápido</Link><a href="#registrar-title" className="underline">Registrar venta</a><a href="#entregas" className="underline">Entregas agendadas</a><Link href="/admin/facturacion" className="underline">Ver facturación y cobros</Link></nav></div>
-      <div className="mt-1 sm:mt-6 grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
-        <section aria-labelledby="registrar-title" className="min-w-0">
+      <div className="mt-1 sm:mt-6 grid gap-8">
+        <section aria-labelledby="registrar-title" className="min-w-0 max-w-4xl">
           <h2 id="registrar-title" className="sr-only sm:not-sr-only text-lg font-semibold">Registrar venta</h2>
           <div className="sm:mt-3"><AdminSaleForm products={products} defaultRate10k={fx.rate10k} /></div>
     <details className="mt-5 text-sm sm:hidden"><summary className="py-1">Presupuesto, entregas y cobros</summary><nav className="mt-4 flex flex-wrap gap-4 text-sm" aria-label="Gestión de ventas"><Link href="/admin/ventas/presupuesto" className="font-bold underline">Presupuesto rápido</Link><a href="#registrar-title" className="underline">Registrar venta</a><a href="#entregas" className="underline">Entregas agendadas</a><Link href="/admin/facturacion" className="underline">Ver facturación y cobros</Link></nav></details>

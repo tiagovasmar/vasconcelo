@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { QuickCollect } from "@/components/quick-collect";
 import { formatUSD } from "@/features/fx/convert";
@@ -35,10 +36,14 @@ export function CollectAction({ r }: { r: SaleListRow }) {
 
 /** Filas de «A cobrar» (las mismas en Todas las ventas y en la ficha del cliente). Con `byRef` el título es la referencia en vez del cliente. */
 export function ToCollectList({ rows, byRef = false }: { rows: SaleListRow[]; byRef?: boolean }) {
-  return <ul className="mt-3 divide-y divide-ink/10">{rows.map((r) => <li key={`c-${r.ref}`} className={`grid gap-2 py-3 pl-3 pr-1 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 ${rowTone(r.channel)}`} data-testid={`a-cobrar-${r.ref}`} data-canal={r.channel}>
-    <div className="flex items-baseline gap-2 sm:block"><p className="text-sm font-semibold">{ddmm(r.day)}</p><p className="text-xs text-ink/60">{ago(r.day)}</p></div>
-    <div className="min-w-0"><p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"><Channel c={r.channel} /><Link href={r.href} prefetch={false} className="font-semibold underline">{byRef ? r.ref : r.customer || r.ref}</Link><span className={`rounded px-1.5 py-0.5 text-[.7rem] font-semibold ${STATE[r.state].cls}`}>{STATE[r.state].label}</span></p><p className="mt-0.5 truncate text-xs text-ink/70">{r.items}</p></div>
-    <div className="flex items-baseline justify-between gap-3 sm:block sm:text-right"><p className="text-xs text-ink/60">Subtotal {money(r.subtotal, r.currency)}</p><p className="font-bold tabular-nums text-vermilion">Falta {r.currency === "USD" ? "≈ " : ""}{money(r.outstanding, r.currency)}</p></div>
-    <div><CollectAction r={r} /></div>
-  </li>)}</ul>;
+  return <Sheet label="Falta cobrar" head={[byRef ? "Operación" : "Cliente", "Canal", "Fecha", "Estado", "Productos", "Subtotal", "Falta", "Cobro"]}><tbody>{rows.map((r) => <tr key={`c-${r.ref}`} data-testid={`a-cobrar-${r.ref}`} data-canal={r.channel}>
+    <th scope="row" className={r.channel === "mayorista" ? "border-l-4 border-l-gold" : "border-l-4 border-l-emerald/40"}><Link href={r.href} prefetch={false} className="font-semibold underline">{byRef ? r.ref : r.customer || r.ref}</Link></th>
+    <td data-label="Canal"><Channel c={r.channel} /></td>
+    <td data-label="Fecha">{ddmm(r.day)}<small>{ago(r.day)}</small></td>
+    <td data-label="Estado"><span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${STATE[r.state].cls}`}>{STATE[r.state].label}</span></td>
+    <td data-label="Productos" data-text="wide">{r.items}</td>
+    <td data-label="Subtotal">{money(r.subtotal, r.currency)}</td>
+    <td data-label="Falta" data-tone="bad"><strong>{r.currency === "USD" ? "≈ " : ""}{money(r.outstanding, r.currency)}</strong></td>
+    <td data-label="Cobro"><div><CollectAction r={r} /></div></td>
+  </tr>)}</tbody></Sheet>;
 }

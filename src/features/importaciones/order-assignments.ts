@@ -373,11 +373,12 @@ export async function assignPurchaseUnits(db: Db, body: unknown, actor: Actor, n
     const [done] = await tx.select({ id: orderEvents.id }).from(orderEvents).where(eq(orderEvents.opKey, opKey));
     if (done) return { replayed: true, quantity: v.quantity };
     const { p, item } = await lockPurchaseFor(tx, v.itemId);
+    // Con el pedido tomado: su cantidad pudo cambiar al corregirlo o cubrirlo con stock.
+    await trackLock(tx, v.inquiryId);
     const [line] = await tx.select().from(inquiryLines).where(eq(inquiryLines.id, v.orderLineId));
     if (!line || line.inquiryId !== v.inquiryId) return missing("La línea no pertenece a este pedido.");
     if (line.productId !== item.productId) return conflict(`El renglón de compra es de «${title(item.productId)}» y la línea del pedido es de «${line.title}». Elegí el mismo producto.`);
     if (!["encargo", "mayorista"].includes(line.fulfillment)) return conflict("Solo se asignan compras a artículos por encargo o mayoristas.");
-    await trackLock(tx, line.inquiryId);
     const [track] = await tx.select().from(orderTracks).where(eq(orderTracks.inquiryId, line.inquiryId));
     if (!track || track.cancelledAt) return conflict("El pedido está cancelado o no tiene seguimiento.");
     const room = line.quantity - await lineCovered(tx, line);

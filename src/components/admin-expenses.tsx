@@ -1,3 +1,5 @@
+import { Sheet } from "@/components/admin-sheet";
+import { AdminSheetRow } from "@/components/admin-sheet-row";
 import { AdminForm, type FormField } from "@/components/admin-form";
 import type { accountingOverview } from "@/features/contabilidad/service";
 import { formatARS } from "@/lib/format";
@@ -43,25 +45,13 @@ export function AdminExpenses({ expenses, pendingExpenses, pendingSpent, filtere
             <AdminForm endpoint={endpoint} fixed={{ pending: true }} submit="Guardar gasto pendiente" ok="Gasto pendiente registrado." fields={[...expenseFields, category]} testId="gasto-pendiente" />
           </div>
         </details>
-        {pendingExpenses.length ? <ul className="mt-3 divide-y divide-ink/10">
-          {pendingExpenses.map((expense) => (
-            <li key={expense.id} className="py-3 text-sm" data-testid={`gasto-por-pagar-${expense.id}`}>
-              <div className="flex flex-wrap justify-between gap-2">
-                <p className="min-w-0 break-words font-semibold">{expense.description}</p>
-                <b>{formatARS(expense.amountMinor)}</b>
-              </div>
-              <p className="text-ink/70">{category.options?.find((option) => option.value === expense.category)?.label}</p>
-              <details className="mt-2">
-                <summary className="cursor-pointer font-semibold underline">Marcar como pagado</summary>
-                <div className="mt-3">
-                  <AdminForm endpoint={endpoint} method="PATCH" idempotent={false} fixed={{ expenseId: expense.id }}
-                    fields={[{ name: "paidAt", label: "Fecha de pago", type: "date", required: true }, payment]}
-                    submit="Confirmar pago" ok="Gasto pagado." />
-                </div>
-              </details>
-            </li>
-          ))}
-        </ul> : <p className="mt-3 text-sm text-ink/75">No hay gastos pendientes.</p>}
+        {pendingExpenses.length ? <Sheet label="Gastos por pagar" head={["Gasto", "Categoría", "Importe"]}>
+          {pendingExpenses.map((expense) => <tbody key={expense.id} data-testid={`gasto-por-pagar-${expense.id}`}><AdminSheetRow name={expense.description} columns={3} openLabel="Marcar como pagado"
+            head={<span className="font-semibold">{expense.description}</span>}
+            cells={<><td data-label="Categoría" data-text="">{category.options?.find((option) => option.value === expense.category)?.label}</td><td data-label="Importe"><strong>{formatARS(expense.amountMinor)}</strong></td></>}
+            detail={<div className="sheet-form"><AdminForm endpoint={endpoint} method="PATCH" idempotent={false} fixed={{ expenseId: expense.id }}
+              fields={[{ name: "paidAt", label: "Fecha de pago", type: "date", required: true }, payment]} submit="Confirmar pago" ok="Gasto pagado." /></div>} /></tbody>)}
+        </Sheet> : <p className="mt-3 text-sm text-ink/75">No hay gastos pendientes.</p>}
       </div>
 
       <div className="min-w-0 rounded-lg border border-ink/15 bg-white p-4">
@@ -73,17 +63,15 @@ export function AdminExpenses({ expenses, pendingExpenses, pendingSpent, filtere
               fields={[...paidExpenseFields, category]} />
           </div>
         </details>
-        {expenses.length ? <ul className="mt-3 divide-y divide-ink/10">
-          {expenses.map((expense) => (
-            <li key={expense.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-              <div className="min-w-0">
-                <p className="break-words font-semibold">{expense.description}</p>
-                <p className="text-ink/70">{category.options?.find((option) => option.value === expense.category)?.label} · {date.format(expense.paidAt ?? expense.spentAt)} · {payment.options?.find((option) => option.value === expense.paymentMethod)?.label ?? expense.paymentMethod}</p>
-              </div>
-              <b>{formatARS(expense.amountMinor)}</b>
-            </li>
-          ))}
-        </ul> : <p className="mt-3 text-sm text-ink/75">No hay gastos pagados en esta vista.</p>}
+        {expenses.length ? <Sheet label="Gastos pagados" head={["Gasto", "Categoría", "Fecha", "Medio", "Importe"]}><tbody>
+          {expenses.map((expense) => <tr key={expense.id}>
+            <th scope="row" className="font-semibold">{expense.description}</th>
+            <td data-label="Categoría" data-text="">{category.options?.find((option) => option.value === expense.category)?.label}</td>
+            <td data-label="Fecha">{date.format(expense.paidAt ?? expense.spentAt)}</td>
+            <td data-label="Medio" data-text="">{payment.options?.find((option) => option.value === expense.paymentMethod)?.label ?? expense.paymentMethod}</td>
+            <td data-label="Importe"><strong>{formatARS(expense.amountMinor)}</strong></td>
+          </tr>)}
+        </tbody></Sheet> : <p className="mt-3 text-sm text-ink/75">No hay gastos pagados en esta vista.</p>}
       </div>
     </section>
   );

@@ -1,0 +1,11 @@
+/* Listas del panel en formato planilla (25/12/2026). Las tablas simples reciben la misma cuadrícula que `.sheet`; las listas cortas, renglones compactos. */
+@layer base {
+  .panel-content table:not(.sheet,.sheet-mini,.no-grid,[data-stock-grid] *) { font-size:13px; line-height:1.25; border-collapse:collapse; font-variant-numeric:tabular-nums }
+  .panel-content table:not(.sheet,.sheet-mini,.no-grid,[data-stock-grid] *) > * > tr > * { border:1px solid #d5dcd9; padding:5px 8px }
+  .panel-content table:not(.sheet,.sheet-mini,.no-grid,[data-stock-grid] *) > thead { background:#e3ebe7 }
+}
+@media (width >= 64rem) {
+  .panel-content ul.divide-y { border:1px solid #d5dcd9; border-radius:0; font-size:13px; line-height:1.3; font-variant-numeric:tabular-nums; padding:0 }
+  .panel-content ul.divide-y > li { padding:5px 8px; border-color:#d5dcd9 }
+  .panel-content ul.divide-y > li:hover { background:#eef6f2 }
+}

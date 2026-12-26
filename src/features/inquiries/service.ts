@@ -1,3 +1,4 @@
+import { isStockCover } from "@/features/pedidos/stock-cover-id";
 import { listCampaigns, reserveCampaignUses } from "@/features/promos/campaign-service";
 import { priceCampaigns } from "@/features/promos/campaign-pricing";
 import { SaleError } from "@/features/sales/errors";
@@ -114,8 +115,8 @@ function toView(row: typeof inquiries.$inferSelect, lines: Array<typeof inquiryL
     delivery, shippingMinor: delivery.customerShippingMinor ?? 0,
     paymentLabel: paymentLabel(row.paymentPreference),
     contactName: row.contactName ?? undefined,
-    hasAdditions: lines.some((l) => l.additionId !== null),
-    lines: lines.filter((l) => l.additionId === null).map((l) => {
+    hasAdditions: lines.some((l) => l.additionId !== null && !isStockCover(l.additionId)),
+    lines: lines.filter((l) => l.additionId === null || isStockCover(l.additionId)).map((l) => {
       const encargo = l.fulfillment === "encargo";
       return { productId: l.productId, sku: l.sku, title: l.title, language: l.language as Language, quantity: l.quantity, fulfillment: encargo ? ("encargo" as const) : ("stock" as const), unitPriceMinor: encargo ? null : l.unitPriceMinor, unitPriceUsdMinor: encargo ? null : l.unitPriceUsdMinor, lineSubtotalMinor: encargo ? null : l.lineSubtotalMinor, baseCurrency: l.baseCurrency === "ARS" ? ("ARS" as const) : l.baseCurrency === "USD" ? ("USD" as const) : null, packSize: l.packSize, comboUnits: l.comboUnits, comboDiscountMinor: l.comboDiscountMinor, transferDiscountMinor: l.transferDiscountMinor, promotionDiscountMinor: l.promotionDiscountMinor };
     }),

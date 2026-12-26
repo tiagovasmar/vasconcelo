@@ -12,7 +12,8 @@ import { SaleError } from "@/features/sales/errors";
  * - Al agregarlos se descuenta el stock en el acto, en la misma transacción, y queda el movimiento con el número de pedido.
  * - Bajar la cantidad, quitar el producto o cancelar el pedido devuelve al stock lo que no se entregó, una sola vez.
  * - No pasan por compras, despachos ni la lista de compra: ya están en Argentina y se pueden entregar.
- * Son las líneas con `fulfillment = "stock"` que entraron por un agregado (`additionId`): ninguna otra línea mayorista toca el stock.
+ * También entran así las unidades ya pedidas que se cubren con stock en lugar de comprarse (`stock-cover.ts`).
+ * Son las líneas con `fulfillment = "stock"` con `additionId`: ninguna otra línea mayorista toca el stock.
  */
 type Q = Db | Tx;
 type Line = typeof inquiryLines.$inferSelect;

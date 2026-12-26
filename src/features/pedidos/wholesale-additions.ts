@@ -11,6 +11,7 @@ import { SaleError } from "@/features/sales/errors";
 import { freezeUnitCosts } from "@/features/costos/service";
 import { isRecordArchived } from "@/features/admin/record-archives";
 import { moveOrderStock } from "./stock-lines";
+import { isStockCover } from "./stock-cover-id";
 import { sha, trackLock } from "./service";
 
 const schema = z.object({
@@ -58,7 +59,7 @@ export async function stockAdditionBlock(db: Db | Tx, inquiryId: string): Promis
 
 export async function listWholesaleAdditions(db: Db, inquiryId: string) {
   const rows = await db.select().from(wholesaleAdditions).where(eq(wholesaleAdditions.inquiryId, inquiryId)).orderBy(desc(wholesaleAdditions.createdAt));
-  return rows.map((row) => ({ ...row, items: z.array(z.object({ title: z.string(), quantity: z.number(), unitUsdMinor: z.number() })).parse(JSON.parse(row.itemsJson)) }));
+  return rows.filter((row) => !isStockCover(row.id)).map((row) => ({ ...row, items: z.array(z.object({ title: z.string(), quantity: z.number(), unitUsdMinor: z.number() })).parse(JSON.parse(row.itemsJson)) }));
 }
 
 export async function addWholesaleProducts(db: Db, inquiryId: string, body: unknown, actor: Actor, now = Date.now()) {

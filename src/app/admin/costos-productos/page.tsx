@@ -1,3 +1,6 @@
+import { formatUSD } from "@/features/fx/convert";
+import { Sheet } from "@/components/admin-sheet";
+import { AdminSheetRow } from "@/components/admin-sheet-row";
 import Link from "next/link";
 import { AdminForm } from "@/components/admin-form";
 import { ProductCostEditor } from "@/components/product-cost-editor";
@@ -68,24 +71,22 @@ export default async function ProductCostsPage({ searchParams }: { searchParams:
       </form>
       <p className="mt-4 text-sm text-ink/75">Para quitar un costo de referencia, vaciá el importe y guardá.</p>
       {products.length === 0 && <p className="mt-4 text-sm">Ningún producto coincide con la búsqueda.</p>}
-      <ul className="mt-3 space-y-2">
+      {products.length > 0 && <Sheet label="Costos por producto" head={["Producto", "Tipo", "Promedio de compras", "Costo de referencia"]}><tbody>
         {products.map((product) => {
           const entry = manual.get(product.id);
           const average = averages.get(product.id);
           const published = wholesale.get(product.id)?.find((tier) => tier.state === "publicado");
           const retailUsd = product.priceUsdMinor ?? (product.priceMinor ? arsMinorToUsdMinor(product.priceMinor, fx.rate10k) : null);
-          return <li key={product.id} className="grid gap-3 rounded-lg border border-ink/15 bg-white p-3">
-            <div>
-              <h2 className="text-sm font-semibold">{product.title}</h2>
-              <p className="text-xs text-ink/75">{product.sku} · {gameLabel[product.game ?? "pokemon"]} · {kindLabel[product.kind]}</p>
-              {average !== undefined && <p className="mt-1 text-xs text-ink/75">Promedio de compras: {formatARS(average)} por unidad</p>}
-            </div>
-            <ProductCostEditor productId={product.id} logistics={logistics.get(product.kind)} entry={entry}
+          return <AdminSheetRow key={product.id} name={product.title} columns={4} openLabel="Editar costo"
+            head={<><span className="font-semibold">{product.title}</span><small>{product.sku} · {gameLabel[product.game ?? "pokemon"]}</small></>}
+            cells={<><td data-label="Tipo" data-text="">{kindLabel[product.kind]}</td>
+              <td data-label="Promedio de compras">{average !== undefined ? formatARS(average) : <span className="sheet-empty">—</span>}</td>
+              <td data-label="Costo de referencia">{entry?.cost ? <strong>{entry.cost.currency === "USD" ? formatUSD(entry.cost.amountMinor) : formatARS(entry.cost.amountMinor)}</strong> : <span className="sheet-empty">Sin cargar</span>}</td></>}
+            detail={<div className="sheet-form"><ProductCostEditor productId={product.id} logistics={logistics.get(product.kind)} entry={entry}
               averageUsd={average === undefined ? null : arsMinorToUsdMinor(average, fx.rate10k)}
-              rate10k={fx.rate10k} retailUsd={retailUsd} wholesaleUsd={published?.unitPriceUsdMinor ?? null} />
-          </li>;
+              rate10k={fx.rate10k} retailUsd={retailUsd} wholesaleUsd={published?.unitPriceUsdMinor ?? null} /></div>} />;
         })}
-      </ul>
+      </tbody></Sheet>}
     </div>
   );
 }

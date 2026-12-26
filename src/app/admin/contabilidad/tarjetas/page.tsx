@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Sheet } from "@/components/admin-sheet";
 import { AdminForm } from "@/components/admin-form";
 import { CardCycleDelete } from "@/components/card-cycle-delete";
 import { getDb } from "@/db/client";
@@ -26,10 +27,11 @@ export default async function Tarjetas() {
         {cards.length === 0 && <p className="text-sm text-ink/75">Todavía no cargaste tarjetas.</p>}
         {cards.map((c) => <article key={c.id} className="rounded-xl border border-ink/15 bg-white p-4">
           <h2 className="font-semibold">{c.alias}{c.last4 && <span className="ml-2 text-sm font-normal text-ink/70">terminada en {c.last4}</span>}</h2>
-          {c.cycles.length ? <ul className="mt-2 divide-y divide-ink/10 text-sm">{c.cycles.map((cy) => <li key={cy.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
-            <span><Link href={`/admin/contabilidad/tarjetas/${cy.id}`} className="font-semibold underline">Ciclo {ymd(cy.startsOn)} al {ymd(cy.endsOn)}</Link><span className="ml-2 text-ink/70">{cy.id}</span></span>
-            <CardCycleDelete compact cycleId={cy.id} label={`ciclo ${ymd(cy.startsOn)} al ${ymd(cy.endsOn)}`} />
-          </li>)}</ul> : <p className="mt-2 text-sm text-ink/70">Sin ciclos.</p>}
+          {c.cycles.length ? <Sheet label={`Ciclos de ${c.alias}`} className="mt-2" head={["Ciclo", "Referencia", "Acciones"]}><tbody>{c.cycles.map((cy) => <tr key={cy.id}>
+            <th scope="row"><Link href={`/admin/contabilidad/tarjetas/${cy.id}`} className="font-semibold underline">Ciclo {ymd(cy.startsOn)} al {ymd(cy.endsOn)}</Link></th>
+            <td data-label="Referencia">{cy.id}</td>
+            <td data-label="Acciones"><div><CardCycleDelete compact cycleId={cy.id} label={`ciclo ${ymd(cy.startsOn)} al ${ymd(cy.endsOn)}`} /></div></td>
+          </tr>)}</tbody></Sheet> : <p className="mt-2 text-sm text-ink/70">Sin ciclos.</p>}
         </article>)}
       </section>
 

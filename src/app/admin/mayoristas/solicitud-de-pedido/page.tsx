@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import { inArray } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/db/client";
@@ -50,23 +51,16 @@ export default async function AdminSolicitudDePedido({ searchParams }: { searchP
           {tab.label}
         </Link>)}
       </nav>
-      {rows.length ? <ul className="mt-4 divide-y divide-ink/10 rounded-xl border border-ink/15 bg-white" data-testid="solicitudes-mayoristas">
-        {rows.map(row => <li key={row.reference}>
-          <Link href={`/admin/pedidos/${row.reference}`} className="flex flex-wrap items-center justify-between gap-3 rounded-md p-4 hover:bg-paper-2">
-            <span>
-              <b className="block">{row.name ?? "Sin nombre"}</b>
-              <span className="text-sm text-ink/75">{row.reference} · {row.phone ?? "Sin teléfono"} · {when(row.createdAt)}</span>
-            </span>
-            <span className="flex items-center gap-4">
-              {(() => { const t = totals.get(row.reference); return t && (t.usd > 0 || t.ars > 0) ? <span className="text-right tabular-nums" data-testid="total-solicitud">
-                {t.usd > 0 && <b className="block">{formatUSD(t.usd)}</b>}
-                {t.ars > 0 && <span className={t.usd > 0 ? "block text-xs text-ink/75" : "block font-bold"}>{t.usd > 0 ? "≈ " : ""}{formatARS(t.ars)}</span>}
-              </span> : null; })()}
-              <span className="text-sm font-semibold underline">{rejected ? "Ver solicitud" : "Revisar solicitud"}</span>
-            </span>
-          </Link>
-        </li>)}
-      </ul> : <p role="status" className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">
+      {rows.length ? <Sheet label="Solicitudes de pedido" testId="solicitudes-mayoristas" className="mt-4" head={["Cliente", "Pedido", "Teléfono", "Fecha", "Total USD", "Total pesos"]}><tbody>
+        {rows.map(row => { const t = totals.get(row.reference); return <tr key={row.reference}>
+          <th scope="row"><b>{row.name ?? "Sin nombre"}</b></th>
+          <td data-label="Pedido"><Link href={`/admin/pedidos/${row.reference}`} className="font-semibold underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">{row.reference}<span className="sr-only"> · {rejected ? "Ver solicitud" : "Revisar solicitud"}</span></Link></td>
+          <td data-label="Teléfono">{row.phone ?? <span className="sheet-empty">Sin teléfono</span>}</td>
+          <td data-label="Fecha">{when(row.createdAt)}</td>
+          <td data-label="Total USD" data-testid="total-solicitud">{t && t.usd > 0 ? <strong>{formatUSD(t.usd)}</strong> : <span className="sheet-empty">—</span>}</td>
+          <td data-label="Total pesos">{t && t.ars > 0 ? `${t.usd > 0 ? "≈ " : ""}${formatARS(t.ars)}` : <span className="sheet-empty">—</span>}</td>
+        </tr>; })}
+      </tbody></Sheet> : <p role="status" className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">
         {search ? "No encontramos solicitudes con ese filtro." : rejected ? "No hay solicitudes rechazadas." : whatsapp ? "No hay solicitudes esperando WhatsApp." : "No hay solicitudes por aprobar."}
       </p>}
     </div>

@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+## 25/12/2026 (3) · Cubrir pedidos con stock y listas como planilla (local, SIN publicar, sin migración)
+
+- «Usar mi stock» en productos no comprados de un pedido mayorista, con devolución. Ver `docs/PEDIDOS.md`.
+- Las listas del panel pasaron a planilla: «Compras asignadas», productos del pedido, clientes, compras, consultas, ventas, falta cobrar, proveedores, gastos, solicitudes, cuentas mayoristas, contabilidad, notificaciones, facturación, tarjetas, costos por producto, precios mayoristas y búsqueda. El resto de las tablas comparte la cuadrícula (`src/app/admin/lists.css`). En «Registrar venta», la lista va debajo del formulario para que entren todas las columnas.
+- Batería completa: 1126 aprobadas, 1 omitida; `tsc`, `eslint`, `catalog:check` y la compilación de producción sin errores. Revisado con datos ficticios en computadora y celular: cubrir y devolver stock, quitar asignación, anular venta, editar proveedor y pagar un gasto.
+- **`tests/e2e` está desactualizada desde tandas anteriores:** corridos los proyectos `admin`, `consultas` y `pedidos`, 8 pruebas fallan porque buscan menús, etiquetas y pantallas que ya habían cambiado (una, porque no se levantó el servidor `real`) y 73 no llegaron a correr. Las que se pudieron correr sueltas (fotos, carga manual de consultas, accesibilidad de consultas) pasan.
+- **Sin comprobar:** los datos reales con la sesión del dueño.
+
 ## 25/12/2026 (2) · Stock en pedidos, conteo al llegar, costos unificados y precios de la competencia (local, SIN publicar, sin migración)
 
 - Pedidos mayoristas con productos del stock propio. Ver `docs/PEDIDOS.md`.

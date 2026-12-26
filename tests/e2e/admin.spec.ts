@@ -818,7 +818,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await owner.getByTestId("confirmar-venta").dblclick();
     await expect(owner.getByTestId("venta-registrada")).toBeVisible();
     await go(owner, "/admin/ventas");
-    await expect(owner.getByTestId("ventas-lista").locator("> li")).toHaveCount(1);
+    await expect(owner.getByTestId("ventas-lista").locator("> tbody")).toHaveCount(1);
     await expect(owner.getByTestId("ventas-lista")).toContainText("27.000");
     await expect(owner.getByTestId("ventas-lista")).toContainText("Venta en persona");
     await expect(owner.getByTestId("ventas-lista")).toContainText("9.000");
@@ -847,7 +847,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await owner.getByTestId("mov-guardar").click();
     await expect(owner.getByTestId("mov-mensaje")).toContainText("pasó de 17 a 22");
     await go(owner, "/admin/ventas");
-    const id = (await owner.getByTestId("ventas-lista").locator("> li").first().getAttribute("data-testid"))!.replace("venta-", "");
+    const id = (await owner.getByTestId("ventas-lista").locator("> tbody").first().getAttribute("data-testid"))!.replace("venta-", "");
     await owner.getByTestId(`anular-${id}`).click();
     await owner.getByTestId("confirmar-anulacion").click();
     await expect(owner.getByText("Escribí el motivo de la anulación")).toBeVisible();

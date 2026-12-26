@@ -1,3 +1,4 @@
+import { isStockCover } from "@/features/pedidos/stock-cover-id";
 import { INCIDENT_KIND_LABEL, REFUND_STATUS_LABEL, type CustomerOrderView } from "@/features/pedidos/service";
 import { amountWithQuotedShipping, depositPercent, remainingOrderBalance, shipmentProgressLabel, senaFor, transferDue } from "@/features/pedidos/etapas";
 import { encargo, mayorista } from "@/content/politicas";
@@ -156,7 +157,7 @@ export function OrderTracking({ walletReturn, view, whatsappNumber, linkToken, d
         <ul className="mt-2 divide-y divide-ink/10 text-sm">
           {view.items.map((i) => (
             <li key={i.lineId} className="py-2" data-testid="articulo">
-              {i.additionId && <p className="text-xs font-semibold text-emerald">Agregado posterior · fecha en el historial</p>}
+              {i.additionId && !isStockCover(i.additionId) && <p className="text-xs font-semibold text-emerald">Agregado posterior · fecha en el historial</p>}
               <p><b>{i.quantity} × {i.title}</b></p>
               {(i.lost ?? 0) > 0 && <p className="text-sm font-semibold text-vermilion">Unidades perdidas: {i.lost}</p>}
               <p className="mt-0.5 text-xs text-ink/75">

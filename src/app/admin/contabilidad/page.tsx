@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { AdminAccountingSummary } from "@/components/admin-accounting-summary";
 import { AdminExpenses } from "@/components/admin-expenses";
@@ -85,15 +86,13 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
         <div key={key} className={key==="total"?"rounded-lg bg-emerald p-3 text-white":"rounded-lg bg-paper-2 p-3"}>
           <dt className="text-xs">{label}</dt><dd className="mt-1 font-bold">{formatARS(spending.purchaseDetails.reduce((n,d)=>n+d[key],0))}</dd>
         </div>)}</dl>
-      {spending.purchaseDetails.length ? <div className="max-h-96 overflow-y-auto">
-        <div className="sticky top-0 hidden grid-cols-[2fr_repeat(5,1fr)] gap-2 bg-white py-2 text-right text-xs font-semibold lg:grid"><span className="text-left">Compra</span>{columns.map(([key,label])=><span key={key}>{label}</span>)}</div>
-        {spending.purchaseDetails.map(d=><div key={d.id} className="grid grid-cols-2 gap-2 border-t border-ink/10 py-3 text-sm lg:grid-cols-[2fr_repeat(5,1fr)]">
-          <div className="col-span-2 lg:col-span-1">{d.id ? <Link href={`/admin/compras/${d.id}`} className="font-semibold underline">{d.label}</Link> : d.label}
-            {!!d.date && <p className="text-xs text-ink/70">{new Date(d.date).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}{d.open && " · Costos abiertos"}</p>}</div>
-          {columns.map(([key,label])=><div key={key} className="tabular-nums lg:text-right"><span className="block text-xs text-ink/70 lg:hidden">{label}</span>
-            <span className={key==="total"?"font-bold":""}>{d[key] || key==="total" ? formatARS(d[key]) : "—"}</span></div>)}
-        </div>)}
-      </div> : <p className="text-sm">Sin costos de compras en este período.</p>}
+      {spending.purchaseDetails.length ? <Sheet label="Costos por compra" head={["Compra", "Fecha", ...columns.map(([, label]) => label)]}><tbody>
+        {spending.purchaseDetails.map(d=><tr key={d.id}>
+          <th scope="row">{d.id ? <Link href={`/admin/compras/${d.id}`} className="font-semibold underline">{d.label}</Link> : d.label}{d.open && <small>Costos abiertos</small>}</th>
+          <td data-label="Fecha">{d.date ? new Date(d.date).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"}) : "—"}</td>
+          {columns.map(([key,label])=><td key={key} data-label={label}>{key==="total" ? <strong>{formatARS(d[key])}</strong> : d[key] ? formatARS(d[key]) : <span className="sheet-empty">—</span>}</td>)}
+        </tr>)}
+      </tbody></Sheet> : <p className="text-sm">Sin costos de compras en este período.</p>}
     </details>
     <details className="mt-4 rounded-xl border border-ink/15 bg-white p-4">
       <summary className="cursor-pointer font-semibold">Gastos y costos registrados <span className="float-right tabular-nums">{formatARS(recordedTotal)}</span></summary>
@@ -106,16 +105,16 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
       <details className="mt-4 rounded-xl border border-ink/15 bg-white p-4">
         <summary className="cursor-pointer font-semibold">Costo por producto</summary>
         <p className="mt-2 text-sm text-ink/70">Se muestra el promedio de compras confirmadas, el costo de referencia cargado en el panel o la estimación de proveedor y logística, en ese orden.</p>
-        <ul className="mt-3 max-h-80 divide-y divide-ink/10 overflow-y-auto text-sm">
+        <Sheet label="Costo por producto" head={["Producto", "Costo"]}><tbody>
           {products.map((product) => {
             const cost = costs.get(product.id);
             const manual = manualCosts.get(product.id)?.cost;
             const estimate = proposal.find((row) => row.id === product.id);
             const reference = estimate?.providerRmb != null && estimate.logisticsUsd != null ? (estimate.providerRmb / 6.6611 + estimate.logisticsUsd) : null;
             const manualLabel = manual && (manual.currency === "USD" ? formatUSD(manual.amountMinor) : formatARS(manual.amountMinor));
-            return <li key={product.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2"><span>{product.title}</span><b>{cost != null ? formatARS(cost) : manualLabel ? `${manualLabel} · Referencia` : reference != null ? `USD ${reference.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} estimados` : "Costo pendiente"}</b></li>;
+            return <tr key={product.id}><th scope="row">{product.title}</th><td data-label="Costo"><strong>{cost != null ? formatARS(cost) : manualLabel ? `${manualLabel} · Referencia` : reference != null ? `USD ${reference.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} estimados` : "Costo pendiente"}</strong></td></tr>;
           })}
-        </ul>
+        </tbody></Sheet>
         <Link href="/admin/costos-productos" className="mt-3 inline-block text-sm font-semibold underline">Editar costos por producto</Link>
       </details>
     <AdminExpenses expenses={overview.expenses} pendingExpenses={overview.pendingExpenses} pendingSpent={overview.pendingSpent} filtered={filtered} />

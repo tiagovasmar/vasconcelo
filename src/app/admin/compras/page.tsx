@@ -1,10 +1,11 @@
+import { Sheet } from "@/components/admin-sheet";
 import { importProgress } from "@/features/importaciones/service";
 import { SHIPMENT_LABEL, SHIPMENT_STATUSES, shipmentRank } from "@/features/pedidos/etapas";
 import Link from "next/link";
 import { productTitles, purchaseProductOptions } from "@/features/importaciones/internal-articles";
 import { purchaseNumberQuery } from "@/features/importaciones/purchase-number";
 import { purchaseUnitSummary } from "@/features/importaciones/dispatch-lines";
-import { AdminPurchasePreview } from "@/components/admin-purchase-preview";
+import { AdminPurchasePreview, PURCHASE_HEAD } from "@/components/admin-purchase-preview";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { catalog } from "@/content/catalog";
 import { getDb } from "@/db/client";
@@ -111,7 +112,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
           <button className="self-end rounded-lg bg-ink px-5 py-2.5 font-semibold text-paper">Filtrar</button>
         </form>
         {purchases.length === 0 && <p className="text-sm text-ink/70">No hay compras para estos filtros.</p>}
-        <ul className="divide-y divide-ink/15">
+        {purchases.length > 0 && <Sheet label="Compras" head={PURCHASE_HEAD}><tbody>
           {purchases.map((p) => <AdminPurchasePreview key={p.id} p={p} titles={labels} images={images} stage={stages[p.stage]} costsClosed={p.status === "confirmada"}
             units={unitSummary.get(p.id) ?? { units: p.total, customers: 0, stock: 0, personal: 0, unassigned: p.total, dispatched: 0 }}
             main={p.managedImport && !archived && p.stage !== "finalizada" ? { href: `/admin/compras/${p.id}#operaciones`, label: "Recibir o reservar" } : { href: `/admin/compras/${p.id}`, label: "Ver compra" }}
@@ -120,7 +121,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
               {!archived && <Link href={`/admin/singles?vista=crear-compras&compra=${encodeURIComponent(p.id)}`} prefetch={false} className="min-h-11 content-center font-semibold underline">Crear publicaciones con IA</Link>}
               <AdminPurchaseDelete purchaseId={p.id} archived={archived} mode={modes.get(p.id)} deps={deps.get(p.id) ?? []} />
             </>} />)}
-        </ul>
+        </tbody></Sheet>}
       </section>
     </div>
   );

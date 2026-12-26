@@ -1,3 +1,4 @@
+import { isStockCover } from "@/features/pedidos/stock-cover-id";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminInquiryActions, AdminLinkSale, AdminSaleVoid } from "@/components/admin-inquiry-actions";
@@ -19,7 +20,7 @@ export default async function AdminConsultaDetalle({ params, searchParams }: { p
   const d = await getInquiryDetail(db, id);
   if (!d) notFound();
   const { inquiry: i, lines, events, sales } = d;
-  const originalLines = lines.filter((l) => !l.additionId);
+  const originalLines = lines.filter((l) => !l.additionId || isStockCover(l.additionId));
   const status = i.crmStatus as CrmStatus;
   const linkable = d.activeSale ? [] : (await listLinkableSales(db)).map((s) => ({ id: s.id, label: `${s.id} · ${formatARS(s.totalMinor)} · ${when(s.createdAt)}` }));
   const name = i.contactName ?? d.accountName ?? "Sin nombre";
@@ -68,7 +69,7 @@ export default async function AdminConsultaDetalle({ params, searchParams }: { p
           </table>
         </div>
         <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-          {lines.some((l) => l.additionId) && <p className="sm:col-span-2 text-sm">Cotización inicial. <Link href={`/admin/pedidos/${id}`} className="underline">Ver los agregados posteriores y el total actualizado</Link>.</p>}
+          {lines.some((l) => l.additionId && !isStockCover(l.additionId)) && <p className="sm:col-span-2 text-sm">Cotización inicial. <Link href={`/admin/pedidos/${id}`} className="underline">Ver los agregados posteriores y el total actualizado</Link>.</p>}
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatARS(i.subtotalMinor)}</dd></div>
           {i.discountMinor > 0 && <div className="flex justify-between"><dt>Descuento por transferencia</dt><dd>− {formatARS(i.discountMinor)}</dd></div>}
           <div className="flex justify-between"><dt>Descuento combo caja + sobres</dt><dd data-testid="original-combo">{i.comboDiscountMinor ? `− ${formatARS(i.comboDiscountMinor)}` : "—"}</dd></div>

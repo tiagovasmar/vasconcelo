@@ -1,3 +1,5 @@
+import { Sheet } from "@/components/admin-sheet";
+import { AdminSheetRow } from "@/components/admin-sheet-row";
 import Link from "next/link";
 import { AdminButton, AdminForm, type FormField } from "@/components/admin-form";
 import { getDb } from "@/db/client";
@@ -50,25 +52,17 @@ export default async function Proveedores({ searchParams }: { searchParams: Prom
           <button className="min-h-11 rounded-md bg-ink px-4 text-sm font-semibold text-paper hover:bg-emerald">Buscar</button>
         </form>
         {results.length === 0 ? <p className="mt-4 text-sm text-ink/70">{query ? "Ningún proveedor coincide con la búsqueda." : archived ? "Todavía no hay proveedores archivados." : "Todavía no hay proveedores guardados."}</p> : (
-          <ul className="mt-4 divide-y divide-ink/15">
-            {results.map((row) => (
-              <li key={row.id} className="min-w-0 py-3" data-testid="proveedor-fila">
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <h3 className="min-w-0 break-words font-semibold">{row.name}</h3>
-                  <Link href={row.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Abrir en Taobao o Tmall ↗</Link>
-                </div>
-                {row.note && <p className="whitespace-pre-wrap break-words text-sm text-ink/75">{row.note}</p>}
-                <Link href={`${path}/${row.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald underline underline-offset-4">Ver productos y cotizaciones</Link>
-                <details className="mt-2">
-                  <summary className="min-h-8 cursor-pointer text-sm font-semibold">Editar proveedor</summary>
-                  <div className="mt-2 rounded-lg border border-ink/15 bg-paper p-3">
-                    <AdminForm key={row.version} endpoint={endpoint} fixed={{ action: "edit", id: row.id, version: row.version }} fields={supplierFields(row)} submit="Guardar cambios" idempotent={false} />
-                  </div>
-                </details>
-                <AdminButton endpoint={endpoint} body={{ action: "archive", id: row.id, version: row.version, archived: !row.archived }} label={row.archived ? "Restaurar proveedor" : "Archivar proveedor"} confirmText={row.archived ? undefined : `¿Archivar a ${row.name}?`} />
-              </li>
-            ))}
-          </ul>
+          <Sheet label="Proveedores" head={["Proveedor", "Notas", "Tienda", "Productos y cotizaciones", "Archivo"]}>
+            {results.map((row) => <tbody key={row.id} data-testid="proveedor-fila"><AdminSheetRow name={row.name} columns={5} openLabel="Editar proveedor"
+              head={<h3 className="font-semibold">{row.name}</h3>}
+              cells={<>
+                <td data-label="Notas" data-text="wide">{row.note ? <span className="whitespace-pre-wrap">{row.note}</span> : <span className="sheet-empty">—</span>}</td>
+                <td data-label="Tienda"><Link href={row.url} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">Abrir en Taobao o Tmall ↗</Link></td>
+                <td data-label="Productos y cotizaciones"><Link href={`${path}/${row.id}`} className="font-semibold text-emerald underline underline-offset-4">Ver productos y cotizaciones</Link></td>
+                <td data-label="Archivo"><div><AdminButton endpoint={endpoint} body={{ action: "archive", id: row.id, version: row.version, archived: !row.archived }} label={row.archived ? "Restaurar proveedor" : "Archivar proveedor"} confirmText={row.archived ? undefined : `¿Archivar a ${row.name}?`} /></div></td>
+              </>}
+              detail={<div className="sheet-form"><h4 className="mb-2 font-semibold">Editar proveedor</h4><AdminForm key={row.version} endpoint={endpoint} fixed={{ action: "edit", id: row.id, version: row.version }} fields={supplierFields(row)} submit="Guardar cambios" idempotent={false} /></div>} /></tbody>)}
+          </Sheet>
         )}
       </section>
     </div>

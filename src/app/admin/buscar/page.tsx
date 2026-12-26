@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
@@ -29,9 +30,9 @@ export default async function Buscar({ searchParams }: { searchParams: Promise<{
     {q.length >= 2 && hits.length === 0 && <p className="mt-6 text-sm" data-testid="buscar-sin-resultados">No encontré nada con «{q}».</p>}
     <div className="mt-6 grid gap-5" data-testid="buscar-resultados">{groups.map((g) => <section key={g.kind} aria-labelledby={`h-${g.kind}`}>
       <h2 id={`h-${g.kind}`} className="text-sm font-bold uppercase tracking-wide text-ink/70">{g.kind === "Compra" ? "Compras" : g.kind === "Despacho" ? "Despachos" : `${g.kind}s`} ({g.items.length})</h2>
-      <ul className="mt-2 divide-y divide-ink/10 overflow-hidden rounded-xl border border-ink/15 bg-white">{g.items.map((h) => <li key={`${h.kind}-${h.href}-${h.title}`}>
-        <Link href={h.href} prefetch={false} className="flex min-h-12 flex-col justify-center px-3 py-2 hover:bg-paper-2"><span className="font-semibold">{h.title}</span><span className="text-xs text-ink/70">{h.detail}</span></Link>
-      </li>)}</ul>
+      <Sheet label={g.kind} className="mt-2" head={["Resultado", "Detalle"]}><tbody>{g.items.map((h) => <tr key={`${h.kind}-${h.href}-${h.title}`}>
+        <th scope="row"><Link href={h.href} prefetch={false} className="font-semibold underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">{h.title}</Link></th><td data-label="Detalle" data-text="wide">{h.detail}</td>
+      </tr>)}</tbody></Sheet>
     </section>)}</div>
   </div>;
 }

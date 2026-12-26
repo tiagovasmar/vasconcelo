@@ -1,3 +1,4 @@
+import { AdminSheetRow } from "@/components/admin-sheet-row";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
@@ -13,6 +14,7 @@ export type PurchasePreviewData = {
 };
 export type PurchaseUnits = { units: number; customers: number; stock: number; personal: number; unassigned: number; dispatched: number };
 
+export const PURCHASE_HEAD = ["Compra", "Fecha", "Productos", "Unidades", "Estado", "Costo total", "Acción"];
 const dateOf = (ms: number) => new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short" }).format(ms);
 const short = (title: string) => {
   const clean = title.replace(/\s*\((Carta individual|Accesorio|Otro artículo), no se publica\)$/, "").replace(/^Pokémon( TCG)?\s*/i, "");
@@ -29,7 +31,7 @@ function Thumb({ item, title, image }: { item: Item; title: string; image?: stri
 }
 
 /**
- * Una compra en una fila: miniaturas (hasta dos), número, proveedor, productos, avance de asignadas y despachadas, estado, costo total, un botón principal y el resto en «Más».
+ * Una compra en una fila: miniaturas (hasta dos), número, proveedor, productos, avance de asignadas y despachadas, estado, costo total, un botón principal y el resto al abrir la fila con «+».
  * El costo va en la moneda original con su equivalente en USD (si hay cotización), estado y unidades asignadas y despachadas. Solo lectura.
  */
 export function AdminPurchasePreview({ p, titles, images, units, stage, costsClosed, main, more }: {
@@ -51,26 +53,22 @@ export function AdminPurchasePreview({ p, titles, images, units, stage, costsClo
   const assigned = units.customers + units.stock + units.personal;
   const detail = [`Clientes ${units.customers}`, units.stock > 0 && `stock propio ${units.stock}`, units.personal > 0 && `uso personal ${units.personal}`, units.unassigned > 0 && `sin asignar ${units.unassigned}`].filter(Boolean).join(" · ");
   const progress = (label: string, n: number) => <p className={n >= units.units ? "text-emerald" : ""}><b className="tabular-nums">{n}/{units.units}</b> {label}</p>;
-  return <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 py-3 xl:grid-cols-[8rem_minmax(0,1fr)_7.5rem_11rem_8.5rem_auto] xl:items-center" data-testid="compra-preview" data-numero={p.number}>
-    <ul className="flex items-center gap-3 pt-1.5 xl:pt-0" aria-label="Productos de la compra">
-      {shown.map((item) => <Thumb key={item.id} item={item} title={titles.get(item.productId) ?? item.productId} image={images.get(item.productId)} />)}
-      {rest > 0 && <li className="text-xs font-semibold" data-testid="mas-productos">+{rest}</li>}
-    </ul>
-    <div className="min-w-0">
-      <p className="break-words"><Link href={`/admin/compras/${p.id}`} className="font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-emerald"><span className="tabular-nums">#{p.number}</span> · {p.purchaseName || p.supplier}</Link>{p.reference && <span className="ml-1 text-sm text-ink/75">· {p.reference}</span>}</p>
-      <p className="truncate text-xs text-ink/75">{dateOf(p.purchasedAt)}{p.purchaseName && ` · ${p.supplier}`} · {p.items.map((i) => `${i.quantity} × ${short(titles.get(i.productId) ?? i.productId)}`).join(", ")}</p>
-    </div>
-    <div className="col-span-2 flex flex-wrap gap-x-4 text-xs xl:col-span-1 xl:block" data-testid="compra-unidades" title={detail}>{progress("asignadas", assigned)}{progress("despachadas", units.dispatched)}</div>
-    <p className="col-span-2 text-xs xl:col-span-1"><span className="rounded-full bg-paper-2 px-2.5 py-1 font-semibold">{stage}</span><span className="ml-2 text-ink/70 xl:ml-0 xl:mt-1.5 xl:block xl:pl-2.5">{costsClosed ? "Costos cerrados" : "Costos abiertos"}{pendingCharges && ", faltan gastos"}</span></p>
-    <div className="col-span-2 flex items-baseline gap-2 xl:col-span-1 xl:block xl:text-right">
-      <p className="font-bold tabular-nums" data-testid="compra-total">{chargesOriginal !== null ? money(p.currency, subtotal + chargesOriginal) : `${money(p.currency, subtotal)} + ${formatARS(known.reduce((n, e) => n + e.amountMinor!, 0))}`}</p>
-      {!(p.currency === "USD" && chargesOriginal !== null) && <p className="text-xs text-ink/75">{usd !== null ? `≈ ${formatUSD(usd)}` : "Sin cotización en USD"}</p>}
-    </div>
-    <div className="col-span-2 flex items-start gap-2 text-sm xl:col-span-1">
-      <Link href={main.href} className="inline-flex min-h-11 grow items-center justify-center whitespace-nowrap rounded-lg bg-emerald/10 px-3 font-semibold text-emerald hover:bg-emerald hover:text-white xl:w-38">{main.label}</Link>
-      <details name="compra-mas" className="relative"><summary className="flex min-h-11 cursor-pointer list-none items-center rounded-lg border border-ink/25 px-3 font-semibold [&::-webkit-details-marker]:hidden" aria-label={`Más opciones de la compra #${p.number}`}>Más ▾</summary>
-        <div className="absolute right-0 z-20 mt-1 grid w-72 max-w-[calc(100vw-3rem)] gap-1 rounded-lg border border-ink/20 bg-white p-3 shadow-lg">{more}</div>
-      </details>
-    </div>
-  </li>;
+  return <AdminSheetRow testId="compra-preview" data={{ "data-numero": p.number }} name={`la compra #${p.number}`} columns={PURCHASE_HEAD.length}
+    head={<><Link href={`/admin/compras/${p.id}`} className="font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-emerald"><span className="tabular-nums">#{p.number}</span> · {p.purchaseName || p.supplier}</Link>
+      {(p.reference || p.purchaseName) && <small>{[p.purchaseName && p.supplier, p.reference].filter(Boolean).join(" · ")}</small>}</>}
+    cells={<>
+      <td data-label="Fecha">{dateOf(p.purchasedAt)}</td>
+      <td data-label="Productos" data-text="wide"><div className="flex items-center gap-3 max-lg:justify-end">
+        <ul className="flex shrink-0 items-center gap-3 pt-1.5" aria-label="Productos de la compra">
+          {shown.map((item) => <Thumb key={item.id} item={item} title={titles.get(item.productId) ?? item.productId} image={images.get(item.productId)} />)}
+          {rest > 0 && <li className="text-xs font-semibold" data-testid="mas-productos">+{rest}</li>}
+        </ul>
+        <span className="hidden text-xs text-ink/75 xl:block">{p.items.map((i) => `${i.quantity} × ${short(titles.get(i.productId) ?? i.productId)}`).join(", ")}</span></div></td>
+      <td data-label="Unidades" data-testid="compra-unidades" title={detail}><div>{progress("asignadas", assigned)}{progress("despachadas", units.dispatched)}</div></td>
+      <td data-label="Estado" data-text="">{stage}<small>{costsClosed ? "Costos cerrados" : "Costos abiertos"}{pendingCharges && ", faltan gastos"}</small></td>
+      <td data-label="Costo total"><strong data-testid="compra-total">{chargesOriginal !== null ? money(p.currency, subtotal + chargesOriginal) : `${money(p.currency, subtotal)} + ${formatARS(known.reduce((n, e) => n + e.amountMinor!, 0))}`}</strong>
+        {!(p.currency === "USD" && chargesOriginal !== null) && <small>{usd !== null ? `≈ ${formatUSD(usd)}` : "Sin cotización en USD"}</small>}</td>
+      <td data-label="Acción"><Link href={main.href} className="inline-flex min-h-11 items-center justify-center rounded bg-emerald/10 px-3 font-semibold text-emerald hover:bg-emerald hover:text-white lg:min-h-8">{main.label}</Link></td>
+    </>}
+    detail={<div className="flex flex-wrap items-start gap-x-6 gap-y-1 text-sm">{more}</div>} />;
 }

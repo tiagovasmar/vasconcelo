@@ -1,3 +1,4 @@
+import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { MarkNotificationsRead } from "@/components/admin-notifications";
 import { catalog } from "@/content/catalog";
@@ -59,25 +60,19 @@ export default async function Notificaciones({ searchParams }: { searchParams: P
           {page > 1 ? "No quedan avisos en esta página." : unreadOnly ? "Estás al día. No hay notificaciones sin leer." : "Todavía no hay notificaciones."}
         </p>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <Sheet label="Notificaciones" className="mt-4" head={["Aviso", "Detalle", "Importe", "Fecha", "Lectura"]}><tbody>
           {rows.map(({ key, kind, ref, at, detail, amount, unread }) => {
             const { title, link } = labels[kind];
             const description = kind === "reposicion" ? catalog.products.find((p) => p.id === ref)?.title ?? ref : detail;
-            return (
-              <li key={key} data-testid="notificacion" className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-white p-3 sm:p-4 ${unread ? "border-emerald/60" : "border-ink/15"}`}>
-                <div className="min-w-0 flex-1 basis-52 break-words">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link href={link(encodeURIComponent(ref))} prefetch={false} className="font-semibold underline decoration-ink/30 underline-offset-4 hover:text-emerald">{title}</Link>
-                    {unread && <span className="rounded-full bg-emerald/10 px-2 py-0.5 text-xs font-bold text-emerald">Sin leer</span>}
-                  </div>
-                  <p className="mt-1 text-sm text-ink/75">{description || ref}{amount !== null && <> · <b>{formatARS(amount)}</b></>}</p>
-                  <time dateTime={new Date(at).toISOString()} className="mt-1 block text-xs text-ink/70">{date.format(at)}</time>
-                </div>
-                {unread && <MarkNotificationsRead keys={[key]} label="Marcar como leída" />}
-              </li>
-            );
+            return <tr key={key} data-testid="notificacion" data-off={unread ? undefined : true}>
+              <th scope="row"><Link href={link(encodeURIComponent(ref))} prefetch={false} className="font-semibold underline decoration-ink/30 underline-offset-4 hover:text-emerald">{title}</Link>{unread && <span className="ml-2 rounded-full bg-emerald/10 px-2 py-0.5 text-xs font-bold text-emerald">Sin leer</span>}</th>
+              <td data-label="Detalle" data-text="wide">{description || ref}</td>
+              <td data-label="Importe">{amount !== null ? <strong>{formatARS(amount)}</strong> : <span className="sheet-empty">—</span>}</td>
+              <td data-label="Fecha"><time dateTime={new Date(at).toISOString()}>{date.format(at)}</time></td>
+              <td data-label="Lectura">{unread ? <div><MarkNotificationsRead keys={[key]} label="Marcar como leída" /></div> : "Leída"}</td>
+            </tr>;
           })}
-        </ul>
+        </tbody></Sheet>
       )}
       {(page > 1 || hasMore) && <nav aria-label="Páginas de notificaciones" className="mt-5 flex flex-wrap items-center gap-4 text-sm">
         {page > 1 && <Link href={href(unreadOnly, page - 1)} className="inline-flex min-h-11 items-center underline">Anterior</Link>}
