@@ -1,11 +1,22 @@
 # Estado del proyecto
 
+## 26/12/2026 · Vender lo despachado, aviso de privacidad y pruebas del panel (local, SIN publicar, sin migración)
+
+- **Registrar venta** ofrece todo lo ya despachado que esté en una compra. Ver `docs/VENTAS-Y-STOCK.md`. Consultado en la base real (solo lectura): VSTAR Universe tiene 4 cajas de stock propio en viaje y ya figura en «Próximamente».
+- **Aviso de privacidad:** en celular se apoya sobre la barra de compra de la ficha, del carrito y de la landing mayorista, sin taparla.
+- Dos arreglos que encontraron las pruebas: el bloque de fotos del editor de productos desbordaba 6 px en celular y el precio en pesos de la landing mayorista tenía poco contraste.
+- **Pruebas de navegador del panel al día.** Comando: `E2E_WORKERS=3 E2E_SERVERS=demo,real,admin,consultas,pedidos npx playwright test --project=admin --project=consultas --project=pedidos --project=movil barra-inferior-movil admin promo-accesorios pedidos.spec`. Con `E2E_SKIP_BUILD=1` reutiliza las compilaciones. No correrlo a la vez que Vitest: falta memoria.
+- Navegador: 88 aprobadas, 2 omitidas. Vitest: 1130 aprobadas, 1 omitida. `tsc`, `eslint` y las compilaciones de producción sin errores. Se probó en una copia aislada, sin el «código interno» de singles que se está haciendo aparte en la misma carpeta (migración `0048`, sin guardar).
+- Los encargos nuevos están pausados a propósito (`ENCARGOS_ACTIVOS = false`): las pruebas del panel verifican ese rechazo y usan encargos históricos.
+- **Pendiente:** `promos-encargos` falla porque prueba encargos nuevos; `colecciones`, `colecciones-tanda4` y `colecciones-tanda5` no se corrieron y usan lo mismo.
+- **Sin comprobar:** el panel con la sesión del dueño y sus datos reales.
+
 ## 25/12/2026 (3) · Cubrir pedidos con stock y listas como planilla (local, SIN publicar, sin migración)
 
 - «Usar mi stock» en productos no comprados de un pedido mayorista, con devolución. Ver `docs/PEDIDOS.md`.
 - Las listas del panel pasaron a planilla: «Compras asignadas», productos del pedido, clientes, compras, consultas, ventas, falta cobrar, proveedores, gastos, solicitudes, cuentas mayoristas, contabilidad, notificaciones, facturación, tarjetas, costos por producto, precios mayoristas y búsqueda. El resto de las tablas comparte la cuadrícula (`src/app/admin/lists.css`). En «Registrar venta», la lista va debajo del formulario para que entren todas las columnas.
 - Batería completa: 1126 aprobadas, 1 omitida; `tsc`, `eslint`, `catalog:check` y la compilación de producción sin errores. Revisado con datos ficticios en computadora y celular: cubrir y devolver stock, quitar asignación, anular venta, editar proveedor y pagar un gasto.
-- **`tests/e2e` está desactualizada desde tandas anteriores:** corridos los proyectos `admin`, `consultas` y `pedidos`, 8 pruebas fallan porque buscan menús, etiquetas y pantallas que ya habían cambiado (una, porque no se levantó el servidor `real`) y 73 no llegaron a correr. Las que se pudieron correr sueltas (fotos, carga manual de consultas, accesibilidad de consultas) pasan.
+- Las pruebas de navegador del panel se pusieron al día el 26/12/2026 (ver arriba).
 - **Sin comprobar:** los datos reales con la sesión del dueño.
 
 ## 25/12/2026 (2) · Stock en pedidos, conteo al llegar, costos unificados y precios de la competencia (local, SIN publicar, sin migración)

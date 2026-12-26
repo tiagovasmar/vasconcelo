@@ -602,7 +602,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
       </section>
 
       {open && !sheet && !checkout && (
-        <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 lg:hidden" data-bottom-bar>
           <button type="button" onClick={() => setSheet(true)} className="flex w-full items-center gap-3 rounded-2xl bg-emerald py-2.5 pl-2.5 pr-3.5 text-left text-paper shadow-[0_10px_30px_rgba(11,64,50,.45)] ring-1 ring-gold/25" data-testid="barra-resumen" aria-label={`Ver carrito: ${plural(boxes, "caja", "cajas")}${lines.length ? `, total ${usd(totalUsd)}` : ""}`}>
             <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-paper/10" aria-hidden="true">
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>
@@ -882,7 +882,7 @@ const TradeCard = memo(function TradeCard({c, n, basis, number, preview, setLine
             <span className="text-[.98rem] font-extrabold leading-none tabular-nums text-emerald sm:text-[1.45rem]" data-testid="precio-unidad">{tier ? usd(tier.unitUsdMinor) : "Precio a cotizar"}</span>
             <span className="hidden font-semibold text-ink/60 sm:inline sm:text-[.7rem]">c/u</span>
           </p>
-          {tier?.unitArsMinor != null && <p className="mt-0.5 text-[.58rem] text-ink/55 sm:text-[.7rem]" data-testid="precio-pesos">≈ {formatARS(tier.unitArsMinor)}<span className="hidden sm:inline"> hoy</span></p>}
+          {tier?.unitArsMinor != null && <p className="mt-0.5 text-[.58rem] text-ink/75 sm:text-[.7rem]" data-testid="precio-pesos">≈ {formatARS(tier.unitArsMinor)}<span className="hidden sm:inline"> hoy</span></p>}
           {first && (c.tiers.every((t) => t.unitUsdMinor === first.unitUsdMinor)
             ? <p className="mt-1 text-[.62rem] text-ink/75 sm:text-xs" data-testid="precio-fijo-mayorista">{first.minQty === 1 ? <>Precio fijo<span className="hidden sm:inline"> por unidad</span></> : `Precio válido desde ${first.minQty} unidades`}</p>
             : <dl className="mt-1.5 space-y-0.5 rounded-md bg-paper-2 px-1.5 py-1 text-[.62rem] tabular-nums sm:px-2 sm:text-xs" aria-label="Precios por cantidad" data-testid="tramos-mayoristas">

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { go, setProduct } from "./helpers";
 
 const ORIGIN = "http://localhost:3103";
 const OWNER = "dueno-e2e@example.com";
@@ -16,12 +17,13 @@ test("crea un cupón en el panel, valida el carrito, conserva el pedido y muestr
     const dir = path.resolve(`.local/data/e2e-${process.env.E2E_STAMP}-admin-mail`);
     let link = "";
     await expect.poll(() => { const mails = fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as { to: string; kind: string; link: string }) : []; link = mails.find((m) => m.to === OWNER && m.kind === "verificacion")?.link ?? ""; return link; }).not.toBe("");
-    await page.goto(link);
+    await go(page, link);
   } else {
     const login = await page.request.post(`${ORIGIN}/api/auth/sign-in/email`, { headers: { Origin: ORIGIN }, data: { email: OWNER, password: PASSWORD } });
     expect(login.ok()).toBe(true);
   }
-  await page.goto(`${ORIGIN}/admin/promociones`);
+  await setProduct(page, ORIGIN, "admin", "storm-sobre", { usdMinor: 1000, rate: "950", stock: 20 }); // $ 9.500
+  await go(page, `${ORIGIN}/admin/promociones`);
   await expect(page.getByRole("navigation", { name: "Panel del dueño" }).getByRole("link", { name: "Promociones", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("navigation", { name: "Opciones de promociones" }).getByRole("link")).toHaveCount(3);
   await expect(page.getByRole("heading", { name: "Condiciones de aplicación", exact: true })).toBeVisible();
@@ -45,7 +47,10 @@ test("crea un cupón en el panel, valida el carrito, conserva el pedido y muestr
   await expect(page.getByRole("heading", { name: "Cupón de prueba local · LOCAL10" })).toBeVisible();
   await expect(page.locator("li").filter({ has: page.getByRole("heading", { name: "Cupón de prueba local · LOCAL10" }) })).toContainText("Desde 2 unidades");
   await page.evaluate(() => localStorage.setItem("tienda-carrito-v1", JSON.stringify({ items: [{ productId: "storm-sobre", quantity: 2, priceMinor: 950000, mode: "buy" }], delivery: { method: "retiro" }, payment: "efectivo", contactName: "Ana Pérez" })));
-  await page.goto(`${ORIGIN}/carrito`);
+  await go(page, `${ORIGIN}/carrito`);
+  // El aviso de privacidad queda fijo abajo y tapa los botones hasta que se responde.
+  await page.getByTestId("meta-consent").getByRole("button", { name: "Rechazar", exact: true }).click();
+  await page.locator("summary", { hasText: "Cupón de descuento" }).click(); // el cupón va plegado
   await page.getByLabel("Cupón de descuento", { exact: true }).fill("ERRORCODE");
   await page.getByRole("button", { name: "Aplicar", exact: true }).click();
   await expect(page.getByText("El cupón no existe", { exact: false })).toBeVisible();
@@ -56,7 +61,7 @@ test("crea un cupón en el panel, valida el carrito, conserva el pedido y muestr
   await page.getByRole("button", { name: "Continuar por WhatsApp", exact: true }).click();
   await expect(page).toHaveURL(/\/carrito\/consulta\/TT-/);
   await expect(page.getByText("Productos con descuento", { exact: true }).locator("..")).toContainText("17.100");
-  await page.goto(`${ORIGIN}/admin/promociones`);
+  await go(page, `${ORIGIN}/admin/promociones`);
   const campaign = page.locator("li").filter({ has: page.getByRole("heading", { name: "Cupón de prueba local · LOCAL10" }) });
   await expect(campaign).toContainText("Usos: 1 / 1");
   await expect(campaign).toContainText("Agotada");

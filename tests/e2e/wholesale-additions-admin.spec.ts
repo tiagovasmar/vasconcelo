@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { go } from "./helpers";
 
 const ORIGIN = "http://localhost:3103";
 const OWNER = "dueno-e2e@example.com";
@@ -16,24 +17,32 @@ test("amplía un mayorista y registra varios pagos con fechas y referencias", as
     const dir = path.resolve(`.local/data/e2e-${process.env.E2E_STAMP}-admin-mail`);
     let link = "";
     await expect.poll(() => { const mails = fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as { to: string; kind: string; link: string }) : []; link = mails.find((m) => m.to === OWNER && m.kind === "verificacion")?.link ?? ""; return link; }).not.toBe("");
-    await page.goto(link);
+    await go(page, link);
   } else {
     const login = await page.request.post(`${ORIGIN}/api/auth/sign-in/email`, { headers: { Origin: ORIGIN }, data: { email: OWNER, password: PASSWORD } });
     expect(login.ok()).toBe(true);
   }
 
-  await page.goto(`${ORIGIN}/admin`);
+  await go(page, `${ORIGIN}/admin`);
   await expect(page.getByTestId("admin-centro-operaciones")).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "Panel del dueño" });
-  await expect(navigation.getByRole("link")).toHaveCount(8);
-  await expect(navigation.getByRole("link")).toHaveText(["Inicio", "Productos", "Mayorista", "Contabilidad", "Configuración", "Clientes", "Facturación", "Promociones"]);
+  const sections = navigation.locator("ul").first().locator("> li > div > a");
+  await expect(sections).toHaveText(["Inicio", "Ventas", "Mayorista", "Compras", "Productos", "Clientes", "Cobros", "Contabilidad", "Promociones", "Marketing", "Configuración"]);
   await page.setViewportSize({ width: 390, height: 844 });
-  await navigation.getByRole("link", { name: "Productos", exact: true }).click();
+  // En el celular las secciones se abren desde el botón «Menú».
+  const menu = page.getByRole("dialog", { name: "Menú del panel" });
+  const openSection = async (name: string) => {
+    await page.getByRole("button", { name: /^Menú/ }).click();
+    await menu.getByRole("link", { name, exact: true }).first().click();
+    await expect(menu).toHaveCount(0);
+  };
+  const activeSection = (name: string) => expect(page.locator("dialog.panel-menu a[aria-current='true']")).toHaveText(name);
+  await openSection("Productos");
   await expect(page.getByRole("heading", { name: "Precios y stock", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  for (const section of ["Contabilidad", "Clientes", "Configuración", "Facturación", "Promociones"]) {
-    await navigation.getByRole("link", { name: section, exact: true }).click();
-    await expect(navigation.getByRole("link", { name: section, exact: true })).toHaveAttribute("aria-current", "true");
+  for (const section of ["Contabilidad", "Clientes", "Configuración", "Cobros", "Promociones"]) {
+    await openSection(section);
+    await activeSection(section);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     if (section === "Contabilidad") {
@@ -42,19 +51,19 @@ test("amplía un mayorista y registra varios pagos con fechas y referencias", as
       await page.getByRole("form", { name: "Filtrar contabilidad por mes" }).getByRole("combobox").selectOption("todo");
       await page.getByRole("form", { name: "Filtrar contabilidad por mes" }).getByRole("button", { name: "Ver mes" }).click();
       await expect(page.getByRole("heading", { name: "Resultado histórico", exact: true })).toBeVisible();
-      await page.getByRole("navigation", { name: "Ventas", exact: true }).getByRole("link", { name: "Registrar venta", exact: true }).click();
+      await page.locator("section[aria-labelledby='h-resultado']").getByRole("link", { name: "Registrar venta", exact: true }).click();
       await expect(page.getByTestId("form-venta")).toBeVisible();
-      await expect(navigation.getByRole("link", { name: "Contabilidad", exact: true })).toHaveAttribute("aria-current", "true");
+      await activeSection("Ventas");
     }
-    if (section === "Facturación") {
+    if (section === "Cobros") {
       await expect(page.getByRole("heading", { name: "Facturación", exact: true })).toBeVisible();
       await expect(page.getByTestId("form-venta")).toHaveCount(0);
-      await expect(page.locator("#gastos")).toHaveCount(0);
+      await expect(page.locator("#gastos").getByRole("link", { name: "Registrar gasto en Contabilidad", exact: true })).toBeVisible();
     }
   }
-  await navigation.getByRole("link", { name: "Mayorista", exact: true }).click();
+  await openSection("Mayorista");
   await expect(page).toHaveURL(/tipo=mayorista/);
-  await expect(navigation.getByRole("link", { name: "Mayorista", exact: true })).toHaveAttribute("aria-current", "true");
+  await activeSection("Mayorista");
   await expect(page.getByRole("navigation", { name: "Principal", exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const created = await page.request.post(`${ORIGIN}/api/admin/pedidos/mayoristas`, { headers: { Origin: ORIGIN }, data: {
@@ -63,7 +72,7 @@ test("amplía un mayorista y registra varios pagos con fechas y referencias", as
   } });
   expect(created.ok(), await created.text()).toBe(true);
   const { reference } = await created.json();
-  await page.goto(`${ORIGIN}/admin/pedidos/${reference}`);
+  await go(page, `${ORIGIN}/admin/pedidos/${reference}`);
   const additions = page.getByTestId("ampliar-mayorista");
   await additions.getByRole("searchbox").fill("Storm");
   await additions.getByRole("button", { name: /Storm/ }).first().click();
@@ -76,6 +85,7 @@ test("amplía un mayorista y registra varios pagos con fechas y referencias", as
   await expect(additions.getByRole("status")).toContainText("Productos agregados");
   await expect(page.getByTestId("admin-articulos")).toContainText("Agregado posterior");
   await expect(page.getByTestId("admin-historial")).toContainText("Cliente sumó dos sobres");
+  await page.locator("section[aria-labelledby='admin-mayorista-costos']").getByText("Envío", { exact: true }).click();
   const shipping = page.getByTestId("costo-envio-usd");
   for (const [amount, note] of [["10", "Paquete uno"], ["20", "Paquete dos"]]) {
     await shipping.getByLabel("Importe de envío en USD").fill(amount);

@@ -458,7 +458,7 @@ export function AdminProductEditor({ data }: { data: EditorData }) {
           </ol>
 
           <div className="grid gap-4 border-t border-ink/10 pt-4 md:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold">Subir fotos (una o varias)</h3>
               <p className="mt-1 text-xs text-ink/65">JPG, PNG o WebP de hasta 8 MB y al menos 300 px de lado. Se revisa el contenido real y se optimiza: nunca se sirve el original.</p>
               <div className="mt-2 flex flex-wrap items-end gap-3">
@@ -470,10 +470,10 @@ export function AdminProductEditor({ data }: { data: EditorData }) {
                     <option value="manufacturer">Fabricante (referencia)</option>
                   </select>
                 </div>
-                <div>
+                <div className="min-w-0 max-w-full">
                   <label htmlFor="up-file" className={label}>Archivos</label>
                   <div onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={(e) => { e.preventDefault(); setDragOver(false); if (!uploading && !gBusy && !locked) void uploadMany([...e.dataTransfer.files]); }} className={`mt-1 rounded-lg border border-dashed p-2 ${dragOver ? "border-emerald bg-emerald/5" : "border-ink/40"}`} data-testid="zona-fotos">
-                    <input ref={fileRef} id="up-file" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploading || locked} onChange={(e) => void uploadMany([...(e.target.files ?? [])])} className="block min-h-11 text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-ink/40 file:bg-white file:px-3" data-testid="subir-foto" />
+                    <input ref={fileRef} id="up-file" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploading || locked} onChange={(e) => void uploadMany([...(e.target.files ?? [])])} className="block min-h-11 w-full min-w-0 text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-ink/40 file:bg-white file:px-3" data-testid="subir-foto" />
                     <p className="mt-1 text-xs text-ink/60">También podés arrastrar las fotos hasta acá. Se suben en el orden elegido.</p>
                   </div>
                 </div>

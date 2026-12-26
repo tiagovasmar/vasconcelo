@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test as base, type Page } from "@playwright/test";
-import { go } from "./helpers";
+import { go, rejectTracking } from "./helpers";
 
 // Servidor «consultas» (:3104, catálogo de prueba, ADMIN_EMAIL=dueno-e2e@example.com, base propia). Promoción caja + sobres, accesorios con precio fijo en pesos y
 // recomendaciones del carrito lateral. Se usan productos que admin-consultas.spec.ts no toca: storm-caja, storm-sobre, parcial-sobre y los dos accesorios.
@@ -63,7 +63,7 @@ const openDrawer = async (page: Page) => { await page.locator("[data-cart-trigge
 const recos = (page: Page) => drawer(page).locator("[data-testid=recomendaciones] > ul > li");
 const recoIds = async (page: Page) => (await recos(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.testid!.replace("reco-", ""))));
 const stockOf = async (page: Page, id: string) => {
-  await go(page, "/admin");
+  await go(page, "/admin/productos");
   return Number(await page.getByTestId(`admin-fila-${id}`).getByTestId("input-stock").inputValue());
 };
 
@@ -153,7 +153,7 @@ test.describe("accesorios en el catálogo, la ficha y el panel", () => {
     const row = page.getByTestId(`admin-fila-${SLEEVES}`);
     await expect(row.getByTestId("input-ars")).toHaveValue("1000");
     await expect(row.getByTestId("input-usd")).toHaveCount(0);
-    await expect(row).toContainText("Pesos fijos: no cambia con el dólar");
+    await expect(row).toContainText("No aplica"); // precio fijo en pesos: la columna en dólares no se carga
     await expect(row.getByLabel(/Stock disponible — packs de 5/)).toHaveValue("20");
     await row.getByTestId("input-ars").fill("1200");
     await row.getByTestId("guardar-fila").click();
@@ -301,7 +301,7 @@ test.describe("carrito lateral: combo, importes y recomendaciones", () => {
     await expect(page.getByTestId("resumen-descuento-combo")).toHaveText(/−\s?\$\s?4\.750/);
     await expect(page.getByTestId("original-storm-sobre")).toContainText("57.000");
     await expect(page.getByTestId("subtotal-storm-sobre")).toContainText("52.250");
-    await expect(page.getByTestId("ahorro-storm-sobre")).toContainText("combo caja + sobres: 10% OFF en 5 sobres");
+    await expect(page.getByTestId("ahorro-storm-sobre")).toContainText("Ahorrás $ 4.750");
     await expect(page.getByTestId("resumen-productos")).toContainText("244.000"); // 185.000 + 57.000 + 2.000
     await expect(page.getByTestId("resumen-total-descuento")).toContainText("239.250");
     await expect(page.getByTestId("pack-sleeves-transparentes-pack-5")).toContainText("pack de 5 unidades");
@@ -518,6 +518,14 @@ test.describe("ficha de la caja: sobres con 10% OFF y protección", () => {
     test(`móvil ${width} px: las cápsulas no desbordan ni se superponen, los botones son tocables y la barra inferior sigue accesible`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await waitFicha(page);
+      // El aviso de privacidad se apoya sobre la barra de compra: con el aviso abierto, la barra se ve entera y se puede tocar.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const bar = (await page.getByTestId("barra-compra").boundingBox())!;
+      const notice = (await page.getByTestId("meta-consent").boundingBox())!;
+      expect(notice.y + notice.height).toBeLessThanOrEqual(bar.y);
+      await page.screenshot({ path: test.info().outputPath("aviso-y-barra.png") });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await rejectTracking(page);
       await cap(page, "storm-sobre").getByTestId("adicional-elegir-storm-sobre").click();
       await page.getByTestId(`adicional-elegir-${SLEEVES}`).click();
       await expect(page.getByTestId("desglose-total")).toBeVisible();

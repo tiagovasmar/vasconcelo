@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
-  accountingExpenses, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importDocuments, importParcels,
+  accountingExpenses, internalArticles, singleUnits, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importDocuments, importParcels,
   importReceipts, importReservations, inquiries, inquiryLines, inquirySales, orderEvents, orderTracks, saleLines, sales, shipmentItems, shipments,
 } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
@@ -151,8 +151,14 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
   const selected = [...v.items].sort((a, b) => a.itemId - b.itemId);
   if (new Set(selected.map((line) => line.itemId)).size !== selected.length) return conflict("Cargá una sola línea por artículo de la compra.");
   if (v.stockSource && selected.length !== 1) return conflict("Elegí un solo origen de stock por operación.");
-  const amounts = saleAmountsInPesos(selected.map((line) => ({ ...line, discountMinor: 0 })), v.usdRate10k);
   const contentHash = sha(JSON.stringify([v.purchaseId, v.customerContact, selected, ...(v.stockSource ? [v.stockSource] : []), ...(v.usdRate10k ? [v.usdRate10k] : []), ...(v.customerId || v.customer ? [{ customerId: v.customerId, customer: v.customer }] : []), ...(v.kind === "reservation" ? [v.kind] : [])]));
+  return reserveImportUnits(db, { ...v, purchaseIds: [v.purchaseId], contentHash, note: v.kind === "reservation" ? "Reserva de mercadería en camino" : null }, actor, now);
+}
+
+/** Aparta unidades entrantes de una o varias compras para una venta. No toca el stock de la tienda. `resaleOnly`: solo stock propio, nunca unidades sin destino. */
+export async function reserveImportUnits(db: Db, v: Omit<z.infer<typeof CustomerSale>, "purchaseId" | "kind"> & { purchaseIds: string[]; contentHash: string; note: string | null; resaleOnly?: boolean }, actor: Actor, now: number) {
+  const { contentHash } = v;
+  const amounts = saleAmountsInPesos([...v.items].sort((a, b) => a.itemId - b.itemId).map((line) => ({ ...line, discountMinor: 0 })), v.usdRate10k);
   const rate = v.usdRate10k ?? (await getEffectiveRate(db, now)).rate10k;
   return db.transaction(async (tx) => {
     await lockKey(tx, `sale:${v.idempotencyKey}`);
@@ -162,13 +168,15 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
       return { id: previous.id, replayed: true };
     }
     // La recepción y la preventa pública toman primero el candado del despacho y después el de la compra.
-    const shipmentIds = await purchaseShipmentIds(tx, v.purchaseId);
+    const shipmentIds = await purchaseShipmentIds(tx, v.purchaseIds);
     for (const shipmentId of shipmentIds) await lockKey(tx, `shipment:${shipmentId}`);
-    const p = await purchase(tx, v.purchaseId);
-    if (!p.managedImport || await isRecordArchived(tx, "purchase", p.id)) return conflict("Elegí una compra de importación activa.");
-    const currentShipments = await purchaseShipmentIds(tx, p.id);
+    for (const purchaseId of v.purchaseIds) {
+      const p = await purchase(tx, purchaseId);
+      if (!p.managedImport || await isRecordArchived(tx, "purchase", p.id)) return conflict("Elegí una compra de importación activa.");
+    }
+    const currentShipments = await purchaseShipmentIds(tx, v.purchaseIds);
     if (currentShipments.some((shipmentId) => !shipmentIds.includes(shipmentId))) return conflict("La compra cambió de despacho. Actualizá la página antes de reservar.");
-    const items = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, p.id));
+    const items = await tx.select().from(costPurchaseItems).where(inArray(costPurchaseItems.purchaseId, v.purchaseIds));
     const allocations = await tx.select().from(importAllocations).where(inArray(importAllocations.itemId, items.map((item) => item.id)));
     const parcels = await tx.select().from(importParcels).where(inArray(importParcels.allocationId, allocations.map((a) => a.id))).orderBy(importParcels.id);
     const saleId = newSaleId();
@@ -176,14 +184,18 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
     await tx.insert(sales).values({
       id: saleId, customerId: customer?.id ?? null, idempotencyKey: v.idempotencyKey, contentHash, totalMinor: amounts.totalMinor, totalUsdMinor: amounts.totalUsdMinor, customerContact: v.customerContact,
       stockFromImport: true, paymentMethod: "pendiente", status: "agendada", fxRate10k: rate,
-      note: v.kind === "reservation" ? "Reserva de mercadería en camino" : null,
+      note: v.note,
       createdAt: now, createdByUserId: actor.id, createdByEmail: actor.email,
     });
     for (const line of amounts.items) {
       const item = items.find((candidate) => candidate.id === line.itemId);
       if (!item) return missing("Uno de los artículos no pertenece a esta compra.");
-      const product = catalog.products.find((candidate) => candidate.id === item.productId);
+      const [internal] = isInternalProduct(item.productId) ? await tx.select().from(internalArticles).where(eq(internalArticles.id, item.productId)) : [];
+      const product = internal ? { id: internal.id, sku: internal.code || "INTERNO", title: internal.title, language: "na" }
+        : catalog.products.find((candidate) => candidate.id === item.productId);
       if (!product) return missing("Uno de los productos ya no figura en el catálogo.");
+      // Las cartas publicadas o reservadas se venden con su propia ficha: no se ofrecen otra vez como unidad de la compra.
+      const offered = v.resaleOnly ? (await tx.select({ id: singleUnits.id }).from(singleUnits).where(and(eq(singleUnits.itemId, item.id), inArray(singleUnits.status, ["publicado", "reservado"])))).length : 0;
       const assigned = allocations.filter((a) => a.itemId === item.id);
       const relatedParcels = parcels.filter((parcel) => assigned.some((a) => a.id === parcel.allocationId));
       const scope = v.stockSource;
@@ -193,7 +205,7 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
       const loose = (a: typeof assigned[number]) => scope?.shipmentId ? 0 :
         a.quantity - relatedParcels.filter(r => r.allocationId === a.id).reduce((n,r) => n + r.quantity, 0);
       const free = scope ? sources.reduce((n, a) => n + loose(a) + inScope(a).reduce((m,r) => m + pendingImportUnits(r), 0), 0)
-        : availableImportUnits(item.quantity, assigned, relatedParcels);
+        : availableImportUnits(v.resaleOnly ? sources.reduce((n, a) => n + a.quantity, 0) : item.quantity, v.resaleOnly ? sources : assigned, relatedParcels) - offered;
       if (line.quantity > free) return conflict(`Hay ${free} unidades entrantes de «${product.title}» libres para asignar.`);
       const [saleLine] = await tx.insert(saleLines).values({
         saleId, productId: product.id, sku: product.sku, title: product.title, language: product.language,
@@ -222,11 +234,11 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
   });
 }
 
-async function purchaseShipmentIds(tx: Tx, purchaseId: string) {
+async function purchaseShipmentIds(tx: Tx, purchaseIds: string[]) {
   const rows = await tx.selectDistinct({ id: importParcels.shipmentId }).from(importParcels)
     .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId))
     .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
-    .where(eq(costPurchaseItems.purchaseId, purchaseId)).orderBy(importParcels.shipmentId);
+    .where(inArray(costPurchaseItems.purchaseId, purchaseIds)).orderBy(importParcels.shipmentId);
   return rows.map((row) => row.id);
 }
 
@@ -554,12 +566,12 @@ export async function receivePurchase(db: Db, body: unknown, actor: Actor, now =
     if (!v.shipmentId) {
       const p = await purchase(tx, v.purchaseId);
       if (!p.managedImport || await isRecordArchived(tx, "purchase", v.purchaseId)) return conflict("Elegí una compra de importación activa.");
-      const currentShipments = await purchaseShipmentIds(tx, p.id);
+      const currentShipments = await purchaseShipmentIds(tx, [p.id]);
       if (currentShipments.some((existing) => existing !== shipmentId)) return conflict("La compra ya tiene un despacho. Registrá la recepción desde ese despacho dentro de la compra.");
       if (!direct?.replayed) await addPurchasesToShipment(tx, { shipmentId, purchaseIds: [p.id] });
     }
     const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, shipmentId));
-    if (!shipment || !(await purchaseShipmentIds(tx, v.purchaseId)).includes(shipmentId)) return missing("El despacho no contiene artículos de esta compra.");
+    if (!shipment || !(await purchaseShipmentIds(tx, [v.purchaseId])).includes(shipmentId)) return missing("El despacho no contiene artículos de esta compra.");
     if (v.shipmentId && await isRecordArchived(tx, "purchase", v.purchaseId)) return conflict("Restaurá la compra antes de ingresar su mercadería.");
     if (shipment.status !== "recibido_argentina") {
       await updateShipmentStatus(tx, shipmentId, { status: "recibido_argentina", occurredAt: receiptTime(now), idempotencyKey: v.idempotencyKey }, actor, now);

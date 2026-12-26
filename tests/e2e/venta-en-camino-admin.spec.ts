@@ -1,0 +1,69 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { go, setProduct, testDb } from "./helpers";
+
+// Pedido del dueño (26/12/2026): anotar desde «Registrar venta» un sellado sin stock que viene en camino.
+const ORIGIN = "http://localhost:3103";
+const OWNER = "dueno-e2e@example.com";
+const PASSWORD = "contraseña-segura-123";
+const CAJA = "storm-caja";
+
+test("anota la venta de una caja en camino desde el celular sin tocar el stock", async ({ page }) => {
+  await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.56.${Math.floor(Math.random() * 250)}.24` });
+  const headers = { Origin: ORIGIN };
+  const up = await page.request.post(`${ORIGIN}/api/auth/sign-up/email`, { headers, data: { name: "Dueño Tienda", email: OWNER, password: PASSWORD, callbackURL: "/cuenta/verificado" } });
+  if (up.ok()) {
+    await page.request.post(`${ORIGIN}/api/auth/send-verification-email`, { headers, data: { email: OWNER, callbackURL: "/cuenta/verificado" } });
+    const dir = path.resolve(`.local/data/e2e-${process.env.E2E_STAMP}-admin-mail`);
+    let link = "";
+    await expect.poll(() => {
+      const mails = fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as { to: string; link: string }) : [];
+      link = mails.find((m) => m.to === OWNER)?.link ?? "";
+      return link;
+    }).not.toBe("");
+    await go(page, link);
+  } else {
+    expect((await page.request.post(`${ORIGIN}/api/auth/sign-in/email`, { headers, data: { email: OWNER, password: PASSWORD } })).ok()).toBe(true);
+  }
+  await setProduct(page, ORIGIN, "admin", CAJA, { usdMinor: 10000, rate: "1500", stock: 0 });
+  const post = async (data: object) => {
+    const res = await page.request.post(`${ORIGIN}/api/admin/compras`, { headers, data });
+    expect(res.ok(), await res.text()).toBe(true);
+    return res.json();
+  };
+  const key = () => crypto.randomUUID().replace(/-/g, "");
+  const { id } = await post({ action: "create", supplier: "Agente (prueba)", reference: "EN-CAMINO", purchasedAt: Date.now() - 86_400_000, currency: "RMB", rateToArs10k: 2_000_000, rmbPerUsd10k: 72_000, usdToArs10k: 14_400_000,
+    items: [{ productId: CAJA, quantity: 2, unitPriceOriginalMinor: 50_000 }], expenses: [], idempotencyKey: key() });
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Sin destino a stock propio todavía no se ofrece: podría ser para un mayorista.
+  await go(page, `${ORIGIN}/admin/ventas`);
+  await page.getByLabel("Buscar producto").fill(CAJA);
+  await expect(page.getByTestId(`agregar-venta-${CAJA}`)).not.toContainText("en camino");
+
+  const sql = testDb("admin");
+  const ownItem = (await sql`select id from cost_purchase_items where purchase_id = ${id}`.finally(() => sql.end()))[0].id as number;
+  await post({ action: "stock_source", itemId: ownItem, productId: CAJA, shipmentId: null, expected: 0, free: 2, target: 2 });
+
+  await go(page, `${ORIGIN}/admin/ventas`);
+  await page.getByLabel("Buscar producto").fill(CAJA);
+  await expect(page.getByTestId(`agregar-venta-${CAJA}`)).toContainText("2 en camino");
+  await page.getByTestId(`agregar-venta-${CAJA}`).click();
+  await expect(page.getByRole("button", { name: "En camino", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.locator(`#precio-${CAJA}`).fill("150000");
+  await page.getByTestId(`venta-cantidad-${CAJA}`).fill("3");
+  await expect(page.getByText("Hay 2 en camino.")).toBeVisible();
+  await page.getByTestId(`venta-cantidad-${CAJA}`).fill("1");
+  await page.getByLabel("Cliente o contacto").fill("Cliente de prueba");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByTestId("form-venta").screenshot({ path: test.info().outputPath("venta-en-camino.png") });
+  await page.getByTestId("revisar-venta").click();
+  await expect(page.getByTestId("venta-registrada")).toContainText("Venta en camino anotada");
+  await expect(page.locator("#entregas")).toContainText("Cliente de prueba");
+
+  await page.getByTestId("nueva-venta").click();
+  await page.getByLabel("Buscar producto").fill(CAJA);
+  await expect(page.getByTestId(`agregar-venta-${CAJA}`)).toContainText("stock 0");
+  await expect(page.getByTestId(`agregar-venta-${CAJA}`)).toContainText("1 en camino");
+});

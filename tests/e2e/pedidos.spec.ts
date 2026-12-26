@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { go } from "./helpers";
+import { go, toHistoricalOrder } from "./helpers";
 
 /**
  * Pedidos, encargos, comprobantes, avisos de reposición y catálogo mayorista sobre el BUILD de producción (servidor «pedidos», :3109) con PostgreSQL real descartable,
@@ -65,11 +65,16 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(async () => { await ownerCtx?.close(); });
 
-/** Una persona con cuenta crea un encargo (producto agotado `parcial-bundle`) y devuelve su referencia. */
+/** Deja un encargo de una persona y devuelve su referencia. Los encargos nuevos están en pausa: se verifica el rechazo y se arma uno histórico, con el seguimiento abierto como los que ya existen. */
 async function crearEncargo(page: Page, qty = 2): Promise<string> {
-  const r = await api(page.request, "/api/inquiries", { items: [{ productId: "parcial-bundle", quantity: qty, mode: "encargo" }], delivery: { method: "retiro" }, payment: "efectivo", contactName: "Ana Pérez", idempotencyKey: key() });
+  const r = await api(page.request, "/api/inquiries", { items: [{ productId: "parcial-sobre", quantity: qty }], delivery: { method: "retiro" }, payment: "efectivo", contactName: "Ana Pérez", idempotencyKey: key() });
   expect(r.status(), await r.text()).toBe(201);
-  return (await r.json()).reference as string;
+  const reference = (await r.json()).reference as string;
+  const paused = await api(page.request, "/api/inquiries", { items: [{ productId: "parcial-bundle", quantity: qty, mode: "encargo" }], delivery: { method: "retiro" }, payment: "efectivo", contactName: "Ana Pérez", idempotencyKey: key() });
+  expect(paused.status()).toBe(400);
+  await toHistoricalOrder("pedidos", reference, "parcial-sobre");
+  expect((await admin(reference, { action: "open" })).ok()).toBe(true);
+  return reference;
 }
 const admin = (ref: string, data: Record<string, unknown>) => api(ownerPage.request, `/api/admin/pedidos/${ref}`, { idempotencyKey: key(), ...data });
 
@@ -89,7 +94,7 @@ test("configuración del inicio, resumen mayorista en pesos y perfiles eliminado
   await expect(ownerPage.getByTestId("mayorista-pagado")).toContainText("15.000");
   await expect(ownerPage.getByTestId("mayorista-saldo")).toContainText("135.000");
   await expect(ownerPage.getByTestId("mayorista-total")).toContainText("USD");
-  await expect(ownerPage.locator("section[aria-labelledby='mayorista-resumen'] + section")).toHaveAttribute("aria-labelledby", "admin-mayorista-costos");
+  await expect(ownerPage.locator("section[aria-labelledby='mayorista-resumen'] + section")).toHaveAttribute("data-testid", "admin-pago"); // el pago va justo debajo del resumen
   const costs = ownerPage.locator("section[aria-labelledby='admin-mayorista-costos']");
   await costs.getByText("Producto", { exact: true }).click();
   const cost = costs.getByTestId("costo-mercaderia-usd");
@@ -103,7 +108,7 @@ test("configuración del inicio, resumen mayorista en pesos y perfiles eliminado
   ownerPage.once("dialog", dialog => dialog.accept());
   await ownerPage.getByRole("button", { name: "Eliminar perfil de la lista" }).click();
   await expect(ownerPage.getByText(/Perfil en Eliminados/)).toBeVisible();
-  await expect(ownerPage.getByRole("link", { name: reference, exact: true })).toBeVisible();
+  await expect(ownerPage.getByRole("region", { name: "Pedidos del cliente", exact: true }).getByRole("link", { name: reference, exact: true })).toBeVisible();
   await go(ownerPage, "/admin/clientes");
   await expect(ownerPage.getByRole("link", { name, exact: true })).toHaveCount(0);
   await ownerPage.getByRole("link", { name: "Ver perfiles eliminados" }).click();
@@ -145,7 +150,7 @@ test("proveedores de Taobao: guarda, busca, sugiere en compras y permite archiva
   expect(await (await api(ownerPage.request, endpoint, data)).json()).toEqual({ replayed: true });
 
   await go(ownerPage, "/admin/compras");
-  await ownerPage.getByRole("link", { name: "Proveedores de Taobao", exact: true }).click();
+  await ownerPage.getByRole("navigation", { name: "Panel del dueño" }).getByRole("link", { name: "Proveedores", exact: true }).click();
   const list = ownerPage.getByRole("region", { name: "Proveedores guardados" });
   await list.getByRole("searchbox", { name: "Buscar por nombre, enlace o notas" }).fill("shanghai");
   await list.getByRole("button", { name: "Buscar" }).click();
@@ -156,7 +161,7 @@ test("proveedores de Taobao: guarda, busca, sugiere en compras y permite archiva
   await row.getByText("Editar proveedor", { exact: true }).click();
   await row.getByLabel("Notas internas").fill("También vende cajas chinas");
   await row.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(row.getByText("También vende cajas chinas", { exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "También vende cajas chinas", exact: true })).toBeVisible();
 
   await row.getByRole("link", { name: "Ver productos y cotizaciones" }).click();
   await expect(ownerPage.getByRole("region", { name: "Notas del proveedor" })).toContainText("También vende cajas chinas");
@@ -201,7 +206,7 @@ test("proveedores de Taobao: guarda, busca, sugiere en compras y permite archiva
   await go(ownerPage, "/admin/compras?nueva=1");
   const supplier = ownerPage.getByLabel("Proveedor", { exact: true }).first();
   await expect(supplier).toHaveAttribute("list", /.+/);
-  await expect(ownerPage.locator("datalist option")).toHaveAttribute("value", data.name);
+  await expect(ownerPage.locator(`datalist option[value="${data.name}"]`)).toHaveCount(1);
   await go(ownerPage, "/admin/proveedores");
   ownerPage.once("dialog", (dialog) => void dialog.accept());
   await row.getByRole("button", { name: "Archivar proveedor" }).click();
@@ -740,5 +745,5 @@ test("accesibilidad: panel y catálogo mayorista sin violaciones de WCAG A/AA", 
   }
   await go(page, "/mayoristas");
   const m = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(m.violations.map((v) => v.id)).toEqual([]);
+  expect(m.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.html.slice(0, 160)} · ${n.any[0]?.message ?? ""}`).join(" | ")}`)).toEqual([]);
 });

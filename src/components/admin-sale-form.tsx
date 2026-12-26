@@ -14,7 +14,7 @@ import { formatARS } from "@/lib/format";
 import { formatRate, formatUSD, parseRateInput, parseUsdInput, toRate10k, usdToArsExactMinor } from "@/features/fx/convert";
 import type { SalePreview } from "@/features/sales/service";
 
-export type SaleProduct = { id: string; sku: string; title: string; language: string; stock: number | null; priceMinor: number | null; low: boolean; orderOnly: boolean; /** Unidades por pack (accesorios): el stock se cuenta en packs. */ packSize?: number | null; /** Single publicado que todavía no llegó. */ incoming?: boolean };
+export type SaleProduct = { id: string; sku: string; title: string; language: string; stock: number | null; priceMinor: number | null; low: boolean; orderOnly: boolean; /** Unidades por pack (accesorios): el stock se cuenta en packs. */ packSize?: number | null; /** Single publicado que todavía no llegó. */ incoming?: boolean; /** Unidades del stock propio que vienen en camino y todavía no son de nadie. */ incomingUnits?: number };
 type Line = { productId: string; quantity: string; price: string; /** Descuento TOTAL de la línea en pesos (de la consulta: ya calculado; la venta no vuelve a aplicar promociones). */ discount: string; /** Descuento y cantidad de origen (consulta) para ajustar el descuento en proporción si se cambia la cantidad. */ origin?: { discount: number; quantity: number }; touched?: boolean };
 /** Consulta que se está convirtiendo en venta: la venta, el descuento de stock y el vínculo se guardan juntos. Las líneas vienen precargadas y se pueden editar. */
 export type InquiryPrefill = { id: string; customerId?: string | null; name: string; payment: string; lines: Array<{ productId: string; quantity: number; unitPriceMinor: number; discountMinor?: number }> };
@@ -38,6 +38,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const [soldOn, setSoldOn] = useState(todayYmd);
   const [scheduled, setScheduled] = useState(false);
   const [contact, setContact] = useState("");
+  const [origin, setOrigin] = useState<"stock" | "camino" | null>(null);
   const [received, setReceived] = useState("");
   const [installments, setInstallments] = useState("");
   const [currency, setCurrency] = useState<"ARS" | "USD">("ARS");
@@ -59,7 +60,10 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
     { id: "tarjeta", label: "Tarjeta · un pago" },
     { id: "tarjeta-cuotas", label: "Tarjeta · cuotas" },
   ];
-  const externalCard = !inquiry && !scheduled && payment.startsWith("tarjeta");
+  // Unidades en camino: se apartan en la compra, sin tocar el stock, y se cobran al entregar. Se elige solo si un producto no tiene stock y viene en camino.
+  const canTransit = !inquiry && lines.some((l) => products.find((p) => p.id === l.productId)?.incomingUnits);
+  const transit = canTransit && (origin ? origin === "camino" : lines.some((l) => { const p = products.find((x) => x.id === l.productId); return Boolean(p?.incomingUnits) && !p?.stock; }));
+  const externalCard = !inquiry && !scheduled && !transit && payment.startsWith("tarjeta");
   const receivedMinor = externalCard ? (isUsd ? parseAmount(received) : parseMoney(received)) : null;
   const [note, setNote] = useState("");
   const [q, setQ] = useState("");
@@ -67,7 +71,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const [preview, setPreview] = useState<SalePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ id: string; replayed: boolean; total: number; totalUsd: number | null } | null>(null);
+  const [done, setDone] = useState<{ id: string; replayed: boolean; total: number; totalUsd: number | null; transit?: boolean } | null>(null);
   const key = useRef(newKey());
   const submitting = useRef(false);
   const scaledDiscount = (x: (typeof lines)[number], n:number) => x.origin && x.origin.discount > 0 && !x.touched && n >= 1 ? String(Math.min(Math.round((x.origin.discount * n) / x.origin.quantity / 100), (pesos(x.price) ?? 0) * n)) : x.discount;
@@ -76,11 +80,11 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const matches = useMemo(() => {
     const terms = norm(q).split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
-    return products.filter((p) => !lines.some((l) => l.productId === p.id) && terms.every((t) => norm(`${p.title} ${p.sku} ${p.id}`).includes(t))).sort((a,b)=>Number((b.stock ?? 0)>0)-Number((a.stock ?? 0)>0)).slice(0, 8);
-  }, [q, products, lines]);
+    return products.filter((p) => !(inquiry && p.id.startsWith("interno-")) && !lines.some((l) => l.productId === p.id) && terms.every((t) => norm(`${p.title} ${p.sku} ${p.id}`).includes(t))).sort((a,b)=>Number((b.stock ?? 0)>0)-Number((a.stock ?? 0)>0)).slice(0, 8);
+  }, [q, products, lines, inquiry]);
 
-  const original = lines.map((l) => ({ ...l, qty: /^\d{1,3}$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : null, unit: parseAmount(l.price), off: parseAmount(l.discount || "0") }));
-  const finalMode = agreed !== null;
+  const original = lines.map((l) => ({ ...l, qty: /^\d{1,3}$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : null, unit: parseAmount(l.price), off: transit ? 0 : parseAmount(l.discount || "0") }));
+  const finalMode = agreed !== null && !transit;
   const basis = original.map(l => {
     const price = byId.get(l.productId)?.priceMinor ?? 0;
     return { quantity: l.qty ?? 0, listMinor: isUsd ? (usdRate10k ? Math.round(price * 10000 / usdRate10k) : 0) : Math.round(price / 100) * 100 };
@@ -89,8 +93,9 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const parsed = original.map((l,i) => finalMode ? { ...l, ...(allocated?.[i] ?? { unit: null, off: null }) } : l);
   const total = parsed.reduce((n, l) => n + (l.qty && l.unit && l.off !== null ? l.qty * l.unit - l.off : 0), 0);
   const discountOk = (l: (typeof parsed)[number]) => l.off !== null && (!l.qty || !l.unit || l.off <= l.qty * l.unit);
-  const formOk = parsed.length > 0 && parsed.every((l) => l.qty && l.qty >= 1 && l.unit && discountOk(l)) && (scheduled || Boolean(payment));
-  const body = () => ({ ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: parsed.map((l) => ({ productId: l.productId, quantity: l.qty, unitPriceMinor: l.unit, discountMinor: l.off })), usdRate10k: usdRate10k ?? undefined, paymentMethod: scheduled ? "pendiente" : payment, ...(scheduled ? { scheduledFor: soldOn, customerContact: contact.trim() || [customer.customer?.name, customer.customer?.phone].filter(Boolean).join(" · ") || undefined } : !inquiry ? { soldOn } : {}), ...(externalCard && receivedMinor !== null ? { receivedMinor } : {}), ...(!scheduled && payment === "tarjeta-cuotas" ? { installments: Number(installments) } : {}), note: note.trim() || undefined, ...(inquiry ? { inquiryId: inquiry.id } : {}), idempotencyKey: key.current });
+  const formOk = parsed.length > 0 && parsed.every((l) => l.qty && l.qty >= 1 && l.unit && discountOk(l)) && (transit || scheduled || Boolean(payment));
+  const contactText = () => contact.trim() || [customer.customer?.name, customer.customer?.phone].filter(Boolean).join(" · ");
+  const body = () => ({ ...(customer.customerId ? { customerId: customer.customerId } : customer.customer?.name?.trim() ? { customer: customer.customer } : {}), items: parsed.map((l) => ({ productId: l.productId, quantity: l.qty, unitPriceMinor: l.unit, discountMinor: l.off })), usdRate10k: usdRate10k ?? undefined, paymentMethod: scheduled ? "pendiente" : payment, ...(scheduled ? { scheduledFor: soldOn, customerContact: contactText() || undefined } : !inquiry ? { soldOn } : {}), ...(externalCard && receivedMinor !== null ? { receivedMinor } : {}), ...(!scheduled && payment === "tarjeta-cuotas" ? { installments: Number(installments) } : {}), note: note.trim() || undefined, ...(inquiry ? { inquiryId: inquiry.id } : {}), idempotencyKey: key.current });
 
   // Cualquier cambio de contenido es una venta distinta: clave de operación nueva (así no se confunde con un reintento de la anterior).
   const change = (fn: () => void) => { fn(); setError(""); setPreview(null); setStep("armar"); key.current = newKey(); };
@@ -118,6 +123,27 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
     } catch { setError("No hay conexión con el servidor. No se registró nada."); } finally { setBusy(false); }
   }
 
+  async function sellTransit() {
+    if (submitting.current) return;
+    if (isUsd && !usdRate10k) { setError("Ingresá una cotización válida en pesos por dólar."); return; }
+    if (!formOk) { setError(parsed.length === 0 ? "Elegí al menos un producto." : "Revisá la cantidad y el precio de cada producto."); return; }
+    const missing = parsed.find((l) => l.qty! > (byId.get(l.productId)?.incomingUnits ?? 0));
+    if (missing) { const p = byId.get(missing.productId)!; setError(`De «${p.title}» hay ${p.incomingUnits ?? 0} en camino libres. Lo que ya tenés en stock va en otra venta.`); return; }
+    if (contactText().length < 2) { setError("Ingresá el nombre o contacto del cliente."); return; }
+    submitting.current = true; setBusy(true); setError("");
+    try {
+      const { customerId, customer: person } = customer;
+      const res = await fetch("/api/admin/compras", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        action: "incoming_sale", ...(customerId ? { customerId } : person?.name?.trim() ? { customer: person } : {}), customerContact: contactText(),
+        items: parsed.map((l) => ({ productId: l.productId, quantity: l.qty, unitPriceMinor: l.unit })), usdRate10k: usdRate10k ?? undefined, note: note.trim() || undefined, idempotencyKey: key.current }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data?.error?.message ?? "No se pudo anotar la venta."); return; }
+      setDone({ id: data.id, replayed: Boolean(data.replayed), total: isUsd ? usdToArsExactMinor(total, usdRate10k!) : total, totalUsd: isUsd ? total : null, transit: true });
+      setStep("hecho");
+      router.refresh();
+    } catch { setError("Se cortó la conexión. Tocá el botón otra vez: si ya estaba guardada, no se duplica."); } finally { submitting.current = false; setBusy(false); }
+  }
+
   async function confirm() {
     if (submitting.current) return; // un segundo clic mientras la primera operación sigue en curso no hace nada
     submitting.current = true; setBusy(true); setError("");
@@ -134,16 +160,16 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   }
 
   function reset() {
-    setCustomer({}); setAgreed(null); setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
+    setCustomer({}); setAgreed(null); setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setOrigin(null); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
   }
 
   if (step === "hecho" && done) {
     return (
       <div className="rounded-xl border border-emerald/40 bg-emerald/10 p-5" role="status" data-testid="venta-registrada">
-        <p className="text-lg font-semibold">{scheduled ? "Entrega agendada" : done.replayed ? "Esa venta ya estaba registrada" : "Venta registrada"}: {done.id}</p>
-        <p className="mt-1 text-sm">Total {done.totalUsd === null ? formatARS(done.total) : `${formatUSD(done.totalUsd)} · ${formatARS(done.total)}`}. El stock ya se descontó{done.replayed ? " (una sola vez)" : ""} y quedó en el historial de movimientos.{scheduled ? " Confirmá el cobro en Entregas agendadas cuando concretes la venta." : ""}{inquiry ? " La consulta quedó como «Convertida en venta»." : ""}</p>
+        <p className="text-lg font-semibold">{done.transit ? "Venta en camino anotada" : scheduled ? "Entrega agendada" : done.replayed ? "Esa venta ya estaba registrada" : "Venta registrada"}: {done.id}</p>
+        <p className="mt-1 text-sm">Total {done.totalUsd === null ? formatARS(done.total) : `${formatUSD(done.totalUsd)} · ${formatARS(done.total)}`}. {done.transit ? "Las unidades quedaron apartadas en la compra; tu stock no cambió. Cuando lleguen, confirmá la entrega y el cobro en Reservas, más abajo." : <>El stock ya se descontó{done.replayed ? " (una sola vez)" : ""} y quedó en el historial de movimientos.</>}{!done.transit && scheduled ? " Confirmá el cobro en Entregas agendadas cuando concretes la venta." : ""}{inquiry ? " La consulta quedó como «Convertida en venta»." : ""}</p>
         {/* Acceso directo (A4, Marketing y contenido): historia «VENDIDO» con los productos de esta venta (opcional; no publica nada). */}
-        {lines.length > 0 && <p className="mt-2 text-sm"><Link href={`/admin/marketing/historias?productos=${encodeURIComponent([...new Set(lines.map((l) => l.productId))].join(","))}&plantilla=estado`} className="font-semibold underline underline-offset-4" data-testid="atajo-historia-vendido">Crear historia «VENDIDO»</Link></p>}
+        {!done.transit && lines.length > 0 && <p className="mt-2 text-sm"><Link href={`/admin/marketing/historias?productos=${encodeURIComponent([...new Set(lines.map((l) => l.productId))].join(","))}&plantilla=estado`} className="font-semibold underline underline-offset-4" data-testid="atajo-historia-vendido">Crear historia «VENDIDO»</Link></p>}
         {inquiry ? (
           <p className="mt-3"><Link href={`/admin/consultas/${inquiry.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-ink px-5 text-sm font-semibold text-paper hover:bg-emerald" data-testid="volver-consulta">Volver a la consulta {inquiry.id}</Link></p>
         ) : (
@@ -160,7 +186,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
         <>
           <div>
             <label htmlFor="venta-buscar" className={labelCls}>Buscar producto</label>
-            <input id="venta-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Nombre, colección o SKU" className={`${inputCls} mt-1`} />
+            <input id="venta-buscar" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Nombre, #código, colección o SKU" className={`${inputCls} mt-1`} />
             {q.trim() && (
               <ul className="mt-2 divide-y divide-ink/10 rounded-lg border border-ink/15 bg-white" aria-label="Resultados" data-testid="venta-resultados">
                 {matches.length === 0 && <li className="px-3 py-3 text-sm text-ink/70">Ningún producto coincide (o ya está en la venta).</li>}
@@ -168,7 +194,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                   <li key={p.id}>
                     <button type="button" onClick={() => add(p)} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gold/30" data-testid={`agregar-venta-${p.id}`}>
                       <span className="min-w-0"><b className="block truncate">{p.title}</b><span className="font-mono text-xs text-ink/60">{p.sku}</span></span>
-                      <span className="shrink-0 text-xs text-ink/70">{p.stock === null ? "stock pendiente" : `${p.packSize ? "packs" : "stock"} ${p.stock}`}{p.low ? " · bajo" : ""}{p.incoming ? " · todavía no llegó" : ""}</span>
+                      <span className="shrink-0 text-xs text-ink/70">{p.stock === null ? "stock pendiente" : `${p.packSize ? "packs" : "stock"} ${p.stock}`}{p.low ? " · bajo" : ""}{p.incoming ? " · todavía no llegó" : ""}{!inquiry && p.incomingUnits ? <b className="block text-emerald">{p.incomingUnits} en camino</b> : null}</span>
                     </button>
                   </li>
                 ))}
@@ -193,9 +219,12 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               <MoneyField currency="ARS"><input value={rateText} onChange={(event) => change(() => setRateText(event.target.value))} placeholder={defaultRate10k ? formatRate(defaultRate10k) : "Ingresá la cotización"} className={inputCls} inputMode="decimal" /></MoneyField>
             </label>}
           </div>}
-          <div className="flex flex-1 rounded-xl bg-ink/5 p-1" role="group" aria-label="Cómo cargar el precio">
+          {canTransit && <div className="flex w-full rounded-xl bg-ink/5 p-1" role="group" aria-label="De dónde sale la mercadería">
+            {(["stock", "camino"] as const).map((o) => <button key={o} type="button" aria-pressed={transit === (o === "camino")} className="min-h-11 flex-1 rounded-lg text-sm font-bold aria-pressed:bg-emerald aria-pressed:text-white" onClick={() => change(() => setOrigin(o))}>{o === "stock" ? "De mi stock" : "En camino"}</button>)}
+          </div>}
+          {!transit && <div className="flex flex-1 rounded-xl bg-ink/5 p-1" role="group" aria-label="Cómo cargar el precio">
             {["Por unidad", "Total final"].map((title,i) => <button key={title} type="button" aria-pressed={finalMode === Boolean(i)} className="min-h-11 flex-1 rounded-lg text-sm font-bold aria-pressed:bg-emerald aria-pressed:text-white" onClick={() => change(() => setAgreed(i ? agreed ?? "" : null))}>{title}</button>)}
-          </div>
+          </div>}
           </div>
           {lines.length === 0 ? (
             <p className="rounded-lg border border-dashed border-ink/40 bg-white/60 p-6 text-center text-sm text-ink/70">Todavía no agregaste productos. Buscá uno arriba.</p>
@@ -204,18 +233,19 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               {lines.map((l, i) => {
                 const p = byId.get(l.productId)!;
                 const pr = parsed[i];
-                const over = p.stock !== null && pr.qty !== null && pr.qty > p.stock;
+                const limit = transit ? p.incomingUnits ?? 0 : p.stock;
+                const over = limit !== null && pr.qty !== null && pr.qty > limit;
                 return (
                   <li key={l.productId} className="rounded-lg border border-ink/15 bg-white p-3" data-testid={`venta-linea-${l.productId}`}>
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0"><p className="font-semibold leading-tight">{p.title}</p><p className="text-xs text-ink/65"><span className="font-mono">{p.sku}</span> · {p.stock === null ? "stock pendiente" : `${p.packSize ? "packs disponibles" : "stock actual"} ${p.stock}`}{p.low ? " · stock bajo" : ""}{p.packSize ? ` · pack de ${p.packSize}` : ""}</p></div>
+                      <div className="min-w-0"><p className="font-semibold leading-tight">{p.title}</p><p className="text-xs text-ink/65"><span className="font-mono">{p.sku}</span> · {p.stock === null ? "stock pendiente" : `${p.packSize ? "packs disponibles" : "stock actual"} ${p.stock}`}{p.low ? " · stock bajo" : ""}{p.packSize ? ` · pack de ${p.packSize}` : ""}{p.incomingUnits && !inquiry ? ` · ${p.incomingUnits} en camino` : ""}</p></div>
                       <button type="button" onClick={() => change(() => { if (finalMode) setAgreed(""); setLines((ls) => ls.filter((x) => x.productId !== l.productId)); })} className="min-h-11 shrink-0 px-2 text-sm font-semibold underline hover:text-vermilion" aria-label={`Quitar ${p.title} de la venta`}>Quitar</button>
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
                       <div>
                         <label htmlFor={`cant-${l.productId}`} className={labelCls}>Cantidad</label>
                         <div className="mt-1 flex items-center rounded-lg border border-ink/30 bg-white">
-                          {([-1,1] as const).map(delta => <button key={delta} type="button" aria-label={(delta===1?"Sumar":"Restar")+" una unidad de "+p.title} className={`min-h-11 w-10 shrink-0 text-xl font-bold text-emerald disabled:opacity-30 ${delta===1?"order-last":""}`} disabled={delta===1 ? Number(l.quantity)>=Math.min(999,p.stock ?? 999) : Number(l.quantity)<=1} onClick={()=>change(()=>{
+                          {([-1,1] as const).map(delta => <button key={delta} type="button" aria-label={(delta===1?"Sumar":"Restar")+" una unidad de "+p.title} className={`min-h-11 w-10 shrink-0 text-xl font-bold text-emerald disabled:opacity-30 ${delta===1?"order-last":""}`} disabled={delta===1 ? Number(l.quantity)>=Math.min(999,limit ?? 999) : Number(l.quantity)<=1} onClick={()=>change(()=>{
                             const quantity = Math.max(1,Number(l.quantity)+delta);
                             if(finalMode) setAgreed("");
                             setLines(ls=>ls.map(x=>x.productId!==l.productId?x:{ ...x,quantity:String(quantity),discount: scaledDiscount(x,quantity) }));
@@ -234,7 +264,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                         <MoneyField currency={currency}><input id={`precio-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.price} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, price: moneyInput(e.target.value) } : x))))} aria-invalid={!pr.unit} className={`${inputCls} mt-1`} data-testid={`venta-precio-${l.productId}`} /></MoneyField>
                       </div>}
                     </div>
-                    {!finalMode && <div className="mt-2 sm:max-w-md">
+                    {!finalMode && !transit && <div className="mt-2 sm:max-w-md">
                       <label htmlFor={`desc-${l.productId}`} className={labelCls}>Descuento de la línea ({currencyLabel}, total)</label>
                       <MoneyField currency={currency}><input id={`desc-${l.productId}`} inputMode={inputMode} autoComplete="off" value={l.discount} onChange={(e) => change(() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, discount: moneyInput(e.target.value), touched: true } : x))))} aria-invalid={!discountOk(pr)} className={`${inputCls} mt-1`} data-testid={`venta-descuento-${l.productId}`} /></MoneyField>
                       {l.origin && l.origin.discount > 0 && <p className="mt-1 text-xs text-ink/65">Viene de la consulta (cupones, promociones y/o transferencia): no se vuelve a calcular.</p>}
@@ -242,7 +272,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                     </div>}
                     {!finalMode && <p className="mt-1 hidden sm:block text-xs text-ink/65">{p.priceMinor ? `Precio de lista hoy: ${formatARS(p.priceMinor)}. ` : ""}{isUsd ? "Ingresá el precio cobrado en dólares." : "Ingresá el precio en pesos enteros."}{p.packSize ? ` Cada unidad es un pack de ${p.packSize}.` : ""}</p>}
                     {p.incoming && !scheduled && <p className="mt-1 text-xs text-ink/75">Todavía no llegó. {inquiry ? "Al confirmar deja de ofrecerse en la tienda." : "Si la cobrás al entregarla, marcá «Agendar entrega y reservar stock»."}</p>}
-                    {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">Stock insuficiente: hay {p.stock}.</p>}
+                    {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">{transit ? `Hay ${limit} en camino.` : `Stock insuficiente: hay ${p.stock}.`}</p>}
                   </li>
                 );
               })}
@@ -256,18 +286,18 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
             {allocated && basis.every(b=>b.listMinor>0) && <p className="font-bold">Descuento total {money(Math.max(0,basis.reduce((n,b)=>n+b.listMinor*b.quantity,0)-total))}</p>}
           </div>}
           <div className="grid grid-cols-2 gap-2 sm:max-w-xl">
-            {!scheduled && <div>
+            {!scheduled && !transit && <div>
               <label htmlFor="venta-pago" className={labelCls}>Método de pago</label>
               <select id="venta-pago" value={payment} onChange={(e) => change(() => setPayment(e.target.value))} className={`${inputCls} mt-1`} data-testid="venta-pago">
                 <option value="">Elegí un método</option>
                 {options.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </div>}
-            {scheduled && <div>
+            {(scheduled || transit) && <div>
               <label htmlFor="venta-contacto" className={labelCls}>Cliente o contacto</label>
               <input id="venta-contacto" maxLength={160} value={contact} onChange={(e) => change(() => setContact(e.target.value))} placeholder="Nombre, teléfono o usuario" className={`${inputCls} mt-1`} />
             </div>}
-            {!inquiry && <div>
+            {!inquiry && !transit && <div>
               <label htmlFor="venta-fecha" className={labelCls}>{scheduled ? "Fecha acordada de entrega" : "Fecha de venta"}</label>
               <input id="venta-fecha" type="date" value={soldOn} onChange={(e) => change(() => setSoldOn(e.target.value))} className={`${inputCls} mt-1`} />
             </div>}
@@ -275,7 +305,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               <label htmlFor="venta-recibido" className={labelCls}>Monto neto recibido ({currencyLabel})</label>
               <MoneyField currency={currency}><input id="venta-recibido" inputMode="decimal" value={received} onChange={(e) => change(() => setReceived(e.target.value))} className={`${inputCls} mt-1`} /></MoneyField>
             </div>}
-            {!scheduled && payment === "tarjeta-cuotas" && <div>
+            {!scheduled && !transit && payment === "tarjeta-cuotas" && <div>
               <label htmlFor="venta-cuotas" className={labelCls}>Cantidad de cuotas</label>
               <input id="venta-cuotas" inputMode="numeric" value={installments} onChange={(e) => change(() => setInstallments(e.target.value))} className={`${inputCls} mt-1`} />
             </div>}
@@ -283,13 +313,13 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
           </div>
           <p className="text-lg font-semibold" data-testid="venta-total-armado">Total: {money(total)}{usdRate10k && total >= 0 ? ` · ${formatARS(usdToArsExactMinor(total, usdRate10k))}` : ""}</p>
           <details open={!!inquiry || scheduled || undefined} className="text-sm">
-            <summary className="cursor-pointer py-2 font-semibold">{scheduled ? "Entrega agendada" : customer.customer?.name || "Cliente, reserva y nota"}</summary>
+            <summary className="cursor-pointer py-2 font-semibold">{scheduled && !transit ? "Entrega agendada" : customer.customer?.name || "Cliente, reserva y nota"}</summary>
             <div className="space-y-2">
           <details open={!!inquiry || undefined} className="rounded-lg border border-ink/15 bg-white px-3">
             <summary className="cursor-pointer py-3 text-sm font-semibold">{customer.customer?.name || (customer.customerId ? "Cliente seleccionado" : "Cliente (opcional)")}</summary>
             <AdminCustomerPicker value={customer} onChange={(value) => change(() => setCustomer(value))} />
           </details>
-          {!inquiry && <label className="flex items-center gap-2 text-sm font-semibold">
+          {!inquiry && !transit && <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" className="h-5 w-5" checked={scheduled} onChange={(event) => change(() => setScheduled(event.target.checked))} />
             Agendar entrega y reservar stock
           </label>}
@@ -299,8 +329,9 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
             </div>
             </div>
           </details>
-          <p className={scheduled ? "text-xs text-ink/65" : "sr-only"}>{scheduled ? "Al agendar, las unidades se descuentan del stock disponible. Confirmá el cobro cuando entregues." : "El total se calcula con los precios y descuentos que cargues. El stock se descuenta al confirmar la venta."}</p>
-          <button type="button" onClick={review} disabled={busy} className="w-full min-h-12 rounded-lg bg-emerald px-6 text-base font-semibold text-paper hover:bg-emerald-2 disabled:opacity-50" data-testid="revisar-venta">{busy ? "Preparando…" : scheduled ? "Revisar entrega" : "Revisar venta"}</button>
+          {transit && <p className="text-sm text-ink/75">Quedan apartadas para este cliente y no tocan tu stock. El cobro se confirma cuando lleguen y las entregues.</p>}
+          {!transit && <p className={scheduled ? "text-xs text-ink/65" : "sr-only"}>{scheduled ? "Al agendar, las unidades se descuentan del stock disponible. Confirmá el cobro cuando entregues." : "El total se calcula con los precios y descuentos que cargues. El stock se descuenta al confirmar la venta."}</p>}
+          <button type="button" onClick={transit ? sellTransit : review} disabled={busy} className="w-full min-h-12 rounded-lg bg-emerald px-6 text-base font-semibold text-paper hover:bg-emerald-2 disabled:opacity-50" data-testid="revisar-venta">{busy ? "Preparando…" : transit ? "Anotar venta en camino" : scheduled ? "Revisar entrega" : "Revisar venta"}</button>
         </>
       )}
 

@@ -58,7 +58,9 @@ const server = (port: number, tag: string, whatsapp: string, fixture = true, adm
 });
 
 export default defineConfig({
-  workers: 1,
+  // E2E_WORKERS=3 corre a la vez grupos con servidor y base PROPIOS (p. ej. E2E_SERVERS=real,admin,consultas,pedidos con --project=admin --project=consultas --project=pedidos).
+  // Cada grupo sigue de a una prueba por vez (workers: 1 por proyecto); los que comparten servidor (escritorio y movil, resil-*, real-*) no se combinan así.
+  workers: Number(process.env.E2E_WORKERS || 1),
   testDir: "tests/e2e",
   timeout: 45_000,
   reporter: "list",
@@ -97,5 +99,5 @@ export default defineConfig({
     // Catálogo real (8 colecciones, 16 fichas): escritorio y móvil.
     { name: "real-escritorio", testMatch: /colecciones|resiliencia-imagenes/, use: { baseURL: "http://localhost:3102", viewport: { width: 1440, height: 900 } } },
     { name: "real-movil", testMatch: /colecciones|resiliencia-imagenes/, use: { baseURL: "http://localhost:3102", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
-  ],
+  ].map((project) => ({ ...project, workers: 1 })),
 });

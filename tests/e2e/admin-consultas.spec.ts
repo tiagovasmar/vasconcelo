@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
-import { go } from "./helpers";
+import { toHistoricalOrder, go } from "./helpers";
 
 // Servidor «consultas» (:3104, catálogo de prueba, ADMIN_EMAIL=dueno-e2e@example.com), con base propia: estas pruebas mueven stock y precios de los productos de
 // prueba y no deben alterar los conteos de admin.spec.ts. Solo se tocan ejemplo-sobre (stock 40) y ejemplo-caja (stock 2).
@@ -55,7 +55,7 @@ const newInquiry = async (request: APIRequestContext, ip: string, items: Item[],
 };
 const metric = async (page: Page, id: string) => Number(((await page.getByTestId(`metrica-${id}`).locator("[data-valor]").innerText()).replace(/\D/g, "")) || 0);
 const stockOf = async (page: Page, id: string) => {
-  await go(page, "/admin");
+  await go(page, "/admin/productos");
   return Number(await page.getByTestId(`admin-fila-${id}`).getByTestId("input-stock").inputValue());
 };
 const search = async (page: Page, q: string) => go(page, `/admin/consultas?q=${encodeURIComponent(q)}`);
@@ -99,8 +99,11 @@ test.describe("registro de la consulta", () => {
     refLost = (await newInquiry(request, ip, [{ productId: "ejemplo-sobre", quantity: 1 }], nameLost)).body.reference!;
     refStock = (await newInquiry(request, ip, [{ productId: "ejemplo-caja", quantity: 1 }], nameStock)).body.reference!;
     refLink = (await newInquiry(request, ip, [{ productId: "ejemplo-sobre", quantity: 1 }], nameLink)).body.reference!;
-    refEnc = (await newInquiry(request, ip, [{ productId: "ejemplo-sobre", quantity: 1 }, { productId: "ejemplo-caja", quantity: 1, mode: "encargo" }], nameEnc)).body.reference!;
+    refEnc = (await newInquiry(request, ip, [{ productId: "ejemplo-sobre", quantity: 1 }, { productId: "ejemplo-caja", quantity: 1 }], nameEnc)).body.reference!;
     expect([refLost, refStock, refLink, refEnc].every(Boolean)).toBe(true);
+    // Los encargos están en pausa: uno nuevo se rechaza; los anteriores se siguen gestionando desde el panel.
+    expect((await newInquiry(request, ip, [{ productId: "ejemplo-caja", quantity: 1, mode: "encargo" }], nameEnc)).res.status()).toBe(400);
+    await toHistoricalOrder("consultas", refEnc, "ejemplo-caja");
 
     await go(page, "/admin/consultas");
     expect(await metric(page, "generadas")).toBeGreaterThanOrEqual(before + 5);

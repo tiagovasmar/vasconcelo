@@ -603,7 +603,7 @@ export function CartView({ walletEnabled = false, shippingRates = DEFAULT_SHIPPI
         </section>}
       </aside>
       {!resumenVisible && !escribiendo && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-paper px-3 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(18,23,21,.18)] lg:hidden" data-testid="barra-carrito">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-paper px-3 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(18,23,21,.18)] lg:hidden" data-bottom-bar data-testid="barra-carrito">
           <div className="mx-auto flex max-w-[640px] items-center gap-3">
             <p className="min-w-0 flex-1 text-sm leading-tight">
               {stockView.length > 0 ? <><span className="block text-xs text-ink/70">{quote ? "Total con envío" : anyOff ? "Total de productos" : "Subtotal de productos"} ({units})</span><b className="text-lg">{money(toPay)}</b></> : <b>Consulta por encargo</b>}

@@ -35,3 +35,15 @@ Migración `drizzle/0001_ventas_y_movimientos_de_stock.sql`: tablas `sales`, `sa
 ## Pruebas
 - `tests/ventas.test.ts` (PostgreSQL real): descuento único, atomicidad, concurrencia (misma clave desde dos instancias; dos ventas distintas por el último stock), precios congelados, validaciones, anulación, entradas/ajustes con idempotencia, inmutabilidad del historial, rutas con 401/403/origen.
 - `tests/e2e/admin.spec.ts` («ventas: …»): recorrido en el navegador con doble clic, stock insuficiente, entrada, anulación y accesibilidad (axe) en escritorio y móvil.
+
+## Vender lo que está en camino (26/12/2026)
+
+- En «Registrar venta», cada producto muestra cuántas unidades vienen en camino. Si no tiene stock y viene en camino, se elige sola la opción «En camino»; si tiene las dos cosas, se elige con los botones «De mi stock» y «En camino».
+- Alcanza a **cualquier producto ya despachado** (pedido del dueño, 26/12/2026): al armar un despacho, lo que no es de un pedido queda como stock propio, esté o no publicado en «Próximamente». También cuenta el stock propio asignado y todavía sin despachar.
+- No se ofrece lo asignado a pedidos ni lo que no se despachó y no tiene destino.
+- Incluye artículos internos (accesorios, cartas sin publicar) mientras vienen en camino. Las cartas publicadas se venden con su propia ficha y se descuentan de esta cuenta: no se pueden vender dos veces.
+- Una venta es toda de stock o toda en camino. Lleva precio por unidad y nombre o contacto del cliente. No tiene descuento por línea: se carga el precio acordado.
+- Las unidades quedan apartadas en la compra (de la más vieja a la más nueva, repartidas si hace falta) y el stock no cambia. Figura en «Reservas»; el cobro se confirma ahí cuando las unidades llegaron y se revisaron. Al llegar, lo vendido no entra al stock.
+- Anularla devuelve las unidades al stock en camino con visibilidad «No mostrar»: para anunciarlas de nuevo se cambia en la compra.
+- Los singles siguen como antes: se venden aunque no hayan llegado y descuentan su única unidad.
+- Es la misma operación que «Reservar o vender antes de que llegue», dentro de cada compra. Código: `src/features/importaciones/incoming-sale.ts`. Pruebas: `tests/venta-en-camino.test.ts` y `tests/e2e/venta-en-camino-admin.spec.ts`.

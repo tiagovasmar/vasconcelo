@@ -373,3 +373,6 @@ html[data-cart-drawer] { overflow: hidden; }
   body:has([data-testid="barra-compra"], [data-testid="barra-carrito"]) .asistente-globo { bottom: calc(6rem + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 1024px) { .asistente-globo { bottom: 1.5rem; } }
+
+/* El aviso de privacidad se apoya encima de la barra inferior de compra del celular: nunca la tapa. */
+@media (max-width:1023px){body:has([data-bottom-bar]) [data-testid=meta-consent]{bottom:calc(6.25rem + env(safe-area-inset-bottom))}}

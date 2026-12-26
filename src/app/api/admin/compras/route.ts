@@ -1,3 +1,4 @@
+import { sellIncoming } from "@/features/importaciones/incoming-sale";
 import { assignStockSource } from "@/features/importaciones/stock-sources";
 import { assignOwnStock } from "@/features/importaciones/dispatch-lines";
 import { renamePurchase } from "@/features/importaciones/purchase-names";
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
       case "delete_purchase": return deletePurchase(db, b, user);
       case "close": return confirmPurchase(db, String(b.purchaseId ?? ""), user);
       case "customer_sale": return createImportCustomerSale(db, b, user);
+      case "incoming_sale": return sellIncoming(db, b, user);
       case "destination": return saveDestination(db, b);
       case "remove_destination": return removeDestination(db, b);
       case "publication": return setPublication(db, b);

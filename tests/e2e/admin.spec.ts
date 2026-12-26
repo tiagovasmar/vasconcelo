@@ -136,9 +136,11 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     try {
       await go(owner, "/admin");
       await expect(owner.getByRole("heading", { name: "Qué necesita atención" })).toBeVisible();
-      await expect(owner.getByRole("link", { name: /Comprobantes por revisar/ })).toHaveAttribute("href", /\/admin\/pedidos/);
-      const nav = owner.getByRole("navigation", { name: "Panel del dueño" });
-      await nav.getByRole("link", { name: "Productos", exact: true }).click();
+      await expect(owner.getByRole("link", { name: /Comprobantes por revisar/ })).toHaveAttribute("href", "/admin/facturacion#comprobantes"); // sin comprobantes pendientes lleva a la bandeja
+      // En el celular el menú lateral no se ve: se entra por la barra fija de abajo («Stock») o por el botón «Menú».
+      await expect(owner.getByRole("navigation", { name: "Panel del dueño" })).toHaveCount(0);
+      const dock = owner.getByRole("navigation", { name: "Accesos rápidos" }).filter({ has: owner.getByRole("button", { name: "Menú" }) });
+      await dock.getByRole("link", { name: "Stock", exact: true }).click();
       await expect(owner.getByRole("heading", { name: "Precios y stock" })).toBeVisible();
       await expect(owner.getByRole("link", { name: /^Sin precio/ })).toBeVisible();
       await expect(owner.getByRole("link", { name: /^Sin stock/ })).toBeVisible();
@@ -160,7 +162,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await expect(row(owner, "storm-sobre").getByTestId("input-usd")).toHaveValue("");
     await expect(row(owner, "storm-sobre").getByTestId("ars")).toContainText("$");
     await owner.getByLabel("Buscar por nombre, colección o SKU").fill("pack MIXTO");
-    await owner.getByRole("button", { name: "Buscar" }).click();
+    await owner.getByLabel("Buscar por nombre, colección o SKU").press("Enter"); // el panel tiene además su buscador general arriba
     await expect(owner.getByTestId("admin-cantidad")).toHaveText("1 de 10 productos");
     await expect(row(owner, "ejemplo-pack-mixto")).toBeVisible();
     await go(owner, "/admin?q=DEMO-STORM-CAJA");
@@ -340,17 +342,11 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await expect(v.getByTestId("precio").first()).toHaveText("$ 16.300"); // el título editado no pierde precio, idioma ni colección
     await expect(v.locator("main")).toContainText("Storm Emeralda");
 
-    // disponible por encargo
+    // «Disponible por encargo» se quitó del panel (10/12/2026): solo quedan cantidad y cantidad desconocida
     await go(owner, "/admin/productos/storm-sobre");
-    await owner.getByRole("radio", { name: "Disponible por encargo" }).check();
-    await owner.getByTestId("guardar-ficha").click();
-    await expect(owner.getByTestId("mensaje")).toContainText("Guardado");
-    await expect(owner.getByTestId("estado")).toHaveText("Por encargo");
-    await go(v, "/productos/storm-emeralda-sobre");
-    await expect(v.getByTestId("disponibilidad").first()).toHaveText("Disponible por encargo");
-    await expect(v.getByTestId("pendiente-comercial")).toBeVisible(); // se consulta, no se compra
+    await expect(owner.getByRole("radio", { name: "Cantidad en stock" })).toBeVisible();
+    await expect(owner.getByRole("radio", { name: "Disponible por encargo" })).toHaveCount(0);
     // cantidad desconocida (pendiente) ≠ cantidad cero (agotado)
-    await go(owner, "/admin/productos/storm-sobre");
     await owner.getByRole("radio", { name: "Cantidad desconocida (pendiente)" }).check();
     await owner.getByTestId("guardar-ficha").click();
     await expect(owner.getByTestId("mensaje")).toContainText("Guardado");
@@ -478,7 +474,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await expect(tabla.getByRole("row").filter({ hasText: "Precio base (USD)" }).filter({ hasText: "USD 10,00" }).filter({ hasText: "USD 12,50" })).toHaveCount(1);
     await expect(tabla.getByRole("row").filter({ hasText: "Stock" }).filter({ hasText: "24" }).filter({ hasText: "7" })).not.toHaveCount(0);
     await expect(tabla.getByRole("row").filter({ hasText: "Título" })).not.toHaveCount(0);
-    await expect(tabla.getByRole("row").filter({ hasText: "Por encargo" })).toHaveCount(2); // sí y no
+    await expect(tabla.getByRole("row").filter({ hasText: "Por encargo" })).toHaveCount(0); // el panel ya no ofrece esa opción
     await expect(tabla.getByRole("row").filter({ hasText: "Visibilidad" }).filter({ hasText: "oculto" })).toHaveCount(2);
     await expect(tabla.getByRole("row").filter({ hasText: "Fotos" }).filter({ hasText: "mi-stock" }).or(tabla.getByRole("row").filter({ hasText: "Fotos" }))).not.toHaveCount(0);
     // cotización: el historial propio
@@ -524,7 +520,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     }
   });
 
-  test("sin stock: widget de encargo en la ficha, «Sin stock» en tarjetas, fuera de En stock; con stock vuelve la compra; precio por sobre de la caja", async ({ browser }) => {
+  test("sin stock: la ficha avisa que no se puede comprar (encargos en pausa), «Sin stock» en tarjetas, fuera de En stock; con stock vuelve la compra; precio por sobre de la caja", async ({ browser }) => {
     const visitor = await browser.newContext({ baseURL: ADMIN });
     const v = await visitor.newPage();
     const pesos = (t: string | null) => Number((t ?? "").replace(/[^0-9]/g, ""));
@@ -535,13 +531,11 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await expect(row(owner, "storm-caja").getByTestId("mensaje")).toContainText("Guardado");
     await go(v, "/productos/storm-emeralda-caja");
     await expect(v.getByTestId("disponibilidad").first()).toHaveText("Sin stock");
-    const widget = v.getByTestId("sin-stock-widget");
-    await expect(widget).toContainText("Sin stock disponible");
-    await expect(widget).toContainText("Podés consultar si lo podemos traer por encargo.");
-    await expect(v.getByTestId("pendiente-comercial")).toContainText("seña del 20%");
-    await expect(v.getByTestId("pendiente-comercial")).toContainText("No se cobra ninguna seña antes de esa confirmación");
+    // los encargos minoristas están en pausa: se informa que no se puede comprar y se ofrece un aviso, sin consulta por encargo
+    await expect(v.getByText("No disponible para comprar por ahora.", { exact: true })).toBeVisible();
+    await expect(v.getByTestId("aviso-whatsapp")).toBeVisible();
     await expect(v.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
-    await expect(v.getByTestId("consultar-encargo")).toBeEnabled();
+    await expect(v.getByTestId("consultar-encargo")).toHaveCount(0);
     // precio por sobre: precio de la caja ÷ 30 sobres (no cartas), con el redondeo del sitio
     const total = pesos(await v.getByTestId("precio").first().textContent());
     expect(total).toBeGreaterThan(0);
@@ -549,11 +543,10 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     expect(pesos(await porSobre.textContent())).toBe(esperado(total, 30));
     await expect(v.getByTestId("precio-por-sobre")).toContainText("por sobre comprando la caja");
     await expect(v.getByTestId("precio-por-sobre-usd")).toContainText("USD 5,00 por sobre"); // 150 ÷ 30, exacto
-    // el widget envía el producto correcto en la consulta
-    await v.getByTestId("consultar-encargo").click();
-    await expect(v.getByText("Sumaste 1 unidad a tu consulta por encargo")).toBeVisible();
-    await go(v, "/carrito");
-    await expect(v.getByTestId("linea-storm-caja")).toContainText("Storm Emeralda · Caja");
+    // el servidor tampoco acepta un encargo armado a mano
+    const pausado = await visitor.request.post(`${ADMIN}/api/inquiries`, { data: { items: [{ productId: "storm-caja", quantity: 1, mode: "encargo" }], delivery: { method: "retiro" }, payment: "efectivo", contactName: "Ana Pérez", idempotencyKey: `e2e-${uid()}-encargo-pausado` }, headers: { Origin: ADMIN } });
+    expect(pausado.status()).toBe(400);
+    expect((await pausado.json()).error.message).toContain("pausados");
     // tarjetas y «En stock»
     await go(v, "/sellados?q=storm");
     await expect(v.locator("article").filter({ hasText: "Storm Emeralda · Caja" }).getByTestId("disponibilidad")).toHaveText("Sin stock");
@@ -564,8 +557,8 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await rapido(owner, "storm-caja", { usd: "150", stock: "5" });
     await expect(row(owner, "storm-caja").getByTestId("mensaje")).toContainText("Guardado");
     await go(v, "/productos/storm-emeralda-caja");
-    await expect(v.getByTestId("sin-stock-widget")).toHaveCount(0);
-    await expect(v.getByTestId("disponibilidad").first()).toHaveText("Disponible");
+    await expect(v.getByText("No disponible para comprar por ahora.", { exact: true })).toHaveCount(0);
+    await expect(v.getByTestId("disponibilidad").first()).toHaveText("En stock");
     await expect(v.getByRole("button", { name: "Agregar al carrito" })).toBeEnabled();
     await go(v, "/sellados?disp=stock");
     await expect(v.locator("article").filter({ hasText: "Storm Emeralda · Caja" })).toHaveCount(1);
@@ -751,12 +744,12 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     const choca = (r: { x: number; y: number; width: number; height: number }) => !(b.x + b.width <= r.x || r.x + r.width <= b.x || b.y + b.height <= r.y || r.y + r.height <= b.y);
     expect(choca(fav)).toBe(false);
     expect(choca(formato)).toBe(false);
-    await expect(tarjeta().getByTestId("disponibilidad")).toHaveText("Disponible");
+    await expect(tarjeta().getByTestId("disponibilidad")).toHaveText("En stock");
     // un producto con más unidades que el umbral no lleva cartel
     await fijarStock("4");
     await go(v, "/sellados?q=storm");
     await expect(tarjeta().getByTestId("bajo-stock")).toHaveCount(0);
-    await expect(tarjeta().getByTestId("disponibilidad")).toHaveText("Disponible");
+    await expect(tarjeta().getByTestId("disponibilidad")).toHaveText("En stock");
     // el umbral se respeta (4 ≤ 4) y apagarlo quita el cartel
     await fijarUmbral("4");
     await go(v, "/sellados?q=storm");
@@ -764,7 +757,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await fijarUmbral("0");
     await go(v, "/sellados?q=storm");
     await expect(tarjeta().getByTestId("bajo-stock")).toHaveCount(0);
-    await expect(tarjeta().getByTestId("disponibilidad")).toHaveText("Disponible");
+    await expect(tarjeta().getByTestId("disponibilidad")).toHaveText("En stock");
     // stock 0: «Sin stock» y nunca «Bajo stock» (aunque el umbral esté activo)
     await fijarUmbral("3");
     await fijarStock("0");
@@ -777,7 +770,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await expect(v.getByTestId("disponibilidad").first()).toHaveText("Sin stock");
     await fijarStock("5");
     await go(v, "/productos/storm-emeralda-caja");
-    await expect(v.getByTestId("disponibilidad").first()).toHaveText("Disponible");
+    await expect(v.getByTestId("disponibilidad").first()).toHaveText("En stock");
     await visitor.close();
   });
 
@@ -800,10 +793,11 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
 
     // Armar la venta: 3 sobres a $9.000, transferencia.
     await go(owner, "/admin/ventas");
-    await owner.getByLabel(/Agregar producto/).fill("Storm Emeralda · Sobre");
+    await owner.getByLabel("Buscar producto", { exact: true }).fill("Storm Emeralda · Sobre");
     await owner.getByTestId("agregar-venta-storm-sobre").click();
     await owner.getByTestId("venta-cantidad-storm-sobre").fill("3");
     await owner.getByTestId("venta-precio-storm-sobre").fill("9000");
+    await owner.getByText("Cliente, reserva y nota", { exact: true }).click();
     await owner.getByTestId("venta-nota").fill("Venta en persona");
     await expect(owner.getByTestId("venta-total-armado")).toContainText("27.000");
     // Sin elegir método de pago no avanza.
@@ -830,7 +824,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
 
     // Más de lo que hay: el resumen lo marca, no se puede confirmar y el stock no cambia.
     await go(owner, "/admin/ventas");
-    await owner.getByLabel(/Agregar producto/).fill("Storm Emeralda · Sobre");
+    await owner.getByLabel("Buscar producto", { exact: true }).fill("Storm Emeralda · Sobre");
     await owner.getByTestId("agregar-venta-storm-sobre").click();
     await owner.getByTestId("venta-cantidad-storm-sobre").fill("500");
     await owner.getByTestId("venta-precio-storm-sobre").fill("9000");
@@ -858,7 +852,7 @@ test.describe("el dueño administra precios, stock, fotos y cotización", () => 
     await expect(owner.getByTestId("movimientos")).toContainText("22 → 25");
     for (const t of ["Anulación", "Venta", "Entrada", "Ajuste"]) await expect(owner.getByTestId("movimientos")).toContainText(t);
     await go(owner, "/productos/storm-emeralda-sobre");
-    await expect(owner.getByTestId("disponibilidad").first()).toHaveText("Disponible");
+    await expect(owner.getByTestId("disponibilidad").first()).toHaveText("En stock");
   });
 
   test("accesibilidad (axe) de la lista, la ficha, la cotización y el historial, en escritorio y móvil", async ({ browser }) => {

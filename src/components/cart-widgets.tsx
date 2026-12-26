@@ -110,7 +110,7 @@ function useOutOfView<T extends HTMLElement>() {
 function BottomBar({ show, children }: { show: boolean; children: React.ReactNode }) {
   if (!show) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-paper px-3 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(18,23,21,.18)] lg:hidden" data-testid="barra-compra">
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-paper px-3 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(18,23,21,.18)] lg:hidden" data-bottom-bar data-testid="barra-compra">
       <div className="mx-auto flex max-w-[640px] items-center gap-2">{children}</div>
     </div>
   );

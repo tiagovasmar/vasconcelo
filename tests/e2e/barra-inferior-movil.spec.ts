@@ -12,7 +12,7 @@ test("ficha móvil: al agregar desde la barra inferior se abre el panel y sus bo
   const panel = page.getByTestId("cart-drawer");
   await expect(panel).toBeVisible();
   // El botón de continuar es lo que se toca en el punto donde está dibujado (no lo cubre la barra ni ningún aviso).
-  for (const name of [/Continuar con el pedido/, /Cerrar el carrito/]) {
+  for (const name of [/Continuar compra/, /Cerrar el carrito/]) {
     const el = panel.getByRole(name === undefined ? "button" : "link", { name }).or(panel.getByRole("button", { name }));
     const box = (await el.first().boundingBox())!;
     const dentro = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="cart-drawer"]'), [box.x + box.width / 2, box.y + box.height / 2]);
