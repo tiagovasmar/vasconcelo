@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { go } from "./helpers";
+import { NO_DISPONIBLE, enColeccion, publicados } from "./catalogo-real";
 
-// Catálogo REAL (44 fichas publicadas, todas con precio y stock pendientes). Escritorio y móvil.
-const imagenCargada = (page: Page, name: RegExp) => page.getByRole("img", { name }).first().evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 100);
+// Catálogo REAL, sin stock. Escritorio y móvil.
+const imagenCargada = (page: Page, name: RegExp) => expect.poll(() => page.getByRole("img", { name }).first().evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 100)).toBe(true);
 
 test("inicio: «Las cartas que querés encontrar» más arriba, una sola vez", async ({ page }) => {
   await go(page, "/");
@@ -25,14 +26,14 @@ test("nombre principal de las colecciones chinas en inglés (resto del sitio en 
   for (const t of titulos) expect(t, t).not.toMatch(/^[㐀-鿿]/);
   await expect(page.locator("article").first().getByTestId("nombre-original")).toBeVisible();
   await go(page, "/productos/zh-taijing-shengju-caja");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terastal Gathering · Caja");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terastal Gathering · Caja (CSV9.5C)");
   await expect(page.getByTestId("nombre-original").first()).toContainText("太晶盛聚");
   await expect(page.locator("#descripcion")).toContainText("Nombre principal en inglés «Terastal Gathering»");
   await expect(page.locator("#descripcion")).toContainText("NO un nombre oficial del fabricante");
   await expect(page.locator("#descripcion")).toContainText("Nombre anterior en español: «Gran Reunión Teracristal»");
   // la búsqueda encuentra por nombre en español y por el original
   await go(page, "/sellados?q=teracristal"); // nombre español anterior: sigue funcionando
-  await expect(page.locator("article h3")).toHaveCount(3); // Fearless Terastal (sobre), Terastal Gathering (sobre y caja)
+  await expect(page.locator("article h3")).toHaveCount(publicados((p) => [p.title, ...(p.aliases ?? [])].some((t) => /teracristal/i.test(t))).length); // Fearless Terastal (sobre), Terastal Gathering (sobre y caja)
   await go(page, "/sellados?q=terastal+gathering");
   await expect(page.locator("article h3")).toHaveCount(2);
   await go(page, "/sellados?q=" + encodeURIComponent("太晶盛聚"));
@@ -42,46 +43,29 @@ test("nombre principal de las colecciones chinas en inglés (resto del sitio en 
   await expect(page.getByTestId("nombre-original").first()).toContainText("太晶盛聚");
 });
 
-test("太晶盛聚 y 宝石包 VOL.6: foto principal de la caja (1080 px, de la publicación del proveedor) y sin avisos obsoletos", async ({ page }) => {
+test("太晶盛聚 y 宝石包 VOL.6: foto principal de la caja y sin avisos obsoletos", async ({ page }) => {
   await go(page, "/productos/zh-taijing-shengju-caja");
-  expect(await imagenCargada(page, /Caja de 太晶盛聚 \(edición china simplificada\) sostenida en la mano/)).toBe(true);
+  await imagenCargada(page, /Caja cerrada de Terastal Gathering/);
   await go(page, "/productos/zh-baoshibao-vol6-caja");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gem Pack Vol. 6 · Caja de 18 sobres (CBB6C)");
   const main = page.locator("main");
   await expect(main).toContainText("18 sobres de 4 cartas");
   await expect(main).not.toContainText(/盲盒|si la unidad de venta final es la caja o un sobre/);
-  expect(await imagenCargada(page, /Los sobres de 宝石包 VOL\.6 que trae la caja/)).toBe(true);
+  await imagenCargada(page, /Gem Pack Vol\. 6 · Caja de 18 sobres/);
   await go(page, "/productos/zh-30-zhounian-ilustraciones-vol3");
-  expect(await imagenCargada(page, /Set de ilustraciones Vol\.3/)).toBe(true);
+  await imagenCargada(page, /Set de ilustraciones Vol\.3/);
 });
 
-test("encargo desde un producto sin precio ni stock: tarjeta → ficha → carrito → consulta guardada, sin importes ni seña calculada", async ({ page }) => {
+test("sin stock y con los encargos en pausa: ni la tarjeta ni la ficha ofrecen encargarlo, y un carrito viejo con encargos queda vacío", async ({ page }) => {
   await go(page, "/sellados?q=" + encodeURIComponent("太晶盛聚"));
-  const card = page.locator("article").filter({ has: page.getByRole("heading", { name: "Terastal Gathering · Sobre de 10 cartas" }) });
-  await card.getByTestId("consultar-encargo").click(); // desde la tarjeta
-  await expect(page.getByTestId("cart-count")).toHaveText("1");
+  await expect(page.locator("article")).toHaveCount(enColeccion("zh-taijing-shengju").length);
+  await expect(page.locator("main").getByRole("button", { name: /encargo|al carrito/i })).toHaveCount(0);
   await go(page, "/productos/zh-taijing-shengju-caja");
-  await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
-  await expect(page.getByTestId("pendiente-comercial")).toContainText("una seña del 20%");
-  await page.getByRole("button", { name: "Más" }).click();
-  await page.getByTestId("pendiente-comercial").getByTestId("consultar-encargo").click();
-  await expect(page.getByTestId("cart-count")).toHaveText("3"); // 1 sobre + 2 cajas
+  await expect(page.getByText(NO_DISPONIBLE)).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: /encargo|al carrito/i })).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("tienda-carrito-v1", JSON.stringify({ items: [{ productId: "zh-taijing-shengju-caja", quantity: 2, priceMinor: 0, mode: "encargo" }], delivery: {}, payment: "efectivo", contactName: "Ana Pérez", idem: null })));
   await go(page, "/carrito");
-  await expect(page.getByTestId("lineas-encargo").locator("li")).toHaveCount(2);
-  await expect(page.getByTestId("lineas-compra")).toHaveCount(0);
-  await expect(page.getByTestId("resumen-encargo")).toContainText("cotización a confirmar");
-  await expect(page.locator("aside")).not.toContainText(/\$\s?\d/); // ningún importe ni seña inventados
-  await expect(page.getByRole("radio", { name: /Transferencia/ })).toBeEnabled();
-  await page.getByRole("radio", { name: /Retiro/ }).check();
-  await page.getByLabel(/Nombre y apellido/).fill("Ana Pérez");
-  await page.getByRole("radio", { name: /Efectivo/ }).check();
-  await page.getByRole("button", { name: "Consultar por encargo por WhatsApp" }).click();
-  await expect(page).toHaveURL(/\/carrito\/consulta\/TT-/);
-  const msg = page.getByTestId("mensaje");
-  await expect(msg).toContainText("Por encargo (disponibilidad y cotización a confirmar):");
-  await expect(msg).toContainText("Terastal Gathering · Sobre de 10 cartas [Chino simplificado]");
-  await expect(msg).not.toContainText(/\$|Unitario|Subtotal de productos/);
-  await expect(page.getByTestId("nota-encargo")).toContainText("Consultar no reserva mercadería");
+  await expect(page.getByText("Tu carrito está vacío.")).toBeVisible();
 });
 
 test("mayoristas: sin desborde horizontal y sin errores de consola", async ({ page }) => {

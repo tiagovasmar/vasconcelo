@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { go } from "./helpers";
+import { go, testDb } from "./helpers";
+import { colecciones, enColeccion, esperarConteo, publicados, quitarPrecios } from "./catalogo-real";
 
 // Catálogo REAL. Escritorio y móvil: nombres en inglés, sobres de 20 cartas retirados y home integrado.
 const KEY = "tienda-carrito-v1";
@@ -25,15 +26,15 @@ test("sobres individuales de 20 cartas: sus fichas directas responden «retirado
 
 test("no aparecen en catálogo, búsquedas, filtros ni conteos; los conteos y la paginación se ajustan", async ({ page }) => {
   await go(page, "/sellados");
-  await expect(page.getByRole("status").filter({ hasText: "Mostrando 1–12 de 51 productos" })).toBeVisible();
+  await esperarConteo(page, publicados().length);
   for (const q of ["20 cartas", "zhenshi xuanxu", "975082756071-SKU13", "ZH-1008153816247"]) {
     await go(page, `/sellados?q=${encodeURIComponent(q)}`);
     await expect(page.locator("main")).not.toContainText("Sobre de 20 cartas");
   }
   await go(page, "/sellados?idioma=zh&formato=sobre");
-  await expect(page.getByRole("status").filter({ hasText: "Mostrando 1–12 de 16 productos" })).toBeVisible();
+  await esperarConteo(page, publicados((p) => p.language === "zh" && p.kind === "booster").length);
   await go(page, "/sellados?expansion=zh-gongzhu-rongguang");
-  await expect(page.locator("article")).toHaveCount(1);
+  await expect(page.locator("article")).toHaveCount(enColeccion("zh-gongzhu-rongguang").length);
   // ninguna ficha publicada enlaza a un retirado (relacionados, colecciones)
   await go(page, "/productos/zh-gongzhu-rongguang-sobre-5");
   await expect(page.locator("main a[href*='sobre-20']")).toHaveCount(0);
@@ -43,7 +44,7 @@ test("no aparecen en catálogo, búsquedas, filtros ni conteos; los conteos y la
 
 test("la colección que quedó sin productos publicados deja de listarse (su enlace directo no rompe)", async ({ page }) => {
   await go(page, "/expansiones");
-  await expect(page.getByTestId("grupo-zh").locator("li")).toHaveCount(17);
+  await expect(page.getByTestId("grupo-zh").locator("li")).toHaveCount(colecciones("zh").length);
   await expect(page.getByTestId("grupo-zh")).not.toContainText("Miracle Journey");
   await go(page, "/");
   await expect(page.locator("a[href*='zh-qiji-qicheng']")).toHaveCount(0);
@@ -52,25 +53,36 @@ test("la colección que quedó sin productos publicados deja de listarse (su enl
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Miracle Journey");
 });
 
+// Un accesorio con stock para acompañar a los retirados en el carrito viejo.
+test.describe("carrito antiguo", () => {
+const ACCESORIO = "sleeves-transparentes-pack-5";
+test.beforeAll(async () => {
+  const sql = testDb("real");
+  await sql`insert into product_overrides (product_id, stock_quantity, visible, updated_at, updated_by_email) values (${ACCESORIO}, 5, true, ${Date.now()}, 'prueba@example.com')
+    on conflict (product_id) do update set stock_quantity = 5`.finally(() => sql.end());
+});
+test.afterAll(() => quitarPrecios([ACCESORIO]));
+
 test("carrito antiguo con sobres de 20 cartas: se informa que fueron retirados, no se puede continuar y quitarlos habilita el resto", async ({ page }) => {
   await seed(page, [
     { productId: "zh-zhenshi-xuanxu-sobre-20", quantity: 1, priceMinor: 0, mode: "buy" },
-    { productId: "zh-jiajiang-huihe-sobre-20", quantity: 2, priceMinor: 0, mode: "encargo" },
-    { productId: "zh-taijing-shengju-sobre-10", quantity: 1, priceMinor: 0, mode: "encargo" },
+    { productId: "zh-jiajiang-huihe-sobre-20", quantity: 2, priceMinor: 0, mode: "buy" },
+    { productId: ACCESORIO, quantity: 1, priceMinor: 100000, mode: "buy" }, // precio fijo en pesos: el único que se puede comprar sin cotización
   ]);
   const avisos = page.getByTestId("aviso-retirado");
   await expect(avisos).toHaveCount(2);
   await expect(avisos.first()).toContainText("fue retirado de la tienda");
   await expect(avisos.first()).toContainText("Ya no se puede comprar ni consultar por encargo");
   await expect(page.getByRole("button", { name: /Consultar por encargo$/ })).toHaveCount(0); // no se ofrece pasarlo a encargo
-  await expect(page.getByRole("button", { name: /Continuar por WhatsApp|Consultar por encargo por WhatsApp/ })).toBeDisabled();
-  await page.getByRole("button", { name: /Quitar Arcane Truth · Sobre de 20 cartas del carrito/ }).click();
-  await page.getByRole("button", { name: /Quitar Reward Round · Sobre de 20 cartas del carrito/ }).click();
+  await expect(page.getByRole("button", { name: "Continuar por WhatsApp" })).toBeDisabled();
+  await page.getByRole("button", { name: /Quitar Arcane Truth · Sobre de 20 cartas \(CSV6C\) del carrito/ }).click();
+  await page.getByRole("button", { name: /Quitar Reward Round · Sobre de 20 cartas \(CSV4C\) del carrito/ }).click();
   await expect(avisos).toHaveCount(0);
   await page.getByRole("radio", { name: /Retiro/ }).check();
   await page.getByLabel(/Nombre y apellido/).fill("Ana Pérez");
   await page.getByRole("radio", { name: /Efectivo/ }).check();
-  await expect(page.getByRole("button", { name: "Consultar por encargo por WhatsApp" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Continuar por WhatsApp" })).toBeEnabled();
+});
 });
 
 test("servidor: un retirado no entra en una consulta nueva (compra ni encargo) y la validación lo informa", async ({ page, request }) => {
@@ -80,8 +92,8 @@ test("servidor: un retirado no entra en una consulta nueva (compra ni encargo) y
   expect(v.lines[1].status).toBe("unavailable");
   for (const mode of ["buy", "encargo"]) {
     const res = await request.post("/api/inquiries", { data: { items: [{ productId: "zh-cuican-guihuan-sobre-20", quantity: 1, mode }], delivery: { method: "retiro" }, payment: "efectivo", contactName: "Ana Pérez", idempotencyKey: `retirado-${mode}-${Date.now()}-${Math.random().toString(36).slice(2)}` } });
-    expect(res.status()).toBe(409);
-    expect((await res.json()).error.message).toContain("retirados");
+    expect(res.status()).toBe(mode === "buy" ? 409 : 400);
+    expect((await res.json()).error.message).toContain(mode === "buy" ? "retirados" : "Los encargos están pausados");
   }
 });
 
@@ -106,12 +118,13 @@ test("nombres principales en inglés en filtros, colecciones y tarjetas; alias d
   await go(page, "/sellados?expansion=zh-30-zhounian");
   for (const a of await page.locator("article").all()) await expect(a).toContainText("Chino simplificado");
   await go(page, "/expansiones/zh-30-zhounian");
-  await expect(page.locator("main")).toContainText("Lista no disponible aún");
+  await expect(page.locator("main")).toContainText(`${colecciones().find((e) => e.id === "zh-30-zhounian")!.cards.length} cartas`); // su propia lista, no las de la japonesa
+  await expect(page.locator("main")).not.toContainText(`${colecciones().find((e) => e.id === "30th-celebration")!.cards.length} cartas`);
 });
 
 test("ficha china: nombre inglés rotulado como no oficial, variantes, nombre anterior en español y fuentes de los nombres", async ({ page }) => {
   await go(page, "/productos/zh-cuican-guihuan-sobre-5");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Brilliant Illusions · Sobre de 5 cartas");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Brilliant Illusions · Sobre de 5 cartas (CSV8C)");
   const d = page.locator("#descripcion");
   await expect(d).toContainText("NO un nombre oficial del fabricante");
   await expect(d).toContainText("Las fuentes no coinciden del todo en el nombre");

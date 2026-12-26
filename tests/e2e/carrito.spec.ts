@@ -56,9 +56,10 @@ test.describe("agregar y conservar el carrito", () => {
 
   test("producto agotado no se puede agregar", async ({ page }) => {
     await go(page, "/productos/set-parcial-de-ejemplo-bundle");
-    // agotado: no se compra, pero se puede consultar por encargo (sin reservar nada ni fijar un precio)
+    // agotado y con los encargos en pausa: se avisa que no está disponible y no se ofrece ninguna consulta por encargo
     await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Consultar por encargo" })).toBeVisible();
+    await expect(page.getByText("No disponible para comprar por ahora.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /encargo/i })).toHaveCount(0);
   });
 
   test("carrito vacío ofrece volver al catálogo", async ({ page }) => {

@@ -1,5 +1,14 @@
 # Estado del proyecto
 
+## 26/12/2026 (2) · Pruebas de navegador de la tienda al día (local, SIN publicar, sin migración)
+
+- Las pruebas de la tienda reflejan lo que hay hoy: encargos en pausa, códigos en los títulos, filtros nuevos y fichas que muestran contenido y cartas recién cuando el producto tiene precio.
+- Los conteos del catálogo real salen del propio catálogo (`tests/e2e/catalogo-real.ts`), no de números escritos a mano: cargar productos no rompe estas pruebas.
+- **Errores de la tienda corregidos:** los puntos y flechas del carrusel eran chicos para el dedo en el celular; y cuando `/api/visitas` rechazaba una visita por exceso, el pedido quedaba abierto en el navegador.
+- Comando: `E2E_WORKERS=2 E2E_SERVERS=demo,real npx playwright test --project=escritorio --project=real-escritorio`, y después lo mismo con `movil` y `real-movil` (con `E2E_SKIP_BUILD=1` reutiliza la compilación). Los pares comparten servidor: no correr escritorio y celular a la vez.
+- Navegador: computadora 219 aprobadas y 5 omitidas; celular 220 y 4 (las omitidas son propias del otro tamaño). Vitest: 1130 aprobadas, 1 omitida. `tsc`, `eslint` y las compilaciones de producción sin errores. Se probó en una copia aislada, sin el «código interno» de singles.
+- **Sin correr en esta tanda:** los proyectos `whatsapp`, `extra` y `resil-*`.
+
 ## 26/12/2026 · Vender lo despachado, aviso de privacidad y pruebas del panel (local, SIN publicar, sin migración)
 
 - **Registrar venta** ofrece todo lo ya despachado que esté en una compra. Ver `docs/VENTAS-Y-STOCK.md`. Consultado en la base real (solo lectura): VSTAR Universe tiene 4 cajas de stock propio en viaje y ya figura en «Próximamente».
@@ -8,7 +17,7 @@
 - **Pruebas de navegador del panel al día.** Comando: `E2E_WORKERS=3 E2E_SERVERS=demo,real,admin,consultas,pedidos npx playwright test --project=admin --project=consultas --project=pedidos --project=movil barra-inferior-movil admin promo-accesorios pedidos.spec`. Con `E2E_SKIP_BUILD=1` reutiliza las compilaciones. No correrlo a la vez que Vitest: falta memoria.
 - Navegador: 88 aprobadas, 2 omitidas. Vitest: 1130 aprobadas, 1 omitida. `tsc`, `eslint` y las compilaciones de producción sin errores. Se probó en una copia aislada, sin el «código interno» de singles que se está haciendo aparte en la misma carpeta (migración `0048`, sin guardar).
 - Los encargos nuevos están pausados a propósito (`ENCARGOS_ACTIVOS = false`): las pruebas del panel verifican ese rechazo y usan encargos históricos.
-- **Pendiente:** `promos-encargos` falla porque prueba encargos nuevos; `colecciones`, `colecciones-tanda4` y `colecciones-tanda5` no se corrieron y usan lo mismo.
+- Las pruebas de la tienda se pusieron al día después (ver arriba).
 - **Sin comprobar:** el panel con la sesión del dueño y sus datos reales.
 
 ## 25/12/2026 (3) · Cubrir pedidos con stock y listas como planilla (local, SIN publicar, sin migración)

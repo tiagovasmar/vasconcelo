@@ -1,7 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { go } from "./helpers";
+import { cargarPrecios, quitarPrecios } from "./catalogo-real";
 
 // Servidor con el catálogo REAL. Galería de la ficha: fuentes separadas (fabricante / tienda / cartas ilustrativas), caja abierta identificada.
+// Con precio cargado la ficha muestra contenido, garantías y cartas (sin precio, no).
+const CON_PRECIO = ["storm-caja"];
+test.beforeAll(() => cargarPrecios(CON_PRECIO));
+test.afterAll(() => quitarPrecios(CON_PRECIO));
+
 test("ficha de caja: foto de referencia del fabricante primero, caja abierta de exhibición identificada y sin fotos de la tienda inventadas", async ({ page }) => {
   await go(page, "/productos/inferno-x-caja");
   const etiqueta = page.getByTestId("galeria-etiqueta");

@@ -139,7 +139,9 @@ test.describe("verificación y recuperación", () => {
     await page.getByRole("button", { name: "Confirmar correo para recibir avisos" }).click();
     const second = await waitForMail(email, "verificacion", 1);
     await go(page, second.link);
-    await expect(page.getByTestId("verificacion-ok")).toBeVisible();
+    await expect(page).toHaveURL(/\/cuenta\/perfil$/); // el enlace pedido desde el perfil vuelve al perfil
+    await expect(page.getByText("Confirmado", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirmar correo para recibir avisos" })).toHaveCount(0);
     // reutilizar el mismo enlace ya confirmado no rompe nada ni duplica la cuenta
     await go(page, second.link);
     await expect(page.locator("body")).toContainText(/confirm/i);

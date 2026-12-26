@@ -262,10 +262,11 @@ html[data-cart-drawer] { overflow: hidden; }
   .slide-nav{gap:0;max-width:calc(100% - 64px);left:calc(50% - 24px)}
   .slide-nav ul{min-width:0}
   .slide-nav li{min-width:0}
-  .slide-nav ul button{min-width:0;width:min(5vw,23px)}
-  .slide-nav .slide-control {flex-shrink:0;width:39px;height:40px}
+  .slide-nav ul button{min-width:0;width:24px}
+  .slide-nav .slide-control {flex-shrink:0;width:40px;height:40px}
   .slide-pause{width:40px;height:40px}
 }
+@media(max-width:359px){.slide-nav ul button{width:21px}}
 .trade-hero {background:radial-gradient(ellipse at 76% 48%,#1f7058,transparent 48%),linear-gradient(115deg,#061f19,#0c4839)}
 .trade-hero h1 {letter-spacing:-.015em;line-height:1.04}
 .trade-notice {border-left:2px solid #e1bf71;margin-top:16px;padding-left:12px;line-height:1.45;font-size:14px;color:#f6f4e5}

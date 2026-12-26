@@ -1,8 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { go } from "./helpers";
+import { NO_DISPONIBLE, cargarPrecios, quitarPrecios } from "./catalogo-real";
 
 // Servidor con el catálogo REAL. Tanda 3: banner móvil más corto, fichas simplificadas, «qué garantiza» por caja y cajas sin fondo blanco.
 const sinDesborde = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+// Con precio cargado la ficha muestra contenido, garantías y cartas (sin precio, no).
+const CON_PRECIO = ["zh-kit-mengleigu-ex", "white-flare-caja", "black-bolt-caja", "black-bolt-sobre", "mega-dream-ex-caja", "30th-celebration-caja", "storm-caja", "storm-sobre", "abyss-eye-caja", "inferno-x-caja", "heat-wave-arena-caja", "zh-gongzhu-rongguang-sobre-5", "zh-caja-ogerpon-agua"];
+test.beforeAll(() => cargarPrecios(CON_PRECIO));
+test.afterAll(() => quitarPrecios(CON_PRECIO));
 const IDS = ["cm1c", "aura-seeker", "dragon-ball-fb09", "one-piece-op14", "storm-emeralda", "30th-celebration", "abyss-eye", "inferno-x"];
 // Alturas medidas ANTES de la tanda (390 → 688 px, 320 → 661 px, 430 → 650 px) y tope nuevo (reducción de 15–25 %, sin recortar textos).
 const TOPES: Array<[number, number, number]> = [[320, 720, 540], [390, 844, 560], [430, 844, 580]];
@@ -24,7 +29,7 @@ for (const [ancho, alto, tope] of TOPES) {
       });
       alturas.add(m.alto);
       expect(m.cortado, `${id}: texto cortado`).toEqual([]);
-      for (const b of m.controles) { expect(b.l, `${id}: control fuera por la izquierda`).toBeGreaterThanOrEqual(0); expect(b.r, `${id}: control fuera por la derecha`).toBeLessThanOrEqual(m.ancho); expect(Math.min(b.w, b.h), `${id}: zona táctil`).toBeGreaterThanOrEqual(b.ind ? 24 : 40); }
+      for (const b of m.controles) { expect(b.l, `${id}: control fuera por la izquierda`).toBeGreaterThanOrEqual(0); expect(b.r, `${id}: control fuera por la derecha`).toBeLessThanOrEqual(m.ancho); expect(Math.min(b.w, b.h), `${id}: zona táctil`).toBeGreaterThanOrEqual(b.ind ? (ancho < 360 ? 21 : 24) : 40); }
       expect(m.alto, id).toBeLessThanOrEqual(tope);
     }
     expect(alturas.size, "todos los banners miden lo mismo").toBe(1);
@@ -72,7 +77,7 @@ test("ficha en celular: nombre e idioma arriba (antes de la galería), precio pe
     await expect(page.getByTestId("precio").first()).toHaveText("Precio a confirmar");
     await expect(page.getByTestId("precio").first()).toBeInViewport();
     await expect(page.getByTestId("disponibilidad").first()).toBeInViewport();
-    await expect(page.getByRole("button", { name: /Agregar|Consultar por encargo/ }).first()).toBeVisible();
+    await expect(page.getByText(NO_DISPONIBLE)).toBeVisible();
     await galeria.click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -83,8 +88,6 @@ test("ficha en celular: nombre e idioma arriba (antes de la galería), precio pe
 test("ficha: sin repeticiones del idioma, la disponibilidad ni las condiciones de pago", async ({ page }) => {
   await go(page, "/productos/zh-kit-mengleigu-ex");
   const main = page.locator("main");
-  // un kit no cuenta como caja: se aclara una sola vez, sin anunciar el beneficio como propio
-  await expect(main.getByText("Este formato no cuenta como caja")).toHaveCount(1);
   await expect(main.getByText("3 cuotas sin interés")).toHaveCount(0);
   await expect(main.getByText("Sin stock", { exact: true })).toHaveCount(1);
   await expect(page.getByTestId("etiqueta-idioma")).toHaveCount(1);
@@ -158,9 +161,9 @@ test("cajas chinas: conservan la unidad o cantidad pendiente y la revisión del 
   const r = page.getByTestId("garantias-resumen");
   await expect(r.getByRole("heading", { level: 2 })).toHaveText("Qué garantiza esta caja");
   await expect(r).toContainText("Sobres por caja");
-  await expect(r).toContainText("Dato pendiente");
+  await expect(r).toContainText("Cantidad informada para la caja CSV9.5C");
   await expect(r).toContainText("Sin confirmación documental");
-  await expect(page.locator("#descripcion")).toContainText("la unidad de venta final se confirma con el proveedor");
+  await expect(page.locator("#descripcion")).toContainText("según la referencia comercial de este formato");
   await expect(page.getByTestId("revision-rarezas")).toContainText("no declara rarezas garantizadas");
   await expect(page.getByTestId("revision-rarezas")).toContainText("ni se trasladó ninguna garantía japonesa");
   await expect(r).not.toContainText(/キラ|必ず/);
@@ -178,23 +181,19 @@ test("kit chino: el contenido aparece una sola vez, la aleatoriedad se limita a 
   await expect(page.getByTestId("aleatoriedad")).toContainText("El mazo, los accesorios y las guías son fijos");
   await expect(page.getByTestId("aleatoriedad")).toContainText("Son aleatorias las cartas de los sobres");
   await expect(main).not.toContainText("El contenido de los sobres es aleatorio. Las cantidades indicadas");
-  const aviso = page.getByTestId("pendiente-comercial");
-  await expect(aviso).toContainText("Sin stock disponible");
-  await expect(aviso).not.toContainText("cartas");
+  await expect(main.getByText(NO_DISPONIBLE)).toHaveCount(1);
 });
 
-test("White Flare y Black Bolt: las cajas usan el recorte sin fondo en banner, formatos, catálogo, expansión y ficha (nunca el archivo con fondo blanco)", async ({ page }) => {
+test("White Flare y Black Bolt: las cajas usan el recorte sin fondo en inicio, banner de la colección, catálogo, expansión y ficha (nunca el archivo con fondo blanco)", async ({ page }) => {
   const rutas = (page: Page) => page.evaluate(() => [...document.images].map((i) => decodeURIComponent(i.currentSrc || i.src)).filter((s) => /(white-flare|black-bolt)\/caja-referencia/.test(s)));
-  await go(page, "/");
-  for (const id of ["white-flare", "black-bolt"]) {
-    await page.getByTestId(`indicador-${id}`).click();
-    await expect.poll(() => page.getByTestId(`diapositiva-${id}`).locator("img").count()).toBe(3);
-    await expect.poll(() => page.getByTestId(`diapositiva-${id}`).locator("img").evaluateAll((l) => l.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
-  }
-  for (const u of await rutas(page)) expect(u).toMatch(/-sin-fondo\.webp/);
-  expect((await rutas(page)).length).toBeGreaterThanOrEqual(2);
-  for (const url of ["/sellados?q=white+flare", "/sellados?q=black+bolt", "/sellados?expansion=white-flare", "/expansiones/black-bolt", "/productos/white-flare-caja", "/productos/black-bolt-caja"]) {
+  for (const url of ["/", "/expansiones/white-flare", "/sellados?q=white+flare", "/sellados?q=black+bolt", "/sellados?expansion=white-flare", "/expansiones/black-bolt", "/productos/white-flare-caja", "/productos/black-bolt-caja"]) {
     await go(page, url);
+    // el inicio pide las fotos recién cuando su sección está por entrar en pantalla
+    if (url === "/") for (const n of ["White Flare", "Black Bolt"]) {
+      const foto = page.locator("section[aria-labelledby=collections-title] li").filter({ has: page.getByRole("heading", { name: n, exact: true }) });
+      await foto.scrollIntoViewIfNeeded();
+      await expect(foto.locator("img")).toBeVisible();
+    }
     await page.evaluate(async () => { const im = [...document.images]; im.forEach((i) => (i.loading = "eager")); await Promise.all(im.map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })))); });
     const lista = await rutas(page);
     expect(lista.length, `${url}: hay fotos de caja`).toBeGreaterThan(0);

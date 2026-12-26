@@ -18,8 +18,8 @@ for (const width of [360, 390, 430, 1440]) {
     await go(page, "/");
     const block = page.getByTestId("grupo-whatsapp");
     const link = block.getByRole("link", { name: /Unirme al grupo de WhatsApp/ });
-    await expect(block.getByRole("heading", { name: "Sumate al grupo de Vasconcelo" })).toBeVisible();
-    await expect(block).toContainText("Enterate de ofertas limitadas, sorteos, cupones y novedades.");
+    await expect(block.getByRole("heading", { name: "Sumate al grupo de WhatsApp" })).toBeVisible();
+    await expect(block).toContainText("Descuentos extra sobre los precios de la web, sorteos y novedades.");
     await expect(link).toHaveAttribute("href", GROUP);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");

@@ -23,6 +23,7 @@ export function StorefrontVisit() {
         keepalive: true,
       }).then((response) => {
         if (response.ok) localStorage.setItem(key, JSON.stringify({ day, browser, counted: true }));
+        return response.arrayBuffer(); // se lee siempre: un rechazo (429) sin leer deja el pedido abierto en el navegador
       }).catch(() => {});
     } catch {
       // La medición es opcional para el funcionamiento de la tienda.

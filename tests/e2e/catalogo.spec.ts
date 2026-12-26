@@ -7,11 +7,22 @@ test.describe("catálogo", () => {
   test("filtros combinados quedan en la URL y se recuperan al recargar", async ({ page, isMobile }) => {
     await go(page, "/sellados");
     await expect(cards(page)).toHaveCount(8); // 8 productos listables del catálogo de prueba: los 2 protectores (sleeves y top loaders) son solo adicionales y no se listan
-    if (isMobile) await page.getByRole("button", { name: /Filtros y orden/ }).click();
-    await page.getByLabel("Formato").selectOption("caja");
-    await page.getByLabel("Idioma").selectOption("en");
-    await page.getByLabel("Ordenar por").selectOption("precio-desc");
-    await page.getByRole("button", { name: "Aplicar" }).click();
+    if (isMobile) {
+      await page.getByRole("button", { name: /Filtros y orden/ }).click();
+      await page.getByLabel("Formato").selectOption("caja");
+      await page.getByLabel("Idioma").selectOption("en");
+      await page.getByLabel("Ordenar por").selectOption("precio-desc");
+      await page.getByRole("button", { name: "Aplicar" }).click();
+    } else {
+      // en escritorio, formato e idioma son accesos directos y el orden se aplica al elegirlo
+      const accesos = page.getByTestId("accesos-filtros");
+      await accesos.getByRole("link", { name: "Cajas", exact: true }).click();
+      await expect(page).toHaveURL(/formato=caja/);
+      await accesos.getByRole("link", { name: "Inglés", exact: true }).click();
+      await expect(page).toHaveURL(/idioma=en/);
+      await page.getByLabel("Ordenar por").selectOption("precio-desc");
+    }
+    await expect(page).toHaveURL(/orden=precio-desc/);
     await expect(page).toHaveURL(/formato=caja/);
     await expect(page).toHaveURL(/idioma=en/);
     await expect(cards(page)).toHaveCount(1);
@@ -42,10 +53,11 @@ test.describe("catálogo", () => {
 
   test("agotado: no permite agregar y mantiene el acceso a la ficha", async ({ page }) => {
     await go(page, "/sellados?q=bundle");
-    await expect(page.getByText("Sin stock", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("disponibilidad")).toHaveText("Sin stock");
     await page.getByRole("link", { name: "Booster bundle de ejemplo" }).click();
     await expect(page).toHaveURL(/set-parcial-de-ejemplo-bundle/);
-    await expect(page.getByRole("button", { name: "Consultar por encargo" })).toBeEnabled();
+    await expect(page.getByText("No disponible para comprar por ahora.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Agregar al carrito|encargo/i })).toHaveCount(0);
   });
 
   test("producto inexistente muestra 404 útil", async ({ page }) => {
@@ -86,7 +98,7 @@ test.describe("ficha de producto", () => {
   });
 
   test("anclas de secciones llevan a su bloque", async ({ page }) => {
-    await go(page, "/productos/storm-emeralda-caja");
+    await go(page, "/productos/set-de-ejemplo-caja"); // tiene lista de cartas cargada
     for (const [name, id] of [["Cartas ilustrativas", "cartas"], ["Probabilidades", "probabilidades"], ["Qué garantiza la caja", "contenido"]] as const) {
       await page.getByRole("navigation", { name: "Secciones de la ficha" }).getByRole("link", { name }).click();
       await expect(page).toHaveURL(new RegExp(`#${id}$`));
@@ -125,10 +137,12 @@ test.describe("ficha de producto", () => {
     await expect(c).toContainText("no pudimos verificar");
   });
 
-  test("lista de cartas no disponible no se disfraza de lista", async ({ page }) => {
+  test("sin lista de cartas cargada no hay sección de cartas ni un acceso que lleve a la nada", async ({ page }) => {
     await go(page, "/productos/storm-emeralda-sobre");
-    await expect(page.locator("#cartas")).toContainText("Lista de cartas no disponible todavía");
-    await expect(page.locator("#cartas")).toContainText("Ver fuente oficial");
+    await expect(page.locator("#descripcion")).toBeVisible();
+    await expect(page.locator("#cartas")).toHaveCount(0);
+    const accesos = page.getByRole("navigation", { name: "Secciones de la ficha" }).getByRole("link");
+    for (const href of await accesos.evaluateAll((l) => l.map((a) => a.getAttribute("href")!))) await expect(page.locator(href), href).toHaveCount(1);
   });
 });
 
@@ -186,7 +200,7 @@ test.describe("expansiones", () => {
 test("teclado: Tab llega a los filtros y a la ficha con foco visible", async ({ page, isMobile }) => {
   test.skip(isMobile, "escritorio");
   await go(page, "/sellados");
-  await page.getByLabel("Buscar", { exact: true }).focus();
+  await page.getByTestId("buscador-catalogo").focus();
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press("Tab");
     const visible = await page.evaluate(() => {

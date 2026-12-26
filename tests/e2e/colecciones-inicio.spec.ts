@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { go } from "./helpers";
+import { esperarConteo, publicados } from "./catalogo-real";
 
 // Servidor con el catálogo REAL. Inicio: categorías primero, después las ocho expansiones.
 test("inicio: Cajas y Sobres abren el catálogo filtrado; Packs es «Próximamente» y no enlaza", async ({ page }) => {
@@ -13,16 +14,16 @@ test("inicio: Cajas y Sobres abren el catálogo filtrado; Packs es «Próximamen
   await expect(cat.locator("a[href*='formato=pack']")).toHaveCount(0);
   // el orden: banner, categorías, cartas destacadas, colecciones (japonesas y chinas juntas); ya no hay una sección china aparte
   const order = await page.$$eval("main section[aria-labelledby]", (s) => s.map((x) => x.getAttribute("aria-labelledby")!));
-  expect(order.find((id) => id.startsWith("banner-title-"))).toBe("banner-title-aura-seeker");
-  expect(order.filter((x) => !x.startsWith("banner-title")).slice(0, 5)).toEqual(["whatsapp-group-title", "cat-title", "cards-title", "collections-title", "feat-title"]);
+  expect(order.find((id) => id.startsWith("banner-title-"))).toBe("banner-title-cm1c");
+  expect(order.filter((x) => !x.startsWith("banner-title"))).toEqual(["whatsapp-group-title", "inicio-juegos", "cat-title", "cards-title", "collections-title", "feat-title", "how-title"]); // sin stock, singles ni próximos ingresos, esas secciones no salen
   expect(order).not.toContain("zh-title");
 
   await cat.getByTestId("categoria-cajas").click();
   await expect(page).toHaveURL(/formato=caja/);
-  await expect(page.getByRole("status").filter({ hasText: "Mostrando 1–12 de 19 productos" })).toBeVisible(); // 14 japonesas + 5 chinas
+  await esperarConteo(page, publicados((p) => p.kind === "box").length);
   await go(page, "/");
   await page.locator("section[aria-labelledby=cat-title]").getByTestId("categoria-sobres").click();
-  await expect(page.getByRole("status").filter({ hasText: "Mostrando 1–12 de 24 productos" })).toBeVisible(); // 8 japoneses + 16 chinos
+  await esperarConteo(page, publicados((p) => p.kind === "booster").length);
 });
 
 test("inicio: las colecciones (8 japonesas y 4 chinas) enlazan a sus productos", async ({ page }) => {

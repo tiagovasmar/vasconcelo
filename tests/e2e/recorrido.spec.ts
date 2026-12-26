@@ -17,7 +17,8 @@ test("todos los enlaces internos del inicio, la cabecera y el pie llevan a una p
     const h1 = (await page.getByRole("heading", { level: 1 }).first().innerText()).trim();
     expect(h1, `${href}: título vacío`).not.toBe("");
     expect(h1, `${href} es un 404 o una página en construcción`).not.toMatch(/No encontramos esa página|Próximamente|En desarrollo/i);
-    await expect(page.getByText("Próximamente"), `${href} muestra «Próximamente»`).toHaveCount(0);
+    // Cartel de página sin terminar. «Próximamente» también es un filtro del catálogo (próximos ingresos): ese no cuenta.
+    await expect(page.getByText(/^Próximamente[.…]?$/).and(page.locator(':not(option):not([data-testid="disp-proximamente"])')), `${href} muestra «Próximamente»`).toHaveCount(0);
     if (hash) await expect(page.locator(`#${hash}`), `${href}: no existe el ancla #${hash}`).toHaveCount(1);
   }
   // el pie incluye los textos legales y «Cómo comprar»

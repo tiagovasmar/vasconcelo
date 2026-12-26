@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { go } from "./helpers";
+import { publicados } from "./catalogo-real";
 
 // Servidor con el catálogo REAL. Etiquetas de colección (nombre · código, con enlace) e idioma (escrito) en tarjetas y fichas.
 const COLECCIONES: Array<[string, string]> = [
@@ -54,10 +55,12 @@ test("ficha: etiquetas de colección e idioma cerca del título, con los datos d
 test("catálogo: las fichas sin colección única (kits) llevan igual el idioma escrito, sin etiqueta de colección", async ({ page }) => {
   await go(page, "/sellados?formato=kit");
   const tarjetas = page.locator("article");
-  await expect(tarjetas).toHaveCount(3);
-  await expect(page.getByTestId("etiqueta-idioma")).toHaveCount(3);
+  const kits = publicados((p) => p.kind === "kit");
+  await expect(tarjetas).toHaveCount(kits.length);
+  await expect(page.getByTestId("etiqueta-idioma")).toHaveCount(kits.length);
   for (const t of await page.getByTestId("etiqueta-idioma").all()) await expect(t).toHaveText("Chino simplificado");
-  await expect(page.getByTestId("etiqueta-coleccion")).toHaveCount(0);
+  await expect(page.getByTestId("etiqueta-coleccion")).toHaveCount(kits.filter((p) => p.expansionIds.length === 1).length);
+  for (const p of kits.filter((k) => k.expansionIds.length === 0)) await expect(tarjetas.filter({ has: page.getByRole("heading", { name: p.title, exact: true }) }).getByTestId("etiqueta-coleccion"), p.title).toHaveCount(0);
 });
 
 test("catálogo: las fichas chinas con colección muestran nombre original y código del envase, enlazados", async ({ page }) => {

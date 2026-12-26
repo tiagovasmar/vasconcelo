@@ -1,15 +1,21 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { go } from "./helpers";
+import { NO_DISPONIBLE, cargarPrecios, colecciones, enColeccion, esperarConteo, paginas, publicados, quitarPrecios } from "./catalogo-real";
 
-// Servidor con el catálogo REAL: 8 colecciones japonesas (16 fichas) + 18 colecciones chinas (36 fichas), precio y stock pendientes.
+// Servidor con el catálogo REAL, sin stock y sin cotización (precio en pesos pendiente).
+// Con precio en dólares cargado la ficha muestra contenido, garantías y cartas (sin precio, no).
+const CON_PRECIO = ["storm-caja", "storm-sobre", "black-bolt-caja", "black-bolt-sobre", "mega-dream-ex-sobre", "30th-celebration-caja", "30th-celebration-sobre", "heat-wave-arena-caja", "white-flare-sobre"];
+test.beforeAll(() => cargarPrecios(CON_PRECIO));
+test.afterAll(() => quitarPrecios(CON_PRECIO));
 const KEY = "tienda-carrito-v1";
 const cards = (page: Page) => page.locator("section[aria-labelledby=archivo-title] ul > li");
 
 test.describe("catálogo y destacados", () => {
-  test("el catálogo muestra las 51 fichas reales publicadas, con «Precio a confirmar» y sin datos de demostración", async ({ page }) => {
+  test("el catálogo muestra todas las fichas reales publicadas, con «Precio a confirmar» y sin datos de demostración", async ({ page }) => {
     await go(page, "/sellados");
-    await expect(page.getByRole("status").filter({ hasText: "Mostrando 1–12 de 51 productos" })).toBeVisible();
+    const total = publicados().length;
+    await esperarConteo(page, total);
     await expect(cards(page)).toHaveCount(12);
     await expect(page.getByTestId("precio").first()).toHaveText("Precio a confirmar");
     await expect(page.getByTestId("disponibilidad").first()).toHaveText("Sin stock");
@@ -17,28 +23,32 @@ test.describe("catálogo y destacados", () => {
     expect(body).not.toMatch(/\$\s?0\b|de ejemplo|DEMO|Agotado/i); // ni $0, ni demo, ni «agotado» falso
     await page.getByRole("link", { name: "Siguiente →" }).click();
     await expect(cards(page)).toHaveCount(12);
-    await go(page, "/sellados?pagina=5"); // última página: 51 = 4 × 12 + 3 (los 2 protectores son solo adicionales y no se listan)
-    await expect(cards(page)).toHaveCount(3);
+    await go(page, `/sellados?pagina=${paginas(total)}`); // última página (los 2 protectores son solo adicionales y no se listan)
+    await expect(cards(page)).toHaveCount(total - 12 * (paginas(total) - 1));
     await expect(page.locator("main")).not.toContainText(/sleeves|top loaders/i);
-    // ningún botón de agregar está activo: cada tarjeta explica por qué
-    await expect(page.getByTestId("consultar-encargo")).toHaveCount(3); // sin stock en la última página: no se compra, se consulta por encargo
+    // sin stock no se compra ni se encarga
+    await expect(page.getByTestId("consultar-encargo")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Agregar .* al carrito$/ })).toHaveCount(0);
   });
 
-  test("filtros: idioma, expansión y formato; buscar por nombre o código", async ({ page }) => {
+  test("filtros: idioma, expansión y formato; buscar por nombre o código", async ({ page, isMobile }) => {
     await go(page, "/sellados");
-    const idiomas = await page.getByLabel("Idioma").locator("option").allInnerTexts();
-    expect(idiomas).toEqual(["Todos", "Japonés", "Chino simplificado", "Chino tradicional"]); // no se ofrecen idiomas sin productos
+    if (!isMobile) {
+      const accesos = page.getByTestId("accesos-filtros");
+      await expect(accesos.getByRole("link", { name: "Chino simplificado", exact: true })).toBeVisible();
+      await expect(accesos.getByRole("link", { name: "Inglés", exact: true })).toHaveCount(0); // no se ofrecen idiomas sin productos
+      for (const f of ["Kits de mazo", "Cajas especiales", "Sets de ilustraciones"]) await expect(accesos.getByRole("link", { name: f, exact: true })).toBeVisible();
+    }
     const exps = await page.getByLabel("Expansión").locator("option").allInnerTexts();
-    expect(exps).toHaveLength(32); // «Todas» + 8 + 6 japonesas + 17 chinas (la colección sin productos publicados no se ofrece)
+    expect(exps).toHaveLength(1 + colecciones().filter((e) => enColeccion(e.id).length > 0).length); // «Todas» + las que tienen productos publicados
     const formatos = await page.getByLabel("Formato").locator("option").allInnerTexts();
     expect(formatos).toEqual(expect.arrayContaining(["Kits de mazo", "Cajas especiales", "Sets de ilustraciones"]));
     await go(page, "/sellados?expansion=abyss-eye");
     await expect(cards(page)).toHaveCount(2);
     await go(page, "/sellados?formato=caja");
-    await expect(page.getByText(/de 19 productos/)).toBeVisible(); // 14 japonesas + 5 chinas
+    await esperarConteo(page, publicados((p) => p.kind === "box").length);
     await go(page, "/sellados?idioma=ja&formato=caja");
-    await expect(page.getByText(/de 14 productos/)).toBeVisible();
+    await esperarConteo(page, publicados((p) => p.kind === "box" && p.language === "ja").length);
     await go(page, "/sellados?idioma=en");
     await expect(page.getByText("No encontramos productos con esos filtros.")).toBeVisible();
     await go(page, "/sellados?q=M6-JP");
@@ -59,10 +69,10 @@ test.describe("catálogo y destacados", () => {
     await expect(page).toHaveURL(/\/productos\/storm-emeralda-caja$/);
   });
 
-  test("las colecciones se listan por idioma (14 japonesas, 17 chinas con productos publicados) con su sobre real y enlazan a su detalle", async ({ page }) => {
+  test("las colecciones se listan por idioma (japonesas y chinas con productos publicados) con su sobre real y enlazan a su detalle", async ({ page }) => {
     await go(page, "/expansiones");
-    await expect(page.getByTestId("grupo-ja").locator("li")).toHaveCount(14);
-    await expect(page.getByTestId("grupo-zh").locator("li")).toHaveCount(17);
+    await expect(page.getByTestId("grupo-ja").locator("li")).toHaveCount(colecciones("ja").length);
+    await expect(page.getByTestId("grupo-zh").locator("li")).toHaveCount(colecciones("zh").length);
     await expect(page.locator("section[aria-label='Listado de expansiones'] img").first()).toBeVisible();
     await page.getByRole("link", { name: /Black Bolt/ }).first().click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Black Bolt/);
@@ -85,8 +95,8 @@ test.describe("ficha: caja y sobre", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Storm Emeralda · Caja de 30 sobres (M6)");
     await expect(page.getByTestId("precio").first()).toHaveText("Precio a confirmar");
     await expect(page.getByTestId("disponibilidad").first()).toHaveText("Sin stock");
-    await expect(page.getByTestId("pendiente-comercial")).toContainText("Sin stock disponible");
-    await expect(page.getByTestId("pendiente-comercial").getByRole("button", { name: "Consultar por encargo" })).toBeEnabled();
+    await expect(page.getByText(NO_DISPONIBLE)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Agregar al carrito|encargo/i })).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText(/\$\s?0\b/);
 
     // la imagen principal es la caja CERRADA (archivo real, no la ilustración de reserva)
@@ -96,7 +106,7 @@ test.describe("ficha: caja y sobre", () => {
     expect(await principal.getAttribute("src")).toContain("caja-referencia-2-original");
     // miniaturas: la segunda es la exhibición abierta, aclarada como no representativa del artículo vendido
     const thumbs = page.getByRole("list", { name: "Miniaturas" }).getByRole("button");
-    await expect(thumbs).toHaveCount(2);
+    await expect(thumbs).toHaveCount(publicados((p) => p.id === "storm-caja")[0].images.length);
     await thumbs.nth(1).click();
     await expect(thumbs.nth(1)).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("img", { name: /abierta: presentación de exhibición del fabricante \(no es el estado del artículo que se vende\)/ }).first()).toBeVisible();
@@ -107,6 +117,14 @@ test.describe("ficha: caja y sobre", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(zoom).toBeFocused();
+  });
+
+  test("sin precio cargado, la ficha no muestra contenido ni cartas, y ningún acceso queda roto", async ({ page }) => {
+    await go(page, "/productos/abyss-eye-caja");
+    await expect(page.getByTestId("precio").first()).toHaveText("Precio a confirmar");
+    await expect(page.locator("#contenido, #cartas")).toHaveCount(0);
+    const accesos = page.getByRole("navigation", { name: "Secciones de la ficha" }).getByRole("link");
+    for (const href of await accesos.evaluateAll((l) => l.map((a) => a.getAttribute("href")!))) await expect(page.locator(href), href).toHaveCount(1);
   });
 
   test("sobre individual: una sola imagen y contenido propio (no el de la caja)", async ({ page }) => {
@@ -263,7 +281,7 @@ test.describe("accesibilidad y responsive del lote", () => {
     ["ficha china: caja especial", "/productos/zh-caja-ogerpon-agua"],
     ["catálogo filtrado por idioma chino", "/sellados?idioma=zh"],
     ["colección china", "/expansiones/zh-gongzhu-rongguang"],
-    ["ficha de caja sin stock (widget de encargo)", "/productos/abyss-eye-caja"],
+    ["ficha de caja sin stock (no disponible)", "/productos/abyss-eye-caja"],
     ["ficha de caja con foto de proveedor", "/productos/pokemon-card-151-caja"],
     ["ficha de caja con fotos de Pokémon Center", "/productos/ninja-spinner-caja"],
   ];
