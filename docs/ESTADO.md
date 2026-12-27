@@ -1,5 +1,12 @@
 # Estado del proyecto
 
+## 27/12/2026 · Publicación pendiente por créditos de Netlify
+
+- `53c71ad` (todo lo del 25/12 (2) al 26/12 (2)) está en `main` de GitHub, pero **no en vasconcelo.shop**: Netlify lo salteó («Skipped due to account credit usage exceeded»). El sitio sigue en `b6c3bf1`. No es un error del código y no lleva migraciones.
+- El dueño decidió **esperar la renovación del plan** (el período termina el 8/1/2027) y no comprar créditos. Hasta entonces no se puede publicar nada.
+- **Riesgo:** el 27/12 quedaban unos 46 créditos y el gasto promedio, sin publicaciones, es de unos 42 por día. Si llegan a cero, Netlify pausa la tienda hasta la renovación.
+- **Al renovarse:** Netlify → Deploys → «Trigger deploy» sobre `main`, revisar el sitio publicado y registrar la publicación. Después, bajar el peso de fotos y páginas (el tráfico es el mayor gasto) y juntar cambios: cada publicación cuesta 15 créditos.
+
 ## 26/12/2026 (2) · Pruebas de navegador de la tienda al día (local, SIN publicar, sin migración)
 
 - Las pruebas de la tienda reflejan lo que hay hoy: encargos en pausa, códigos en los títulos, filtros nuevos y fichas que muestran contenido y cartas recién cuando el producto tiene precio.
