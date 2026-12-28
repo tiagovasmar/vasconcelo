@@ -7,7 +7,9 @@ export type SessionUser = { id: string; name: string; email: string; emailVerifi
 
 /** Usuario de la sesión actual, validado en el servidor (o null). */
 export async function getUser(): Promise<SessionUser | null> {
-  const s = await getAuth().api.getSession({ headers: await headers() });
+  // Primero el pedido: así la página queda como dinámica y al compilar no se llega a pedir la clave de sesiones.
+  const pedido = await headers();
+  const s = await getAuth().api.getSession({ headers: pedido });
   return s ? { id: s.user.id, name: s.user.name, email: s.user.email, emailVerified: s.user.emailVerified } : null;
 }
 
