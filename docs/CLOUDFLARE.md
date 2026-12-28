@@ -26,9 +26,9 @@ Pasos confirmados con la documentación oficial el 28/12/2026. Lo que hace el du
 5. **(dueño)** Settings → Builds → Connect: autorizar GitHub solo para este repositorio.
 6. Settings → Build:
    - Rama de producción: `migracion/workers`. Desactivar las compilaciones de las demás ramas.
-   - Compilar: `npm run cf:build`. Publicar: `npx opennextjs-cloudflare deploy` (crea el bucket `vasconcelo-paginas` si falta).
+   - Compilar: `TIPOS_REVISADOS=1 npm run cf:build` (después de correr `npm run typecheck`). Publicar: `npx opennextjs-cloudflare deploy` (crea el bucket `vasconcelo-paginas` si falta).
    - Activar «Build cache».
-   - Variables de compilación: `TIPOS_REVISADOS=1` (después de correr `npm run typecheck`) y **(dueño)** `DATABASE_URL` como secreto. Son independientes de las del Worker.
+   - Variable de compilación **(dueño)**: `DATABASE_URL` como secreto. Es independiente de las del Worker.
 7. Subir un commit: conectar el repositorio no compila solo.
 8. Revisar en el registro el tamaño (máximo 64 MiB; hoy 29,4) y el arranque (máximo 1 segundo), y probar en `https://vasconcelo.<cuenta>.workers.dev`.
 
@@ -45,7 +45,8 @@ Worker → Settings → Variables and Secrets, tipo «Secret», con los mismos v
 
 Cuidados:
 
-- `BETTER_AUTH_SECRET` tiene que ser **exactamente la misma**: con otra se cierran las sesiones y dejan de valer los enlaces privados de seguimiento.
+- Netlify no deja volver a leer las claves marcadas como secretas. `BETTER_AUTH_SECRET` se generó **nueva** el 28/12/2026: al mudar el dominio se cierran las sesiones una vez y dejan de valer los enlaces privados de seguimiento mayorista ya enviados (hay que reenviarlos). No cambiarla de nuevo.
+- Quedan para antes de mudar el dominio, con claves nuevas: `ANTHROPIC_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y las `MP_*`.
 - `BETTER_AUTH_URL` lleva la dirección provisoria durante la prueba y `https://vasconcelo.shop` después de la mudanza.
 - Mercado Pago: no cargar `MP_WALLET_ENABLED` durante la prueba. Los avisos de pago llegan a `vasconcelo.shop`, que todavía es Netlify.
 - Google: para probar «Continuar con Google» en la dirección provisoria hay que agregar `https://…workers.dev/api/auth/callback/google` en Google Cloud. Para `vasconcelo.shop` ya está cargado.

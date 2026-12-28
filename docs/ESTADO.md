@@ -6,7 +6,7 @@
 - Next.js pasó de 16.4.5 a 16.5.3 (lo pide OpenNext).
 - Vitest: 1154 aprobadas, 1 omitida y 4 que agotaron el plazo con la computadora cargada; repetidas solas, aprobaron. Pruebas nuevas: 17 aprobadas. `tsc` y `eslint` sobre lo tocado, sin errores.
 - **Sin correr:** las pruebas de navegador y la compilación para Netlify con Next 16.5.3.
-- **Sigue:** el dueño autorizó la copia provisoria. Falta activar R2, cargar las claves y conectar GitHub.
+- **Sigue:** el dueño autorizó la copia provisoria. R2, 8 claves y GitHub quedaron conectados el 28/12/2026; cada subida a esta rama publica `vasconcelo.tiago-vas-mar.workers.dev`.
 
 ## 28/12/2026 (2) · Páginas guardadas y dólar una vez por día (local, SIN publicar, sin migración)
 
