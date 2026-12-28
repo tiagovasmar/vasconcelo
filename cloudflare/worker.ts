@@ -21,9 +21,10 @@ export class DOQueueHandler extends Cola {
   }
 }
 
-const sePuedeBorrar = typeof (cache as { purge?: unknown } | undefined)?.purge === "function";
+// Se mira en cada visita: al arrancar el programa todavía no está disponible.
+const sePuedeBorrar = () => typeof (cache as { purge?: unknown } | undefined)?.purge === "function";
 (globalThis as { __borrarBorde?: () => Promise<void> }).__borrarBorde = async () => {
-  if (!sePuedeBorrar) return;
+  if (!sePuedeBorrar()) return;
   // Cloudflare admite 25 borrados seguidos y 5 por minuto: si se pasa, se reintenta una vez. Lo que quedara vence solo a los 5 minutos.
   for (let i = 0; i < 2; i++) {
     const r = await cache.purge({ purgeEverything: true }).catch((e: unknown) => ({ success: false, errors: [String(e)] }));
@@ -75,7 +76,7 @@ const worker = {
     if (!out.headers.has("Referrer-Policy")) out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     // La dirección provisoria (…workers.dev) es una copia de la tienda: no tiene que aparecer en buscadores.
     if (url.hostname.endsWith(".workers.dev")) out.headers.set("X-Robots-Tag", "noindex, nofollow");
-    marcarBorde(req, out, sePuedeBorrar);
+    marcarBorde(req, out, sePuedeBorrar());
     return out;
   },
   async scheduled(ev: { cron: string; scheduledTime: number }, env: Env, ctx: Ctx): Promise<void> {
