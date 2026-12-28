@@ -9,6 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "cf:build": "node scripts/cloudflare/compilar.mjs",
+    "cf:deploy": "node scripts/cloudflare/publicar.mjs",
     "cf:preview": "node --require ./scripts/cloudflare/enlaces-windows.cjs node_modules/@opennextjs/cloudflare/dist/cli/index.js preview --port 8787",
     "start": "next start",
     "lint": "eslint .",

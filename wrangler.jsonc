@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "vasconcelo",
   "main": "cloudflare/worker.ts",
+  // Compactado: baja el tiempo de arranque, que Cloudflare limita a 1 s (ver scripts/cloudflare/publicar.mjs).
+  "minify": true,
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
