@@ -3,7 +3,7 @@ import { lastOpening } from "@/features/fx/convert";
 import { getFxRow, refreshRate } from "@/features/fx/service";
 import { errorJson, json } from "@/server/http";
 import { renewStorefront } from "@/server/paginas";
-import { verifyText } from "@/server/secret";
+import { tareaFirmada } from "@/server/tarea-firmada";
 
 export const runtime = "nodejs";
 
@@ -12,9 +12,7 @@ export const runtime = "nodejs";
  * fecha y hora firmadas con el secreto del servidor: no hace falta configurar otra clave. La firma vence a los 5 minutos.
  */
 export async function POST(req: Request) {
-  const at = req.headers.get("x-renovar-at") ?? "";
-  const age = Math.abs(Date.now() - Number(at));
-  if (!/^\d{13}$/.test(at) || age > 5 * 60_000 || !verifyText(`renovar-paginas:${at}`, req.headers.get("x-renovar-firma") ?? "")) return errorJson(401, "unauthorized", "No autorizado.");
+  if (!tareaFirmada(req, "renovar-paginas")) return errorJson(401, "unauthorized", "No autorizado.");
   const db = getDb();
   const now = Date.now();
   const row = await getFxRow(db, now);

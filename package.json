@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "cf:build": "node scripts/cloudflare/compilar.mjs",
+    "cf:preview": "node --require ./scripts/cloudflare/enlaces-windows.cjs node_modules/@opennextjs/cloudflare/dist/cli/index.js preview --port 8787",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -49,11 +51,12 @@
     "@anthropic-ai/sdk": "^1.20.0",
     "@fontsource-variable/figtree": "^5.3.0",
     "@fontsource/anton": "^5.3.0",
+    "@opennextjs/cloudflare": "^1.21.2",
     "better-auth": "^1.7.7",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
-    "next": "^16.4.5",
+    "next": "^16.5.3",
     "pdf-lib": "^1.17.1",
     "postgres": "^3.4.9",
     "react": "^19.3.0",
@@ -75,11 +78,12 @@
     "drizzle-kit": "^0.31.11",
     "embedded-postgres": "^18.4.0-beta.17",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.4.5",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",
     "typescript": "5.9",
-    "vitest": "^5.0.4"
+    "vitest": "^5.0.4",
+    "wrangler": "^4.177.0"
   },
   "optionalDependencies": {
     "better-sqlite3": "^13.0.3"

@@ -8,12 +8,18 @@ const antiguasDemo = {
   expansiones: ["set-de-ejemplo", "set-parcial-de-ejemplo"],
 };
 
+// `npm run cf:build` compila para Cloudflare Workers: ahí `sharp` (módulo nativo) se reemplaza por src/server/fotos-cloudflare.ts.
+const cloudflare = process.env.DESTINO === "cloudflare";
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // `npm run cf:build` con TIPOS_REVISADOS=1 no repite la revisión de tipos (unos 2 minutos): solo después de correr `npm run typecheck`.
+  typescript: { ignoreBuildErrors: cloudflare && process.env.TIPOS_REVISADOS === "1" },
   // Permite correr varias instancias (p. ej. pruebas con y sin WhatsApp configurado) sin pisar la carpeta de build.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // `sharp` y `postgres` se cargan desde node_modules en el servidor (no se empaquetan). `better-sqlite3` ya no se usa en el sitio (solo en la herramienta de migración).
-  serverExternalPackages: ["sharp", "postgres"],
+  serverExternalPackages: cloudflare ? ["postgres"] : ["sharp", "postgres"],
+  ...(cloudflare ? { turbopack: { resolveAlias: { sharp: "./src/server/fotos-cloudflare.ts" } } } : {}),
   // Calidades permitidas del optimizador: 75 (por defecto) y 60 para las FOTOS opacas (de proveedor) de la ficha, que pesan mucho más que el arte con
   // transparencia (medido: la portada de una ficha con foto de proveedor tardaba ~2 s más en 3G).
   images: { qualities: [60, 75] },

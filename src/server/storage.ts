@@ -46,7 +46,7 @@ function authHeaders(key: string): Record<string, string> {
 
 export class SupabaseStore implements ImageStore {
   readonly driver = "supabase" as const;
-  constructor(private cfg: SupabaseStorageConfig, private fetchFn: typeof fetch = fetch) {}
+  constructor(private cfg: SupabaseStorageConfig, private fetchFn: typeof fetch = (...a) => fetch(...a)) {}
 
   private object(name: string) {
     return `${this.cfg.url}/storage/v1/object/${encodeURIComponent(this.cfg.bucket)}/${encodeURIComponent(name)}`;

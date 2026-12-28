@@ -4,6 +4,7 @@ import { resilientPostgres } from "./resilient";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import * as schema from "./schema";
+import { contextoWorkers, unaPorPedido } from "../server/plataforma";
 
 /**
  * Conexión a PostgreSQL (Supabase). Todo el acceso a datos es ASÍNCRONO.
@@ -88,9 +89,10 @@ export const databaseUrl = (): string => {
 };
 
 const globalForDb = globalThis as unknown as { __tiendaDb?: Db };
+const abrir = () => createDb(databaseUrl(), dbLimits());
+const porPedido = unaPorPedido(abrir);
 
-/** Conexión única del proceso (se reutiliza entre recargas en desarrollo). Es perezosa: no se conecta hasta la primera consulta. */
+/** Conexión única del proceso (se reutiliza entre recargas en desarrollo); en Cloudflare Workers, una por pedido. Es perezosa: no se conecta hasta la primera consulta. */
 export function getDb(): Db {
-  const { connectTimeoutS, queryTimeoutMs } = dbLimits();
-  return (globalForDb.__tiendaDb ??= createDb(databaseUrl(), { connectTimeoutS, queryTimeoutMs }));
+  return contextoWorkers() ? porPedido() : (globalForDb.__tiendaDb ??= abrir());
 }

@@ -262,3 +262,7 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 ## Cambios de alcance del dueño (28/12/2026, páginas guardadas y dólar diario)
 
 - **Reemplaza** la consulta del dólar cada 15 minutos: se actualiza **una vez por día, a las 11:00**. Las páginas públicas quedan guardadas ya armadas y se renuevan con cada cambio del panel, venta o pago y una vez por día. Carrito y compra siempre validan contra la base. No volver a poner `force-dynamic`, `cookies()` ni `connection()` en páginas públicas o en el encabezado. Ver `docs/PAGINAS-GUARDADAS.md`.
+
+## Cambios de alcance del dueño (28/12/2026, mudanza a Cloudflare)
+
+- El sitio se muda de Netlify a **Cloudflare Workers Paid (USD 5 por mes)** y conserva Supabase. Sin otros servicios pagos. Primero se prueba en una dirección provisoria; el dominio cambia solo con la aprobación del dueño, que carga las claves. El código tiene que seguir compilando para los dos destinos: nada de módulos nativos nuevos, ni conexiones o promesas compartidas entre visitas. Ver `docs/CLOUDFLARE.md`.

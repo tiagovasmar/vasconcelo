@@ -25,3 +25,7 @@ Thumbs.db
 .next-*/
 
 backups/
+
+.open-next/
+.wrangler/
+.dev.vars*

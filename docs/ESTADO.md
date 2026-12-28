@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+## 28/12/2026 (3) · Adaptación a Cloudflare Workers (SIN publicar, sin migración)
+
+- Rama `migracion/workers`, en la copia `../vasconcelo-paginas`. La tienda completa corre en el motor local de Cloudflare. Guía, claves y pasos: `docs/CLOUDFLARE.md`. El mismo código sigue siendo para Netlify.
+- Next.js pasó de 16.4.5 a 16.5.3 (lo pide OpenNext).
+- Vitest: 1154 aprobadas, 1 omitida y 4 que agotaron el plazo con la computadora cargada; repetidas solas, aprobaron. Pruebas nuevas: 17 aprobadas. `tsc` y `eslint` sobre lo tocado, sin errores.
+- **Sin correr:** las pruebas de navegador y la compilación para Netlify con Next 16.5.3.
+- **Sigue:** el dueño autorizó la copia provisoria. Falta activar R2, cargar las claves y conectar GitHub.
+
 ## 28/12/2026 (2) · Páginas guardadas y dólar una vez por día (local, SIN publicar, sin migración)
 
 - Rama `perf/paginas-guardadas`, en la copia `../vasconcelo-paginas`. Las páginas públicas quedan guardadas y se renuevan con los cambios del panel, ventas y pagos, y una vez por día. Dólar a las 11:00. Ver `docs/PAGINAS-GUARDADAS.md`.

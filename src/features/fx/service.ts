@@ -2,6 +2,7 @@ import { and, desc, eq, isNull, lt, lte, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { fxLog, fxSettings } from "@/db/schema";
 import { renewStorefront } from "@/server/paginas";
+import { contextoWorkers } from "@/server/plataforma";
 import { evaluateRate, isPlausibleJump, lastOpening, REFRESH_RETRY_MS, toRate10k, type EffectiveRate, type FxStoredState } from "./convert";
 
 /**
@@ -89,6 +90,7 @@ type RefreshOpts = { fetchFn?: FetchLike; now?: number; force?: boolean; timeout
  */
 export function refreshRate(db: Db, opts: RefreshOpts = {}): Promise<RefreshResult> {
   if (!autoRefreshEnabled() && !opts.fetchFn) return Promise.resolve({ skipped: true, reason: "FX_AUTO_REFRESH=0: las consultas de red están desactivadas." });
+  if (contextoWorkers()) return runRefresh(db, opts); // en Workers no se comparte una espera entre pedidos; el reclamo en la base evita consultas repetidas
   if (inFlight) return inFlight;
   inFlight = runRefresh(db, opts).finally(() => {
     inFlight = null;

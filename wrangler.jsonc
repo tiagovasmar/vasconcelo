@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vasconcelo",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "vasconcelo" }],
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "vasconcelo-paginas" }],
+  "images": { "binding": "IMAGES" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+      { "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler", "DOShardedTagCache"] }],
+  // Mismos horarios que netlify/functions (UTC). cloudflare/worker.ts los asocia por el texto exacto.
+  "triggers": { "crons": ["5 3,14,15 * * *", "0,8,16,24,32,40,48 22 * * *", "*/5 7,8 * * *"] },
+  // Públicas (las claves van aparte, ver docs/CLOUDFLARE.md). TAREAS_ACTIVAS pasa a "1" recién al mudar el dominio.
+  "vars": { "CONTEXT": "production", "TAREAS_ACTIVAS": "0" },
+  // Las variables cargadas en el panel de Cloudflare no se borran al publicar.
+  "keep_vars": true,
+  // Tope por visita: un error de programación no puede gastar de más.
+  "limits": { "cpu_ms": 30000 },
+  "observability": { "enabled": true }
+}

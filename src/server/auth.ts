@@ -6,6 +6,7 @@ import * as schema from "../db/schema";
 import { sendMail } from "./mail";
 import { googleCredentials } from "./google";
 import { authSecret } from "./secret";
+import { unaPorPedido } from "./plataforma";
 import { authDomainOptions } from "./auth-domains";
 
 /** URL pública del sitio. En Netlify, si falta BETTER_AUTH_URL se usa la dirección que la plataforma informa (`URL`, o `DEPLOY_PRIME_URL` en vistas previas). */
@@ -79,8 +80,5 @@ function createAuth() {
   });
 }
 
-const g = globalThis as unknown as { __tiendaAuth?: ReturnType<typeof createAuth> };
-/** Instancia única (se crea al primer uso para no abrir la base durante el build). */
-export function getAuth() {
-  return (g.__tiendaAuth ??= createAuth());
-}
+/** Instancia única, creada al primer uso para no abrir la base durante el build (una por pedido en Cloudflare: usa la conexión del pedido). */
+export const getAuth = unaPorPedido(createAuth);

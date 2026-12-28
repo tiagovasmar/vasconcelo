@@ -27,7 +27,7 @@ const authHeaders = (key: string): Record<string, string> => (key.startsWith("ey
 
 export class SupabasePrivateReceiptStore implements ReceiptStore {
   readonly driver = "supabase" as const;
-  constructor(private cfg: SupabaseStorageConfig, private fetchFn: typeof fetch = fetch) {
+  constructor(private cfg: SupabaseStorageConfig, private fetchFn: typeof fetch = (...a) => fetch(...a)) {
     // Protección contra una configuración peligrosa: el bucket de comprobantes jamás puede ser el de las fotos públicas.
     if (cfg.bucket === (process.env.SUPABASE_STORAGE_BUCKET ?? "").trim() || cfg.bucket === "product-images") throw new StorageError(503, "storage_not_configured", "El bucket de comprobantes no puede ser el de las fotos de productos (es público).");
   }
