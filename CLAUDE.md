@@ -266,3 +266,4 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 ## Cambios de alcance del dueño (28/12/2026, mudanza a Cloudflare)
 
 - El sitio se muda de Netlify a **Cloudflare Workers Paid (USD 5 por mes)** y conserva Supabase. Sin otros servicios pagos. Primero se prueba en una dirección provisoria; el dominio cambia solo con la aprobación del dueño, que carga las claves. El código tiene que seguir compilando para los dos destinos: nada de módulos nativos nuevos, ni conexiones o promesas compartidas entre visitas. Ver `docs/CLOUDFLARE.md`.
+- **Sitio en Cloudflare** (28/12/2026): `vasconcelo.shop` pasó de Netlify a Cloudflare Workers (USD 5 por mes) con la base en Supabase. Publica la rama `migracion/workers`; el dueño no quiere pagar nada más. Ver `docs/CLOUDFLARE.md`.

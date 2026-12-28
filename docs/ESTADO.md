@@ -1,5 +1,18 @@
 # Estado del proyecto
 
+## 28/12/2026 (4) · Mudanza de vasconcelo.shop a Cloudflare (publicado, dominio propagándose)
+
+- Netlify quedó suspendido por consumo (HTTP 503 «usage_exceeded», visto a las 14:00). El dueño pidió que Cloudflare tomara su lugar lo antes posible.
+- **Cada subida a `migracion/workers` publica la tienda.** `main` ya no publica nada útil.
+- A las 14:32 se cambiaron los servidores de nombres en GoDaddy a `jean.ns.cloudflare.com` y `khalid.ns.cloudflare.com` (antes `ns47` y `ns48.domaincontrol.com`). DNSSEC apagado, sin registros de correo.
+- `BETTER_AUTH_URL` = `https://vasconcelo.shop`: en la dirección provisoria, ingresar y Mi cuenta dan error 500 a propósito (dirección no admitida).
+- `TAREAS_ACTIVAS` = `1`. **Pendiente:** apagar las tareas de Netlify antes de que renueve su plan (8/1/2027), para que no haya dos programadores.
+- La base entra por Hyperdrive. Una publicación fue rechazada por tiempo de arranque (error 10021): el programa ahora va compactado y `npm run cf:deploy` reintenta solo ese error.
+- Probado en la copia publicada, solo lectura: inicio, catálogo, fichas, carrito, ingreso, mayoristas y 12 visitas a la vez. Probado en el motor local con base de prueba: ingreso con el dominio definitivo, panel, cambio de precio, fotos, compra, comprobante con descuento de stock. `tsc` sin errores.
+- **Sin correr:** pruebas de navegador y Vitest completo después de estos últimos cambios.
+- **Faltan claves del dueño:** `ANTHROPIC_API_KEY`, `GOOGLE_CLIENT_ID/SECRET` y `MP_*`. Sin ellas no andan la IA, el ingreso con Google ni Mercado Pago.
+- Al terminar: cambiar la contraseña de la base en todos lados y borrar `.local/claves-cloudflare.env`.
+
 ## 28/12/2026 (3) · Adaptación a Cloudflare Workers (SIN publicar, sin migración)
 
 - Rama `migracion/workers`, en la copia `../vasconcelo-paginas`. La tienda completa corre en el motor local de Cloudflare. Guía, claves y pasos: `docs/CLOUDFLARE.md`. El mismo código sigue siendo para Netlify.

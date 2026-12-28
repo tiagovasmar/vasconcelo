@@ -1,6 +1,6 @@
 # La tienda en Cloudflare (28/12/2026)
 
-Decisión del dueño: mudar todo el sitio de Netlify a **Cloudflare, plan Workers Paid (USD 5 por mes)**, y conservar la base y las fotos en **Supabase**. Nada de esto está publicado. Netlify sigue atendiendo `vasconcelo.shop` hasta que el dueño apruebe el cambio de dominio.
+Decisión del dueño: mudar todo el sitio de Netlify a **Cloudflare, plan Workers Paid (USD 5 por mes)**, y conservar la base y las fotos en **Supabase**. El 28/12/2026 Netlify quedó suspendido por consumo y se apuntó `vasconcelo.shop` a Cloudflare (servidores de nombres cambiados en GoDaddy). Cada subida a `migracion/workers` publica la tienda.
 
 ## Qué cambia por dentro
 
@@ -26,7 +26,7 @@ Pasos confirmados con la documentación oficial el 28/12/2026. Lo que hace el du
 5. **(dueño)** Settings → Builds → Connect: autorizar GitHub solo para este repositorio.
 6. Settings → Build:
    - Rama de producción: `migracion/workers`. Desactivar las compilaciones de las demás ramas.
-   - Compilar: `TIPOS_REVISADOS=1 npm run cf:build` (después de correr `npm run typecheck`). Publicar: `npx opennextjs-cloudflare deploy` (crea el bucket `vasconcelo-paginas` si falta).
+   - Compilar: `TIPOS_REVISADOS=1 npm run cf:build` (después de correr `npm run typecheck`). Publicar: `npm run cf:deploy` (reintenta si Cloudflare lo rechaza por tiempo de arranque, error 10021) (crea el bucket `vasconcelo-paginas` si falta).
    - Activar «Build cache».
    - Variable de compilación **(dueño)**: `DATABASE_URL` como secreto. Es independiente de las del Worker.
 7. Subir un commit: conectar el repositorio no compila solo.
@@ -47,7 +47,7 @@ Cuidados:
 
 - Netlify no deja volver a leer las claves marcadas como secretas. `BETTER_AUTH_SECRET` se generó **nueva** el 28/12/2026: al mudar el dominio se cierran las sesiones una vez y dejan de valer los enlaces privados de seguimiento mayorista ya enviados (hay que reenviarlos). No cambiarla de nuevo.
 - Quedan para antes de mudar el dominio, con claves nuevas: `ANTHROPIC_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y las `MP_*`.
-- `BETTER_AUTH_URL` lleva la dirección provisoria durante la prueba y `https://vasconcelo.shop` después de la mudanza.
+- `BETTER_AUTH_URL` es `https://vasconcelo.shop` desde el 28/12/2026. Con ese valor, ingresar desde la dirección provisoria da error 500 («Host … is not in the allowed hosts list»): es la protección, no una falla.
 - Mercado Pago: no cargar `MP_WALLET_ENABLED` durante la prueba. Los avisos de pago llegan a `vasconcelo.shop`, que todavía es Netlify.
 - Google: para probar «Continuar con Google» en la dirección provisoria hay que agregar `https://…workers.dev/api/auth/callback/google` en Google Cloud. Para `vasconcelo.shop` ya está cargado.
 - Ninguna clave va al repositorio ni al chat.
