@@ -17,6 +17,20 @@ const nextConfig: NextConfig = {
   // Calidades permitidas del optimizador: 75 (por defecto) y 60 para las FOTOS opacas (de proveedor) de la ficha, que pesan mucho más que el arte con
   // transparencia (medido: la portada de una ficha con foto de proveedor tardaba ~2 s más en 3G).
   images: { qualities: [60, 75] },
+  // Las páginas sin filtros quedan guardadas ya armadas (src/server/paginas.ts); con alguno de estos parámetros se usa la versión que se arma en el momento.
+  // Un parámetro desconocido (utm_…, fbclid) no cuenta: recibe la página guardada.
+  async rewrites() {
+    const con = (source: string, destination: string, keys: string[]) => keys.map((key) => ({ source, has: [{ type: "query" as const, key }], destination }));
+    return {
+      beforeFiles: [
+        ...con("/sellados", "/sellados/filtrar", ["q", "juego", "formato", "idioma", "expansion", "disp", "pmin", "pmax", "orden", "pagina"]),
+        ...con("/singles", "/singles/filtrar", ["q", "franquicia", "idioma", "coleccion", "certificadora", "grado", "rareza", "gradeada", "disp", "min", "max", "orden"]),
+        { source: "/productos/:slug", has: [{ type: "query" as const, key: "preview", value: "1" }], destination: "/vista-previa/:slug" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async redirects() {
     if (process.env.CATALOG_FIXTURE === "demo") return [];
     return [

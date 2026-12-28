@@ -4,7 +4,7 @@ import { catalog } from "@/content/catalog";
 import { getDb, type Db } from "@/db/client";
 import type { Expansion, Product } from "@/content/schema";
 import type { EffectiveRate } from "@/features/fx/convert";
-import { currentRate } from "@/features/fx/service";
+import { storedRate } from "@/features/fx/service";
 import { rateOncePerRequest } from "@/features/fx/request";
 import { pageDataOncePerRequest } from "./page-data";
 import { isInStock } from "./commercial";
@@ -16,9 +16,8 @@ import { applyStoreOffers } from "./ofertas-tienda";
 
 /**
  * Acceso a datos del catálogo. Los productos salen del catálogo por código con los valores comerciales administrados desde
- * /admin (precio, stock, máximo por pedido, visibilidad) aplicados encima: se leen de la base en cada pedido, así un cambio
- * del panel se ve enseguida en el catálogo, las fichas y la validación del carrito, sin recompilar. Las páginas que los
- * muestran son dinámicas (no se prerenderizan con precios viejos). Las ofertas vigentes de la tienda ya vienen aplicadas; `catalogPrices` las quita.
+ * /admin (precio, stock, máximo por pedido, visibilidad) aplicados encima: un cambio del panel renueva las páginas guardadas
+ * (src/server/paginas.ts) y la validación del carrito siempre lee la base, así se ve enseguida sin recompilar. Las ofertas vigentes de la tienda ya vienen aplicadas; `catalogPrices` las quita.
  */
 const sealedOnce = cache(async () => {
   const [data, rate] = await Promise.all([pageDataOncePerRequest(), rateOncePerRequest()]);
@@ -31,8 +30,8 @@ async function loadAllProducts(fx: EffectiveRate | undefined, db: Db, perRequest
     return applyStoreOffers(withSingles(products, await singlesOncePerRequest(), overrides, rate), offers, rate.rate10k);
   }
   await releaseDueImportStock(db);
-  // Si la cotización venció, este pedido la renueva (con tiempo máximo corto); si falla, usa la guardada.
-  const [rate, overrides, galleries, singles, offers] = await Promise.all([fx ? Promise.resolve(fx) : currentRate(db), loadOverrides(db), loadGalleries(db), includeSingles ? loadSingleProducts(db) : { products: [] }, loadStoreOffers(db)]);
+  // Sin salir a la red: el carrito, las consultas y las ventas piden la cotización del día por su cuenta (`currentRate`) y la pasan en `fx`.
+  const [rate, overrides, galleries, singles, offers] = await Promise.all([fx ? Promise.resolve(fx) : storedRate(db), loadOverrides(db), loadGalleries(db), includeSingles ? loadSingleProducts(db) : { products: [] }, loadStoreOffers(db)]);
   return applyStoreOffers(withSingles(applyOverrides(catalog.products, overrides, rate, galleries), singles.products, overrides, rate), offers, rate.rate10k);
 }
 

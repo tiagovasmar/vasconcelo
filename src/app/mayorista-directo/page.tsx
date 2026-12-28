@@ -17,7 +17,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   alternates: { canonical: null },
 };
-export const dynamic = "force-dynamic";
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
 
 /** Fotos del banner: envases recortados (sin fondo y sin marcas de agua del proveedor). Solo se muestran si el producto está en el catálogo mayorista publicado. */
 const HERO: Array<{ productId: string; src: string; alt: string }> = [

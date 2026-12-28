@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   description: "Explorá las cartas de cada expansión y descubrí qué contiene cada producto.",
 };
 
-/** Precio, stock y visibilidad salen de la base (panel /admin): la página se arma en cada pedido, no se prerenderiza. */
-export const dynamic = "force-dynamic";
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
 
 export default async function Expansiones() {
   const [todas, activos] = await Promise.all([listExpansions(), listProducts()]);

@@ -52,7 +52,7 @@ describe("scripts de línea de comandos", () => {
     const bad = run("scripts/db-restore.ts", [malo, "--yes"], envDst);
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("No se restauró nada");
-  });
+  }, 120_000); // siete procesos seguidos, cada uno con su propio arranque
 
   it("catalog:check valida el catálogo actual sin errores", () => {
     const r = run("scripts/catalog-check.ts");

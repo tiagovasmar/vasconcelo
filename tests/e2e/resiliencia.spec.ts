@@ -524,7 +524,7 @@ test.describe("pantalla de error de página", () => {
     const pg = adminPg();
     await pg.unsafe("drop database if exists e2e_caido with (force)"); // la base «se cae» (también corta las conexiones abiertas del servidor)
     await pg.end({ timeout: 2 });
-    await page.goto("http://localhost:3107/sellados");
+    await page.goto("http://localhost:3107/sellados?disp=stock");
     const pantalla = T(page, "pantalla-error");
     await expect(pantalla).toBeVisible();
     await expect(pantalla.getByRole("heading", { level: 1 })).toHaveText("No pudimos cargar esta página.");
@@ -543,7 +543,7 @@ test.describe("pantalla de error de página", () => {
     const t0 = Date.now();
     for (let i = 0; i < 12; i++) {
       const t = Date.now();
-      const r = await request.get("http://localhost:3107/sellados", { timeout: 20_000 }); // antes: la 5.ª o 6.ª solicitud esperaba 20 s o más cada una
+      const r = await request.get("http://localhost:3107/sellados?disp=stock", { timeout: 20_000 }); // antes: la 5.ª o 6.ª solicitud esperaba 20 s o más cada una
       expect(r.status()).toBeGreaterThanOrEqual(500);
       expect(Date.now() - t).toBeLessThan(12_000);
     }
@@ -554,7 +554,7 @@ test.describe("pantalla de error de página", () => {
     await pg.unsafe("create database e2e_caido template tienda_plantilla");
     await pg.end({ timeout: 2 });
     await expect.poll(async () => (await request.get("http://localhost:3107/api/health", { timeout: 20_000 })).status(), { timeout: 30_000, intervals: [500] }).toBe(200);
-    expect((await request.get("http://localhost:3107/sellados", { timeout: 20_000 })).status()).toBe(200);
+    expect((await request.get("http://localhost:3107/sellados?disp=stock", { timeout: 20_000 })).status()).toBe(200);
   });
 });
 
@@ -569,14 +569,14 @@ test.describe("global-error (falla del diseño raíz) y pestañas con una versi�
     fs.mkdirSync(path.dirname(FLAG), { recursive: true });
     await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k as string)) localStorage.setItem(k as string, JSON.stringify(v)); }, [KEY, carritoGuardado]);
     fs.writeFileSync(FLAG, "1");
-    const res = await page.goto("http://localhost:3108/sellados");
+    const res = await page.goto("http://localhost:3108/sellados?disp=stock");
     expect(res?.status()).toBeGreaterThanOrEqual(500);
     const pantalla = T(page, "pantalla-error");
     await expect(pantalla).toBeVisible();
     await expect(pantalla.getByRole("heading", { level: 1 })).toHaveText("No pudimos cargar esta página.");
     await expect(page.locator("header")).toHaveCount(0); // es el documento propio de global-error: sin el diseño del sitio
     // Sin información interna: ni el texto del error, ni rutas, ni trazas, en la pantalla ni en el HTML recibido.
-    const html = await (await page.request.get("http://localhost:3108/sellados")).text();
+    const html = await (await page.request.get("http://localhost:3108/sellados?disp=stock")).text();
     for (const texto of [await page.locator("body").innerText(), html]) {
       expect(texto).not.toMatch(/Fallo simulado|detalle interno|node_modules|\.next-e2e|at \w+ \(|stack/i);
     }

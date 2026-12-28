@@ -14,7 +14,7 @@ import { adminSettings, inquiries, inquiryEvents, inquiryLines, wholesaleTiers }
 import { catalog } from "@/content/catalog";
 import { listAllProducts, listProducts } from "@/features/catalog/data";
 import type { Actor } from "@/features/catalog/overrides";
-import { currentRate } from "@/features/fx/service";
+import { storedRate } from "@/features/fx/service";
 import { usdToArsMinor, type EffectiveRate } from "@/features/fx/convert";
 import { newReference } from "@/features/inquiries/service";
 import { isFullName, normalizeName } from "@/features/inquiries/schemas";
@@ -190,7 +190,7 @@ export async function wholesaleCatalog(db: Db, { includeDrafts = false, source }
       .where(includeDrafts ? inArray(wholesaleTiers.state, ["publicado", "borrador"]) : eq(wholesaleTiers.state, "publicado"))
       .orderBy(asc(wholesaleTiers.minQty)),
     source ?? (includeDrafts ? listAllProducts(undefined, db) : listProducts(db)),
-    currentRate(db),
+    storedRate(db),
   ]);
   const rate = fx.rate10k ?? null;
   const rows: WholesaleRow[] = [];

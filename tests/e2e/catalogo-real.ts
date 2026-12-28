@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { catalog } from "../../src/content/catalog";
 import type { Product } from "../../src/content/schema";
 import { isListedProduct } from "../../src/features/catalog/visibility";
-import { testDb } from "./helpers";
+import { renovarPaginas, testDb } from "./helpers";
 
 /**
  * Lo que la tienda publica hoy, leído del mismo catálogo que usa el servidor «real»: los conteos no se escriben a mano,
@@ -36,10 +36,12 @@ export async function cargarPrecios(ids: string[]) {
       values (${id}, 1000, 0, true, ${Date.now()}, 'prueba@example.com')
       on conflict (product_id) do update set price_usd_minor = 1000, stock_quantity = 0`;
   } finally { await sql.end(); }
+  await renovarPaginas("real", "http://localhost:3102");
 }
 export async function quitarPrecios(ids: string[]) {
   const sql = testDb("real");
   try { await sql`delete from product_overrides where product_id in ${sql(ids)}`; } finally { await sql.end(); }
+  await renovarPaginas("real", "http://localhost:3102");
 }
 /** Texto que reemplaza al botón de compra mientras los encargos están en pausa. */
 export const NO_DISPONIBLE = "No disponible para comprar por ahora.";

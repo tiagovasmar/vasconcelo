@@ -24,6 +24,9 @@ const routesFor = (c: Contact): Array<{ title: string; text: React.ReactNode }> 
 
 type Contact = ReturnType<typeof resolvedContact>;
 
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
+
 export default async function ComoComprar() {
   const content = await storeContentOnce();
   const c = resolvedContact(content);

@@ -96,12 +96,20 @@ export const usdInputText = (usdMinor: number | null): string => (usdMinor === n
 /* ------------------------------------------------------------------ cotización vigente ------------------------------------------------------------------ */
 
 export const HOUR = 3_600_000;
-/** Cada cuánto se consulta al proveedor (criterio técnico de partida). */
-export const REFRESH_INTERVAL_MS = 15 * 60_000;
-/** Hasta esta antigüedad (desde la última consulta exitosa) la cotización automática se usa sin aviso. */
-export const FRESH_MAX_AGE_MS = 2 * HOUR;
+/** El dólar se actualiza una vez por día, cuando abre el mercado: 11:00 de Argentina (UTC−3 fijo) = 14:00 UTC. */
+export const DAILY_OPENING_UTC_HOUR = 14;
+/** Última apertura ya ocurrida (ms). */
+export function lastOpening(now: number): number {
+  const d = new Date(now);
+  const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), DAILY_OPENING_UTC_HOUR);
+  return today <= now ? today : today - 24 * HOUR;
+}
+/** Si la consulta del día falla, cuánto se espera para volver a intentar. */
+export const REFRESH_RETRY_MS = 15 * 60_000;
+/** Hasta esta antigüedad (desde la última consulta exitosa) la cotización automática se usa sin aviso: un día y dos horas de margen. */
+export const FRESH_MAX_AGE_MS = 26 * HOUR;
 /** Pasada esta antigüedad NO se convierte: el precio en pesos queda pendiente. Entre FRESH y este tope se usa con aviso visible. */
-export const USABLE_MAX_AGE_MS = 24 * HOUR;
+export const USABLE_MAX_AGE_MS = 48 * HOUR;
 /**
  * Si el proveedor sigue respondiendo pero su propia fecha de publicación es más vieja que esto, la cotización se considera sin
  * vigencia (cubre fines de semana largos). Es la fecha de PUBLICACIÓN del proveedor, distinta de la fecha de nuestra consulta.

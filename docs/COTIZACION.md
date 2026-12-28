@@ -4,6 +4,8 @@
 
 Decisiones del dueño (14/10/2026): los precios base se cargan en **USD**; la tienda los muestra principalmente en **pesos argentinos** (USD en tamaño menor); la conversión usa el **dólar blue, valor de venta**; los precios unitarios en pesos son **múltiplos de $100**.
 
+> **Cambio del dueño (28/12/2026):** la cotización se consulta **una vez por día, a las 11:00**, no cada 15 minutos; vale hasta 48 h sin una consulta exitosa. Prevalece sobre lo que diga este documento. Ver [PAGINAS-GUARDADAS.md](PAGINAS-GUARDADAS.md).
+
 ## Cómo se calcula
 
 ```

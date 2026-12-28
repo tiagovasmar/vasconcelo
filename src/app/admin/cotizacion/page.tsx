@@ -57,7 +57,7 @@ export default async function Cotizacion() {
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Cotización del dólar</h1>
       <p className="mt-2 max-w-3xl text-sm text-ink/75">
         Los precios base se cargan en USD y la tienda los muestra en pesos con el <b>dólar blue, valor de venta</b>, redondeado a múltiplos de $100.
-        La cotización se actualiza sola cada 15 minutos y se comparte entre todos los visitantes. Si el proveedor falla se conserva la última válida; pasadas 24 horas sin una consulta exitosa los precios en pesos quedan pendientes.
+        La cotización se actualiza sola una vez por día, a las 11:00, y se comparte entre todos los visitantes. Si el proveedor falla se conserva la última válida; pasadas 48 horas sin una consulta exitosa los precios en pesos quedan pendientes.
       </p>
       <div className="mt-6"><AdminFxPanel data={data} /></div>
       <div className="mt-6"><AdminTaobaoFee bps={taobaoFee.bps} custom={taobaoFee.custom} updatedBy={taobaoFee.updatedByEmail} /></div>

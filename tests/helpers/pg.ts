@@ -26,6 +26,7 @@ afterAll(async () => {
   const admin = process.env.TEST_PG_ADMIN_URL;
   for (const { db, name } of open.splice(0)) {
     await db.$client.end({ timeout: 5 }).catch(() => undefined);
-    if (admin) await dropDatabase(admin, name).catch(() => undefined);
+    // El servidor embebido se descarta entero al final de la corrida. Borrar base por base fuerza un checkpoint cada vez (1 a 3 s) y agotaba el plazo de este paso.
+    if (admin && process.env.TEST_DATABASE_URL) await dropDatabase(admin, name).catch(() => undefined);
   }
 });

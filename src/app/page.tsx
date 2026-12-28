@@ -45,8 +45,8 @@ function ArrowLink({ href, children, className = "" }: { href: string; children:
   return <Link href={href} className={`link-arrow ${className}`}>{children}<span className="chip" aria-hidden="true"><ArrowIcon className="h-3.5 w-3.5" /></span></Link>;
 }
 
-/** Precio, stock y visibilidad salen de la base (panel /admin): la página se arma en cada pedido, no se prerenderiza. */
-export const dynamic = "force-dynamic";
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
 
 async function bestSellers() {
   const units = sql<number>`sum(${saleLines.quantity})`;

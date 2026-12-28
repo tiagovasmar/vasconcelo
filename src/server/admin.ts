@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
+import { renewAfterAdmin } from "./paginas";
 import { getUser, userFromRequest, type SessionUser } from "./session";
 
 /**
@@ -34,5 +35,6 @@ export async function adminFromRequest(req: Request): Promise<{ user: SessionUse
   const user = await userFromRequest(req);
   if (!user) return { status: 401, code: "unauthorized", message: "Ingresá con tu cuenta para continuar." };
   if (!isAdmin(user)) return { status: 403, code: "forbidden", message: "No tenés permiso para esta operación." };
+  renewAfterAdmin(req);
   return { user };
 }

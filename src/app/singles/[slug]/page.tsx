@@ -11,7 +11,10 @@ import { store } from "@/content/store";
 import { buildDescriptions, buildSeo, verificationLink } from "@/features/singles/modelo";
 import { publicSingles } from "@/features/singles/publico";
 
-export const dynamic = "force-dynamic";
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
+/** Ninguna ficha se arma al compilar: cada una se guarda con su primera visita. */
+export const generateStaticParams = () => [];
 
 async function find(slug: string) {
   return (await publicSingles()).find((i) => i.product.slug === slug) ?? null;

@@ -3,7 +3,7 @@ import { type Db } from "@/db/client";
 import { openTestDb } from "./helpers/pg";
 import {
   evaluateRate, formatRate, formatUSD, isPlausibleJump, parseRateInput, parseUsdInput, toRate10k, usdInputText, usdToArsMinor,
-  FRESH_MAX_AGE_MS, HOUR, PROVIDER_MAX_AGE_MS, USABLE_MAX_AGE_MS, type FxStoredState,
+  FRESH_MAX_AGE_MS, HOUR, lastOpening, PROVIDER_MAX_AGE_MS, USABLE_MAX_AGE_MS, type FxStoredState,
 } from "@/features/fx/convert";
 import { FxError, getEffectiveRate, getFxRow, listFxLog, parseProviderResponse, refreshRate, setManualRate, setMode, type FetchLike } from "@/features/fx/service";
 import { senaYSaldo } from "@/features/politicas/encargos";
@@ -75,10 +75,10 @@ describe("cotizaciones y formatos", () => {
 describe("qué cotización rige y con qué antigüedad", () => {
   const auto = (over: Partial<FxStoredState> = {}): FxStoredState => ({ mode: "auto", autoRate10k: rate(1500), autoProviderUpdatedAt: NOW - HOUR, autoFetchedAt: NOW - 10 * 60_000, manualRate10k: null, manualSetAt: null, ...over });
   it("reciente → al día, sin aviso", async () => expect(evaluateRate(auto(), NOW)).toMatchObject({ status: "fresh", rate10k: rate(1500), warn: false }));
-  it("más vieja que 2 h → se usa con aviso", async () => {
+  it("más vieja que 26 h → se usa con aviso", async () => {
     expect(evaluateRate(auto({ autoFetchedAt: NOW - FRESH_MAX_AGE_MS - 1 }), NOW)).toMatchObject({ status: "stale", rate10k: rate(1500), warn: true });
   });
-  it("más vieja que 24 h desde la última consulta exitosa → NO se convierte", async () => {
+  it("más vieja que 48 h desde la última consulta exitosa → NO se convierte", async () => {
     expect(evaluateRate(auto({ autoFetchedAt: NOW - USABLE_MAX_AGE_MS - 1 }), NOW)).toMatchObject({ status: "expired", rate10k: null });
   });
   it("el proveedor sigue respondiendo pero su fecha de publicación es muy vieja → sin vigencia (distinta de la fecha de consulta)", async () => {
@@ -131,7 +131,7 @@ describe("actualización y persistencia (con proveedor simulado, sin red)", () =
 
   it("si el proveedor falla se conserva la última cotización válida y se informa el error", async () => {
     await refreshRate(db, { fetchFn: reply(quote(1550)), now: NOW });
-    const r = await refreshRate(db, { fetchFn: reply({}, 503), now: NOW + 20 * 60_000 });
+    const r = await refreshRate(db, { fetchFn: reply({}, 503), now: NOW + 20 * 60_000, force: true });
     expect(r).toMatchObject({ ok: false });
     const row = await getFxRow(db);
     expect(row.autoRate10k).toBe(rate(1550));
@@ -149,30 +149,47 @@ describe("actualización y persistencia (con proveedor simulado, sin red)", () =
     expect((await getFxRow(db)).autoRate10k).toBeNull();
   });
 
-  it("pasadas 24 h sin una consulta exitosa, los precios dejan de convertirse", async () => {
+  it("pasadas 48 h sin una consulta exitosa, los precios dejan de convertirse", async () => {
     await refreshRate(db, { fetchFn: reply(quote(1550, new Date(NOW).toISOString())), now: NOW });
-    expect(await getEffectiveRate(db, NOW + 3 * HOUR)).toMatchObject({ status: "stale", warn: true, rate10k: rate(1550) });
-    expect(await getEffectiveRate(db, NOW + 25 * HOUR)).toMatchObject({ status: "expired", rate10k: null });
+    expect(await getEffectiveRate(db, NOW + 27 * HOUR)).toMatchObject({ status: "stale", warn: true, rate10k: rate(1550) });
+    expect(await getEffectiveRate(db, NOW + 49 * HOUR)).toMatchObject({ status: "expired", rate10k: null });
   });
 
   it("un valor con salto sospechoso se descarta y se conserva el anterior", async () => {
     await refreshRate(db, { fetchFn: reply(quote(1500)), now: NOW });
-    const r = await refreshRate(db, { fetchFn: reply(quote(4000)), now: NOW + 20 * 60_000 });
+    const r = await refreshRate(db, { fetchFn: reply(quote(4000)), now: NOW + 20 * 60_000, force: true });
     expect(r).toMatchObject({ ok: false });
     expect((await getFxRow(db)).autoRate10k).toBe(rate(1500));
     expect((await getFxRow(db)).lastError).toMatch(/sospechoso/);
   });
 
-  it("espacia las consultas: no vuelve a salir a la red antes de 15 minutos, salvo force", async () => {
+  it("una vez cargado el dólar del día no vuelve a consultar hasta las 11:00 del día siguiente, salvo force", async () => {
     let calls = 0;
     const f: FetchLike = async () => { calls++; return { ok: true, status: 200, json: async () => quote(1550) }; };
     await refreshRate(db, { fetchFn: f, now: NOW });
     expect(await refreshRate(db, { fetchFn: f, now: NOW + 60_000 })).toMatchObject({ skipped: true });
     expect(calls).toBe(1);
-    await refreshRate(db, { fetchFn: f, now: NOW + 16 * 60_000 });
+    const opening = lastOpening(NOW) + 24 * HOUR;
+    expect(await refreshRate(db, { fetchFn: f, now: opening - 1 })).toMatchObject({ skipped: true });
+    expect(calls).toBe(1);
+    await refreshRate(db, { fetchFn: f, now: opening });
     expect(calls).toBe(2);
-    await refreshRate(db, { fetchFn: f, now: NOW + 16 * 60_000 + 1000, force: true });
+    await refreshRate(db, { fetchFn: f, now: opening + 1000, force: true });
     expect(calls).toBe(3);
+  });
+
+  it("si la consulta del día falla, reintenta recién a los 15 minutos", async () => {
+    let calls = 0;
+    const f: FetchLike = async () => { calls++; throw new Error("sin red"); };
+    await refreshRate(db, { fetchFn: f, now: NOW });
+    expect(await refreshRate(db, { fetchFn: f, now: NOW + 14 * 60_000 })).toMatchObject({ skipped: true });
+    await refreshRate(db, { fetchFn: f, now: NOW + 15 * 60_000 });
+    expect(calls).toBe(2);
+  });
+
+  it("la apertura es a las 11:00 de Argentina", async () => {
+    expect(lastOpening(Date.UTC(2026, 11, 28, 13, 59))).toBe(Date.UTC(2026, 11, 27, 14));
+    expect(lastOpening(Date.UTC(2026, 11, 28, 14, 0))).toBe(Date.UTC(2026, 11, 28, 14));
   });
 
   it("varias consultas simultáneas comparten un solo viaje al proveedor", async () => {
@@ -191,7 +208,7 @@ describe("actualización y persistencia (con proveedor simulado, sin red)", () =
     await refreshRate(db, { fetchFn: reply(quote(1500)), now: NOW });
     await setManualRate(db, 1720.5, actor, "proveedor con error", NOW + 1);
     expect(await getEffectiveRate(db, NOW + 2)).toMatchObject({ status: "manual", mode: "manual", rate10k: rate(1720.5) });
-    await refreshRate(db, { fetchFn: reply(quote(1600)), now: NOW + 20 * 60_000 });
+    await refreshRate(db, { fetchFn: reply(quote(1600)), now: NOW + 20 * 60_000, force: true });
     expect((await getFxRow(db)).autoRate10k).toBe(rate(1600)); // la automática sigue al día…
     expect(await getEffectiveRate(db, NOW + 21 * 60_000)).toMatchObject({ status: "manual", rate10k: rate(1720.5) }); // …pero rige la manual
     expect(await getFxRow(db)).toMatchObject({ manualSetByEmail: "dueno@example.com", manualNote: "proveedor con error" });

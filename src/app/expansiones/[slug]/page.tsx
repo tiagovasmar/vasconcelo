@@ -13,8 +13,10 @@ import { getExpansionBySlug, productsForExpansion } from "@/features/catalog/dat
 import { sourcesFor } from "@/features/catalog/pull-rates";
 import { statusText } from "@/features/catalog/labels";
 
-/** Precio, stock y visibilidad salen de la base (panel /admin): la página se arma en cada pedido, no se prerenderiza. */
-export const dynamic = "force-dynamic";
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
+/** Ninguna ficha se arma al compilar: cada una se guarda con su primera visita. */
+export const generateStaticParams = () => [];
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const e = getExpansionBySlug((await params).slug);

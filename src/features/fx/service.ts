@@ -1,11 +1,12 @@
-import { and, desc, eq, isNull, lte, or } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, lte, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { fxLog, fxSettings } from "@/db/schema";
-import { evaluateRate, isPlausibleJump, REFRESH_INTERVAL_MS, toRate10k, type EffectiveRate, type FxStoredState } from "./convert";
+import { renewStorefront } from "@/server/paginas";
+import { evaluateRate, isPlausibleJump, lastOpening, REFRESH_RETRY_MS, toRate10k, type EffectiveRate, type FxStoredState } from "./convert";
 
 /**
- * Cotización del dólar blue (venta), compartida por toda la tienda: se consulta al proveedor UNA vez cada 15 minutos (no por visitante
- * ni por tarjeta) y se guarda en la base. Ver docs/COTIZACION.md.
+ * Cotización del dólar blue (venta), compartida por toda la tienda: se consulta al proveedor UNA vez por día, a las 11:00
+ * (no por visitante ni por tarjeta) y se guarda en la base. Ver docs/COTIZACION.md.
  *
  * - Automático: se usa la última consulta exitosa mientras sea reciente (ver `evaluateRate`); si el proveedor falla se conserva la
  *   última cotización válida, se informa el error y, si pasa demasiado tiempo, el precio en pesos queda pendiente (nunca se inventa ni se usa 0).
@@ -80,7 +81,7 @@ export const INLINE_TIMEOUT_MS = 3000;
 type RefreshOpts = { fetchFn?: FetchLike; now?: number; force?: boolean; timeoutMs?: number };
 
 /**
- * Consulta al proveedor y guarda el resultado. En un solo vuelo por instancia y, entre instancias, un solo intento por ventana de 15 minutos:
+ * Consulta al proveedor y guarda el resultado. En un solo vuelo por instancia y, entre instancias, una sola consulta exitosa por día (y un intento cada 15 minutos si falla):
  * el intento se «reclama» en la base con un UPDATE condicional atómico. Nunca lanza: devuelve el resultado.
  * - Éxito: guarda tasa, fecha de publicación del proveedor y fecha de consulta.
  * - Fallo (red, formato, valor inválido o salto sospechoso): conserva la última tasa válida y registra el error.
@@ -99,13 +100,16 @@ async function runRefresh(db: Db, opts: RefreshOpts): Promise<RefreshResult> {
   const now = opts.now ?? Date.now();
   await ensureRow(db, now);
   // Reclamo atómico del intento: se marca ANTES de salir a la red, así varias instancias (o pedidos) no consultan a la vez.
-  const due = or(isNull(fxSettings.lastAttemptAt), lte(fxSettings.lastAttemptAt, now - REFRESH_INTERVAL_MS));
+  const due = and(
+    or(isNull(fxSettings.autoFetchedAt), lt(fxSettings.autoFetchedAt, lastOpening(now))),
+    or(isNull(fxSettings.lastAttemptAt), lte(fxSettings.lastAttemptAt, now - REFRESH_RETRY_MS)),
+  );
   const claimed = await db
     .update(fxSettings)
     .set({ lastAttemptAt: now })
     .where(opts.force ? eq(fxSettings.id, 1) : and(eq(fxSettings.id, 1), due))
     .returning({ id: fxSettings.id });
-  if (!claimed.length) return { skipped: true, reason: "Se consultó hace menos de 15 minutos." };
+  if (!claimed.length) return { skipped: true, reason: "La cotización del día ya está cargada o se intentó hace menos de 15 minutos." };
   return doRefresh(db, opts.fetchFn ?? (fetch as unknown as FetchLike), now, opts.timeoutMs ?? 6000);
 }
 
@@ -142,7 +146,17 @@ async function doRefresh(db: Db, fetchFn: FetchLike, now: number, timeoutMs: num
     await tx.update(fxSettings).set({ autoRate10k: quote.rate10k, autoProviderUpdatedAt: quote.providerUpdatedAt, autoFetchedAt: now, lastError: null, lastErrorAt: null, updatedAt: now }).where(eq(fxSettings.id, 1));
     if (changed) await tx.insert(fxLog).values({ kind: "auto_rate", rate10k: quote.rate10k, mode: prev.mode, detail: quote.providerUpdatedAt ? `Publicado por el proveedor: ${new Date(quote.providerUpdatedAt).toISOString()}` : null, userEmail: null, createdAt: now });
   });
+  renewStorefront(); // las páginas guardadas pasan a mostrar los precios con el dólar nuevo
   return { ok: true, changed, rate10k: quote.rate10k };
+}
+
+/** ¿Falta la cotización de hoy? (y no se acaba de intentar) */
+export const rateDue = (row: FxRow, now: number): boolean =>
+  (row.autoFetchedAt === null || row.autoFetchedAt < lastOpening(now)) && (row.lastAttemptAt === null || now - row.lastAttemptAt >= REFRESH_RETRY_MS);
+
+/** Cotización guardada, sin salir a la red: la usan las páginas (una página guardada no puede depender de una consulta externa). */
+export async function storedRate(db: Pick<Db, "select" | "insert">, now = Date.now(), preloaded?: FxRow | null): Promise<EffectiveRate> {
+  return evaluateRate(storedOf(preloaded ?? (await ensureRow(db, now))), now);
 }
 
 /**
@@ -153,7 +167,7 @@ async function doRefresh(db: Db, fetchFn: FetchLike, now: number, timeoutMs: num
 export async function currentRate(db: Db, now = Date.now(), preloaded?: FxRow | null): Promise<EffectiveRate> {
   // `preloaded`: la fila ya leída en este mismo pedido junto con otros datos (una sola consulta); sin ella se lee acá.
   let row = preloaded ?? (await ensureRow(db, now));
-  if (autoRefreshEnabled() && (row.lastAttemptAt === null || now - row.lastAttemptAt >= REFRESH_INTERVAL_MS)) {
+  if (autoRefreshEnabled() && rateDue(row, now)) {
     try {
       const r = await refreshRate(db, { now, timeoutMs: INLINE_TIMEOUT_MS });
       if (!("skipped" in r && r.skipped)) row = await ensureRow(db, now);

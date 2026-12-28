@@ -5,7 +5,8 @@ import { storefrontOnce } from "@/features/admin/storefront";
 import { listProducts } from "@/features/catalog/data";
 import { publicUpcoming, upcomingArrivalLabel } from "@/features/importaciones/public-upcoming";
 
-export const dynamic = "force-dynamic";
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
 export const metadata = { title: "Próximamente" };
 
 export default async function UpcomingPage() {

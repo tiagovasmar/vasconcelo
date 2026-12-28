@@ -1,3 +1,4 @@
+import { draftMode } from "next/headers";
 import { getDb } from "@/db/client";
 import { discardStoreContentDraft, PREVIEW_COOKIE, saveStoreContent, saveStoreContentDraft } from "@/features/admin/storefront-content";
 import { SaleError } from "@/features/sales/errors";
@@ -19,6 +20,10 @@ export async function POST(req: Request) {
     if (b.action === "discard") { preview = false; return discardStoreContentDraft(getDb()); }
     throw new SaleError(400, "invalid_input", "Acción desconocida.");
   }, { limit: 60, bodyLimit: 64_000 });
-  if (res.ok && preview !== null) res.headers.append("Set-Cookie", cookie(preview));
+  if (res.ok && preview !== null) {
+    const draft = await draftMode();
+    if (preview) draft.enable(); else draft.disable();
+    res.headers.append("Set-Cookie", cookie(preview));
+  }
   return res;
 }

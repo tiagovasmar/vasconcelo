@@ -1,6 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, draftMode } from "next/headers";
 import { cache } from "react";
 import { z } from "zod";
 import assets from "@/generated/public-assets.json";
@@ -110,8 +110,8 @@ export async function readStoreContent(db: Db) {
 export const storeContentOnce = cache(async (): Promise<StoreContent> => {
   const db = getDb();
   try {
-    const jar = await cookies();
-    if (jar.get(PREVIEW_COOKIE)?.value === "1" && isAdmin(await getUser())) {
+    // El modo borrador de Next saltea las páginas guardadas. Sin él no se leen cookies: así la página pública es igual para todos y se puede guardar.
+    if ((await draftMode()).isEnabled && (await cookies()).get(PREVIEW_COOKIE)?.value === "1" && isAdmin(await getUser())) {
       const draft = await readKey(db, DRAFT_KEY);
       if (draft.exists) return draft.content;
     }

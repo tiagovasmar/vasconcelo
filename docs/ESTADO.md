@@ -1,5 +1,12 @@
 # Estado del proyecto
 
+## 28/12/2026 (2) · Páginas guardadas y dólar una vez por día (local, SIN publicar, sin migración)
+
+- Rama `perf/paginas-guardadas`, en la copia `../vasconcelo-paginas`. Las páginas públicas quedan guardadas y se renuevan con los cambios del panel, ventas y pagos, y una vez por día. Dólar a las 11:00. Ver `docs/PAGINAS-GUARDADAS.md`.
+- Probado: compilación de producción, renovación contra un servidor local, `tsc` y `eslint` sobre lo tocado. Vitest: 1143 aprobadas; 28 archivos agotaban el plazo al borrar sus bases de prueba (corregido en `tests/helpers/pg.ts`, repetidos 3) y la prueba de respaldos necesitaba más de 30 s.
+- **Sin correr:** las pruebas de navegador.
+- Decisión del dueño: mudar el sitio a Cloudflare con el plan Workers Paid (USD 5 por mes) y conservar Supabase.
+
 ## 28/12/2026 · Excel en la conciliación de tarjeta (local, SIN publicar, sin migración)
 
 - La carga de gastos de una tarjeta acepta `.xls` y `.xlsx`: las filas pasan al borrador, sin IA. Ver `docs/OPERACIONES-DIC-2026.md`, sección 5.

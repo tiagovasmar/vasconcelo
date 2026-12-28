@@ -3,6 +3,7 @@ import { flushQuietly } from "@/features/avisos/outbox";
 import { validWalletSignature, WALLET_ORDER_ID, walletConfig } from "@/features/inquiries/mercadopago";
 import { settleWalletPayment } from "@/features/pedidos/pago-mercadopago";
 import { errorJson, json } from "@/server/http";
+import { renewStorefront } from "@/server/paginas";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,7 @@ export async function POST(req: Request) {
   if (query.get("type") !== "order" || !WALLET_ORDER_ID.test(dataId)) return json({ ok: true });
   try {
     const outcome = await settleWalletPayment(getDb(), dataId, config);
+    renewStorefront(); // un pago acreditado descuenta stock
     if (outcome === "confirmado" || outcome === "revisar") await flushQuietly(getDb());
     return json({ ok: true });
   } catch {

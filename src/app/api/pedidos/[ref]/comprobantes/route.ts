@@ -5,6 +5,7 @@ import { SaleError } from "@/features/sales/errors";
 import { parseMoney } from "@/lib/money-input";
 import { errorJson, json, rateLimited, sameOrigin } from "@/server/http";
 import { orderIfAllowed, viewerForRequest } from "@/server/pedido-access";
+import { renewStorefront } from "@/server/paginas";
 import { getReceiptStore } from "@/server/receipt-store";
 import { StorageError } from "@/server/storage";
 
@@ -48,6 +49,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ ref: string }>
     });
     // Compra minorista de stock por transferencia: el comprobante descuenta el stock en el acto (venta registrada; el pago sigue en revisión).
     const stock = await takeStockOnReceipt(db, ref, r.id).catch((err: unknown) => { console.error("[comprobantes] descuento de stock", err); return null; });
+    renewStorefront();
     return json({ ...r, stock: stock?.status ?? null }, r.duplicate ? 200 : 201);
   } catch (e) {
     if (e instanceof SaleError) return errorJson(e.status, e.code, e.message);

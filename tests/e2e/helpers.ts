@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { createHmac } from "node:crypto";
 import postgres from "postgres";
 
 /**
@@ -22,6 +23,17 @@ export async function rejectTracking(page: Page) {
 
 /** Base PROPIA y descartable de un servidor de pruebas (`admin`, `consultas`, `pedidos`…). Nunca apunta a otra parte: usuario, puerto y nombre son los de `pg-test-server`. */
 export const testDb = (tag: string) => postgres(`postgres://postgres:postgres@127.0.0.1:${Number(process.env.PG_TEST_PORT || 54398)}/e2e_${tag}`, { max: 1, onnotice: () => undefined });
+
+/**
+ * Las páginas públicas quedan guardadas: después de escribir DIRECTO en la base hay que pedir la renovación (el panel lo hace solo).
+ * Usa la misma llamada firmada que la tarea diaria.
+ */
+export async function renovarPaginas(tag: string, origin: string) {
+  const at = String(Date.now());
+  const firma = createHmac("sha256", `e2e-secret-${process.env.E2E_STAMP}-${tag}-0123456789abcdef0123456789abcdef`).update(`renovar-paginas:${at}`).digest("base64url");
+  const res = await fetch(`${origin}/api/paginas/renovar`, { method: "POST", headers: { "x-renovar-at": at, "x-renovar-firma": firma } });
+  if (!res.ok) throw new Error(`No se pudieron renovar las páginas: ${res.status}`);
+}
 
 /**
  * La tienda tiene los encargos en pausa (`ENCARGOS_ACTIVOS = false`): ya no se pueden crear, pero los que existen se siguen gestionando.

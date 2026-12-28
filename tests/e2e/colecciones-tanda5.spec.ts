@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { go, testDb } from "./helpers";
+import { go, renovarPaginas, testDb } from "./helpers";
 import { colecciones, enColeccion, esperarConteo, publicados, quitarPrecios } from "./catalogo-real";
 
 // Catálogo REAL. Escritorio y móvil: nombres en inglés, sobres de 20 cartas retirados y home integrado.
@@ -60,6 +60,7 @@ test.beforeAll(async () => {
   const sql = testDb("real");
   await sql`insert into product_overrides (product_id, stock_quantity, visible, updated_at, updated_by_email) values (${ACCESORIO}, 5, true, ${Date.now()}, 'prueba@example.com')
     on conflict (product_id) do update set stock_quantity = 5`.finally(() => sql.end());
+  await renovarPaginas("real", "http://localhost:3102");
 });
 test.afterAll(() => quitarPrecios([ACCESORIO]));
 

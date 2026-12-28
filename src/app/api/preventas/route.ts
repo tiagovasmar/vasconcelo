@@ -2,6 +2,7 @@ import { getDb } from "@/db/client";
 import { requestPreorder } from "@/features/importaciones/preorders";
 import { SaleError } from "@/features/sales/errors";
 import { errorJson, json, rateLimited, readJson, sameOrigin } from "@/server/http";
+import { renewStorefront } from "@/server/paginas";
 import { userFromRequest } from "@/server/session";
 
 export async function POST(req: Request) {
@@ -12,7 +13,9 @@ export async function POST(req: Request) {
   if (await rateLimited(req, `preventa:${user.id}`, 12, 60)) return errorJson(429, "rate_limited", "Esperá antes de enviar otra solicitud.");
   const body = await readJson(req, 2048).catch(() => null);
   try {
-    return json(await requestPreorder(getDb(), body, user));
+    const result = await requestPreorder(getDb(), body, user);
+    renewStorefront();
+    return json(result);
   } catch (e) {
     if (e instanceof SaleError) return errorJson(e.status, e.code, e.message);
     throw e;

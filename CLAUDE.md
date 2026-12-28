@@ -258,3 +258,7 @@ Antes de continuar, leer la última revisión en `docs/CAMBIOS-HOME-Y-PAGOS.md` 
 - **Cubrir un pedido con stock** (25/12/2026): si un producto de un pedido mayorista no se compró y hay stock inmediato, «Usar mi stock» lo descuenta en el acto, figura «Sale de tu stock» y deja de pedir compra; el total y los pagos no cambian y se puede devolver mientras no esté entregado. Ver `docs/PEDIDOS.md`.
 - **Listas del panel como Excel** (25/12/2026, pedido del dueño): toda lista del panel va en planilla (`Sheet` y `AdminSheetRow`), una fila por registro, con los formularios al abrir la fila. No volver a tarjetas grandes. No aplica a la tienda de los clientes ni al documento imprimible.
 - **Vender lo que está en camino** (26/12/2026, pedido del dueño): «Registrar venta» anota **cualquier producto ya despachado que esté en una compra**, y también el stock propio todavía sin despachar. Aparta las unidades en la compra, no toca el stock y se cobra al entregar. Lo asignado a pedidos no se ofrece. No cambia qué se publica en «Próximamente». Ver `docs/VENTAS-Y-STOCK.md`.
+
+## Cambios de alcance del dueño (28/12/2026, páginas guardadas y dólar diario)
+
+- **Reemplaza** la consulta del dólar cada 15 minutos: se actualiza **una vez por día, a las 11:00**. Las páginas públicas quedan guardadas ya armadas y se renuevan con cada cambio del panel, venta o pago y una vez por día. Carrito y compra siempre validan contra la base. No volver a poner `force-dynamic`, `cookies()` ni `connection()` en páginas públicas o en el encabezado. Ver `docs/PAGINAS-GUARDADAS.md`.

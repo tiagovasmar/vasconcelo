@@ -5,6 +5,9 @@ import { store } from "@/content/store";
 
 export const metadata: Metadata = { title: "Condiciones (borrador)", description: "Cómo funciona la tienda y qué condiciones aplican. Borrador sujeto a revisión del comercio." };
 
+/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
+export const revalidate = 86400;
+
 export default function Condiciones() {
   return (
     <LegalPage

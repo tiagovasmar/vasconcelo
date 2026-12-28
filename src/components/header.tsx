@@ -1,6 +1,5 @@
 import { StoreSignature } from "./store-signature";
 import Link from "next/link";
-import { connection } from "next/server";
 import { store } from "@/content/store";
 import { CONTENT_DEFAULTS, resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 import { SearchIcon, TruckIcon, ArrowIcon } from "./icons";
@@ -20,7 +19,6 @@ const nav = [
 ];
 
 export async function Header() {
-  await connection();
   // «Próximamente» salió del menú superior (pedido del dueño, 05/12); la página sigue en /proximamente y en el inicio.
   const links = nav;
   const content = await storeContentOnce();
