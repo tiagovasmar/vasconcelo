@@ -10,8 +10,8 @@ describe("base por Hyperdrive en Cloudflare", () => {
   const opciones = () => (getDb().$client as unknown as { options: { host: string[]; ssl: unknown } }).options;
   it("usa la dirección de Hyperdrive, sin cifrado propio, y no la de Supabase", () => {
     process.env.DATABASE_URL = "postgres://u:c@aws-0-x.pooler.supabase.com:6543/postgres";
-    g[clave] = { env: { HYPERDRIVE: { connectionString: "postgres://u:c@abc.hyperdrive.local:5432/postgres" } }, ctx: {} };
-    expect(opciones().host).toEqual(["abc.hyperdrive.local"]); expect(opciones().ssl).toBe(false);
+    g[clave] = { env: { HYPERDRIVE: { connectionString: "postgres://u:c@nombre-cualquiera.interno:5432/postgres" } }, ctx: {} };
+    expect(opciones().host).toEqual(["nombre-cualquiera.interno"]); expect(opciones().ssl).toBe(false);
   });
   it("sin Hyperdrive sigue con DATABASE_URL cifrada", () => {
     process.env.DATABASE_URL = "postgres://u:c@aws-0-x.pooler.supabase.com:6543/postgres";

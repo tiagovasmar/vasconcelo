@@ -37,12 +37,12 @@ const envNumber = (name: string, fallback: number) => {
 export const dbLimits = () => ({ connectTimeoutS: envNumber("DATABASE_CONNECT_TIMEOUT_S", 8), queryTimeoutMs: envNumber("DATABASE_QUERY_TIMEOUT_MS", 10_000) });
 
 /** `queryTimeoutMs`: plazo por consulta (0 o sin indicar = sin plazo: migraciones, respaldos y herramientas). La conexión de la aplicación (`getDb`) lo toma del entorno. */
-export function createDb(url: string, opts: { max?: number; queryTimeoutMs?: number; connectTimeoutS?: number; graceMs?: number } = {}) {
+export function createDb(url: string, opts: { max?: number; queryTimeoutMs?: number; connectTimeoutS?: number; graceMs?: number; hyperdrive?: boolean } = {}) {
   // Salvaguarda de desarrollo: con ENTORNO_LOCAL=1 (solo en .env.local de esta computadora) jamás se conecta a un servidor remoto, ni por error de configuración.
   if (process.env.ENTORNO_LOCAL === "1" && !isLocalHost(url)) throw new Error("ENTORNO_LOCAL=1: se rechazó una conexión a un servidor que no es local. Usá la base de desarrollo (npm run dev:db).");
   const target = new URL(url);
-  // Hyperdrive entrega una dirección interna del propio Worker (*.hyperdrive.local); el tramo hasta Supabase lo cifra Hyperdrive.
-  const ssl = process.env.DATABASE_SSL === "disable" || isLocalHost(url) || target.hostname.endsWith(".hyperdrive.local") ? false : ("require" as const);
+  // Hyperdrive entrega una dirección interna del propio Worker: nunca se cifra acá, sea cual sea su nombre. El tramo hasta Supabase lo cifra Hyperdrive.
+  const ssl = process.env.DATABASE_SSL === "disable" || isLocalHost(url) || opts.hyperdrive ? false : ("require" as const);
   const options = {
     prepare: false,
     // En un pool transaccional no se envían varias consultas a la vez por conexión.
@@ -95,8 +95,8 @@ const abrir = () => createDb(databaseUrl(), dbLimits());
  * Cloudflare Workers: la base va por Hyperdrive. Una conexión directa a Supabase no es posible: Workers solo acepta certificados de entidades públicas
  * y el de Supabase es propio (la conexión cifrada se rechaza). El guardado de consultas de Hyperdrive tiene que estar APAGADO: stock y precios se leen siempre al momento.
  */
-const urlWorkers = (): string => (contextoWorkers()?.env.HYPERDRIVE as { connectionString?: string } | undefined)?.connectionString || databaseUrl();
-const porPedido = unaPorPedido(() => createDb(urlWorkers(), dbLimits()));
+const urlHyperdrive = () => (contextoWorkers()?.env.HYPERDRIVE as { connectionString?: string } | undefined)?.connectionString;
+const porPedido = unaPorPedido(() => { const url = urlHyperdrive(); return url ? createDb(url, { ...dbLimits(), hyperdrive: true }) : abrir(); });
 
 /** Conexión única del proceso (se reutiliza entre recargas en desarrollo); en Cloudflare Workers, una por pedido. Es perezosa: no se conecta hasta la primera consulta. */
 export function getDb(): Db {
