@@ -1,5 +1,14 @@
 # Estado del proyecto
 
+## 28/12/2026 (5) · Dominio estable, Google, Mercado Pago y «Finalizados» plegable
+
+- `vasconcelo.shop` estable en Cloudflare desde las 17:37 (Google, Cloudflare y Quad9, y la computadora del dueño).
+- Ingreso con Google activo y probado por el dueño con su cuenta real. El panel admite ingreso con contraseña o con Google.
+- **Mercado Pago encendido** (`MP_WALLET_ENABLED`): el botón aparece en el carrito y un aviso sin firma se rechaza (401). **Falta la compra real de prueba.**
+- Una publicación falló porque una consulta a la base superó 10 s al compilar; ahora la compilación admite 45 s (`scripts/cloudflare/compilar.mjs`). La tienda conserva los 10 s.
+- Pedidos mayoristas: «Finalizados» es desplegable y arranca cerrado. Probado en el navegador (computadora y celular) con base de prueba; Vitest de pedidos 24/24; `tsc` y `eslint` sin errores. **Sin correr:** Playwright y Vitest completos.
+- **Faltan claves del dueño:** `ANTHROPIC_API_KEY` (IA) y `MAIL_*` (avisos y recuperación de contraseña).
+
 ## 28/12/2026 (4) · Mudanza de vasconcelo.shop a Cloudflare (publicado, dominio propagándose)
 
 - Netlify quedó suspendido por consumo (HTTP 503 «usage_exceeded», visto a las 14:00). El dueño pidió que Cloudflare tomara su lugar lo antes posible.

@@ -1,5 +1,7 @@
 # Ingreso y registro con Google
 
+**28/12/2026:** activo en `https://vasconcelo.shop` (Cloudflare). El dueño cargó las dos claves e ingresó con su cuenta real. Lo que sigue describe la etapa anterior, en Netlify.
+
 ## Dominio propio: cambio local del 6/11/2026, pendiente de publicar y configurar en Google
 
 La autenticación ahora admite exclusivamente `vasconcelo.shop`, `www.vasconcelo.shop` y `vasconcelo.netlify.app` cuando la URL configurada pertenece a uno de esos dominios HTTPS. Resuelve el origen por petición con la lista cerrada de Better Auth; localhost y vistas aisladas no heredan esos permisos. Conserva cookies separadas por dominio, sin compartirlas entre sitios. No desactiva controles de origen ni validación de correo del administrador.

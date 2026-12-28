@@ -169,6 +169,7 @@ Rama `feature/pedidos-entregas-y-pagos` (desde `origin/main`), local, sin push n
 - Si ocurrieron en días distintos, cuenta la más tardía. Mismo día: «Preparado y pagado en el día».
 - Se recalcula al leer: si se anula un pago y reaparece saldo, la etiqueta desaparece; con un nuevo pago completo, vuelve con la nueva fecha. Desmarcar «preparado» también la quita.
 - «Sin fecha registrada»: pagado por completo y entregado, pero sin marca de preparado (pedidos anteriores a la casilla del 10/12) o sin fecha de pago reconstruible.
+- **«Finalizados» plegable** (28/12/2026): arranca cerrado y se abre con su encabezado, con el enlace de arriba o solo, si se buscó o filtró. Usa el mismo componente que «En camino».
 - No cambia secciones ni orden («Finalizados» sigue igual). Reglas en `src/features/pedidos/estado-mayorista.ts`.
 
 **2. Formulario de pago debajo del resumen (detalle mayorista).**

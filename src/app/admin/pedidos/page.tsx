@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -232,7 +233,12 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
             <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
             {inTransit.length > 0 && <AdminCollapsibleRows id="saldo-en_camino" testId="grupo-en_camino" title={IN_TRANSIT_LABEL} hint={IN_TRANSIT_HINT} count={inTransit.length} colSpan={6}
               className="border-emerald/50 bg-emerald/10 text-emerald">{inTransit.map(renderRow)}</AdminCollapsibleRows>}
-            {groups.map(({ balance, rows }) => <tbody key={balance ?? "todos"} aria-labelledby={balance ? `saldo-${balance}` : undefined}>
+            {groups.map(({ balance, rows }) => balance === "finalizados" && rows.length > 0 ? <Fragment key={balance}>
+              <tbody aria-hidden><tr><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr></tbody>
+              {/* Cerrado de entrada; abierto si se buscó, se filtró o se pidió esta sección, para no esconder el resultado. */}
+              <AdminCollapsibleRows key={`${search}|${stage ?? ""}|${pending ?? ""}|${selectedBalance ?? ""}`} id="saldo-finalizados" testId="grupo-finalizados" title={SECTION_LABEL.finalizados} hint={SECTION_HINT.finalizados} count={rows.length} colSpan={6}
+                defaultOpen={Boolean(search || stage || pending || selectedBalance)} className="border-emerald bg-emerald/15 uppercase tracking-wide text-emerald">{rows.map(renderRow)}</AdminCollapsibleRows>
+            </Fragment> : <tbody key={balance ?? "todos"} aria-labelledby={balance ? `saldo-${balance}` : undefined}>
               {balance && (balance !== "activos" || inTransit.length > 0) && <tr aria-hidden><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr>}
               {balance && <tr><th scope="rowgroup" colSpan={6} id={`saldo-${balance}`} data-testid={`grupo-${balance}`} className={`scroll-mt-4 border-t-2 px-3 py-3 text-left font-semibold ${balance === "finalizados" ? "border-emerald bg-emerald/15 uppercase tracking-wide text-emerald" : balance === "cancelados" ? "border-vermilion/40 bg-vermilion/5" : "border-ink/25 bg-paper-2"}`}>
                 {SECTION_LABEL[balance]} ({rows.length})

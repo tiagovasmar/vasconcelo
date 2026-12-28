@@ -3,13 +3,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 /**
- * Grupo de filas plegable dentro de una tabla del panel (un `<tbody>`): arranca cerrado y se abre con su encabezado o con un enlace a `#id`.
+ * Grupo de filas plegable dentro de una tabla del panel (un `<tbody>`): arranca cerrado (salvo `defaultOpen`) y se abre con su encabezado o con un enlace a `#id`.
  * Las filas comparten las columnas del resto de la tabla.
  */
-export function AdminCollapsibleRows({ id, title, hint, count, colSpan, className, testId, children }: {
-  id: string; title: string; hint?: string; count: number; colSpan: number; className?: string; testId?: string; children: ReactNode;
+export function AdminCollapsibleRows({ id, title, hint, count, colSpan, className, testId, defaultOpen = false, children }: {
+  id: string; title: string; hint?: string; count: number; colSpan: number; className?: string; testId?: string; defaultOpen?: boolean; children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   useEffect(() => {
     const sync = () => { if (window.location.hash === `#${id}`) setOpen(true); };
     sync();
