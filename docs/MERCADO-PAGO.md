@@ -20,9 +20,9 @@ El cobro se registra por el importe bruto en la cuenta bancaria en pesos, igual 
 
 1. En Mercado Pago Developers → Tus integraciones → la aplicación «Vasconcelo TCG» (Checkout Pro, **API de Orders**; Mercado Pago considera heredada la de Preferences): copiar el **Access Token** de producción.
 2. En la misma aplicación, Webhooks → modo productivo: URL `https://vasconcelo.shop/api/mercadopago/aviso`, evento **Order (Mercado Pago)**. Guardar y copiar la **clave secreta**.
-3. En Netlify, cargar `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_SITE_URL=https://vasconcelo.shop` y `MP_WALLET_ENABLED=true`, y volver a desplegar. Si falta alguna, el botón no aparece.
+3. En Cloudflare, cargar como secretos `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` (cargados por el dueño el 28/12/2026). `MP_SITE_URL` y `MP_WALLET_ENABLED` no son secretos y van en `vars` de `wrangler.jsonc`. Si falta alguna, el botón no aparece.
 
-Las claves las carga el dueño; nunca van al repositorio ni a un chat. Para apagarlo: quitar `MP_WALLET_ENABLED`. Hacerlo sin pagos en curso, porque también se dejan de procesar los avisos.
+Las claves las carga el dueño; nunca van al repositorio ni a un chat. Para apagarlo: poner `MP_WALLET_ENABLED` en `"false"` y publicar. Hacerlo sin pagos en curso, porque también se dejan de procesar los avisos.
 
 ## Sin comprobar
 

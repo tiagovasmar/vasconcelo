@@ -22,7 +22,7 @@
   // Mismos horarios que netlify/functions (UTC). cloudflare/worker.ts los asocia por el texto exacto.
   "triggers": { "crons": ["5 3,14,15 * * *", "0,8,16,24,32,40,48 22 * * *", "*/5 7,8 * * *"] },
   // Públicas (las claves van aparte, ver docs/CLOUDFLARE.md). TAREAS_ACTIVAS "0" apaga las tareas programadas: nunca dos programadores a la vez (Netlify y Cloudflare).
-  "vars": { "CONTEXT": "production", "TAREAS_ACTIVAS": "1" },
+  "vars": { "CONTEXT": "production", "TAREAS_ACTIVAS": "1", "MP_SITE_URL": "https://vasconcelo.shop", "MP_WALLET_ENABLED": "true" },
   // Las variables cargadas en el panel de Cloudflare no se borran al publicar.
   "keep_vars": true,
   // Tope por visita: un error de programación no puede gastar de más.
