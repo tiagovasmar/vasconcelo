@@ -13,6 +13,9 @@ it("guarda las páginas públicas ya armadas y el navegador siempre vuelve a pre
     expect(pasar(O + p).get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
   }
 });
+it("http y www no reciben la copia de https, y se conserva lo que ya separaba Next", () => {
+  expect(pasar(O + "/", { "x-opennext-cache": "HIT", Vary: "RSC" }).get("Vary")).toBe("RSC, Host, X-Forwarded-Proto");
+});
 it("nunca guarda lo privado, lo que da una cookie ni lo que se arma en el momento", () => {
   for (const p of ["/admin", "/admin/pedidos", "/api/account", "/cuenta", "/cuenta/ingresar", "/carrito", "/mayorista-directo"]) expect(pasar(O + p).get(CDN)).toBe("no-store");
   expect(pasar(O + "/", { "x-opennext-cache": "HIT", "Set-Cookie": "a=1" }).get(CDN)).toBe("no-store");

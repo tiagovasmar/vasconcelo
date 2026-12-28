@@ -31,9 +31,10 @@
   "limits": { "cpu_ms": 30000 },
   // Páginas públicas guardadas al lado del visitante (cloudflare/borde.ts decide cuáles). Cuenta como visita también cada archivo: el plan incluye 10 millones por mes.
   "cache": { "enabled": true },
-  // Dominio de la tienda. Necesita los registros DNS de la raíz y de www en Cloudflare con la nube naranja (su destino no se usa). www y http: wrangler.direccion.jsonc.
+  // Dominio de la tienda. Necesita los registros DNS de la raíz y de www en Cloudflare con la nube naranja (su destino no se usa).
   "routes": [
-    { "pattern": "https://vasconcelo.shop/*", "zone_name": "vasconcelo.shop" }
+    { "pattern": "vasconcelo.shop/*", "zone_name": "vasconcelo.shop" },
+    { "pattern": "www.vasconcelo.shop/*", "zone_name": "vasconcelo.shop" }
   ],
   // Apagada: compartiría las páginas guardadas con el dominio.
   "workers_dev": false,

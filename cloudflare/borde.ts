@@ -18,6 +18,8 @@ export function esPaginaPublica(req: Request, res: Response): boolean {
 export function marcarBorde(req: Request, res: Response, sePuedeBorrar: boolean): void {
   if (sePuedeBorrar && esPaginaPublica(req, res)) {
     res.headers.set(BORDE, PAGINA);
+    // Las copias no distinguen dominio ni http/https: sin esto, http:// y www recibirían la página en vez de la redirección a https://vasconcelo.shop.
+    res.headers.append("Vary", "Host, X-Forwarded-Proto");
     // El navegador siempre pregunta: a él no se le puede borrar la copia.
     res.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
     return;
