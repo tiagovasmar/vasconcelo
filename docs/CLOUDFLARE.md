@@ -10,10 +10,40 @@ Decisión del dueño: mudar todo el sitio de Netlify a **Cloudflare, plan Worker
 | Páginas guardadas | Bucket R2 `vasconcelo-paginas`; las renovaciones se anotan en Durable Objects. Se crean solos al publicar. |
 | Fotos fijas | Se achican al compilar (`scripts/cloudflare/fotos.mjs`) y salen como archivos estáticos, sin costo por visita. |
 | Fotos que sube el dueño | Siguen en Supabase. `sharp` no funciona en Workers: lo reemplaza `src/server/fotos-cloudflare.ts`, con Cloudflare Images (5.000 transformaciones gratis por mes; al pasarse, las fotos nuevas dan error 9422 y no se cobra nada). |
+| Ubicación | La tienda corre en Virginia (`placement` en `wrangler.jsonc`), al lado de la base: las páginas que consultan varias veces dejaron de cruzar el continente en cada consulta. |
+| Copias cercanas | Las páginas públicas y las fotos se entregan desde el centro de datos más cercano al visitante. Ver «Copias cerca del visitante». |
 | Base | Una conexión por visita (`src/server/plataforma.ts`): Cloudflare no permite compartirla entre visitas. |
 | Tareas programadas | Los tres horarios de Netlify, en `wrangler.jsonc`. Apagadas con `TAREAS_ACTIVAS=0`. |
 
 El mismo código sigue compilando para Netlify con `npm run build`.
+
+## Copias cerca del visitante (28/12/2026)
+
+`cache.enabled` en `wrangler.jsonc`. Cloudflare guardaría cualquier respuesta sin indicación y no mira cookies: por eso `cloudflare/borde.ts` marca **todo** como `no-store`, salvo las páginas públicas ya armadas. Carrito, cuenta, panel, API, seguimientos y `/mayorista-directo` nunca se guardan.
+
+- La copia dura 5 minutos fresca; después se entrega igual y se rehace por detrás.
+- Cada renovación de la tienda (un precio, una venta, la tarea diaria) borra todas las copias (`cachePurge` en `open-next.config.ts`). Cloudflare admite 25 borrados seguidos y 5 por minuto; si se supera, se reintenta una vez y, si no, la copia vence sola.
+- Cada publicación empieza sin copias.
+- Las copias no distinguen dominio ni http/https. Las separa `Vary: Host, X-Forwarded-Proto`: sin eso, `http://` y `www` recibirían la página en vez de la redirección.
+- Una visita por `http://` o `www` descarta la copia de esa página: la siguiente visita la rehace y tarda como antes, una sola vez.
+- El permiso de borrar (`cache.purge`) solo existe durante una visita, no al arrancar el programa.
+- Sin costo aparte, pero también cada archivo cuenta como visita (10 millones por mes incluidos).
+- El motor local no permite borrar copias, así que ahí no se guarda ninguna.
+- **No publicar otro programa desde esta compilación:** Workers Builds fuerza el nombre `vasconcelo` y lo publicaría encima de la tienda (pasó el 28/12/2026; lo frenó una validación).
+- La dirección provisoria `…workers.dev` está apagada (`workers_dev: false`): compartiría las copias con el dominio. Lo que sigue sobre ella queda como referencia.
+
+Medido el 28/12/2026 desde Argentina (respuesta completa, mediana de 6):
+
+| Página | Antes | Tienda junto a la base | Con copias cercanas |
+|---|---|---|---|
+| Inicio | 572 ms | 483 ms | 112 ms |
+| Sellados | 516 ms | 472 ms | 141 ms |
+| Singles | 538 ms | 495 ms | 121 ms |
+| Ficha | 527 ms | 457 ms | 100 ms |
+| Foto del banner | 129 ms | 305 ms | 107 ms |
+| Carrito | 1.537 ms | 408 ms | 421 ms |
+| Ingresar | 1.202 ms | 414 ms | 350 ms |
+| Mayorista directo | 584 ms | 546 ms | 548 ms |
 
 ## Publicar en la dirección provisoria
 

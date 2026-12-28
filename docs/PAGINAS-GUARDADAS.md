@@ -27,6 +27,8 @@ Pedido del dueño: que la tienda no arme cada página en cada visita, porque gas
 - Los filtros se separan en `rewrites` de `next.config.ts`. Un filtro nuevo se agrega también ahí; si no, se ignora.
 - La tarea se autentica con una firma hecha con `BETTER_AUTH_SECRET`: no hay variables nuevas.
 
+- En Cloudflare hay además una copia cerca del visitante, que se borra en cada renovación. Ver `docs/CLOUDFLARE.md`, «Copias cerca del visitante».
+
 ## Medición local (procesador por visita, mediana)
 
 | Página | Antes | Después |
