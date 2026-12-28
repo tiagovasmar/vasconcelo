@@ -39,13 +39,12 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const months = monthsSince(history.rows.reduce<string | undefined>((min, r) => !min || r.day < min ? r.day : min, undefined), currentMonth);
   const month = typeof params.mes === "string" && months.includes(params.mes) ? params.mes : currentMonth;
   const isCurrent = month === currentMonth, period = monthPeriod(month);
-  const [counts, attention, report, alerts, spending] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), cashSpending(db, period)]);
-  const { receipt, ready, purchase, failed } = attention;
   const today = todayKey();
+  const [counts, attention, report, alerts, spending, top, { toCollect, totals: owed }] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), cashSpending(db, period), topProducts(db, history, today), salesListing(db, {}, {}, history)]);
+  const { receipt, ready, purchase, failed } = attention;
   const todayRows = history.rows.filter(r => r.day === today);
   // Ventas y pedidos por mayor, igual que la ganancia. «Hoy» no depende del mes elegido.
   const todaySales = todayRows.filter(r=>r.kind==="venta"||r.kind==="pedido");
-  const [top, { toCollect, totals: owed }] = await Promise.all([topProducts(db, history, today), salesListing(db, {}, {}, history)]);
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${month}-01T00:00:00Z`));
   const total = todaySales.reduce((sum,r)=>sum+r.revenueMinor,0);

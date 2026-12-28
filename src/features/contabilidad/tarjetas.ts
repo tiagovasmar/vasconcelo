@@ -424,6 +424,43 @@ export async function registerExpenseFromCharge(db: Db, body: unknown, email: st
   });
 }
 
+/**
+ * Clasifica de una vez las líneas tildadas: mercadería, impuestos o envío. Lo que no estaba registrado se registra como gasto (mismo camino
+ * idempotente que «Registrar este gasto»); lo ya registrado desde el cargo solo cambia de categoría. Es todo o nada.
+ */
+export async function classifyCharges(db: Db, body: unknown, email: string) {
+  const parsed = z.object({ cycleId: z.string().min(3).max(40), chargeIds: z.array(z.number().int()).min(1).max(100), category: z.enum(["mercaderia", "impuestos", "envio"]) }).safeParse(body);
+  if (!parsed.success) throw new SaleError(400, "invalid_input", "Elegí las líneas y si son mercadería, impuestos o envío.");
+  const { cycleId, category } = parsed.data;
+  const ids = [...new Set(parsed.data.chargeIds)].sort((a, b) => a - b);
+  return db.transaction(async (tx) => {
+    for (const id of ids) await lockKey(tx, `card-charge:${id}`);
+    const charges = await tx.select().from(cardCharges).where(and(eq(cardCharges.cycleId, cycleId), inArray(cardCharges.id, ids))).orderBy(cardCharges.id);
+    if (charges.length !== ids.length) throw new SaleError(404, "not_found", "Alguna línea no pertenece a este ciclo.");
+    let registered = 0, changed = 0, relinked = 0;
+    for (const c of charges) {
+      if (c.discardedAt || c.personal) throw new SaleError(409, "order_rule", `«${c.description}» está descartada o marcada como personal. Restaurala antes de clasificarla.`);
+      if (!c.createdExpenseId) {
+        await registerExpenseFromCharge(tx as unknown as Db, { cycleId, chargeId: c.id, description: c.description.slice(0, 300), category, spentAt: Date.parse(`${c.occurredOn}T12:00:00-03:00`) }, email);
+        registered++;
+        continue;
+      }
+      const [expense] = await tx.select().from(accountingExpenses).where(eq(accountingExpenses.id, c.createdExpenseId));
+      if (!expense) continue;
+      const [linked] = await tx.select().from(cardMatches).where(and(eq(cardMatches.chargeId, c.id), eq(cardMatches.decision, "confirmado"), isNull(cardMatches.undoneAt)));
+      if (linked && linked.expenseId !== expense.id) throw new SaleError(409, "already_linked", `«${c.description}» está vinculado a otro gasto. Deshacé ese vínculo antes de clasificarlo.`);
+      // Si se había deshecho el vínculo, el gasto seguía existiendo: se vuelve a unir en vez de crear otro.
+      if (!linked) { await tx.insert(cardMatches).values({ cycleId, chargeId: c.id, expenseId: expense.id, decision: "confirmado", createdAt: Date.now(), createdByEmail: email }); relinked++; }
+      if (expense.category === category) continue;
+      const [purchase] = await tx.select().from(importDisbursements).where(eq(importDisbursements.expenseId, expense.id));
+      if (purchase) throw new SaleError(409, "already_linked", `«${c.description}» está asignado a una compra. Revisá ese vínculo antes de cambiar la categoría.`);
+      await tx.update(accountingExpenses).set({ category }).where(eq(accountingExpenses.id, expense.id));
+      changed++;
+    }
+    return { registered, changed, replayed: registered + changed + relinked === 0 };
+  });
+}
+
 export async function listCards(db: Db) {
   const [cards, cycles] = await Promise.all([db.select().from(cardAccounts).orderBy(cardAccounts.alias), db.select().from(cardCycles).orderBy(sql`${cardCycles.endsOn} desc`)]);
   return cards.map((c) => ({ ...c, cycles: cycles.filter((x) => x.cardId === c.id) }));

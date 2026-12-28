@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## 28/12/2026 (6) · Tiempos de carga y clasificación de gastos de tarjeta
+
+- La tienda corre junto a la base (Virginia) y guarda las páginas públicas y las fotos cerca del visitante; cada cambio del panel las borra. Ver `docs/CLOUDFLARE.md` y `docs/PAGINAS-GUARDADAS.md`.
+- Panel: barra de «cargando» apenas se toca un enlace; «Precios y stock» manda 40 filas y agrega el resto sola; el inicio, los productos y el detalle del pedido hacen sus consultas a la vez.
+- Conciliación de tarjeta: con las líneas tildadas, «Marcar como» Mercadería, Impuestos o Envío registra o corrige todas juntas. Sin migración. Ver `docs/OPERACIONES-DIC-2026.md`.
+
 ## 28/12/2026 (5) · Dominio estable, Google, Mercado Pago y «Finalizados» plegable
 
 - `vasconcelo.shop` estable en Cloudflare desde las 17:37 (Google, Cloudflare y Quad9, y la computadora del dueño).

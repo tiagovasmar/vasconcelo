@@ -6,7 +6,7 @@
 import { MoneyField } from "@/components/money-field";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, startTransition, useEffect, useMemo, useState } from "react";
 import { formatUSD, parseUsdInput, usdInputText, usdToArsMinor } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 import { useUnsavedGuard } from "./use-unsaved-guard";
@@ -67,6 +67,9 @@ const parsePct = (raw: string): number | null => (/^[+-]?\d{1,3}([.,]\d{1,2})?$/
 
 export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: AdminRow[]; rate10k: number | null; lowThreshold?: number }) {
   const router = useRouter();
+  // El servidor manda solo las primeras filas; las demás se agregan solas apenas la pantalla responde (antes: 1,8 MB de una vez).
+  const [complete, setComplete] = useState(false);
+  useEffect(() => startTransition(() => setComplete(true)), []);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [versions, setVersions] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -303,7 +306,7 @@ export function AdminProductTable({ rows, rate10k, lowThreshold = 0 }: { rows: A
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, index) => {
+            {(complete ? rows : rows.slice(0, 40)).map((r, index) => {
               const d = draftOf(r);
               const stock = parseStock(d.stock);
               const dirty = dirtyOf(r);

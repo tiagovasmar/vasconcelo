@@ -75,9 +75,13 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const kind = (track?.kind ?? "stock") as TrackKind;
   const requestsHref = "/admin/mayoristas/solicitud-de-pedido";
   const quotedArs = i.subtotalMinor - i.discountMinor - i.comboDiscountMinor - i.promotionDiscountMinor;
-  const archived = kind === "mayorista" && await isRecordArchived(db, "wholesale", id);
-  const lossRecords = kind === "mayorista" ? await listOrderLosses(db, id) : [];
-  const attribution = await attributionFor(db, id);
+  const wholesale = kind === "mayorista";
+  // Las consultas que no dependen entre sí van juntas: la pantalla espera la más lenta, no la suma.
+  const [archived, lossRecords, attribution, avg, reconciledById, ownStockById] = await Promise.all([
+    wholesale && isRecordArchived(db, "wholesale", id), wholesale ? listOrderLosses(db, id) : [], attributionFor(db, id),
+    averageCosts(db, [...new Set(items.map((x) => x.productId))]), wholesale ? reconciledCategories(db, [id]) : null, wholesale ? ownStockCosts(db, [id]) : null,
+  ]);
+  const reconciled = reconciledById?.get(id) ?? [];
   const review = isWholesaleOrderRequest(i, track, attribution?.intent === "consulta");
   const awaitingWhatsapp = review && awaitingWholesaleWhatsapp(i.status);
   const hdr = await headers();
@@ -90,31 +94,34 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const pay = summarizePayments({ agreedMinor: shippingPending ? null : agreedWithShipping, ...totals });
   const stageOptions = stagesFor(kind).map((s) => ({ value: s, label: STAGE_LABEL[s] }));
   const pendingReceipts = receipts.filter((r) => r.status === "pendiente_revision");
-  const stockState = i.orderKind !== "mayorista" && i.paymentPreference === "transferencia" && (receipts.length > 0 || payments.some((p) => p.method === "mercadopago")) ? await stockStateFor(getDb(), id) : null;
-  const allRejected = receipts.length > 0 && receipts.every((r) => r.status === "rechazado");
-  const avg = await averageCosts(db, [...new Set(items.map((x) => x.productId))]);
-  const refunded = refunds.reduce((n, r) => n + r.amountMinor, 0);
-  const [wholesaleCosts, saleCommission, wholesaleLogistics] = track?.kind === "mayorista"
-    ? await Promise.all([listWholesaleOrderCosts(db, id), linkedSaleCommission(db, id), wholesaleOrderLogistics(db, id, track.stage)])
-    : [[], 0, null] as const;
-  const assignmentView = !review && track && kind !== "stock" && !track.cancelledAt ? await orderAssignmentView(db, id) : null;
-  const reconciled = kind === "mayorista" ? (await reconciledCategories(db, [id])).get(id) ?? [] : [];
-  const combined = effectiveWholesaleCosts(wholesaleCosts, assignmentView?.costs, reconciled, id);
-  const effective = { ...combined, costs: [...combined.costs, ...(kind === "mayorista" ? (await ownStockCosts(db, [id])).get(id) ?? [] : [])] };
-  const [additions, additionBlock, stockBlock, storeProducts] = kind === "mayorista" ? await Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id), stockAdditionBlock(db, id), listAllProducts()]) : [[], null, null, []] as const;
-  const coverage = kind === "mayorista" && !review ? await orderCoverage(db, id) : new Map<number, number>();
-  const stockByProduct = new Map(storeProducts.map((p) => [p.id, p.stockQuantity ?? 0]));
-  const additionsById = new Map(additions.map((a) => [a.id, a]));
-  const [productChecks, galleries, savedPrices] = kind === "mayorista" ? await Promise.all([
+  const [stockState, [wholesaleCosts, saleCommission, wholesaleLogistics], assignmentView, [additions, additionBlock, stockBlock, storeProducts], coverage, [productChecks, galleries, savedPrices], [fixBlock, fixLimits], dispatchById, deliveryHistory] = await Promise.all([
+    i.orderKind !== "mayorista" && i.paymentPreference === "transferencia" && (receipts.length > 0 || payments.some((p) => p.method === "mercadopago")) ? stockStateFor(getDb(), id) : null,
+    track?.kind === "mayorista"
+    ? Promise.all([listWholesaleOrderCosts(db, id), linkedSaleCommission(db, id), wholesaleOrderLogistics(db, id, track.stage)])
+    : [[], 0, null] as const,
+    !review && track && kind !== "stock" && !track.cancelledAt ? orderAssignmentView(db, id) : null,
+    kind === "mayorista" ? Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id), stockAdditionBlock(db, id), listAllProducts()]) : [[], null, null, []] as const,
+    kind === "mayorista" && !review ? orderCoverage(db, id) : new Map<number, number>(),
+    kind === "mayorista" ? Promise.all([
     wholesaleLineOrderStatus(db, items.map(item => ({ id: item.lineId, quantity: item.quantity }))), loadGalleries(db),
     db.select({ id: inquiryLines.id, quantity: inquiryLines.quantity, unitPriceMinor: inquiryLines.unitPriceMinor,
       unitPriceUsdMinor: inquiryLines.unitPriceUsdMinor, lineSubtotalMinor: inquiryLines.lineSubtotalMinor,
       discount: inquiryLines.promotionDiscountMinor }).from(inquiryLines).where(eq(inquiryLines.inquiryId, id)),
-  ]) : [new Map(), new Map(), []] as const;
+  ]) : [new Map(), new Map(), []] as const,
+    kind === "mayorista" && !review && track && !track.cancelledAt
+    ? Promise.all([orderFixBlock(db, id), orderLineLimits(db, items.map((item) => item.lineId))]) : [null, null] as const,
+    kind === "mayorista" && !review ? orderDispatchLinks(db, [id]) : null,
+    kind === "mayorista" && !review && track ? wholesaleDeliveryHistory(db, id) : [],
+  ]);
+  const dispatchLinks = dispatchById?.get(id) ?? [];
+  const allRejected = receipts.length > 0 && receipts.every((r) => r.status === "rechazado");
+  const refunded = refunds.reduce((n, r) => n + r.amountMinor, 0);
+  const combined = effectiveWholesaleCosts(wholesaleCosts, assignmentView?.costs, reconciled, id);
+  const effective = { ...combined, costs: [...combined.costs, ...(ownStockById?.get(id) ?? [])] };
+  const stockByProduct = new Map(storeProducts.map((p) => [p.id, p.stockQuantity ?? 0]));
+  const additionsById = new Map(additions.map((a) => [a.id, a]));
   const linePrices = new Map(savedPrices.map(line => [line.id, wholesaleLinePrice(line)]));
   const fixCurrency: "USD" | "ARS" = track?.agreedUsdMinor != null ? "USD" : "ARS";
-  const [fixBlock, fixLimits] = kind === "mayorista" && !review && track && !track.cancelledAt
-    ? await Promise.all([orderFixBlock(db, id), orderLineLimits(db, items.map((item) => item.lineId))]) : [null, null] as const;
   const fixLines = fixLimits ? items.map((item) => {
     const saved = savedPrices.find((line) => line.id === item.lineId);
     const unit = fixCurrency === "USD" ? saved?.unitPriceUsdMinor ?? null : saved && saved.unitPriceMinor > 0 ? saved.unitPriceMinor : null;
@@ -122,8 +129,6 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     return { lineId: item.lineId, productId: item.productId, title: item.title, sku: item.sku, quantity: item.quantity, unit, fromStock: isOwnStockLine({ fulfillment: item.fulfillment, additionId: item.additionId ?? null }), ...limit };
   }) : [];
   const progressBought = boughtProgress(productChecks.values());
-  const dispatchLinks = kind === "mayorista" && !review ? (await orderDispatchLinks(db, [id])).get(id) ?? [] : [];
-  const deliveryHistory = kind === "mayorista" && !review && track ? await wholesaleDeliveryHistory(db, id) : [];
   const deliveryUnits = items.reduce((acc, l) => ({ total: acc.total + l.quantity - (l.lost ?? 0), delivered: acc.delivered + Math.min(l.delivered, l.quantity - (l.lost ?? 0)) }), { total: 0, delivered: 0 });
   const productSubtotal = { USD: 0, ARS: 0 };
   let unpricedLines = 0;

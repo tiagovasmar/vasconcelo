@@ -132,3 +132,14 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin serv
 - Despachos por línea: en `tests/importaciones.test.ts`.
 - Recorrido completo contra la vista ficticia compilada (3161): 33/33.
 - Capturas antes/después en `docs/capturas/tanda-admin-dic/comparaciones/`.
+
+## Marcar varios gastos de la tarjeta a la vez (28/12/2026)
+
+En «Comparar con gastos registrados», al tildar líneas la barra de abajo ofrece **Marcar como: Mercadería, Impuestos o Envío**.
+
+- Las líneas sin registrar se registran como gastos del negocio pagados con tarjeta, con el importe y la fecha del cargo. Los dólares se pasan a pesos con la cotización de la tienda. Repetirlo no duplica.
+- Las ya registradas desde el cargo se pueden tildar de nuevo para cambiarles la categoría: cambia el mismo gasto.
+- Es todo o nada. No se aplica a pagos, devoluciones, líneas personales o descartadas, ni a un gasto asignado a una compra.
+- Si una línea tiene un gasto parecido ya registrado, primero hay que confirmarlo o rechazarlo.
+- La suma se muestra separada por moneda, y «Vincular» aparece solo con líneas sueltas de una misma moneda.
+- Código: `classifyCharges` en `src/features/contabilidad/tarjetas.ts`. Pruebas: `tests/tarjeta-clasificar.test.ts`.

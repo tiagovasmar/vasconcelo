@@ -38,10 +38,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
 
   const db = getDb();
   await releaseDueImportStock(db);
-  const incoming = await freeIncomingProducts(db);
-  const fx = await currentRate(db);
-  const low = await getLowStock(db);
-  const offers = new Map((await activeStoreOffers(db)).filter((o) => o.applies).map((o) => [o.productId, `${o.currency === "usd" ? formatUSD(o.priceMinor) : formatARS(o.priceMinor)} hasta el ${offerDate(o.until)}`]));
+  const [incoming, fx, low, activeOffers] = await Promise.all([freeIncomingProducts(db), currentRate(db), getLowStock(db), activeStoreOffers(db)]);
+  const offers = new Map(activeOffers.filter((o) => o.applies).map((o) => [o.productId, `${o.currency === "usd" ? formatUSD(o.priceMinor) : formatARS(o.priceMinor)} hasta el ${offerDate(o.until)}`]));
   const inStock = (r: { stock: number | null; state: RowState }) => r.state !== "retired" && (r.stock ?? 0) > 0;
   const expOf = (ids: string[]) => ids.map((id) => catalog.expansions.find((e) => e.id === id)).filter((e) => e !== undefined);
   const all = (await adminProducts(db, catalog.products, fx)).map((a): AdminRow & { search: string; lang: string; game: CatalogGame; kindId: string; expIds: string[]; createdAt: string } => {

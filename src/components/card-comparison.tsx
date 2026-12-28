@@ -16,11 +16,12 @@ const chip = (state: string) => ({
   solo_registros: ["Solo en mis registros", "bg-vermilion/10 text-vermilion"], personal: ["Personal / no del negocio", "bg-ink/10 text-ink"], descartada: ["Fila descartada", "bg-ink/10 text-ink/60"],
   saldo_anterior: ["Saldo anterior", "bg-ink/10 text-ink"], pago: ["Pago de la tarjeta", "bg-ink/10 text-ink"], sugerido: ["Sugerido: confirmar o rechazar", "bg-gold/20 text-ink"],
 }[state] ?? [state, "bg-ink/10"]);
+const CATEGORY: Record<string, string> = { general: "Gastos generales", publicidad: "Publicidad", mercaderia: "Mercadería", envio: "Envío", impuestos: "Impuestos" };
 const btn = "min-h-9 rounded-md border border-ink/30 px-2.5 text-xs font-semibold hover:border-emerald disabled:opacity-40";
 
 /**
  * «Mis gastos registrados» frente a «Cargos de la tarjeta», con el concepto original de cada fuente. Confirmar, rechazar, deshacer, marcar
- * o vincular solo cambia la conciliación. «Registrar este gasto» es la única acción que crea un gasto, y pide revisar y confirmar.
+ * o vincular solo cambia la conciliación. Crean gastos «Registrar este gasto» (de a uno) y «Marcar como…» (todas las líneas tildadas a la vez).
  */
 export function CardComparison({ cycleId, charges, expenses, suggestions }: { cycleId: string; charges: CmpCharge[]; expenses: CmpExpense[]; suggestions: CmpSuggestion[] }) {
   const router = useRouter();
@@ -52,8 +53,20 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
   for (const s of suggestions) suggested.set(s.chargeId, [...(suggested.get(s.chargeId) ?? []), s]);
   const onlyCard = live.filter((c) => !c.expenseId);
   const onlyMine = expenses.filter((e) => e.state === "solo_registros");
-  const pickedSum = picked.reduce((n, id) => n + Math.abs(charges.find((c) => c.id === id)?.amountMinor ?? 0), 0);
-  const pickedCur = charges.find((c) => c.id === picked[0])?.currency ?? "ARS";
+  const chosen = charges.filter((c) => picked.includes(c.id));
+  const pickedSum = chosen.reduce((n, c) => n + Math.abs(c.amountMinor), 0);
+  const pickedCur = chosen[0]?.currency ?? "ARS";
+  const sums = (["USD", "ARS"] as const).filter((cur) => chosen.some((c) => c.currency === cur)).map((cur) => fmt(chosen.filter((c) => c.currency === cur).reduce((n, c) => n + Math.abs(c.amountMinor), 0), cur)).join(" + ");
+  // Vincular con un gasto existente solo tiene sentido con líneas sueltas y de una misma moneda.
+  const canLink = chosen.every((c) => !c.expenseId && c.currency === pickedCur);
+  const notExpense = chosen.filter((c) => c.amountMinor <= 0 || !["consumo", "cuota", "impuesto", "comision"].includes(c.kind));
+  const similar = chosen.filter((c) => !c.expenseId && suggested.has(c.id));
+  const cannotClassify = notExpense.length ? `No se puede clasificar como gasto: ${notExpense.map((c) => c.description).join(", ")}.`
+    : similar.length ? `Ya hay un gasto parecido para ${similar.map((c) => c.description).join(", ")}: confirmalo o rechazalo primero, así no se duplica.` : null;
+  const toggle = (id: number, on: boolean) => setPicked((p) => on ? [...p, id] : p.filter((x) => x !== id));
+  async function classify(category: string) {
+    if (await act({ action: "classify", chargeIds: picked, category }, `${picked.length === 1 ? "1 línea marcada" : `${picked.length} líneas marcadas`} como ${CATEGORY[category].toLowerCase()}.`)) { setPicked([]); setTarget(""); }
+  }
   const targetExp = exp.get(target);
 
   const ChargeCell = ({ c }: { c: CmpCharge }) => <div>
@@ -64,7 +77,7 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
   </div>;
   const ExpenseCell = ({ e }: { e: CmpExpense }) => <div>
     <p className="font-semibold">{e.description}</p>
-    <p className="text-xs text-ink/70">{d(e.day)} · {e.category} · {e.id.slice(0, 18)}</p>
+    <p className="text-xs text-ink/70">{d(e.day)} · {CATEGORY[e.category] ?? e.category} · {e.id.slice(0, 18)}</p>
     <p className="tabular-nums font-semibold">{fmt(e.amountMinor, e.currency)}</p>
   </div>;
   const Chip = ({ state, extra }: { state: string; extra?: string }) => { const [label, cls] = chip(state); return <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}{extra ? ` · ${extra}` : ""}</span>; };
@@ -81,7 +94,7 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
             const state = cs.some((c) => c.state === "coincide") ? "coincide" : "diferencia";
             return <tr key={`m-${eid}`} data-testid={`par-${eid}`}>
               <td className="px-3 py-2">{e ? <ExpenseCell e={e} /> : <span className="text-ink/60">Gasto {eid}</span>}</td>
-              <td className="space-y-2 px-3 py-2">{cs.map((c) => <ChargeCell key={c.id} c={c} />)}{cs.length > 1 && <p className="text-xs font-semibold">Suma de {cs.length} líneas: {fmt(sum, cs[0].currency)}</p>}</td>
+              <td className="space-y-2 px-3 py-2">{cs.map((c) => c.createdExpenseId === eid ? <label key={c.id} className="flex gap-2"><input type="checkbox" className="mt-1 size-4" checked={picked.includes(c.id)} onChange={(ev) => toggle(c.id, ev.target.checked)} aria-label={`Elegir ${c.description} para cambiar la categoría`} /><ChargeCell c={c} /></label> : <ChargeCell key={c.id} c={c} />)}{cs.length > 1 && <p className="text-xs font-semibold">Suma de {cs.length} líneas: {fmt(sum, cs[0].currency)}</p>}</td>
               <td className="space-y-2 px-3 py-2"><Chip state={state} extra={state === "diferencia" && e ? `diferencia ${fmt(sum - e.amountMinor, cs[0].currency)}` : cs[0].createdExpenseId ? "gasto creado desde el cargo" : undefined} />
                 <div className="flex flex-wrap gap-1">{cs.map((c) => <button key={c.id} type="button" className={btn} disabled={busy} onClick={() => act({ action: "undo", chargeId: c.id }, "Vínculo deshecho.")}>Deshacer{cs.length > 1 ? ` línea ${c.id}` : ""}</button>)}</div></td>
             </tr>;
@@ -95,7 +108,7 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
                   <button type="button" className={btn} disabled={busy} onClick={() => act({ action: "reject", chargeId: c.id, expenseId: s.expenseId }, "Sugerencia rechazada.")}>Rechazar</button></div></div> : null; })}
                 {sug[0]?.ambiguous && <p className="text-xs font-semibold text-vermilion">Ambiguo: hay más de un gasto posible. Queda pendiente hasta que elijas.</p>}</div>
                 : <span className="text-xs text-ink/60">—</span>}</td>
-              <td className="px-3 py-2"><label className="flex gap-2"><input type="checkbox" className="mt-1 size-4" checked={picked.includes(c.id)} onChange={(ev) => setPicked((p) => ev.target.checked ? [...p, c.id] : p.filter((x) => x !== c.id))} aria-label={`Elegir ${c.description} para vincular`} /><ChargeCell c={c} /></label></td>
+              <td className="px-3 py-2"><label className="flex gap-2"><input type="checkbox" className="mt-1 size-4" checked={picked.includes(c.id)} onChange={(ev) => toggle(c.id, ev.target.checked)} aria-label={`Elegir ${c.description} para marcar o vincular`} /><ChargeCell c={c} /></label></td>
               <td className="space-y-2 px-3 py-2"><Chip state={sug.length ? "sugerido" : "solo_tarjeta"} />
                 <div className="flex flex-wrap gap-1">
                   {c.amountMinor > 0 && ["consumo", "cuota", "impuesto", "comision"].includes(c.kind) && <button type="button" className={btn} disabled={busy} onClick={() => { setRegistering(c.id); setForm({ description: c.description, category: "general", date: c.occurredOn, note: "" }); }}>Registrar este gasto</button>}
@@ -125,11 +138,15 @@ export function CardComparison({ cycleId, charges, expenses, suggestions }: { cy
     </div>
 
     {picked.length > 0 && <div className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-emerald bg-white p-3 text-sm shadow" data-testid="vinculo-manual">
-      <span><b>{picked.length}</b> {picked.length === 1 ? "línea elegida" : "líneas elegidas"} · suma <b>{fmt(pickedSum, pickedCur)}</b></span>
-      <label>Vincular con<select className="ml-1 min-h-9 rounded border border-ink/30" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Elegí un gasto…</option>{expenses.filter((e) => e.currency === pickedCur).map((e) => <option key={e.id} value={e.id}>{d(e.day)} · {e.description} · {fmt(e.amountMinor, e.currency)}{e.state !== "solo_registros" ? " (ya vinculado)" : ""}</option>)}</select></label>
+      <span><b>{picked.length}</b> {picked.length === 1 ? "línea elegida" : "líneas elegidas"} · suma <b>{sums}</b></span>
+      <span className="flex flex-wrap items-center gap-2" role="group" aria-label="Marcar las líneas elegidas"><span className="font-semibold">Marcar como</span>
+        {["mercaderia", "impuestos", "envio"].map((k) => <button key={k} type="button" className="min-h-9 rounded bg-emerald px-3 font-semibold text-paper disabled:opacity-50" disabled={busy || Boolean(cannotClassify)} onClick={() => classify(k)}>{CATEGORY[k]}</button>)}
+      </span>
+      {canLink && <><label>o vincular con<select className="ml-1 min-h-9 rounded border border-ink/30" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Elegí un gasto…</option>{expenses.filter((e) => e.currency === pickedCur).map((e) => <option key={e.id} value={e.id}>{d(e.day)} · {e.description} · {fmt(e.amountMinor, e.currency)}{e.state !== "solo_registros" ? " (ya vinculado)" : ""}</option>)}</select></label>
       {targetExp && <span className={pickedSum === targetExp.amountMinor ? "text-emerald" : "text-vermilion"}>{pickedSum === targetExp.amountMinor ? "La suma coincide" : `Diferencia ${fmt(pickedSum - targetExp.amountMinor, pickedCur)}`}</span>}
-      <button type="button" className="min-h-9 rounded bg-ink px-3 font-semibold text-paper disabled:opacity-50" disabled={busy || !target} onClick={async () => { if (await act({ action: "match", chargeIds: picked, expenseId: target }, "Líneas vinculadas.")) { setPicked([]); setTarget(""); } }}>Vincular</button>
+      <button type="button" className="min-h-9 rounded bg-ink px-3 font-semibold text-paper disabled:opacity-50" disabled={busy || !target} onClick={async () => { if (await act({ action: "match", chargeIds: picked, expenseId: target }, "Líneas vinculadas.")) { setPicked([]); setTarget(""); } }}>Vincular</button></>}
       <button type="button" className="underline" onClick={() => setPicked([])}>Limpiar</button>
+      <p className={`w-full text-xs ${cannotClassify ? "font-semibold text-vermilion" : "text-ink/70"}`}>{cannotClassify ?? "Se registran como gastos del negocio pagados con tarjeta. Si te equivocás, tildalas de nuevo y elegí otra categoría."}</p>
     </div>}
 
     {others.length > 0 && <details className="mt-4 rounded-xl border border-ink/15 bg-white p-3 text-sm" open>

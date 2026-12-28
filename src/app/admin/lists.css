@@ -9,3 +9,8 @@
   .panel-content ul.divide-y > li { padding:5px 8px; border-color:#d5dcd9 }
   .panel-content ul.divide-y > li:hover { background:#eef6f2 }
 }
+
+.admin-progress { position: fixed; inset: 0 0 auto; z-index: 60; height: 3px; overflow: hidden; background: rgb(0 0 0 / .08); pointer-events: none; }
+.admin-progress::after { content: ""; display: block; height: 100%; width: 40%; background: var(--color-gold, #c9a227); animation: admin-progress 1s ease-in-out infinite; }
+@keyframes admin-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .admin-progress::after { width: 100%; animation: none; } }

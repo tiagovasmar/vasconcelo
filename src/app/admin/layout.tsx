@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { AdminNavigation } from "@/components/admin-navigation";
+import { AdminProgress } from "@/components/admin-progress";
 import { AdminNotificationsLink } from "@/components/admin-notifications";
 import { store } from "@/content/store";
 
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Panel del dueño", robots: { index: 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="admin-shell min-h-dvh bg-paper" data-testid="admin-centro-operaciones">
+      <Suspense fallback={null}><AdminProgress /></Suspense>
       <div>
         <header className="panel-header flex min-h-16 flex-wrap items-center justify-between gap-2 bg-emerald px-4 py-3 text-paper sm:px-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
