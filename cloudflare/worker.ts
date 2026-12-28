@@ -1,12 +1,37 @@
 import "./silencio";
 import { createHmac } from "node:crypto";
+import { cache } from "cloudflare:workers";
+import { marcarBorde } from "./borde";
 import { direccionUnica } from "./direccion";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- el archivo existe solo después de compilar
 // @ts-ignore Lo genera `opennextjs-cloudflare build`.
 import tienda from "../.open-next/worker.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- el archivo existe solo después de compilar
 // @ts-ignore Clases que usa la caché de páginas.
-export { DOQueueHandler, DOShardedTagCache } from "../.open-next/worker.js";
+import { DOQueueHandler as Cola } from "../.open-next/worker.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- el archivo existe solo después de compilar
+// @ts-ignore Clases que usa la caché de páginas.
+export { DOShardedTagCache } from "../.open-next/worker.js";
+
+/** La renovación de una página se pide a la propia tienda: sin `no-store` contestaría la copia guardada y nunca se rehacía. */
+export class DOQueueHandler extends Cola {
+  constructor(ctx: unknown, env: { WORKER_SELF_REFERENCE: { fetch(r: string, i?: object): Promise<Response> } }) {
+    super(ctx, env);
+    (this as unknown as { service: object }).service = { fetch: (r: string, i?: object) => env.WORKER_SELF_REFERENCE.fetch(r, { ...i, cache: "no-store" }) };
+  }
+}
+
+const sePuedeBorrar = typeof (cache as { purge?: unknown } | undefined)?.purge === "function";
+(globalThis as { __borrarBorde?: () => Promise<void> }).__borrarBorde = async () => {
+  if (!sePuedeBorrar) return;
+  // Cloudflare admite 25 borrados seguidos y 5 por minuto: si se pasa, se reintenta una vez. Lo que quedara vence solo a los 5 minutos.
+  for (let i = 0; i < 2; i++) {
+    const r = await cache.purge({ purgeEverything: true }).catch((e: unknown) => ({ success: false, errors: [String(e)] }));
+    if (r.success) return;
+    console.error("No se pudieron borrar las páginas guardadas", JSON.stringify(r.errors));
+    if (i === 0) await new Promise((ok) => setTimeout(ok, 13_000));
+  }
+};
 
 type Env = { ASSETS: { fetch(r: Request | URL | string): Promise<Response> }; BETTER_AUTH_SECRET: string; BETTER_AUTH_URL: string } & Record<string, unknown>;
 type Ctx = { waitUntil(p: Promise<unknown>): void; passThroughOnException(): void };
@@ -39,7 +64,7 @@ const worker = {
   async fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
     const url = new URL(req.url);
     const otra = direccionUnica(req);
-    if (otra) return otra;
+    if (otra) return new Response(null, { status: otra.status, headers: { Location: otra.headers.get("Location")!, "Cloudflare-CDN-Cache-Control": "no-store" } });
     if (url.pathname === "/_next/image") return (await foto(url, req, env, ctx))!;
     // La IP del visitante la informa Cloudflare. Se pisa el encabezado que ya lee la tienda: si llegara escrito desde afuera, permitiría saltear los límites de uso.
     const headers = new Headers(req.headers), ip = req.headers.get("cf-connecting-ip");
@@ -50,6 +75,7 @@ const worker = {
     if (!out.headers.has("Referrer-Policy")) out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     // La dirección provisoria (…workers.dev) es una copia de la tienda: no tiene que aparecer en buscadores.
     if (url.hostname.endsWith(".workers.dev")) out.headers.set("X-Robots-Tag", "noindex, nofollow");
+    marcarBorde(req, out, sePuedeBorrar);
     return out;
   },
   async scheduled(ev: { cron: string; scheduledTime: number }, env: Env, ctx: Ctx): Promise<void> {
