@@ -57,7 +57,15 @@ Cuidados:
 - Nitidez, orientación y recorte de una foto de celular subida desde el panel. El simulador local no imita la calidad ni el recorte.
 - Lecturas con IA, una factura real de Samurai y la consulta de precios de una tienda de la competencia.
 - Uso de procesador por visita (Worker → Metrics).
-- Velocidad contra Supabase. Si hace falta, Hyperdrive está incluido en el plan y no se configuró.
+- Velocidad contra Supabase en uso real.
+
+## Base de datos: Hyperdrive (obligatorio)
+
+Workers solo acepta certificados de entidades públicas y Supabase usa uno propio: la conexión directa se corta (el 28/12/2026 daba error 500 a los 10 s en carrito, cuenta y fichas). La tienda entra por la conexión `vasconcelo-supabase` de Hyperdrive, incluida en el plan.
+
+- **Guardado de consultas apagado.** No encenderlo: mostraría stock y precios viejos.
+- Tope de 20 conexiones (la base admite 60 en total y las comparte con Netlify).
+- `DATABASE_URL` sigue haciendo falta para compilar. **Si se cambia la contraseña de la base**, hay que actualizarla en Hyperdrive, en los secretos del Worker, en los de compilación y en Netlify, todo a la vez.
 
 ## Mudar el dominio (solo con la aprobación del dueño)
 

@@ -8,6 +8,8 @@
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "vasconcelo" }],
   "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "vasconcelo-paginas" }],
   "images": { "binding": "IMAGES" },
+  // Base de Supabase (ver src/db/client.ts). El id no es secreto; la clave vive en Cloudflare. Sin guardado de consultas. La dirección local es la base de prueba de esta computadora.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "9f278573a1f646e39e8a5a2fe37309ca", "localConnectionString": "postgres://postgres:postgres@127.0.0.1:54477/vasconcelo_dev" }],
   "durable_objects": {
     "bindings": [
       { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
@@ -23,5 +25,8 @@
   "keep_vars": true,
   // Tope por visita: un error de programación no puede gastar de más.
   "limits": { "cpu_ms": 30000 },
+  "workers_dev": true,
+  // Sin direcciones extra por versión.
+  "preview_urls": false,
   "observability": { "enabled": true }
 }
