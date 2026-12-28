@@ -1,5 +1,6 @@
 import "./silencio";
 import { createHmac } from "node:crypto";
+import { direccionUnica } from "./direccion";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- el archivo existe solo después de compilar
 // @ts-ignore Lo genera `opennextjs-cloudflare build`.
 import tienda from "../.open-next/worker.js";
@@ -37,6 +38,8 @@ async function foto(url: URL, req: Request, env: Env, ctx: Ctx): Promise<Respons
 const worker = {
   async fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
     const url = new URL(req.url);
+    const otra = direccionUnica(req);
+    if (otra) return otra;
     if (url.pathname === "/_next/image") return (await foto(url, req, env, ctx))!;
     // La IP del visitante la informa Cloudflare. Se pisa el encabezado que ya lee la tienda: si llegara escrito desde afuera, permitiría saltear los límites de uso.
     const headers = new Headers(req.headers), ip = req.headers.get("cf-connecting-ip");
