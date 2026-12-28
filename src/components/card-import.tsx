@@ -3,14 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { newKey } from "./admin-form";
-import { CardUpload } from "./card-upload";
+import { CardUpload, EXCEL_ACCEPT, isExcelFile } from "./card-upload";
 import { CHARGE_KINDS, parseArAmount, parseArDate, parseStatementText, type ChargeKind, type DraftRow } from "@/features/contabilidad/card-parse";
 
 const cell = "min-h-9 w-full rounded border bg-white px-1.5 text-sm";
 const bad = "border-vermilion bg-vermilion/10";
 
 /**
- * Carga de filas del resumen: subir capturas (respaldo privado), pegar la tabla o subir el CSV, revisar el borrador y guardar.
+ * Carga de filas del resumen: subir capturas (respaldo privado), subir el Excel o CSV, o pegar la tabla; revisar el borrador y guardar.
  * Nada se guarda hasta «Guardar filas». Los datos dudosos quedan resaltados y vacíos: nunca se completa un importe por aproximación.
  */
 export function CardImport({ cycleId, simulated, children }: { cycleId: string; simulated?: boolean; children?: React.ReactNode }) {
@@ -27,10 +27,36 @@ export function CardImport({ cycleId, simulated, children }: { cycleId: string; 
 
   function load(t: string) {
     const parsed = parseStatementText(t);
+    show(parsed, "No encontré filas. Revisá que cada línea tenga fecha, concepto e importe.");
+  }
+  function show(parsed: DraftRow[], empty: string, extra = "") {
     setRows(parsed);
     setGen((g) => g + 1);
     setDups([]); setChoice({}); key.current = newKey();
-    setMsg(parsed.length ? { ok: true, text: `${parsed.length} filas en el borrador. Revisalas antes de guardar.` } : { ok: false, text: "No encontré filas. Revisá que cada línea tenga fecha, concepto e importe." });
+    setMsg(parsed.length ? { ok: true, text: `${parsed.length} ${parsed.length === 1 ? "fila" : "filas"} en el borrador. Revisalas antes de guardar.${extra}` } : { ok: false, text: empty });
+  }
+  /** Excel del banco: se lee acá mismo (el lector se descarga recién al usarlo) y pasa al borrador, sin guardar nada. */
+  async function loadExcel(files: File[]) {
+    if (busy || !files.length) return;
+    if (rows.length && !window.confirm("Hay un borrador sin guardar. ¿Reemplazarlo por el Excel?")) return;
+    setBusy(true); setMsg({ ok: true, text: "Leyendo el Excel…" });
+    let name = files[0].name;
+    try {
+      const { parseStatementExcel } = await import("@/features/contabilidad/card-excel");
+      const all: DraftRow[] = [];
+      let skipped = 0;
+      for (const f of files) {
+        name = f.name;
+        const r = parseStatementExcel(new Uint8Array(await f.arrayBuffer()));
+        if (!r.rows.length) { setMsg({ ok: false, text: `«${name}»: no encontré cargos. La tabla necesita columnas de fecha, concepto (o comercio) e importe.` }); return; }
+        all.push(...r.rows); skipped += r.skipped;
+      }
+      if (all.length > 500) { setMsg({ ok: false, text: `Son ${all.length} filas y se pueden cargar hasta 500 por vez. Dividí el Excel.` }); return; }
+      show(all, "", skipped ? ` ${skipped === 1 ? "Quedó afuera 1 renglón" : `Quedaron afuera ${skipped} renglones`} de totales o sin datos completos.` : "");
+      requestAnimationFrame(() => document.getElementById("borrador-tarjeta")?.scrollIntoView({ block: "start" }));
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error && "excel" in e ? `«${name}» ${e.message}` : `No se pudo leer «${name}». Reintentá.` });
+    } finally { setBusy(false); }
   }
   function edit(i: number, patch: Partial<DraftRow>) {
     key.current = newKey();
@@ -60,10 +86,10 @@ export function CardImport({ cycleId, simulated, children }: { cycleId: string; 
   return <section className="mt-6 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="h-cargar" data-testid="cargar-resumen">
     <h2 id="h-cargar" className="text-lg font-semibold">Cargar gastos y resumen</h2>
     <div className="mt-3 space-y-2">
-      <CardUpload cycleId={cycleId} simulated={simulated} />
+      <CardUpload cycleId={cycleId} simulated={simulated} onExcel={(files) => void loadExcel(files)} />
       <div className="flex flex-wrap gap-2 text-sm font-semibold">
         <button type="button" className="min-h-11 rounded-lg border border-emerald px-3 text-emerald aria-expanded:bg-emerald/10" aria-expanded={panel==="manual"} onClick={()=>setPanel(panel==="manual"?null:"manual")}>+ Registrar gasto</button>
-        <button type="button" className="min-h-11 rounded-lg border border-ink/30 px-3 aria-expanded:bg-ink/5" aria-expanded={panel==="tabla"} onClick={()=>setPanel(panel==="tabla"?null:"tabla")}>Importar CSV o pegar tabla</button>
+        <button type="button" className="min-h-11 rounded-lg border border-ink/30 px-3 aria-expanded:bg-ink/5" aria-expanded={panel==="tabla"} onClick={()=>setPanel(panel==="tabla"?null:"tabla")}>Importar Excel, CSV o pegar tabla</button>
       </div>
       <div hidden={panel!=="manual"}>{children}</div>
       <div hidden={panel!=="tabla"}>
@@ -71,13 +97,13 @@ export function CardImport({ cycleId, simulated, children }: { cycleId: string; 
         <textarea className="mt-1 block min-h-28 w-full rounded-md border border-ink/40 bg-white p-2 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder={"05/12/2026;META ADS;52.000,00\n…"} aria-label="Filas del resumen" />
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
           <button type="button" className="min-h-11 rounded-lg bg-ink px-4 font-semibold text-paper" onClick={() => load(text)}>Armar borrador</button>
-          <label className="cursor-pointer underline">Subir CSV<input type="file" accept=".csv,text/csv,text/plain" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const t = await f.text(); setText(t); load(t); } }} /></label>
+          <label className="cursor-pointer underline">Subir Excel o CSV<input type="file" accept={`${EXCEL_ACCEPT},.csv,text/csv,text/plain`} className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && isExcelFile(f)) await loadExcel([f]); else if (f) { const t = await f.text(); setText(t); load(t); } }} /></label>
           <a href="/api/admin/contabilidad/tarjetas/plantilla" className="underline">Descargar plantilla CSV</a>
         </div>
         <p className="mt-1 text-xs text-ink/70">Pegá fecha, concepto e importe separados por punto y coma. Podés agregar ARS o USD al final. Para más columnas, usá la plantilla.</p>
       </div>
     </div>
-    {rows.length > 0 && <div className="mt-4">
+    {rows.length > 0 && <div id="borrador-tarjeta" className="mt-4 scroll-mt-24">
       <p className="text-sm font-semibold">Revisá el borrador ({rows.length} {rows.length===1?"fila":"filas"}). Lo resaltado en rojo falta o es dudoso.</p>
       <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[1100px] text-sm" data-testid="borrador-filas">
         <thead><tr className="text-left text-xs text-ink/70"><th>Fecha</th><th>Presentación</th><th>Concepto original</th><th>Comercio</th><th>Cuota</th><th>Importe</th><th>Moneda</th><th>Tipo</th><th></th></tr></thead>

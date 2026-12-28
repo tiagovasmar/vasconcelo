@@ -1,5 +1,10 @@
 # Estado del proyecto
 
+## 28/12/2026 · Excel en la conciliación de tarjeta (local, SIN publicar, sin migración)
+
+- La carga de gastos de una tarjeta acepta `.xls` y `.xlsx`: las filas pasan al borrador, sin IA. Ver `docs/OPERACIONES-DIC-2026.md`, sección 5.
+- Probado: `tests/tarjeta-excel.test.ts` (7), las pruebas de tarjetas ya existentes (14), `tsc`, `eslint` sobre los archivos tocados y la vista local con Excel ficticios. **Sin probar** con un resumen real del banco del dueño; tampoco se corrió la batería completa ni la compilación de producción.
+
 ## 27/12/2026 · Publicación pendiente por créditos de Netlify
 
 - `53c71ad` (todo lo del 25/12 (2) al 26/12 (2)) está en `main` de GitHub, pero **no en vasconcelo.shop**: Netlify lo salteó («Skipped due to account credit usage exceeded»). El sitio sigue en `b6c3bf1`. No es un error del código y no lleva migraciones.

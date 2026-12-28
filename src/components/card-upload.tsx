@@ -13,6 +13,7 @@ type Item = { key: string; file: File; name: string; preview: string | null; isP
 
 const ENDPOINT = "/api/admin/contabilidad/tarjetas";
 const ACCEPT = "image/png,image/jpeg,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf";
+export const EXCEL_ACCEPT = ".xls,.xlsx,.xlsm,.xlsb,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const PDF_MAX = 5.5 * 1024 * 1024;
 /** Por encima de esto se achica la imagen en el navegador (Claude lee hasta 5 MB por imagen y Netlify corta en 6 MB). */
 const SHRINK_OVER = 4.5 * 1024 * 1024;
@@ -21,6 +22,8 @@ const mb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024)
 const ext = (n: string) => /\.([a-z0-9]+)$/i.exec(n)?.[1]?.toLowerCase() ?? "";
 const isPdfFile = (f: File) => f.type === "application/pdf" || ext(f.name) === "pdf";
 const isImageFile = (f: File) => /^image\/(png|jpe?g|webp)$/i.test(f.type) || ["png", "jpg", "jpeg", "webp"].includes(ext(f.name));
+/** Por extensión primero: Windows informa los .csv como «application/vnd.ms-excel». */
+export const isExcelFile = (f: File) => ["xls", "xlsx", "xlsm", "xlsb"].includes(ext(f.name)) || (!ext(f.name) && /ms-excel|spreadsheetml/.test(f.type));
 const isHeic = (f: File) => /heic|heif|avif/i.test(f.type) || ["heic", "heif", "avif"].includes(ext(f.name));
 
 /** Achica una imagen grande a JPEG (lado mayor 2800 px). Si el navegador no puede, devuelve el original y el servidor explica el límite. */
@@ -71,7 +74,7 @@ function send(cycleId: string, file: File, onProgress: (loaded: number, total: n
   });
 }
 
-export function CardUpload({ cycleId, simulated }: { cycleId: string; simulated?: boolean }) {
+export function CardUpload({ cycleId, simulated, onExcel }: { cycleId: string; simulated?: boolean; onExcel?: (files: File[]) => void }) {
   const router = useRouter();
   const [items, setItems] = useState<Item[]>([]);
   const [drag, setDrag] = useState(false);
@@ -131,10 +134,17 @@ export function CardUpload({ cycleId, simulated }: { cycleId: string; simulated?
     }
   }, [cycleId, patch, router]);
 
+  const excelRef = useRef(onExcel);
+  useEffect(() => { excelRef.current = onExcel; });
+
   const add = useCallback((list: FileList | File[] | null) => {
     if (!list?.length) return;
+    // El Excel no se sube ni pasa por la IA: sus filas van directo al borrador.
+    const excel = Array.from(list).filter(isExcelFile);
+    if (excel.length) excelRef.current?.(excel);
     const fresh: Item[] = [];
     for (const file of Array.from(list)) {
+      if (isExcelFile(file)) continue;
       const sig = `${file.name}|${file.size}|${file.lastModified}`;
       // El mismo archivo elegido dos veces en esta pantalla no se vuelve a mandar (el servidor igual lo evitaría).
       if (itemsRef.current.some((it) => `${it.file.name}|${it.file.size}|${it.file.lastModified}` === sig && it.status !== "error")) continue;
@@ -169,7 +179,7 @@ export function CardUpload({ cycleId, simulated }: { cycleId: string; simulated?
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => isImageFile(f) || isPdfFile(f));
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => isImageFile(f) || isPdfFile(f) || isExcelFile(f));
       if (!files.length) return;
       e.preventDefault();
       add(files.map((f, i) => (f.name && f.name !== "image.png" ? f : new File([f], `captura-pegada-${Date.now()}-${i + 1}.${ext(f.name) || "png"}`, { type: f.type, lastModified: f.lastModified }))));
@@ -191,11 +201,11 @@ export function CardUpload({ cycleId, simulated }: { cycleId: string; simulated?
       className={`flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-4 text-center text-sm focus-within:ring-2 focus-within:ring-emerald ${drag ? "border-emerald bg-emerald/10" : "border-emerald/50 bg-emerald/5 hover:bg-emerald/10"}`}
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
       onDrop={(e) => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files); }}>
-      <span className="inline-flex min-h-11 items-center rounded-lg bg-emerald px-4 font-semibold text-white">Subir fotos o PDF</span>
-      <span className="text-xs text-ink/70">Elegí varias a la vez, arrastralas acá o pegá una captura con Ctrl+V · JPG, JPEG, PNG, WEBP o PDF · hasta 5 MB por imagen (las más grandes se achican solas)</span>
-      <input type="file" multiple accept={ACCEPT} className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} aria-label="Subir capturas o PDF del resumen" />
+      <span className="inline-flex min-h-11 items-center rounded-lg bg-emerald px-4 font-semibold text-white">Subir fotos, PDF o Excel</span>
+      <span className="text-xs text-ink/70">Elegí varias a la vez, arrastralas acá o pegá una captura con Ctrl+V · JPG, JPEG, PNG, WEBP, PDF o Excel (.xls, .xlsx) · hasta 5 MB por imagen (las más grandes se achican solas)</span>
+      <input type="file" multiple accept={`${ACCEPT},${EXCEL_ACCEPT}`} className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} aria-label="Subir capturas, PDF o Excel del resumen" />
     </label>
-    <p className="text-xs text-ink/70">{simulated ? "Prueba local sin lectura real de imágenes. Los archivos quedan como respaldo. Para probar con tus datos, usá el formulario o CSV." : "Los archivos quedan guardados en privado. Después leelos con IA en «Leer todos con IA»."}</p>
+    <p className="text-xs text-ink/70">{simulated ? "Prueba local sin lectura real de imágenes. Los archivos quedan como respaldo. Para probar con tus datos, usá el formulario o CSV." : "Las fotos y los PDF quedan guardados en privado: después leelos con «Leer todos con IA». El Excel se lee al instante, sin IA, y te muestra un borrador para revisar."}</p>
 
     {items.length > 0 && <div className="rounded-lg border border-ink/15 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

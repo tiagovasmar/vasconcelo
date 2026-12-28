@@ -58,7 +58,10 @@ Rama `codex/compras-importaciones`. Todo local: sin publicar, sin push, sin serv
 - Cada tarjeta tiene un alias y **solo los últimos 4 dígitos**. Se rechaza un alias con números largos y se ocultan las secuencias de 12 o más dígitos en los conceptos. No se guardan números completos ni códigos de seguridad.
 - Por cada ciclo se pueden cargar:
   - capturas o PDF, que van al almacén privado y se avisan si se repiten;
+  - un Excel del banco, `.xls` o `.xlsx` (28/12/2026), desde el botón principal o desde «Importar»;
   - filas pegadas o un CSV (hay plantilla).
+- **Excel:** se lee en el navegador, sin IA; el archivo no se envía ni queda guardado, solo pasan sus filas al borrador. Busca solo la fila de títulos (fecha, concepto o comercio, importe en pesos y/o dólares, cuota), saltea los totales y avisa cuántos renglones quedaron afuera. También lee los «.xls» que en realidad son una página web. Tope: 5 MB y 500 filas por vez. Código: `src/features/contabilidad/card-excel.ts`; pruebas: `tests/tarjeta-excel.test.ts`.
+- La librería es SheetJS 0.20.3, instalada desde su sitio oficial (`cdn.sheetjs.com`): ExcelJS no lee `.xls` y la versión de SheetJS publicada en npm quedó vieja, con fallas de seguridad conocidas.
 - Todo pasa por un **borrador editable**. Los importes dudosos (por ejemplo «12.45») quedan vacíos y en rojo: **nunca se completan por aproximación**.
 - Antes de duplicar se avisa si hay capturas superpuestas (filas repetidas) o si se reimporta el mismo archivo.
 - La comparación «Mis gastos registrados | Cargos de la tarjeta | Estado» sugiere vínculos por moneda, importe (exacto, cuota × N o ±10%), fecha y concepto, siempre con el motivo. Lo ambiguo queda pendiente.
