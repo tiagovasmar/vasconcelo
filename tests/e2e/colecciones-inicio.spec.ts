@@ -14,10 +14,10 @@ test("inicio: Cajas y Sobres abren el catálogo filtrado; Packs es «Próximamen
   await expect(packs).toContainText("Próximamente");
   expect(await packs.evaluate((n) => n.tagName)).not.toBe("A");
   await expect(cat.locator("a[href*='formato=pack']")).toHaveCount(0);
-  // el orden: banner, juegos, comunidad, selección y más colecciones; ya no hay una sección china aparte
+  // el orden: banner, comunidad, juegos, selección y más colecciones; ya no hay una sección china aparte
   const order = await page.$$eval("main section[aria-labelledby]", (s) => s.map((x) => x.getAttribute("aria-labelledby")!));
   expect(order.find((id) => id.startsWith("banner-title-"))).toBe("banner-title-" + (await ordenPortada(page))[0]);
-  expect(order.filter((x) => !x.startsWith("banner-title"))).toEqual(["inicio-juegos", "whatsapp-group-title", "feat-title", "cat-title", "cards-title", "collections-title", "how-title"]); // sin stock, singles ni próximos ingresos, esas secciones no salen
+  expect(order.filter((x) => !x.startsWith("banner-title"))).toEqual(["whatsapp-group-title", "inicio-juegos", "feat-title", "cat-title", "cards-title", "collections-title", "how-title"]); // sin stock, singles ni próximos ingresos, esas secciones no salen
   expect(order).not.toContain("zh-title");
   const games = page.getByTestId("home-juegos");
   await expect(games.getByRole("heading")).toHaveText("Elegí tu juego");

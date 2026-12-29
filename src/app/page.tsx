@@ -135,17 +135,8 @@ export default async function Home() {
     total: allProducts.filter(p => (p.game ?? "pokemon") === game).length,
     stock: enStock.filter(p => (p.game ?? "pokemon") === game).length,
   }));
-  const carousel = <>
-    {slides.length > 0 &&
-    <HomeCarousel key={slides.map((banner) => banner.expansionId).join(",")} banners={slides} autoplay={homeCarousel.autoplay} />}
-    {homeSections.games && <GameTiles counts={gameCounts} />}
-  </>;
-  return (
-    <div className="home-motion retail">
-      <h1 className="sr-only">Productos sellados de Pokémon, One Piece, Dragon Ball y Disney Lorcana</h1>
-      {homeCarousel.placement === "top" && carousel}
-      {homeSections.community && <section aria-labelledby="whatsapp-group-title" className="community-band text-paper" data-testid="grupo-whatsapp">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+  const community = homeSections.community && <section aria-labelledby="whatsapp-group-title" className="community-band text-paper" data-testid="grupo-whatsapp">
+        <div className="mx-auto flex w-[92%] max-w-[1260px] flex-col gap-4 py-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
           <div className="flex min-w-0 items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper/10 text-gold" aria-hidden="true"><ChatIcon /></span>
             <div className="min-w-0">
@@ -155,7 +146,7 @@ export default async function Home() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <a href={whatsappGroupUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 text-center text-sm font-bold text-ink transition hover:bg-paper focus-visible:outline-paper" data-testid="unirse-grupo-whatsapp">
-              Unirme al grupo de WhatsApp<ArrowIcon className="h-4 w-4 shrink-0" />
+              Unirme al grupo<span className="sr-only"> de WhatsApp</span><ArrowIcon className="h-4 w-4 shrink-0" />
               <span className="sr-only"> (se abre en una pestaña nueva)</span>
             </a>
             {instagram && <a href={`https://www.instagram.com/${instagram}/`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg border border-paper/60 px-4 py-3 text-center text-sm font-bold text-paper transition hover:bg-paper hover:text-emerald focus-visible:outline-paper">
@@ -163,7 +154,16 @@ export default async function Home() {
             </a>}
           </div>
         </div>
-      </section>}
+      </section>;
+  const carousel = <>
+    {slides.length > 0 ?
+    <HomeCarousel key={slides.map((banner) => banner.expansionId).join(",")} banners={slides} autoplay={homeCarousel.autoplay}>{community}</HomeCarousel> : community}
+    {homeSections.games && <GameTiles counts={gameCounts} />}
+  </>;
+  return (
+    <div className="home-motion retail">
+      <h1 className="sr-only">Productos sellados de Pokémon, One Piece, Dragon Ball y Disney Lorcana</h1>
+      {homeCarousel.placement === "top" && carousel}
       {homeSections.inStock && (enStock.length > 0 ? (
         <section aria-labelledby="stock-title" className="border-b border-ink/10 bg-white" data-testid="home-en-stock">
           <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">

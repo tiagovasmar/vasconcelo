@@ -246,12 +246,14 @@ html[data-cart-drawer] { overflow: hidden; }
 .slide-control {width:44px;height:44px;border-radius:50%;cursor:pointer}
 .slide-control:hover {background:#ffffff24;color:#f6d797}
 .slide-pause {right:max(12px,3vw);bottom:15px}
-.community-band {background:linear-gradient(108deg,#071f1b,#104d3c 68%,#0b3229);border-top:2px solid #d5b76b}
-.community-band>div {align-items:center;text-align:center;gap:16px;padding-block:23px}
+.community-band {--accent:var(--community-tone,#efd38f);background:#040c19;color:white}
+.community-band>div {align-items:center;text-align:center;gap:16px;padding-block:22px;border-top:1px solid color-mix(in srgb,var(--accent) 26%,transparent)}
 .community-band>div>div:first-child {align-items:center}
-.community-band>div>div:first-child>span {width:52px;height:52px;box-shadow:inset 0 0 0 1px #e4c88955;background:#dabb7515}
-.community-band a:first-child {background:linear-gradient(115deg,#f2d695,#d5b568);color:#10221f}
-.community-band a:last-child:not(:first-child) {border-color:#ffffff40}
+.community-band>div>div:first-child>span {width:46px;height:46px;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent)}
+.community-band a:first-child {background:var(--accent);color:#040c19;transition:background-color .4s,transform .2s}
+.community-band a:last-child:not(:first-child) {border-color:#ffffff50}
+.community-band a:hover {background:white;color:#040c19;transform:translateY(-2px)}
+.community-band h2 {font-size:21px;letter-spacing:-.03em}
 @media(min-width:1024px){.community-band>div{text-align:left}}
 @media(max-width:639px){
   .community-band>div>div:first-child>span {display:none}
@@ -377,7 +379,7 @@ html[data-cart-drawer] { overflow: hidden; }
 
 /* El aviso de privacidad se apoya encima de la barra inferior de compra del celular: nunca la tapa. */
 @media (max-width:1023px){body:has([data-bottom-bar]) [data-testid=meta-consent]{bottom:calc(6.25rem + env(safe-area-inset-bottom))}}
-.retail .ch-links{background:transparent;color:#112620;margin:0 auto;padding:28px 0 0;width:92%;max-width:1260px}
+.retail .ch-links{background:transparent;color:#112620;margin:0 auto;padding:28px 0 24px;width:92%;max-width:1260px}
 .retail .ch-links a{color:white}
 .retail :is([data-testid=home-en-stock],[data-testid=home-singles],[data-testid=home-proximamente],[aria-labelledby=feat-title])>div{max-width:1324px}
 .retail [data-testid=home-en-stock]{background:transparent}

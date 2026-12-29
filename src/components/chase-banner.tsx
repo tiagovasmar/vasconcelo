@@ -39,6 +39,7 @@ const sets: Record<string, SetArt> = {
     ["jp-m7-108", "Mega Absol Z ex"], ["jp-m7-110", "Mega Lucario Z ex"], ["jp-m7-111", "Mega Garchomp Z ex"],
   ] },
 };
+export const bannerTone = (banner: Banner) => sets[banner.expansionId]?.tone ?? "#efd38f";
 export const hasChase = (banner: Banner) => !!sets[banner.expansionId];
 const product = (b: Banner) => b.ctaHref || b.productHref || `/sellados?expansion=${b.expansionId}`;
 

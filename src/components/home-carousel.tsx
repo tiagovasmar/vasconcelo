@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { Banner } from "@/content/banners";
-import { ChaseBanner, hasChase } from "./chase-banner";
+import { ChaseBanner, hasChase, bannerTone } from "./chase-banner";
 import { CollectionBanner } from "./collection-banner";
 
 /** Milisegundos entre banners cuando el avance automático está activo. */
@@ -34,7 +34,7 @@ const later = (cb: () => void) => {
  * Solo el primer banner pide sus imágenes con prioridad; las de los demás cuando la persona interactúa o el banner contiguo está por mostrarse. El avance
  * automático no mueve el foco ni se anuncia. Los banners que no son el actual son `inert` (no se llega a ellos con teclado ni lector de pantalla).
  */
-export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; autoplay?: boolean }) {
+export function HomeCarousel({ banners, autoplay = true, children }: { banners: Banner[]; children?: React.ReactNode; autoplay?: boolean }) {
   const n = banners.length;
   const [visible, setVisible] = useState(true);
   const [index, setIndex] = useState(0);
@@ -181,6 +181,7 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
   const ctl = "slide-control";
   const near3 = () => near(index);
   return (
+    <>
     <div ref={region} tabIndex={-1} role="region" aria-roledescription="carrusel" aria-label="Colecciones destacadas" className="relative outline-none" onKeyDown={onKeyDown} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)} onFocusCapture={() => { setFocusIn(true); }} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false); }} data-testid="carrusel" data-autoplay={running ? "on" : "off"}>
       <div className="touch-pan-y overflow-hidden" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={onClickCapture}>
         <div
@@ -226,5 +227,7 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
       )}
       <p className="sr-only" aria-live="polite" data-testid="carrusel-anuncio">{said}</p>
     </div>
+    {children && <div style={{ "--community-tone": bannerTone(banners[index]) } as React.CSSProperties}>{children}</div>}
+    </>
   );
 }
