@@ -1,7 +1,6 @@
 import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { AdminButton, AdminForm } from "@/components/admin-form";
-import { WholesaleExport } from "@/components/wholesale-export";
 import { getDb } from "@/db/client";
 import { mayorista } from "@/content/politicas";
 import { getRules, listTiersForAdmin, missingForOpening } from "@/features/mayorista/precios";
@@ -37,6 +36,7 @@ export default async function AdminMayoristas() {
         <Link href="/admin/pedidos?tipo=mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Pedidos mayoristas</Link>
         <Link href="/admin/pedidos?tipo=mayorista&saldo=pendientes" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Pedidos mayoristas pendientes</Link>
         <Link href="/admin/precios-mayoristas" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Editar precios mayoristas</Link>
+        <Link href="/admin/mayoristas/catalogo" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Compartir catálogo en PDF</Link>
       </nav>
       <p className="mt-2 max-w-3xl text-sm text-ink/75" data-testid="mayoristas-politica">
         Compartí el enlace del catálogo directo con tus clientes. Hacen el pedido sin cuenta y lo envían por WhatsApp.
@@ -79,8 +79,6 @@ export default async function AdminMayoristas() {
           <tbody>{direct.campaigns.map((c) => <tr key={c.label} className="border-t border-ink/10"><td className="py-1.5 pr-2 [overflow-wrap:anywhere]">{c.label}</td><td className="px-2 text-right">{c.questions}</td><td className="px-2 text-right">{c.orders}</td><td className="px-2 text-right">{formatARS(c.orderedMinor)}</td><td className="px-2 text-right font-semibold">{c.deposits}</td><td className="pl-2 text-right">{formatARS(c.depositedMinor)}</td></tr>)}</tbody>
         </table></div>}
       </section>
-
-      <WholesaleExport includeDrafts />
 
       <section id="solicitudes" className={`${card} scroll-mt-4`}>
         <h2 className="text-base font-semibold">Historial de cuentas mayoristas</h2>

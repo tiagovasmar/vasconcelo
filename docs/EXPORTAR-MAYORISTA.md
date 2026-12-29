@@ -1,4 +1,6 @@
-# Exportar el catálogo mayorista a PNG
+# Exportar el catálogo mayorista a PDF y PNG
+
+**29/12/2026:** la pantalla es `/admin/mayoristas/catalogo`. «Armar el PDF» usa solo precios publicados y después ofrece «Compartir» (si el dispositivo permite compartir archivos) y «Descargar». «Generar imágenes» sigue incluyendo borradores. Lo de abajo describe las láminas.
 
 En `/mayoristas/catalogo`, una cuenta mayorista aprobada puede usar **Generar imágenes**. Se aplican la búsqueda, el idioma y la presentación elegidos. Para exportar solo cajas, seleccionar «Caja» antes de generar.
 

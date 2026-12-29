@@ -7,7 +7,11 @@ import { languageLabel } from "@/content/labels";
 import type { Language } from "@/content/schema";
 import { exportGroup, exportGroupLabel, exportGroups } from "./export-groups";
 
-export type CatalogExport = { rows: WholesaleRow[]; fx: EffectiveRate; generatedAt: number; minBoxes?: number | null };
+export type CatalogExport = { rows: WholesaleRow[]; fx: EffectiveRate; generatedAt: number; minBoxes?: number | null; minUsdMinor?: number | null };
+/** `light`: láminas en JPG, para un PDF que se pueda mandar por WhatsApp. `onPage` informa el avance. */
+export type RenderOptions = { light?: boolean; onPage?: (page: number, total: number) => void };
+export const minimumText = (data: Pick<CatalogExport, "minBoxes" | "minUsdMinor">) =>
+  [data.minBoxes ? `${data.minBoxes} ${data.minBoxes === 1 ? "caja" : "cajas"} en total` : null, data.minUsdMinor ? formatUSD(data.minUsdMinor) : null].filter(Boolean).join(" y ");
 export const exportDate = (time: number) => new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", year: "numeric" }).format(time);
 export function exportPages(rows: WholesaleRow[]) {
   rows = rows.filter(hasBasePrice);
@@ -61,12 +65,14 @@ async function productImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export async function renderCatalogImages(data: CatalogExport): Promise<{ blobs: Blob[]; missing: number }> {
+export async function renderCatalogImages(data: CatalogExport, { light = false, onPage }: RenderOptions = {}): Promise<{ blobs: Blob[]; missing: number }> {
   const pages = exportPages(data.rows);
   const blobs: Blob[] = [];
   let missing = 0;
+  const minimum = minimumText(data);
   await document.fonts.ready;
   for (const [pageIndex, rows] of pages.entries()) {
+    onPage?.(pageIndex + 1, pages.length);
     const canvas = document.createElement("canvas");
     canvas.width = 1080; canvas.height = 1560;
     const ctx = canvas.getContext("2d");
@@ -85,7 +91,7 @@ export async function renderCatalogImages(data: CatalogExport): Promise<{ blobs:
     ctx.font = "17px Figtree, sans-serif";
     if (rate && fx.asOf) ctx.fillText(`Cotización del ${exportDate(fx.asOf)}${fx.warn ? " · actualización pendiente" : ""}`, 48, 232);
     ctx.fillStyle = "#fff"; ctx.font = "bold 20px Figtree, sans-serif";
-    if (data.minBoxes) ctx.fillText(`Compra mínima mayorista: ${data.minBoxes} cajas en total`, 48, 258);
+    if (minimum) ctx.fillText(`Compra mínima mayorista: ${minimum}`, 48, 258);
     ctx.fillStyle = "#e1c47b"; ctx.font = "bold 24px Figtree, sans-serif";
     ctx.fillText(exportGroupLabel(rows[0]), 48, 295);
     const images = await Promise.all(rows.map((r) => r.image ? productImage(r.image.src) : null));
@@ -112,12 +118,12 @@ export async function renderCatalogImages(data: CatalogExport): Promise<{ blobs:
       ctx.fillText(tier ? `c/u · desde ${tier.minQty} ${row.kind === "box" ? (tier.minQty === 1 ? "caja" : "cajas") : (tier.minQty === 1 ? "unidad" : "unidades")}` : "Precio pendiente de confirmación", x + 20, priceY + 26);
     });
     ctx.fillStyle = "#263f34"; ctx.font = "20px Figtree, sans-serif";
-    ctx.fillText(`Exclusivamente por pedido${data.minBoxes ? ` · compra mínima: ${data.minBoxes} cajas` : ""}.`, 48, 1468);
+    ctx.fillText(`Exclusivamente por pedido${minimum ? ` · compra mínima: ${minimum}` : ""}.`, 48, 1468);
     ctx.font = "18px Figtree, sans-serif";
     ctx.fillText("Precios sujetos a disponibilidad y confirmación. Pueden variar en origen.", 48, 1497);
-    ctx.fillText(`vasconcelo.shop · Lámina ${pageIndex + 1} de ${pages.length}`, 48, 1530);
+    ctx.fillText(`Hacé tu pedido en vasconcelo.shop/mayorista-directo · Lámina ${pageIndex + 1} de ${pages.length}`, 48, 1530);
     watermark(ctx);
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("No pudimos guardar el PNG.")), "image/png"));
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("No pudimos guardar la lámina.")), light ? "image/jpeg" : "image/png", light ? 0.85 : undefined));
     blobs.push(blob);
   }
   return { blobs, missing };

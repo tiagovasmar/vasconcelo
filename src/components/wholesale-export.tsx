@@ -12,7 +12,7 @@ export function WholesaleExport({ productIds, minBoxes, includeDrafts = false }:
   const urls = useRef<string[]>([]);
   useEffect(() => () => urls.current.forEach(URL.revokeObjectURL), []);
 
-  async function generate(format: "png" | "pdf" = "png") {
+  async function generate() {
     setBusy(true); setMessage("");
     urls.current.forEach(URL.revokeObjectURL); urls.current = []; setImages([]); setPdf(null); snapshot.current = null;
     try {
@@ -31,7 +31,6 @@ export function WholesaleExport({ productIds, minBoxes, includeDrafts = false }:
       urls.current = result.blobs.map((blob) => URL.createObjectURL(blob));
       setImages(urls.current.map((url, i) => ({ url, filename: `vasconcelo-mayorista-${exportDate(data.generatedAt).replaceAll("/", "-")}-${i + 1}.png` })));
       setMessage(`Catálogo generado con ${data.rows.length} productos. ${result.missing ? `${result.missing} sin foto.` : ""}`);
-      if (format === "pdf") await downloadPdf();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No pudimos generar las imágenes. Intentá nuevamente.");
     } finally { setBusy(false); }
@@ -59,9 +58,8 @@ export function WholesaleExport({ productIds, minBoxes, includeDrafts = false }:
   return <section className="my-4 rounded-lg border border-ink/20 bg-white p-4" aria-label="Exportar catálogo mayorista">
     {minBoxes && <p className="mb-3 font-bold text-emerald">Compra mínima mayorista: {minBoxes} cajas en total.</p>}
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="font-bold">Catálogo para compartir</h2><p className="text-sm text-ink/75">Fotos, nombres y precio base en USD. Incluye fecha y cotización. {productIds ? "Respeta los filtros actuales." : "Incluye precios publicados y en borrador."}</p></div>
+      <div><h2 className="font-bold">Catálogo en imágenes</h2><p className="text-sm text-ink/75">Fotos, nombres y precio base en USD. Incluye fecha y cotización. {productIds ? "Respeta los filtros actuales." : "Incluye precios publicados y en borrador."}</p></div>
       <div className="flex flex-wrap gap-2">
-        {!productIds && <button type="button" onClick={() => generate("pdf")} disabled={busy || pdfBusy} className="min-h-11 rounded-md bg-emerald px-4 font-bold text-white disabled:opacity-50">{busy ? "Generando catálogo…" : "Descargar catálogo PDF"}</button>}
         <button type="button" onClick={() => generate()} disabled={busy || pdfBusy || productIds?.length === 0} className="min-h-11 rounded-md border border-emerald px-4 font-bold text-emerald disabled:opacity-50">{busy ? "Generando láminas…" : "Generar imágenes"}</button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { mayorista } from "@/content/politicas";
 import { getDb } from "@/db/client";
 import { wholesaleCatalog } from "@/features/mayorista/precios";
 import { hasBasePrice } from "@/features/mayorista/calc";
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   try {
     const db = getDb();
     const { rows, fx, rules } = await wholesaleCatalog(db, { includeDrafts });
-    return json({ rows: rows.filter(hasBasePrice), fx, minBoxes: rules.minBoxes, generatedAt: Date.now() });
+    return json({ rows: rows.filter(hasBasePrice), fx, minBoxes: rules.minBoxes, minUsdMinor: mayorista.minOrderUsdMinor, generatedAt: Date.now() });
   } catch {
     return errorJson(503, "unavailable", "No pudimos actualizar los precios. Intentá nuevamente.");
   }

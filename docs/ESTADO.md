@@ -1,5 +1,10 @@
 # Estado del proyecto
 
+## 29/12/2026 · Catálogo mayorista en PDF para compartir
+
+- `/admin/mayoristas/catalogo` («Compartir catálogo» en el menú Mayorista): arma en el navegador un PDF con las fotos adentro (se abre sin internet) y lo comparte con el menú del teléfono o lo descarga. **Solo precios publicados**; lleva fecha, los dos mínimos y un enlace para pedir. Láminas en JPG para que pese poco. La exportación a imágenes (que sí incluye borradores) se mudó a esta pantalla desde Configuración y Precios.
+- Probado con la base de prueba en Chromium: 131 productos, 25 páginas, 5,5 MB, descarga, 375 y 1400 px. El menú de compartir se probó simulado, no en un teléfono real. Vitest: 48/48 en los archivos mayoristas relacionados y tsc/eslint limpios. Sin migración. Guía: [EXPORTAR-MAYORISTA.md](EXPORTAR-MAYORISTA.md).
+
 ## 28/12/2026 (9) · Ganancia con el costo de lo vendido
 
 - «Facturado − tarjeta» mezclaba meses: la mercadería de una venta de diciembre pagada en noviembre no se restaba, y la comprada para stock o para el mes siguiente sí; además faltaba lo pagado con otra tarjeta u otro medio. Ahora: vendido − costo de lo vendido − gastos generales y publicidad con tarjeta (`src/features/contabilidad/ganancia.ts`).

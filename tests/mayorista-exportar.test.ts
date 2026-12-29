@@ -1,8 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { baseTier, exportDate, exportPages } from "@/features/mayorista/export-image";
+import { baseTier, exportDate, exportPages, minimumText } from "@/features/mayorista/export-image";
 import type { WholesaleRow } from "@/features/mayorista/calc";
 import { catalogPdf } from "@/features/mayorista/export-pdf";
 import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
 import { exportGroup, exportGroupLabel } from "@/features/mayorista/export-groups";
 
 const state = vi.hoisted(() => ({ user: null as null | { id: string; admin?: boolean }, allowed: false, price: 11000 }));
@@ -36,6 +37,7 @@ it("consulta el precio de nuevo en cada generación, sin caché ni costos privad
   expect(data.fx.rate10k).toBeNull();
   expect(data.rows).toHaveLength(1);
   expect(data.minBoxes).toBe(3);
+  expect(data.minUsdMinor).toBe(30_000);
 });
 it("usa el primer tramo por cantidad aunque los tramos estén desordenados", () => {
   const row = { tiers: [{ minQty: 12, unitUsdMinor: 8000 }, { minQty: 2, unitUsdMinor: 11000 }] } as WholesaleRow;
@@ -101,6 +103,16 @@ it("crea un PDF válido con una página por lámina y la fecha de esa generació
   expect(pdf.getPageCount()).toBe(2);
   expect(pdf.getCreationDate()?.getTime()).toBe(time);
   expect(pdf.getPages().every((page) => page.getWidth() === 540)).toBe(true);
+});
+it("arma el PDF liviano con láminas JPG y un enlace para pedir en cada página", async () => {
+  const jpg = new Blob([new Uint8Array(await sharp({ create: { width: 108, height: 156, channels: 3, background: "#0c3e32" } }).jpeg().toBuffer())], { type: "image/jpeg" });
+  const pdf = await PDFDocument.load(await (await catalogPdf([jpg, jpg], Date.now())).arrayBuffer());
+  expect(pdf.getPages().map((page) => page.node.Annots()?.size())).toEqual([1, 1]);
+  expect(pdf.getPage(0).getHeight()).toBe(780);
+});
+it("informa los dos mínimos: cajas y total en dólares", () => {
+  expect(minimumText({ minBoxes: 3, minUsdMinor: 30_000 })).toMatch(/^3 cajas en total y .*300/);
+  expect(minimumText({ minBoxes: null, minUsdMinor: null })).toBe("");
 });
 it("no crea un PDF vacío si no hay productos con precio", async () => {
   await expect(catalogPdf([], Date.now())).rejects.toThrow("No hay láminas");

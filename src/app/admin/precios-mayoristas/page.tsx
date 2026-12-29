@@ -1,7 +1,6 @@
 import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { AdminWholesalePriceRows } from "@/components/admin-wholesale-price-rows";
-import { WholesaleExport } from "@/components/wholesale-export";
 import { catalog } from "@/content/catalog";
 import { kindLabel, languageLabel } from "@/content/schema";
 import { getDb } from "@/db/client";
@@ -41,7 +40,7 @@ export default async function PreciosMayoristas({ searchParams }: { searchParams
       <p className="eyebrow text-emerald">Mayoristas</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Precios mayoristas</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink/75">Cambiá el precio base en USD directamente en la lista. Para ajustar cantidades o publicar cambios, abrí «Editar tramos y publicar».</p>
-      <WholesaleExport includeDrafts />
+      <p className="mt-3"><Link href="/admin/mayoristas/catalogo" className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-4 font-semibold">Compartir catálogo en PDF</Link></p>
       <form action={path} role="search" className="mt-5 flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 basis-56 text-sm font-semibold">Producto o SKU
           <input type="search" name="q" defaultValue={query} maxLength={80} className={input} />
