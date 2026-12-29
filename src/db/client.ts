@@ -96,7 +96,9 @@ const abrir = () => createDb(databaseUrl(), dbLimits());
  * y el de Supabase es propio (la conexión cifrada se rechaza). El guardado de consultas de Hyperdrive tiene que estar APAGADO: stock y precios se leen siempre al momento.
  */
 const urlHyperdrive = () => (contextoWorkers()?.env.HYPERDRIVE as { connectionString?: string } | undefined)?.connectionString;
-const porPedido = unaPorPedido(() => { const url = urlHyperdrive(); return url ? createDb(url, { ...dbLimits(), hyperdrive: true }) : abrir(); });
+/** Conexiones por visita en Cloudflare. Con una sola, las consultas pedidas juntas hacían fila de a una. Workers admite 6 salidas simultáneas: se deja una libre. Hyperdrive las reparte sobre su propio tope de 20 hacia la base. */
+const CONEXIONES_POR_VISITA = 5;
+const porPedido = unaPorPedido(() => { const url = urlHyperdrive(); return url ? createDb(url, { ...dbLimits(), hyperdrive: true, max: CONEXIONES_POR_VISITA }) : abrir(); });
 
 /** Conexión única del proceso (se reutiliza entre recargas en desarrollo); en Cloudflare Workers, una por pedido. Es perezosa: no se conecta hasta la primera consulta. */
 export function getDb(): Db {

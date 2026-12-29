@@ -19,7 +19,7 @@ El mismo código sigue compilando para Netlify con `npm run build`.
 
 ## Copias cerca del visitante (28/12/2026)
 
-`cache.enabled` en `wrangler.jsonc`. Cloudflare guardaría cualquier respuesta sin indicación y no mira cookies: por eso `cloudflare/borde.ts` marca **todo** como `no-store`, salvo las páginas públicas ya armadas. Carrito, cuenta, panel, API, seguimientos y `/mayorista-directo` nunca se guardan.
+`cache.enabled` en `wrangler.jsonc`. Cloudflare guardaría cualquier respuesta sin indicación y no mira cookies: por eso `cloudflare/borde.ts` marca **todo** como `no-store`, salvo las páginas públicas ya armadas. Carrito, cuenta, panel, API y seguimientos nunca se guardan.
 
 - La copia dura 5 minutos fresca; después se entrega igual y se rehace por detrás.
 - Cada renovación de la tienda (un precio, una venta, la tarea diaria) borra todas las copias (`cachePurge` en `open-next.config.ts`). Cloudflare admite 25 borrados seguidos y 5 por minuto; si se supera, se reintenta una vez y, si no, la copia vence sola.
@@ -94,7 +94,8 @@ Cuidados:
 Workers solo acepta certificados de entidades públicas y Supabase usa uno propio: la conexión directa se corta (el 28/12/2026 daba error 500 a los 10 s en carrito, cuenta y fichas). La tienda entra por la conexión `vasconcelo-supabase` de Hyperdrive, incluida en el plan.
 
 - **Guardado de consultas apagado.** No encenderlo: mostraría stock y precios viejos.
-- Tope de 20 conexiones (la base admite 60 en total y las comparte con Netlify).
+- **Hasta 5 conexiones por visita** (`CONEXIONES_POR_VISITA` en `src/db/client.ts`): con una sola, las consultas pedidas juntas hacían fila de a una. No subirlo: Workers admite 6 salidas simultáneas por visita.
+- Tope de 20 conexiones hacia la base, sumando todas las visitas (la base admite 60 en total y las comparte con Netlify).
 - `DATABASE_URL` sigue haciendo falta para compilar. **Si se cambia la contraseña de la base**, hay que actualizarla en Hyperdrive, en los secretos del Worker, en los de compilación y en Netlify, todo a la vez.
 
 ## Mudar el dominio (solo con la aprobación del dueño)

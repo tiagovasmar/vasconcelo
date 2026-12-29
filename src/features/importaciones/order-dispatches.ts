@@ -52,19 +52,19 @@ export async function orderDispatchLinks(q: Q, inquiryIds: string[]): Promise<Ma
   if (!lines.length) return out;
   const lineIds = lines.map((l) => l.id);
   const lineOf = new Map(lines.map((l) => [l.id, l]));
-  const allocations = await q.select({ id: importAllocations.id, itemId: importAllocations.itemId, orderLineId: importAllocations.orderLineId, currency: costPurchases.currency })
-    .from(importAllocations).innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId)).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
-    .where(and(inArray(importAllocations.orderLineId, lineIds), sql`${importAllocations.quantity} > 0`));
   // Las compras también pueden estar asignadas a una venta vinculada al pedido.
   // Resolver por pedido y producto evita atribuir la misma caja a otros clientes.
-  const sold = await q.select({ id: importAllocations.id, itemId: importAllocations.itemId, currency: costPurchases.currency,
+  const [allocations, sold] = await Promise.all([q.select({ id: importAllocations.id, itemId: importAllocations.itemId, orderLineId: importAllocations.orderLineId, currency: costPurchases.currency })
+    .from(importAllocations).innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId)).innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
+    .where(and(inArray(importAllocations.orderLineId, lineIds), sql`${importAllocations.quantity} > 0`)),
+  q.select({ id: importAllocations.id, itemId: importAllocations.itemId, currency: costPurchases.currency,
     inquiryId: inquirySales.inquiryId, productId: saleLines.productId })
     .from(importAllocations).innerJoin(saleLines, eq(saleLines.id, importAllocations.saleLineId))
     .innerJoin(sales, eq(sales.id, saleLines.saleId)).innerJoin(inquirySales, eq(inquirySales.saleId, sales.id))
     .innerJoin(costPurchaseItems, eq(costPurchaseItems.id, importAllocations.itemId))
     .innerJoin(costPurchases, eq(costPurchases.id, costPurchaseItems.purchaseId))
     .where(and(inArray(inquirySales.inquiryId, inquiryIds), eq(inquirySales.active, true), eq(sales.status, "registrada"),
-      sql`${importAllocations.quantity} > 0`));
+      sql`${importAllocations.quantity} > 0`))]);
   for (const sale of sold) {
     const line = lines.find((l) => l.inquiryId === sale.inquiryId && l.productId === sale.productId);
     if (line) allocations.push({ ...sale, orderLineId: line.id });

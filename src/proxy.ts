@@ -15,5 +15,5 @@ export function proxy(req: NextRequest) {
   return res;
 }
 
-// También en la landing mayorista directa: el pedido invitado queda atado a esta sesión y un doble toque comparte la misma cookie.
-export const config = { matcher: ["/carrito", "/carrito/:path*", "/mayorista-directo"] };
+// La landing mayorista directa NO pasa por acá: es igual para todos y se guarda cerca del visitante. Su cookie la entrega la cotización (api/mayorista-directo/cotizar), que siempre ocurre antes de poder pedir.
+export const config = { matcher: ["/carrito", "/carrito/:path*"] };

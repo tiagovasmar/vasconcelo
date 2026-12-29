@@ -71,7 +71,7 @@ Las consultas sin pedido quedan en **Admin → Consultas** (con el surtido adjun
 
 - Página: `src/app/mayorista-directo/page.tsx` · interfaz: `src/components/direct-wholesale.tsx` · `src/components/copy-button.tsx`.
 - Servicio: `src/features/mayorista/directo.ts` (catálogo, cotización, consulta, pedido, enlace, métricas). Núcleo compartido: `priceWholesale` y `guestWholesaleAccess` en `precios.ts`.
-- API: `src/app/api/mayorista-directo/{cotizar,consulta,pedido}/route.ts` · sesión de invitado: `src/server/guest-session.ts` · cookie previa: `src/proxy.ts`.
+- API: `src/app/api/mayorista-directo/{cotizar,consulta,pedido}/route.ts` · sesión de invitado: `src/server/guest-session.ts` · la cookie la entrega `cotizar`, antes de habilitar el botón de pedir; la página en sí es igual para todos.
 - Seguimiento: `src/app/seguimiento/[ref]/page.tsx` + `src/components/order-tracking.tsx` (prop `direct`). Acceso: `canView` en `src/features/pedidos/service.ts` (el enlace completo vale para mayoristas invitados creados desde la web; los cargados a mano siguen con el enlace de solo etapas).
 - Panel: `src/app/admin/pedidos/[id]/page.tsx` (origen) y `src/app/admin/mayoristas/page.tsx` (métricas).
 - Base: migración `drizzle/0026_landing_mayorista_directa.sql` (tabla `inquiry_attributions`, con RLS y sin permisos para `anon`/`authenticated`).

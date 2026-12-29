@@ -66,23 +66,22 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
     : [{ balance: null, rows: allRows }];
   const rowCount = selectedBalance ? byBalance[selectedBalance].length : allRows.length;
   const wholesaleIds = groups.flatMap(group => group.rows.filter(row => row.kind === "mayorista").map(row => row.reference));
-  const [previewLines, galleries] = wholesaleIds.length > 0 ? await Promise.all([
+  // Lo que no depende entre sí va junto: la pantalla espera la consulta más lenta, no la suma de todas.
+  // Pagos confirmados (para la fecha en que se completó el saldo) y unidades entregadas por pedido (entregas parciales).
+  const [[previewLines, lineChecks], galleries, paidRows, deliveredRows, dispatches] = wholesaleIds.length > 0 ? await Promise.all([
     db.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId, title: inquiryLines.title, quantity: inquiryLines.quantity, productId: inquiryLines.productId,
       unitPriceUsdMinor: inquiryLines.unitPriceUsdMinor, unitPriceMinor: inquiryLines.unitPriceMinor, lineSubtotalMinor: inquiryLines.lineSubtotalMinor })
-      .from(inquiryLines).where(inArray(inquiryLines.inquiryId, wholesaleIds)).orderBy(inquiryLines.id),
+      .from(inquiryLines).where(inArray(inquiryLines.inquiryId, wholesaleIds)).orderBy(inquiryLines.id)
+      .then(async (lines) => [lines, await wholesaleLineOrderStatus(db, lines.map(line => ({ id: line.id, quantity: line.quantity })))] as const),
     loadGalleries(db),
-  ]) : [[], new Map()] as const;
-  // Pagos confirmados (para la fecha en que se completó el saldo) y unidades entregadas por pedido (entregas parciales).
-  const [paidRows, deliveredRows] = wholesaleIds.length > 0 ? await Promise.all([
     db.select({ inquiryId: orderPayments.inquiryId, amountMinor: orderPayments.amountMinor, paidAt: orderPayments.paidAt, createdAt: orderPayments.createdAt })
       .from(orderPayments).where(and(inArray(orderPayments.inquiryId, wholesaleIds), eq(orderPayments.status, "confirmado"))),
     db.select({ inquiryId: lineDeliveries.inquiryId, n: sql<number>`sum(${lineDeliveries.quantity})::int` }).from(lineDeliveries)
       .where(inArray(lineDeliveries.inquiryId, wholesaleIds)).groupBy(lineDeliveries.inquiryId),
-  ]) : [[], []] as const;
+    orderDispatchLinks(db, wholesaleIds),
+  ]) : [[[], new Map()], new Map(), [], [], new Map()] as const;
   const paymentsByOrder = Map.groupBy(paidRows, p => p.inquiryId);
   const deliveredByOrder = new Map(deliveredRows.map(r => [r.inquiryId, Number(r.n)]));
-  const lineChecks = await wholesaleLineOrderStatus(db, previewLines.map(line => ({ id: line.id, quantity: line.quantity })));
-  const dispatches = await orderDispatchLinks(db, wholesaleIds);
   const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
   // «En camino»: los activos cuyo despacho a Argentina ya salió y no llegó van a un grupo plegable arriba de todo (solo con la vista completa).
   const inTransit = wholesaleList && !selectedBalance ? byBalance.activos.filter((r) => travelingToArgentina(dispatches.get(r.reference) ?? [])) : [];

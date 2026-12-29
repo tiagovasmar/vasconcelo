@@ -617,8 +617,7 @@ export async function countWholesaleRequests(db: Db) {
       .where(and(filter, recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`, false)));
     return Number(row?.n ?? 0);
   };
-  const pending = await count(review.pending);
-  const whatsapp = await count(review.whatsapp);
+  const [pending, whatsapp] = await Promise.all([count(review.pending), count(review.whatsapp)]);
   return { pending, whatsapp, total: pending + whatsapp };
 }
 
@@ -662,10 +661,11 @@ export async function listOrders(db: Db, opts: { kind?: string; stage?: string; 
 
 /** Detalle completo para el panel (incluye notas internas). Nunca se usa para la cliente. */
 export async function adminOrderDetail(db: Db, inquiryId: string) {
-  const [track] = await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId));
-  const [inq] = await db.select().from(inquiries).where(eq(inquiries.id, inquiryId));
+  const [[track], [inq]] = await Promise.all([
+    db.select().from(orderTracks).where(eq(orderTracks.inquiryId, inquiryId)), db.select().from(inquiries).where(eq(inquiries.id, inquiryId)),
+  ]);
   if (!inq) return null;
-  const [events, pays, receipts, incidents, refunds, items, totals, notices] = await Promise.all([
+  const [events, pays, receipts, incidents, refunds, items, totals, notices, deliveries] = await Promise.all([
     db.select().from(orderEvents).where(eq(orderEvents.inquiryId, inquiryId)).orderBy(desc(orderEvents.occurredAt), desc(orderEvents.id)),
     db.select().from(orderPayments).where(eq(orderPayments.inquiryId, inquiryId)).orderBy(orderPayments.paidAt),
     db.select().from(paymentReceipts).where(eq(paymentReceipts.inquiryId, inquiryId)).orderBy(desc(paymentReceipts.createdAt)),
@@ -674,7 +674,7 @@ export async function adminOrderDetail(db: Db, inquiryId: string) {
     lineProgress(db, inquiryId),
     paymentTotals(db, inquiryId),
     db.select().from(notificationOutbox).where(eq(notificationOutbox.inquiryId, inquiryId)).orderBy(desc(notificationOutbox.createdAt)),
+    db.select().from(lineDeliveries).where(eq(lineDeliveries.inquiryId, inquiryId)).orderBy(desc(lineDeliveries.deliveredAt)),
   ]);
-  const deliveries = await db.select().from(lineDeliveries).where(eq(lineDeliveries.inquiryId, inquiryId)).orderBy(desc(lineDeliveries.deliveredAt));
   return { inquiry: inq, track: track ?? null, events, payments: pays, receipts, incidents, refunds, items, totals, notices, deliveries, senaMinor: senaFor(track?.agreedMinor ?? null, (track?.kind ?? "stock") as TrackKind, track?.agreedUsdMinor) };
 }

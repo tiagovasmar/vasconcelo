@@ -1,5 +1,12 @@
 # Estado del proyecto
 
+## 28/12/2026 (7) · Secciones mayoristas más rápidas
+
+- `/mayorista-directo` se guarda cerca del visitante como las demás páginas públicas. La cookie de invitado ahora la entrega la cotización, que siempre ocurre antes de poder pedir. Las visitas con parámetros propios de un anuncio (`fbclid`, UTM) no comparten copia.
+- Panel: hasta 5 consultas a la base a la vez por visita (antes, de a una). Beneficia a todas las pantallas que ya las pedían juntas. La lista de pedidos dejó de encadenar las suyas y «Precios mayoristas» manda solo los datos (774 → 220 KB).
+- Medido con la base de prueba y 10 ms de demora agregada por ida: pedidos 854 → 316 ms, precios 276 → 113, mayoristas 400 → 149, solicitudes 232 → 107, lista de compra 423 → 172.
+- Vitest de mayoristas, pedidos, compras y copias: 178/178. Sin migración.
+
 ## 28/12/2026 (6) · Tiempos de carga y clasificación de gastos de tarjeta
 
 - La tienda corre junto a la base (Virginia) y guarda las páginas públicas y las fotos cerca del visitante; cada cambio del panel las borra. Ver `docs/CLOUDFLARE.md` y `docs/PAGINAS-GUARDADAS.md`.

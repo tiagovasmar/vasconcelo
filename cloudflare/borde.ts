@@ -10,8 +10,7 @@ const PAGINA = "public, max-age=300, stale-while-revalidate=86400";
 export function esPaginaPublica(req: Request, res: Response): boolean {
   const { pathname, hostname } = new URL(req.url);
   return (req.method === "GET" || req.method === "HEAD") && res.status === 200 && res.headers.get("x-opennext-cache") === "HIT" && !res.headers.has("Set-Cookie")
-    // Entrega la cookie de invitado que ata el pedido a quien lo hizo: guardada, dejaría de darla.
-    && pathname !== "/mayorista-directo" && !/^\/(admin|api|cuenta|carrito|compra|pedido|seguimiento)(\/|$)/.test(pathname) && !hostname.endsWith(".workers.dev");
+    && !/^\/(admin|api|cuenta|carrito|compra|pedido|seguimiento)(\/|$)/.test(pathname) && !hostname.endsWith(".workers.dev");
 }
 
 /** `sePuedeBorrar`: sin forma de borrar las copias al cambiar un precio, no se guarda ninguna (por ejemplo, en el motor local). */
