@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+## 29/12/2026 (3) · Precios mayoristas a la vista
+
+- El dueño no encontraba dónde cambiar los precios mayoristas: en el celular «Precios» quedaba fuera de la barra. Ahora es la segunda pestaña de Mayorista y la pantalla Pedidos tiene el botón «Precios mayoristas» (reemplaza al de «Compartir catálogo», que sigue en el menú y en Precios). Sin cambios en cómo se guardan los precios.
+
 ## 29/12/2026 (2) · El catálogo en PDF también para los clientes
 
 - `/mayorista-directo` tiene «Llevate el catálogo en PDF» arriba de los filtros: arma el mismo PDF del panel con los precios publicados que ya muestra la página (sin pedir nada privado) y permite compartir o descargar. No aparece en la vista previa del administrador ni con el catálogo cerrado.
