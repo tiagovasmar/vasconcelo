@@ -69,14 +69,21 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+/** Páginas cuyas fotos se piden a la vez (6 fotos por página). */
+const PAGES_AHEAD = 4;
+
 export async function renderCatalogImages(data: CatalogExport, { light = false, onPage }: RenderOptions = {}): Promise<{ blobs: Blob[]; missing: number }> {
   const pages = exportPages(data.rows);
   const blobs: Blob[] = [];
   let missing = 0;
   const minimum = minimumText(data);
   await document.fonts.ready;
+  // Las fotos de las páginas siguientes se van bajando mientras se arma la actual: con conexión lenta, la espera es varias veces menor.
+  const photos: Array<Promise<Array<HTMLImageElement | null>> | undefined> = [];
+  const load = (index: number) => photos[index] ??= Promise.all(pages[index].map((r) => r.image ? productImage(r.image.src) : null));
   for (const [pageIndex, rows] of pages.entries()) {
     onPage?.(pageIndex + 1, pages.length);
+    for (let next = pageIndex; next < Math.min(pageIndex + PAGES_AHEAD, pages.length); next++) void load(next);
     const canvas = document.createElement("canvas");
     canvas.width = 1080; canvas.height = 1560;
     const ctx = canvas.getContext("2d");
@@ -98,7 +105,8 @@ export async function renderCatalogImages(data: CatalogExport, { light = false, 
     if (minimum) ctx.fillText(`Compra mínima mayorista: ${minimum}`, 48, 258);
     ctx.fillStyle = "#e1c47b"; ctx.font = "bold 24px Figtree, sans-serif";
     ctx.fillText(exportGroupLabel(rows[0]), 48, 295);
-    const images = await Promise.all(rows.map((r) => r.image ? productImage(r.image.src) : null));
+    const images = await load(pageIndex);
+    photos[pageIndex] = undefined; // libera memoria en celulares
     rows.forEach((row, i) => {
       const x = 40 + (i % 2) * 510, y = 326 + Math.floor(i / 2) * 372;
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.roundRect(x, y, 490, 360, 16); ctx.fill();
