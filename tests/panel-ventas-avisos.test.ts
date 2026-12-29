@@ -3,7 +3,7 @@ import { createInquiry, hashToken } from "@/features/inquiries/service";
 import { openTracking } from "@/features/pedidos/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import { adminSearch, exactRef } from "@/features/admin/buscar";
-import { operationalAlerts, PENDING_RULES } from "@/features/admin/pendientes";
+import { operationalAlerts } from "@/features/admin/pendientes";
 import { allMovements, filterMovements, totalsByCurrency } from "@/features/contabilidad/ledger";
 import { deleteTemplate, listTemplates, loadTemplate, saveTemplate } from "@/features/contabilidad/plantillas";
 import { registerSalePayment } from "@/features/facturacion/service";
@@ -121,17 +121,9 @@ describe("gastos que se repiten", () => {
 });
 
 describe("avisos del inicio del panel", () => {
-  it("avisa saldos de más de 7 días y gastos del mes sin cargar; sin nada pendiente no hay avisos de saldo", async () => {
-    const now = at("2026-12-20");
-    expect((await operationalAlerts(db, now)).some((a) => a.id === "saldos-viejos")).toBe(false);
-    await pesosSale("2026-12-18"); // reciente: todavía no es aviso
-    expect((await operationalAlerts(db, now)).some((a) => a.id === "saldos-viejos")).toBe(false);
+  it("ya no avisa saldos viejos; sí los gastos del mes sin cargar", async () => {
     await pesosSale("2026-12-01");
-    const alert = (await operationalAlerts(db, now)).find((a) => a.id === "saldos-viejos")!;
-    expect(PENDING_RULES.saleDays).toBe(7);
-    expect(alert).toMatchObject({ n: 1, href: "/admin/ventas/todas#h-a-cobrar" });
-    expect(alert.detail).toContain("01/12/2026");
-
+    expect(await operationalAlerts(db, at("2026-12-20"))).toEqual([]);
     const { templateId } = await saveTemplate(db, { description: "Hosting", category: "general", accountId: "banco-ars", amountMinor: 100_000, day: 3 }, email);
     const month = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(Date.now()).slice(0, 7);
     const due = await operationalAlerts(db, Date.parse(`${month}-25T12:00:00-03:00`));

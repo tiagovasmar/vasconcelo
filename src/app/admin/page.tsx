@@ -8,7 +8,8 @@ import { pendingCounts } from "@/features/importaciones/ingreso-stock";
 import { AdminMonthPicker } from "@/components/admin-month-picker";
 import { getDb } from "@/db/client";
 import { adminAttention } from "@/features/admin/attention";
-import { operationalAlerts } from "@/features/admin/pendientes";
+import { AdminUnboughtOrders } from "@/components/admin-unbought-orders";
+import { operationalAlerts, unboughtOrders } from "@/features/admin/pendientes";
 import { currentAccountingMonth, monthPeriod, monthsSince } from "@/features/contabilidad/period";
 import { profitReport } from "@/features/costos/service";
 import { cashSpending } from "@/features/contabilidad/ganancia";
@@ -40,7 +41,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const month = typeof params.mes === "string" && months.includes(params.mes) ? params.mes : currentMonth;
   const isCurrent = month === currentMonth, period = monthPeriod(month);
   const today = todayKey();
-  const [counts, attention, report, alerts, spending, top, { toCollect, totals: owed }] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), cashSpending(db, period), topProducts(db, history, today), salesListing(db, {}, {}, history)]);
+  const [counts, attention, report, alerts, unbought, spending, top, { toCollect, totals: owed }] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), unboughtOrders(db), cashSpending(db, period), topProducts(db, history, today), salesListing(db, {}, {}, history)]);
   const { receipt, ready, purchase, failed } = attention;
   const todayRows = history.rows.filter(r => r.day === today);
   // Ventas y pedidos por mayor, igual que la ganancia. «Hoy» no depende del mes elegido.
@@ -111,7 +112,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       </nav>
       <section className="mt-5 grid gap-2" aria-labelledby="h-colgado" data-testid="avisos-pendientes">
         <h2 id="h-colgado" className="text-lg font-bold tracking-tight">Qué necesita atención</h2>
-        {!alerts.length && <p className="text-sm text-emerald">Sin avisos prioritarios.</p>}
+        <AdminUnboughtOrders orders={unbought} />
         {alerts.map((a) => <article key={a.id} data-testid={`aviso-${a.id}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border-l-4 bg-white p-3 sm:p-4 ${a.tone === "alerta" ? "border-vermilion/70" : "border-gold"}`}>
           <div className="min-w-0 flex-1"><p className="font-semibold"><span className="mr-2 inline-grid min-w-7 place-items-center rounded-full bg-ink px-2 text-sm text-paper tabular-nums">{a.n}</span>{a.title}</p><p className="mt-1 text-sm text-ink/75">{a.detail}</p></div>
           <Link href={a.href} prefetch={false} className="inline-flex min-h-11 items-center rounded-lg bg-emerald/10 px-4 text-sm font-semibold text-emerald hover:bg-emerald hover:text-white">{a.action} →</Link>

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { catalog } from "@/content/catalog";
 import { adminSettings, costPurchaseItems, importAllocations, importParcels, importPurchaseSuggestions, inquiryLines, orderTracks, saleLines } from "@/db/schema";
 import { travelState } from "@/components/admin-order-assignments";
-import { operationalAlerts, PENDING_RULES, staleCostRows } from "@/features/admin/pendientes";
+import { staleCostRows, unboughtOrders } from "@/features/admin/pendientes";
 import { loadOverrides } from "@/features/catalog/overrides";
 import { renamePurchase } from "@/features/importaciones/purchase-names";
 import { applyLineCost, listPurchases, createPurchase, profitReport } from "@/features/costos/service";
@@ -365,13 +365,11 @@ describe("Aviso de costo pendiente", () => {
     const rows = (await profitReport(db, {})).rows;
     expect(rows.filter((r) => r.costPending)).toHaveLength(2);
     expect(staleCostRows(rows, T).map((r) => r.day)).toEqual([soldOn(13)]);
-    const alert = (await operationalAlerts(db, T)).find((x) => x.id === "costo-pendiente")!;
-    expect(alert).toMatchObject({ n: 1, href: `/admin/costos?todo=1&costo=pendiente&dias=${PENDING_RULES.costDays}` });
 
     const old = rows.find((r) => r.day === soldOn(13))!;
     const [line] = await db.select().from(saleLines).where(eq(saleLines.saleId, old.ref));
     await applyLineCost(db, { refKind: "sale_line", refId: line.id, unitCostMinor: 150_000 }, actor, T);
-    expect((await operationalAlerts(db, T)).some((x) => x.id === "costo-pendiente")).toBe(false);
+    expect(staleCostRows((await profitReport(db, {})).rows, T)).toEqual([]);
   });
 });
 
@@ -388,4 +386,26 @@ it("envío por tamaño e impuestos por valor, con el mismo reparto al cerrar y p
   const averages=await averageCosts(db,[CAJA,SOBRE]);
   expect(averages.get(CAJA)).toBe(87000);
   expect(averages.get(SOBRE)).toBe(10600);
+});
+
+it("inicio: avisa lo señado que no se compró a los 2 días y deja de avisar al asignar la compra", async () => {
+  const o = await order("Ana Señada", [{ productId: CAJA, quantity: 3 }, { productId: SOBRE, quantity: 1 }]);
+  const unpaid = await order("Beto Sin Seña", [{ productId: CAJA, quantity: 1 }], false);
+  expect(await unboughtOrders(db, T + DAY)).toEqual([]);
+  const due = await unboughtOrders(db, T + 2 * DAY);
+  expect(due.map((x) => [x.inquiryId, x.days, x.deposit, x.units])).toEqual([[o.id, 2, true, 4], [unpaid.id, 2, false, 1]]);
+  expect(due[0]).toMatchObject({ name: "Ana Señada", kind: "mayorista" });
+  const p = await purchase([{ productId: CAJA, quantity: 3 }, { productId: SOBRE, quantity: 1 }]);
+  await assign(o.id, o.line(CAJA), p.item(0), 2);
+  expect((await unboughtOrders(db, T + 5 * DAY)).find((x) => x.inquiryId === o.id)).toMatchObject({ units: 2, days: 5 });
+  await assign(o.id, o.line(CAJA), p.item(0), 1);
+  await assign(o.id, o.line(SOBRE), p.item(1), 1);
+  expect((await unboughtOrders(db, T + 5 * DAY)).map((x) => x.inquiryId)).toEqual([unpaid.id]);
+});
+
+it("inicio: los días se cuentan desde que se completó la seña, no desde que se cargó el pedido", async () => {
+  const o = await order("Carla Señó Después", [{ productId: CAJA, quantity: 1 }], false);
+  await confirmPayment(db, o.id, { kind: "sena", method: "transferencia", amountMinor: 3_000_000, paidAt: T + 4 * DAY, idempotencyKey: key() }, actor, T + 4 * DAY);
+  expect(await unboughtOrders(db, T + 5 * DAY)).toEqual([]);
+  expect(await unboughtOrders(db, T + 6 * DAY)).toMatchObject([{ inquiryId: o.id, days: 2, deposit: true }]);
 });

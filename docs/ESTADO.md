@@ -1,5 +1,10 @@
 # Estado del proyecto
 
+## 28/12/2026 (8) · Inicio: comprar lo que pidieron los clientes
+
+- «Qué necesita atención» muestra por cliente los productos **señados hace 2 días o más que todavía no se compraron**, con «Comprar» y «Armar lista con todo» (abren «Armar lista» con esos pedidos elegidos). Los días van desde que se cubrió la seña. Los pedidos sin seña registrada quedan plegados. `unboughtOrders` en `src/features/admin/pendientes.ts`; plazo en `PENDING_RULES.buyDays`.
+- Se quitaron los avisos de saldos viejos, costo pendiente, compras sin despachar y tarjeta sin conciliar: el dueño ya los mide en sus secciones. Queda el de gastos mensuales sin cargar. Sin migración.
+
 ## 28/12/2026 (7) · Secciones mayoristas más rápidas
 
 - `/mayorista-directo` se guarda cerca del visitante como las demás páginas públicas. La cookie de invitado ahora la entrega la cotización, que siempre ocurre antes de poder pedir. Los enlaces de Instagram y anuncios (`fbclid`, UTM) reciben esa misma copia (`sinRastreo` en `cloudflare/borde.ts`).
