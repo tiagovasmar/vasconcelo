@@ -7,7 +7,7 @@ const ORIGIN = "http://localhost:3103";
 const OWNER = "dueno-e2e@example.com";
 const PASSWORD = "contraseña-segura-123";
 
-test("amplía un mayorista y registra varios pagos con fechas y referencias", async ({ page, request }) => {
+test("amplía un mayorista y conserva el historial sin el panel de costos manuales", async ({ page, request }) => {
   await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.55.${Math.floor(Math.random() * 250)}.24` });
   const unauth = await request.post(`${ORIGIN}/api/admin/promociones/campanas`, { headers: { Origin: ORIGIN }, data: {} });
   expect([401, 403]).toContain(unauth.status());
@@ -85,17 +85,9 @@ test("amplía un mayorista y registra varios pagos con fechas y referencias", as
   await expect(additions.getByRole("status")).toContainText("Productos agregados");
   await expect(page.getByTestId("admin-articulos")).toContainText("Agregado posterior");
   await expect(page.getByTestId("admin-historial")).toContainText("Cliente sumó dos sobres");
-  await page.locator("section[aria-labelledby='admin-mayorista-costos']").getByText("Envío", { exact: true }).click();
-  const shipping = page.getByTestId("costo-envio-usd");
-  for (const [amount, note] of [["10", "Paquete uno"], ["20", "Paquete dos"]]) {
-    await shipping.getByLabel("Importe de envío en USD").fill(amount);
-    await shipping.getByLabel("Referencia, paquete o tramo (opcional)").fill(note);
-    await shipping.getByRole("button").click();
-    await expect(page.getByTestId("admin-historial")).toContainText(note);
-  }
-  await expect(page.getByTestId("resultado-mayorista")).toContainText("30");
+  await expect(page.locator("#admin-mayorista-costos")).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId("admin-articulo")).toHaveCount(2);
-  await expect(page.getByTestId("admin-historial")).toContainText("Paquete uno");
-  await expect(page.getByTestId("admin-historial")).toContainText("Paquete dos");
+  await expect(page.getByTestId("admin-historial")).toContainText("Cliente sumó dos sobres");
+  await expect(page.getByTestId("costo-envio-usd")).toHaveCount(0);
 });

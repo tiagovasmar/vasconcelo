@@ -95,13 +95,8 @@ test("configuración del inicio, resumen mayorista en pesos y perfiles eliminado
   await expect(ownerPage.getByTestId("mayorista-saldo")).toContainText("135.000");
   await expect(ownerPage.getByTestId("mayorista-total")).toContainText("USD");
   await expect(ownerPage.locator("section[aria-labelledby='mayorista-resumen'] + section")).toHaveAttribute("data-testid", "admin-pago"); // el pago va justo debajo del resumen
-  const costs = ownerPage.locator("section[aria-labelledby='admin-mayorista-costos']");
-  await costs.getByText("Producto", { exact: true }).click();
-  const cost = costs.getByTestId("costo-mercaderia-usd");
-  await expect(cost).toBeVisible();
-  await cost.getByLabel(/Importe de producto/).fill("60");
-  await cost.getByRole("button", { name: "Guardar en USD" }).click();
-  await expect(costs.getByTestId("resultado-mayorista")).toContainText("40");
+  await expect(ownerPage.locator("#admin-mayorista-costos")).toHaveCount(0);
+  await expect(ownerPage.getByTestId("costo-mercaderia-usd")).toHaveCount(0);
 
   await go(ownerPage, "/admin/clientes");
   await ownerPage.getByRole("link", { name, exact: true }).click();

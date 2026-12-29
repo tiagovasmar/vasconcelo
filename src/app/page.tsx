@@ -144,6 +144,26 @@ export default async function Home() {
     <div className="home-motion retail">
       <h1 className="sr-only">Productos sellados de Pokémon, One Piece, Dragon Ball y Disney Lorcana</h1>
       {homeCarousel.placement === "top" && carousel}
+      {homeSections.community && <section aria-labelledby="whatsapp-group-title" className="community-band text-paper" data-testid="grupo-whatsapp">
+        <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper/10 text-gold" aria-hidden="true"><ChatIcon /></span>
+            <div className="min-w-0">
+              <h2 id="whatsapp-group-title" className="text-xl font-semibold leading-tight tracking-tight sm:text-2xl">Sumate al grupo de WhatsApp</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-paper/85">Descuentos extra sobre los precios de la web, sorteos y novedades.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <a href={whatsappGroupUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 text-center text-sm font-bold text-ink transition hover:bg-paper focus-visible:outline-paper" data-testid="unirse-grupo-whatsapp">
+              Unirme al grupo de WhatsApp<ArrowIcon className="h-4 w-4 shrink-0" />
+              <span className="sr-only"> (se abre en una pestaña nueva)</span>
+            </a>
+            {instagram && <a href={`https://www.instagram.com/${instagram}/`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg border border-paper/60 px-4 py-3 text-center text-sm font-bold text-paper transition hover:bg-paper hover:text-emerald focus-visible:outline-paper">
+              <InstagramIcon /> Instagram<span className="sr-only"> (se abre en una pestaña nueva)</span>
+            </a>}
+          </div>
+        </div>
+      </section>}
       {homeSections.inStock && (enStock.length > 0 ? (
         <section aria-labelledby="stock-title" className="border-b border-ink/10 bg-white" data-testid="home-en-stock">
           <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
@@ -197,26 +217,6 @@ export default async function Home() {
         </div>
       </section>}
       <BoxFinder boxes={boxes}/>
-      {homeSections.community && <section aria-labelledby="whatsapp-group-title" className="community-band text-paper" data-testid="grupo-whatsapp">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper/10 text-gold" aria-hidden="true"><ChatIcon /></span>
-            <div className="min-w-0">
-              <h2 id="whatsapp-group-title" className="text-xl font-semibold leading-tight tracking-tight sm:text-2xl">Sumate al grupo de WhatsApp</h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-paper/85">Descuentos extra sobre los precios de la web, sorteos y novedades.</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <a href={whatsappGroupUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 text-center text-sm font-bold text-ink transition hover:bg-paper focus-visible:outline-paper" data-testid="unirse-grupo-whatsapp">
-              Unirme al grupo<span className="sr-only"> de WhatsApp</span><ArrowIcon className="h-4 w-4 shrink-0" />
-              <span className="sr-only"> (se abre en una pestaña nueva)</span>
-            </a>
-            {instagram && <a href={`https://www.instagram.com/${instagram}/`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-lg border border-paper/60 px-4 py-3 text-center text-sm font-bold text-paper transition hover:bg-paper hover:text-emerald focus-visible:outline-paper">
-              <InstagramIcon /> Instagram<span className="sr-only"> (se abre en una pestaña nueva)</span>
-            </a>}
-          </div>
-        </div>
-      </section>}
       {homeSections.buyingGuide && <section className="mx-auto max-w-[1280px] px-4 py-10 sm:px-8"><h2 className="display mb-5 text-4xl">Preguntas frecuentes</h2>
         {[["¿Qué significa en camino?","La mercadería todavía no llegó. Abrí la ficha para ver la fecha estimada y las opciones de reserva."],["¿Cómo puedo pagar?",contact.paymentMethodsText],["¿Cómo recibo mi compra?",contact.shippingText],["¿Dónde retiro?",contact.pickupAddress],["¿Las fotos son del ejemplar exacto?","En cada ficha indicamos si la foto es de referencia. Podés pedir fotos antes de confirmar."]].map(([q,a])=><details key={q} className="border-b border-ink/15 py-4"><summary className="cursor-pointer font-bold">{q}</summary><p className="pt-2">{a}</p></details>)}</section>}
       {(homeSections.formats || homeSections.cards || homeSections.collections || homeSections.buyingGuide || (homeSections.inStock && popular.length>0)) && <details className="bg-paper"><summary className="cursor-pointer py-6 text-center font-bold">Explorar más colecciones, formatos y ayuda</summary>

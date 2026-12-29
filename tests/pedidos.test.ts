@@ -63,6 +63,15 @@ async function encargoComprado(userId: string | null = "ana") {
 }
 
 describe("control del pedido mayorista", () => {
+  it("guarda el precio unitario pactado en USD y respeta el total editado", async () => {
+    const input = { contactName: "Comercio de prueba", contactPhone: "5491155550000", amountUsdMinor: 30000, rateMinor: 150000, note: null, idempotencyKey: key(), lines: [{ productId: "storm-sobre", quantity: 3, unitPriceUsdMinor: 10550 }] };
+    const { reference } = await createManualWholesaleOrder(db, input, actor, day(0));
+    const [line] = await db.select().from(inquiryLines).where(eq(inquiryLines.inquiryId, reference));
+    expect(line).toMatchObject({ quantity: 3, baseCurrency: "USD", unitPriceUsdMinor: 10550, unitPriceMinor: 15830000, lineSubtotalMinor: 47490000 });
+    const [track] = await db.select().from(orderTracks).where(eq(orderTracks.inquiryId, reference));
+    expect(track).toMatchObject({ agreedUsdMinor: 30000, agreedMinor: 45000000 });
+  });
+
   it("organiza pedidos externos con cotización, contacto, seña y guía privada de seguimiento", async () => {
     const input = { contactName: "Comercio de prueba", contactPhone: "5491155550000", amountUsdMinor: 170_600, rateMinor: 150_000, note: "Solo admin", idempotencyKey: key(), lines: [{ productId: "storm-sobre", quantity: 16 }] };
     const concurrent = await Promise.all([createManualWholesaleOrder(db, input, actor, day(0)), createManualWholesaleOrder(db, input, actor, day(0))]);

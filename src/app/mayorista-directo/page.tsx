@@ -1,3 +1,4 @@
+import { storefrontOnce } from "@/features/admin/storefront";
 import type { Metadata } from "next";
 import { DirectWholesale, type DirectCard, type HeroPhoto } from "@/components/direct-wholesale";
 import { getDb } from "@/db/client";
@@ -31,7 +32,7 @@ const HERO: Array<{ productId: string; src: string; alt: string }> = [
 
 export default async function MayoristaDirecto() {
   const db = getDb();
-  const [data, number] = await Promise.all([directCatalog(db), readWholesaleWhatsapp(db).catch(() => null)]);
+  const [data, number, settings] = await Promise.all([directCatalog(db), readWholesaleWhatsapp(db).catch(() => null), storefrontOnce()]);
   const whatsappUrl = number ? `https://wa.me/${number}?text=${encodeURIComponent("Hola, quiero hacer una consulta sobre compras por mayor.")}` : null;
   const cards: DirectCard[] = data.open ? data.rows.map((r) => ({
     productId: r.productId, title: r.title, code: r.code, group: r.group, slim: r.slim, language: r.language, languageName: r.languageName, kind: r.kind, kindName: r.kindName,
@@ -50,6 +51,7 @@ export default async function MayoristaDirecto() {
       rate10k={data.open ? data.rate10k : null}
       fx={data.open ? data.fx : null}
       whatsappUrl={whatsappUrl}
+      groupUrl={settings.homeSections.community ? settings.whatsappGroupUrl : null}
       policy={{ cancellation: mayorista.cancellationPolicy, payment: mayorista.paymentNote, pickup: PICKUP_ADDRESS, senaPercent: mayorista.senaPercent, minUsd: mayorista.minOrderUsdMinor }}
     />
   );

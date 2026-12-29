@@ -24,7 +24,7 @@ const createSchema = contact.extend({
   amountUsdMinor: z.number().int().positive().max(100_000_000).nullable(),
   rateMinor: z.number().int().positive().max(100_000_000).nullable(),
   note: z.string().trim().max(500).nullable(),
-  lines: z.array(z.object({ productId: z.string().min(1).max(80), quantity: z.number().int().min(1).max(999) })).min(1, "Agregá al menos un producto.").max(30),
+  lines: z.array(z.object({ productId: z.string().min(1).max(80), quantity: z.number().int().min(1).max(999), unitPriceUsdMinor: z.number().int().positive().max(100_000_000).nullish() })).min(1, "Agregá al menos un producto.").max(30),
 });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown) {
@@ -56,15 +56,20 @@ export async function createManualWholesaleOrder(db: Db, body: unknown, actor: A
     const customer = await resolveCustomer(tx, { customerId: input.customerId, customer: input.customer ?? { name: input.contactName, phone: input.contactPhone } }, actor.email, now);
     await tx.insert(inquiries).values({
       id: reference, customerId: customer?.id ?? null, idempotencyKey: key, contentHash: hash, sessionTokenHash: sha(randomBytes(24).toString("hex")),
-      status: "consulta_mayorista", orderKind: "mayorista", source: "manual", currency: "ARS", subtotalMinor: 0,
+      status: "consulta_mayorista", orderKind: "mayorista", source: "manual", currency: "ARS", subtotalMinor: agreedMinor ?? 0,
       fxRate10k: rate, fxAsOf: input.rateMinor === null ? effective?.asOf : now, fxMode: input.rateMinor === null ? effective?.mode : "manual",
       deliveryMethod: "a_coordinar", deliveryJson: JSON.stringify({ method: "a_coordinar" }), paymentPreference: "mayorista",
       contactName: input.contactName, contactPhone: input.contactPhone, contactConfirmedAt: now,
       message: "Pedido mayorista registrado por el dueño.", createdAt: now,
     });
-    await tx.insert(inquiryLines).values(input.lines.map(({ productId, quantity }) => {
+    await tx.insert(inquiryLines).values(input.lines.map(({ productId, quantity, unitPriceUsdMinor }) => {
       const p = products.get(productId)!;
-      return { inquiryId: reference, productId, sku: p.sku, title: p.title, language: p.language, quantity, fulfillment: "mayorista", unitPriceMinor: 0, lineSubtotalMinor: 0 };
+      const unitPriceMinor = unitPriceUsdMinor && rate ? usdToArsMinor(unitPriceUsdMinor, rate) : 0;
+      if (unitPriceMinor === null) throw new SaleError(400, "invalid_input", "Revisá el precio en USD y la cotización.");
+      const lineSubtotalMinor = unitPriceMinor * quantity;
+      if (lineSubtotalMinor > 100_000_000_000) throw new SaleError(400, "invalid_input", "Revisá el subtotal del producto.");
+      return { inquiryId: reference, productId, sku: p.sku, title: p.title, language: p.language, quantity, fulfillment: "mayorista",
+        ...(unitPriceUsdMinor ? { unitPriceUsdMinor, baseCurrency: "USD" } : {}), unitPriceMinor, lineSubtotalMinor };
     }));
     await tx.insert(inquiryEvents).values({ inquiryId: reference, kind: "created", detail: "Pedido mayorista cargado a mano.", actorEmail: actor.email, createdAt: now });
     await trackLock(tx, reference);

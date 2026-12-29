@@ -1,12 +1,18 @@
 import { getDb } from "@/db/client";
 import { ChatInput } from "@/features/asistente/modelo";
-import { ask } from "@/features/asistente/servicio";
+import { ask, publicMode } from "@/features/asistente/servicio";
 import { SaleError } from "@/features/sales/errors";
 import { isAdmin } from "@/server/admin";
 import { errorJson, json, rateLimited, readJson, sameOrigin } from "@/server/http";
 import { userFromRequest } from "@/server/session";
 
 export const maxDuration = 26;
+
+// La clave del Worker y el saldo actual pueden diferir de los del momento de compilación.
+export async function GET(req: Request) {
+  if (await rateLimited(req, "asistente-estado", 20, 60)) return json({ mode: "whatsapp" });
+  return Response.json({ mode: await publicMode(getDb()).catch(() => "whatsapp") }, { headers: { "Cache-Control": "private, no-store" } });
+}
 
 export async function POST(req: Request) {
   if (!sameOrigin(req) || !req.headers.get("origin") || !req.headers.get("content-type")?.startsWith("application/json")) return errorJson(403, "forbidden", "Origen no permitido.");

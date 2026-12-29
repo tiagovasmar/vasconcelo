@@ -90,7 +90,7 @@ function useUtm(): Utm {
 type Done = { kind: "pedido"; reference: string; trackingPath: string; whatsappUrl: string | null; whatsappEventId: string | null };
 type Errors = Record<string, string>;
 
-export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false, whatsappUrl = null, fx = null }: { fx?: EffectiveRate | null; brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean; whatsappUrl?: string | null }) {
+export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false, groupUrl = null, whatsappUrl = null, fx = null }: { fx?: EffectiveRate | null; brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean; groupUrl?: string | null; whatsappUrl?: string | null }) {
   const [game, setGame] = useState<string>("todos");
   const [language,setLanguage]=useState("");
   const [category, setCategory] = useState<"todas" | DirectCategory>("todas");
@@ -340,6 +340,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         trackMeta("AddToCart",{content_ids:[id],content_type:"product",num_items:n});
         document.getElementById("catalogo")?.scrollIntoView();
       }}/>}
+      {open && <TradeHelp questions={faq({minText,pct,policy})} group={groupUrl} />}
       </>}
 
       {open && checkout ? (
@@ -958,5 +959,21 @@ function Resale({cards,qty,units,combined,preview,add}:{cards:DirectCard[];qty:R
         <button className="mt-4 w-full rounded-lg bg-gold p-3 font-bold text-ink disabled:opacity-50" disabled={preview||!valid} onClick={()=>add(card.productId,n)}>Agregar a mi pedido</button>
       </div>
     </div>
+  </section>;
+}
+
+function TradeHelp({questions, group}: {questions: Array<[string, React.ReactNode]>; group: string | null}) {
+  const [choice, setChoice] = useState("");
+  return <section aria-label="Ayuda mayorista" className="mx-auto flex max-w-[1280px] flex-wrap items-start gap-3 px-4 pt-6 sm:px-8">
+    <div className="min-w-0 flex-[1_1_320px] rounded-xl border border-emerald/25 bg-white p-4 text-ink">
+      <label className="block font-bold text-emerald">Asistente automático
+        <select className="mt-2 block min-h-11 w-full rounded-lg border border-ink/25 px-2 text-base font-normal text-ink" value={choice} onChange={e=>setChoice(e.target.value)}>
+          <option value="">¿Qué querés saber?</option>
+          {questions.map(([q],i)=><option value={i} key={q}>{q}</option>)}
+        </select>
+      </label>
+      <div aria-live="polite">{choice && <div className="mt-3 text-sm leading-relaxed">{questions[Number(choice)][1]}</div>}</div>
+    </div>
+    {group && <a href={group} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="flex-auto self-center rounded-xl bg-emerald p-4 text-center font-bold text-paper hover:bg-ink">Unirme al grupo de WhatsApp ↗</a>}
   </section>;
 }

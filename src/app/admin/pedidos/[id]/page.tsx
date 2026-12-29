@@ -15,16 +15,15 @@ import { COST_LABELS } from "@/features/pedidos/mayorista-costos";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { AccessLinkButton } from "@/components/access-link-button";
-import { AdminWholesaleOrder, AdminWholesaleTracking } from "@/components/admin-wholesale-order";
-import { AdminOrderAssignments, travelState } from "@/components/admin-order-assignments";
+import { AdminWholesaleTracking } from "@/components/admin-wholesale-order";
+import { AdminOrderAssignments } from "@/components/admin-order-assignments";
 import { effectiveWholesaleCosts, orderAssignmentView, reconciledCategories } from "@/features/importaciones/order-assignments";
 import { AdminButton, AdminForm } from "@/components/admin-form";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
 import { shipmentProgressLabel, STAGE_LABEL, stagesFor, type Stage, type TrackKind } from "@/features/pedidos/etapas";
-import { adminOrderDetail, INCIDENT_KIND_LABEL, isWholesaleOrderRequest, wholesaleOrderLogistics } from "@/features/pedidos/service";
-import { logisticsLabel } from "@/features/pedidos/estado-mayorista";
-import { linkedSaleCommission, listWholesaleOrderCosts, orderUsdEquivalent } from "@/features/pedidos/mayorista-admin";
+import { adminOrderDetail, INCIDENT_KIND_LABEL, isWholesaleOrderRequest } from "@/features/pedidos/service";
+import { listWholesaleOrderCosts, orderUsdEquivalent } from "@/features/pedidos/mayorista-admin";
 import { amountWithQuotedShipping, depositPercent, PAYMENT_STATUS_LABEL, remainingOrderBalance, senaUsdFor, summarizePayments } from "@/features/pedidos/etapas";
 import { averageCosts } from "@/features/costos/service";
 import { formatRate, formatUSD } from "@/features/fx/convert";
@@ -41,7 +40,7 @@ import { stockStateFor } from "@/features/pedidos/stock-comprobante";
 import { orderCoverage } from "@/features/pedidos/stock-cover";
 import { isStockCover } from "@/features/pedidos/stock-cover-id";
 import { AdminStockCover, AdminStockRelease } from "@/components/admin-stock-cover";
-import { isOwnStockLine, ownStockCosts } from "@/features/pedidos/stock-lines";
+import { isOwnStockLine } from "@/features/pedidos/stock-lines";
 import { boughtProgress, emptyWholesaleLineCheck, wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { AdminWholesaleDelivery } from "@/components/admin-wholesale-delivery";
 import { AdminWholesalePartialDelivery } from "@/components/admin-wholesale-partial-delivery";
@@ -77,9 +76,9 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const quotedArs = i.subtotalMinor - i.discountMinor - i.comboDiscountMinor - i.promotionDiscountMinor;
   const wholesale = kind === "mayorista";
   // Las consultas que no dependen entre sí van juntas: la pantalla espera la más lenta, no la suma.
-  const [archived, lossRecords, attribution, avg, reconciledById, ownStockById] = await Promise.all([
+  const [archived, lossRecords, attribution, avg, reconciledById] = await Promise.all([
     wholesale && isRecordArchived(db, "wholesale", id), wholesale ? listOrderLosses(db, id) : [], attributionFor(db, id),
-    averageCosts(db, [...new Set(items.map((x) => x.productId))]), wholesale ? reconciledCategories(db, [id]) : null, wholesale ? ownStockCosts(db, [id]) : null,
+    averageCosts(db, [...new Set(items.map((x) => x.productId))]), wholesale ? reconciledCategories(db, [id]) : null,
   ]);
   const reconciled = reconciledById?.get(id) ?? [];
   const review = isWholesaleOrderRequest(i, track, attribution?.intent === "consulta");
@@ -94,11 +93,10 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const pay = summarizePayments({ agreedMinor: shippingPending ? null : agreedWithShipping, ...totals });
   const stageOptions = stagesFor(kind).map((s) => ({ value: s, label: STAGE_LABEL[s] }));
   const pendingReceipts = receipts.filter((r) => r.status === "pendiente_revision");
-  const [stockState, [wholesaleCosts, saleCommission, wholesaleLogistics], assignmentView, [additions, additionBlock, stockBlock, storeProducts], coverage, [productChecks, galleries, savedPrices], [fixBlock, fixLimits], dispatchById, deliveryHistory] = await Promise.all([
+  const [stockState, wholesaleCosts, assignmentView, [additions, additionBlock, stockBlock, storeProducts], coverage, [productChecks, galleries, savedPrices], [fixBlock, fixLimits], dispatchById, deliveryHistory] = await Promise.all([
     i.orderKind !== "mayorista" && i.paymentPreference === "transferencia" && (receipts.length > 0 || payments.some((p) => p.method === "mercadopago")) ? stockStateFor(getDb(), id) : null,
     track?.kind === "mayorista"
-    ? Promise.all([listWholesaleOrderCosts(db, id), linkedSaleCommission(db, id), wholesaleOrderLogistics(db, id, track.stage)])
-    : [[], 0, null] as const,
+    ? listWholesaleOrderCosts(db, id) : [],
     !review && track && kind !== "stock" && !track.cancelledAt ? orderAssignmentView(db, id) : null,
     kind === "mayorista" ? Promise.all([listWholesaleAdditions(db, id), wholesaleAdditionBlock(db, id), stockAdditionBlock(db, id), listAllProducts()]) : [[], null, null, []] as const,
     kind === "mayorista" && !review ? orderCoverage(db, id) : new Map<number, number>(),
@@ -116,8 +114,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const dispatchLinks = dispatchById?.get(id) ?? [];
   const allRejected = receipts.length > 0 && receipts.every((r) => r.status === "rechazado");
   const refunded = refunds.reduce((n, r) => n + r.amountMinor, 0);
-  const combined = effectiveWholesaleCosts(wholesaleCosts, assignmentView?.costs, reconciled, id);
-  const effective = { ...combined, costs: [...combined.costs, ...(ownStockById?.get(id) ?? [])] };
+  const effective = effectiveWholesaleCosts(wholesaleCosts, assignmentView?.costs, reconciled, id);
   const stockByProduct = new Map(storeProducts.map((p) => [p.id, p.stockQuantity ?? 0]));
   const additionsById = new Map(additions.map((a) => [a.id, a]));
   const linePrices = new Map(savedPrices.map(line => [line.id, wholesaleLinePrice(line)]));
@@ -325,7 +322,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
           <a className="underline" href="#entrega">Entregas</a>
           <a className="underline" href="#despachos">Seguimiento ({dispatchLinks.length})</a>
           <a className="underline" href="#admin-mayorista-guia">Guía del cliente</a>
-          <a className="underline" href="#admin-mayorista-costos">Costos y ganancia</a>
+          {assignmentView && <a className="underline" href="#compras-asignadas">Compras asignadas</a>}
         </nav>
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-semibold underline">Editar contacto</summary>
@@ -344,10 +341,6 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       </section>}
       {assignmentView && <AdminOrderAssignments id={id} stockCover={Object.fromEntries(items.filter((x) => coverage.has(x.lineId)).map((x) => [x.lineId, { room: coverage.get(x.lineId)!, stock: stockByProduct.get(x.productId) ?? 0 }]))} view={assignmentView} progress={items} conflicts={effective.conflicts} replaced={effective.replaced}
         manualCategories={[...new Set(wholesaleCosts.filter((c) => c.voidedAt === null).map((c) => c.category))]} chargedShippingMinor={kind === "mayorista" ? track?.shippingCostMinor ?? null : null} />}
-      {!review && track && kind === "mayorista" && <AdminWholesaleOrder id={id} resultCosts={effective.costs}
-        costs={wholesaleCosts} agreed={track.agreedMinor} agreedUsd={track.agreedUsdMinor} received={totals.confirmedMinor}
-        refunded={paidRefunds} rate={wholesaleRate} cancelled={track.cancelledAt !== null} saleCommission={saleCommission}
-        logistics={wholesaleLogistics ? logisticsLabel(wholesaleLogistics, dispatchLinks) : null} travel={travelState(items)} />}
       {kind === "mayorista" && <section id="productos" className={`${card} scroll-mt-8`} aria-labelledby="productos-mayoristas">
         <h2 id="productos-mayoristas" className={h2}>{review ? "Productos solicitados" : "Productos del pedido"}</h2>
         {!review && <p className="mt-1 text-xs text-ink/75">Cada producto se marca solo con las unidades que le asignás desde compras (pueden venir de varias): ✅ comprado y tachado, 🟡 parcial, ⬜ sin comprar. Las notas son internas.</p>}
