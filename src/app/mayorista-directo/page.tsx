@@ -48,6 +48,7 @@ export default async function MayoristaDirecto() {
       hero={hero}
       rules={data.open ? data.rules : null}
       rate10k={data.open ? data.rate10k : null}
+      fx={data.open ? data.fx : null}
       whatsappUrl={whatsappUrl}
       policy={{ cancellation: mayorista.cancellationPolicy, payment: mayorista.paymentNote, pickup: PICKUP_ADDRESS, senaPercent: mayorista.senaPercent, minUsd: mayorista.minOrderUsdMinor }}
     />

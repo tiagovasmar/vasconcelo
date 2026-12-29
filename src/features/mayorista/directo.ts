@@ -21,7 +21,7 @@ import { ensureTrack, trackLock } from "@/features/pedidos/service";
 import { senaFor, senaUsdFor } from "@/features/pedidos/etapas";
 import { reserveCampaignUses } from "@/features/promos/campaign-service";
 import { SaleError, type SaleErrorCode } from "@/features/sales/errors";
-import { formatUSD } from "@/features/fx/convert";
+import { formatUSD, type EffectiveRate } from "@/features/fx/convert";
 import { formatARS } from "@/lib/format";
 import { signText } from "@/server/secret";
 import { adminEmail } from "@/server/admin";
@@ -105,13 +105,13 @@ export function collectionFromTitle(title: string): { name: string; code: string
  * Catálogo de la landing. Para clientes: productos VISIBLES con al menos un tramo PUBLICADO; con el catálogo cerrado devuelve `open: false` sin precios.
  * `preview` (solo administrador): suma los tramos en borrador, los productos ocultos y las fichas nuevas todavía sin cotizar, para revisar el diseño. Nada de eso se puede comprar.
  */
-export async function directCatalog(db: Db, { preview = false } = {}): Promise<{ open: true; rows: DirectRow[]; rules: WholesaleRules; rate10k: number | null } | { open: false }> {
+export async function directCatalog(db: Db, { preview = false } = {}): Promise<{ open: true; rows: DirectRow[]; rules: WholesaleRules; rate10k: number | null; fx: EffectiveRate } | { open: false }> {
   if (!preview) {
     const access = await guestWholesaleAccess(db);
     if (!access.ok) return { open: false };
   }
   const source = preview ? listAllProducts(undefined, db) : listProducts(db);
-  const [{ rows, rules, rate10k }, products, published] = await Promise.all([
+  const [{ rows, rules, rate10k, fx }, products, published] = await Promise.all([
     wholesaleCatalog(db, { includeDrafts: preview, source }),
     source,
     preview ? db.selectDistinct({ id: wholesaleTiers.productId }).from(wholesaleTiers).where(eq(wholesaleTiers.state, "publicado")) : [],
@@ -146,7 +146,7 @@ export async function directCatalog(db: Db, { preview = false } = {}): Promise<{
   // Dentro de cada juego + idioma: ordenado por tipo (cajas, cajas Slim, especiales y bundles, sobres) y, en cada tipo, de la colección más nueva a la más vieja.
   const catOrder: Record<DirectCategory, number> = { caja: 0, slim: 1, especial: 2, sobres: 3 };
   out.sort((a, b) => a.seriesOrder - b.seriesOrder || catOrder[a.category] - catOrder[b.category] || b.sortKey.localeCompare(a.sortKey) || a.collection.localeCompare(b.collection) || a.title.localeCompare(b.title));
-  return { open: true, rows: out, rules, rate10k };
+  return { open: true, rows: out, rules, rate10k, fx };
 }
 
 /* ---------- Entradas ---------- */

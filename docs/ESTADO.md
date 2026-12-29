@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## 29/12/2026 (2) · El catálogo en PDF también para los clientes
+
+- `/mayorista-directo` tiene «Llevate el catálogo en PDF» arriba de los filtros: arma el mismo PDF del panel con los precios publicados que ya muestra la página (sin pedir nada privado) y permite compartir o descargar. No aparece en la vista previa del administrador ni con el catálogo cerrado.
+- Dentro de Instagram o Facebook avisa cómo abrir la página en el navegador si el archivo no se guarda. Cada foto que no carga se reintenta una vez (con internet lento faltaban 39 de 138).
+- Probado con la base de prueba en Chromium a 375 y 1400 px y con la identificación de Instagram simulada: compartir (simulado), descarga y sin desborde. Falta probarlo en un teléfono real. Vitest mayorista-directo y exportar 33/33, tsc y eslint limpios. Sin migración.
+
 ## 29/12/2026 · Catálogo mayorista en PDF para compartir
 
 - `/admin/mayoristas/catalogo` («Compartir catálogo» en el menú Mayorista): arma en el navegador un PDF con las fotos adentro (se abre sin internet) y lo comparte con el menú del teléfono o lo descarga. **Solo precios publicados**; lleva fecha, los dos mínimos y un enlace para pedir. Láminas en JPG para que pese poco. La exportación a imágenes (que sí incluye borradores) se mudó a esta pantalla desde Configuración y Precios.

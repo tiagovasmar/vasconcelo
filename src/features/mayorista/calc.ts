@@ -55,10 +55,10 @@ export type WholesaleRow = {
 };
 
 /** Primer tramo publicado: precio base por producto, independiente del descuento por volumen. */
-export function baseTier(row: WholesaleRow) {
+export function baseTier(row: Pick<WholesaleRow, "tiers">) {
   return row.tiers.reduce<WholesaleRow["tiers"][number] | null>((first, tier) => !first || tier.minQty < first.minQty ? tier : first, null);
 }
-export function hasBasePrice(row: WholesaleRow): boolean {
+export function hasBasePrice(row: Pick<WholesaleRow, "tiers">): boolean {
   const tier = baseTier(row);
   return !!tier && Number.isSafeInteger(tier.unitUsdMinor) && tier.unitUsdMinor > 0;
 }

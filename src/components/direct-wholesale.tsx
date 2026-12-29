@@ -16,6 +16,8 @@ import { wholesaleMetaData } from "@/features/meta/model";
 import { formatARS } from "@/lib/format";
 import { CopyButton } from "./copy-button";
 import { SafeImage } from "./safe-image";
+import { WholesalePdfShare } from "./wholesale-pdf-share";
+import type { EffectiveRate } from "@/features/fx/convert";
 
 /**
  * Landing mayorista directa: catálogo para reventa con identidad propia (editorial, esmeralda + crema + oro, producto protagonista).
@@ -87,7 +89,7 @@ function useUtm(): Utm {
 type Done = { kind: "pedido"; reference: string; trackingPath: string; whatsappUrl: string | null; whatsappEventId: string | null };
 type Errors = Record<string, string>;
 
-export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false, whatsappUrl = null }: { brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean; whatsappUrl?: string | null }) {
+export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false, whatsappUrl = null, fx = null }: { fx?: EffectiveRate | null; brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean; whatsappUrl?: string | null }) {
   const [game, setGame] = useState<"todos" | DirectGroup>("todos");
   const [category, setCategory] = useState<"todas" | DirectCategory>("todas");
   const [collection, setCollection] = useState("");
@@ -443,6 +445,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
               <h2 id="catalogo-titulo" className="display text-[clamp(2.2rem,8vw,4rem)] normal-case">El catálogo mayorista.</h2>
               <p className="text-sm text-ink/70">{plural(cards.length, "producto", "productos")} · precios por unidad en USD</p>
             </div>
+            {!preview && fx && <WholesalePdfShare catalog={{ rows: cards, fx, minBoxes: rules?.minBoxes, minUsdMinor: policy.minUsd }} />}
 
             {/* Filtros: juego, categoría, colección y búsqueda */}
             <div className="sticky top-0 z-20 -mx-4 mt-3 border-b border-ink/10 bg-paper/95 px-4 py-2 backdrop-blur sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0">

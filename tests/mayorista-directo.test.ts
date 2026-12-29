@@ -67,7 +67,7 @@ describe("landing mayorista directa: catálogo y cotización", () => {
     const c = await directCatalog(db);
     if (!c.open) throw new Error("debería estar abierto");
     expect(c.rows.map((r) => r.productId).sort()).toEqual(["ejemplo-caja", "storm-caja"]);
-    expect(c.rows.every((r) => r.priceState === "publicado")).toBe(true);
+    expect(c.rows.every((r) => r.priceState === "publicado")).toBe(true); expect(c.fx.rate10k).toBe(c.rate10k); // la cotización que lleva el catálogo en PDF
     // La vista previa del administrador suma el borrador, marcado como tal (no se puede comprar ni cotizar desde la API pública).
     const p = await directCatalog(db, { preview: true });
     if (!p.open) throw new Error("la vista previa siempre muestra el catálogo");

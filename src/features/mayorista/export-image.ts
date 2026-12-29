@@ -7,15 +7,16 @@ import { languageLabel } from "@/content/labels";
 import type { Language } from "@/content/schema";
 import { exportGroup, exportGroupLabel, exportGroups } from "./export-groups";
 
-export type CatalogExport = { rows: WholesaleRow[]; fx: EffectiveRate; generatedAt: number; minBoxes?: number | null; minUsdMinor?: number | null };
+export type CatalogRow = Pick<WholesaleRow, "productId" | "title" | "language" | "kind" | "image" | "tiers" | "game">;
+export type CatalogExport = { rows: CatalogRow[]; fx: EffectiveRate; generatedAt: number; minBoxes?: number | null; minUsdMinor?: number | null };
 /** `light`: láminas en JPG, para un PDF que se pueda mandar por WhatsApp. `onPage` informa el avance. */
 export type RenderOptions = { light?: boolean; onPage?: (page: number, total: number) => void };
 export const minimumText = (data: Pick<CatalogExport, "minBoxes" | "minUsdMinor">) =>
   [data.minBoxes ? `${data.minBoxes} ${data.minBoxes === 1 ? "caja" : "cajas"} en total` : null, data.minUsdMinor ? formatUSD(data.minUsdMinor) : null].filter(Boolean).join(" y ");
 export const exportDate = (time: number) => new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", year: "numeric" }).format(time);
-export function exportPages(rows: WholesaleRow[]) {
+export function exportPages<T extends CatalogRow>(rows: T[]) {
   rows = rows.filter(hasBasePrice);
-  const pages: WholesaleRow[][] = [];
+  const pages: T[][] = [];
   for (const group of exportGroups) {
     const section = rows.filter((row) => exportGroup(row) === group.id);
     for (let i = 0; i < section.length; i += 6) pages.push(section.slice(i, i + 6));
@@ -54,11 +55,14 @@ function watermark(ctx: CanvasRenderingContext2D) {
   ctx.restore();
 }
 
-async function productImage(src: string): Promise<HTMLImageElement | null> {
+/** Con internet lento, un segundo intento salva la foto en vez de dejarla afuera del catálogo. */
+const productImage = async (src: string) => await loadImage(src) ?? await loadImage(src);
+
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
   // Siempre pasa por el optimizador del mismo origen: evita un canvas contaminado por CORS.
   return new Promise((resolve) => {
     const img = new Image();
-    const timeout = window.setTimeout(() => { img.src = ""; resolve(null); }, 15000);
+    const timeout = window.setTimeout(() => { img.src = ""; resolve(null); }, 25000);
     img.onload = () => { clearTimeout(timeout); resolve(img); };
     img.onerror = () => { clearTimeout(timeout); resolve(null); };
     img.src = `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`;

@@ -2,6 +2,10 @@
 
 Pedido del dueño del 02/12/2026. Landing para quien llega desde reels y anuncios de Instagram: ve precios, arma un surtido, manda una consulta o un pedido y, cuando el dueño confirma la cotización, reserva con una transferencia. Funciona desde el celular y **sin crear cuenta**. Estado: **solo local, sin publicar**.
 
+## Pedido del dueño (29/12/2026): catálogo en PDF
+
+- «Llevate el catálogo en PDF», arriba de los filtros: compartir o descargar todos los productos publicados. Ver `docs/EXPORTAR-MAYORISTA.md`.
+
 ## Corrección del dueño (06/12/2026): contacto solo por WhatsApp
 
 - Se quitó «Hacer una consulta» (botón del carrito, de preguntas frecuentes y formulario de la landing cerrada). La ruta `/api/mayorista-directo/consulta` sigue existiendo pero la página ya no la usa.
