@@ -54,9 +54,9 @@ export default async function KpisPage({ searchParams }: { searchParams: Promise
       </nav>
     </div>
     <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-      <Tile id="ganancia" wide title="Ganancia" value={money(s.profit)} delta={change(s.profit, prev?.profit ?? null, money)} href="/admin/contabilidad">
-        Facturaste {money(s.billed)} y gastaste {money(s.spent)} con la tarjeta del negocio.{s.billed > 0 && s.spent === 0 && <b className="text-vermilion"> No hay gastos de tarjeta cargados.</b>}
-        {s.unconverted > 0 && <b className="text-vermilion"> Faltan sumar {count(s.unconverted, "consumo", "consumos")} en dólares: no hay cotización.</b>}
+      <Tile id="ganancia" wide title="Ganancia" value={s.profit === null ? "Pendiente" : money(s.profit)} delta={change(s.profit, prev?.profit ?? null, money)} href="/admin/contabilidad">
+        Facturaste {money(s.billed)} y esos productos te costaron {money(s.spent)}, con envío e impuestos{s.estimatedCost > 0 && ` (${money(s.estimatedCost)} es aproximado)`}.
+        {s.pendingCost > 0 && <b className="text-vermilion"> {money(s.pendingCost)} vendidos no entran: falta el costo de compra.</b>}
       </Tile>
       <Tile id="cobrado" title="Ya cobrado de lo vendido" value={s.collectedShare === null ? "Sin ventas" : pct(s.collectedShare)} delta={change(s.collectedShare, prev?.collectedShare ?? null, pct)} href="/admin/ventas/todas">
         Faltan {money(s.billed - s.collected)}
@@ -81,7 +81,7 @@ export default async function KpisPage({ searchParams }: { searchParams: Promise
     {wanted.length > 0 && <p className="mt-3 text-sm" data-testid="kpi-buscados">En el chat buscaron y no tenés: {wanted.map((w) => `${w.name} (${w.people})`).join(", ")}. <Link href="/admin/marketing/asistente" prefetch={false} className="font-semibold underline">Ver</Link></p>}
     <details className="mt-2 text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">Cómo se calcula</summary>
       <ul className="max-w-3xl list-disc space-y-1 pl-5 pb-4 text-ink/80">
-        <li>Ganancia: facturado menos los gastos de tarjeta marcados como del negocio.</li>
+        <li>Ganancia: facturado menos lo que te costaron los productos vendidos (compra, envío e impuestos) y los gastos generales o de publicidad pagados con tarjeta.</li>
         <li>Mercadería: lo que ya pusiste en unidades propias en camino{k.goods.stockWithoutPrice > 0 && `; en la tienda hay ${count(k.goods.stockWithoutPrice, "producto", "productos")} sin precio que no suman`}. Es siempre la foto de hoy.</li>
         <li>Demora: días corridos desde que se creó el pedido hasta que lo marcaste entregado. Este período: {count(k.delivery.now.count, "entrega", "entregas")}.</li>
         <li>Clientes: solo ventas con cliente cargado. {s.withoutCustomer > 0 ? `Hay ${count(s.withoutCustomer, "venta", "ventas")} sin cliente.` : ""} «Vuelven» son los que ya te habían comprado otro día.</li>

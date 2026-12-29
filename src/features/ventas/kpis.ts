@@ -3,8 +3,9 @@ import type { Db } from "@/db/client";
 import { customers, orderTracks, storeMetrics } from "@/db/schema";
 import { adminProducts } from "@/features/admin/operations";
 import { recordArchiveFilter } from "@/features/admin/record-archives";
-import { cashSpending, type CashSpending } from "@/features/contabilidad/ganancia";
+import { generalProfit, otherCardExpenses, productUnitCosts, type GeneralProfit } from "@/features/contabilidad/ganancia";
 import type { AccountingPeriod } from "@/features/contabilidad/period";
+import { profitReport } from "@/features/costos/service";
 import { incomingProfit } from "@/features/importaciones/incoming-profit";
 import { localDay } from "@/features/metricas/model";
 import { costPurchases } from "@/db/schema";
@@ -27,7 +28,7 @@ export function kpiPeriods(month: string, today: string) {
 const inside = (day: string, p: AccountingPeriod) => day >= p.from! && day <= p.to!;
 
 /** Números de ventas de un período, a partir del listado único de ventas (el mismo que Contabilidad y «Todas las ventas»). */
-export function salesKpis(all: SaleListRow[], spending: CashSpending, p: AccountingPeriod) {
+export function salesKpis(all: SaleListRow[], gain: GeneralProfit, p: AccountingPeriod) {
   const rows = all.filter((r) => inside(r.day, p));
   const billed = rows.reduce((n, r) => n + r.subtotalArs, 0);
   // Un cobro de más en una operación no tapa lo que falta en otra.
@@ -40,7 +41,7 @@ export function salesKpis(all: SaleListRow[], spending: CashSpending, p: Account
     return days.some((d) => inside(d, p) && days.some((other) => other < d));
   }).length;
   return {
-    operations: rows.length, billed, profit: billed - spending.cardMinor, spent: spending.cardMinor, unconverted: spending.unconverted,
+    operations: rows.length, billed, profit: gain.profitMinor, spent: gain.costMinor + gain.otherMinor, pendingCost: gain.pendingMinor, estimatedCost: gain.estimatedMinor,
     collected, collectedShare: billed > 0 ? collected / billed * 100 : null,
     top: top && billed > 0 ? { id: top[0], minor: top[1], share: top[1] / billed * 100 } : null,
     customers: by.size, returning, returningShare: by.size ? returning / by.size * 100 : null,
@@ -66,10 +67,12 @@ async function visitsKpi(db: Db, p: AccountingPeriod) {
 export async function businessKpis(db: Db, month: string, now = Date.now()) {
   const today = localDay(now);
   const { current, period, previous } = kpiPeriods(month, today);
-  const { rows } = await salesListing(db, {});
+  const [history, unitCosts] = await Promise.all([profitReport(db), productUnitCosts(db)]);
+  const { rows } = await salesListing(db, {}, {}, history);
+  const gain = async (p: { from: string; to: string }) => generalProfit(history.rows.filter((r) => inside(r.day, p)), unitCosts, await otherCardExpenses(db, p));
   const all = rows.filter((r) => r.source !== "agendada");
-  const now_ = salesKpis(all, await cashSpending(db, period), period);
-  const before = salesKpis(all, await cashSpending(db, previous), previous);
+  const now_ = salesKpis(all, await gain(period), period);
+  const before = salesKpis(all, await gain(previous), previous);
   const [topName] = now_.top ? await db.select({ name: customers.name }).from(customers).where(eq(customers.id, now_.top.id)) : [];
   const orders = await db.select({ created: orderTracks.createdAt, delivered: orderTracks.customerDeliveredAt }).from(orderTracks)
     .where(and(eq(orderTracks.kind, "mayorista"), isNull(orderTracks.cancelledAt), recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`)));

@@ -12,7 +12,8 @@ import { AdminUnboughtOrders } from "@/components/admin-unbought-orders";
 import { operationalAlerts, unboughtOrders } from "@/features/admin/pendientes";
 import { currentAccountingMonth, monthPeriod, monthsSince } from "@/features/contabilidad/period";
 import { profitReport } from "@/features/costos/service";
-import { cashSpending } from "@/features/contabilidad/ganancia";
+import { GeneralProfitNote } from "@/components/admin-accounting-summary";
+import { generalProfit, otherCardExpenses, productUnitCosts } from "@/features/contabilidad/ganancia";
 import { salesListing } from "@/features/ventas/listado";
 import { topProducts } from "@/features/ventas/mas-vendidos";
 import { TopProducts } from "@/components/top-products";
@@ -41,7 +42,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const month = typeof params.mes === "string" && months.includes(params.mes) ? params.mes : currentMonth;
   const isCurrent = month === currentMonth, period = monthPeriod(month);
   const today = todayKey();
-  const [counts, attention, report, alerts, unbought, spending, top, { toCollect, totals: owed }] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), unboughtOrders(db), cashSpending(db, period), topProducts(db, history, today), salesListing(db, {}, {}, history)]);
+  const [counts, attention, report, alerts, unbought, unitCosts, otherSpent, top, { toCollect, totals: owed }] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), unboughtOrders(db), productUnitCosts(db), otherCardExpenses(db, period), topProducts(db, history, today), salesListing(db, {}, {}, history)]);
+  const gain = generalProfit(report.rows, unitCosts, otherSpent);
   const { receipt, ready, purchase, failed } = attention;
   const todayRows = history.rows.filter(r => r.day === today);
   // Ventas y pedidos por mayor, igual que la ganancia. «Hoy» no depende del mes elegido.
@@ -97,13 +99,16 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           </Link>
           <div className="col-span-2 bg-white px-3 py-2.5 sm:px-4" data-testid="inicio-ganancia">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-              <p><span className="block text-xs text-ink/70">Ganancia de {monthLabel.split(" ")[0]}</span><b className="text-xl tracking-tight text-emerald">{formatARS(report.totals.billedMinor-spending.cardMinor)}</b></p>
+              <p><span className="block text-xs text-ink/70">Ganancia de {monthLabel.split(" ")[0]}</span><b className="text-xl tracking-tight text-emerald">{gain.profitMinor === null ? "Pendiente" : formatARS(gain.profitMinor)}</b></p>
               <dl className="grid grid-cols-[auto_auto] gap-x-4 text-xs [&>dd]:text-right [&>dd]:font-semibold">
                 <dt>Vendido</dt><dd>{formatARS(report.totals.billedMinor)}</dd>
-                <dt><Link prefetch={false} href="/admin/contabilidad/tarjetas" className="underline underline-offset-2">Tarjeta del negocio</Link></dt><dd>− {formatARS(spending.cardMinor)}</dd>
+                <dt><Link prefetch={false} href="/admin/productos/costos" className="underline underline-offset-2">Costo de lo vendido</Link></dt><dd>− {formatARS(gain.costMinor)}</dd>
+                {gain.otherMinor>0&&<><dt>Otros gastos de tarjeta</dt><dd>− {formatARS(gain.otherMinor)}</dd></>}
+                {gain.pendingMinor>0&&<><dt>Vendido sin costo cargado</dt><dd>− {formatARS(gain.pendingMinor)}</dd></>}
               </dl>
             </div>
-            <p className="mt-1 text-xs text-ink/70">De lo vendido {isCurrent ? "este mes" : "ese mes"}, cobraste <b className="text-emerald">{formatARS(report.totals.collectedMinor)}</b> y te falta cobrar <b className={report.totals.outstandingMinor>0?"text-vermilion":"text-emerald"}>{formatARS(report.totals.outstandingMinor)}</b>. La ganancia no descuenta lo que pagaste por la mercadería.{spending.unconverted>0&&<b className="text-vermilion"> Faltan restar {spending.unconverted} consumos en dólares: no hay cotización.</b>}</p>
+            <p className="mt-1 text-xs text-ink/70">De lo vendido {isCurrent ? "este mes" : "ese mes"}, cobraste <b className="text-emerald">{formatARS(report.totals.collectedMinor)}</b> y te falta cobrar <b className={report.totals.outstandingMinor>0?"text-vermilion":"text-emerald"}>{formatARS(report.totals.outstandingMinor)}</b>.</p>
+            <GeneralProfitNote general={gain} />
           </div>
         </div>
       </section>

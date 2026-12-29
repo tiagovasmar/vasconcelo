@@ -524,6 +524,10 @@ export type ProfitRow = {
   costMinor: number | null; costPending: boolean; commissionMinor: number;
   collectedMinor: number | null; outstandingMinor: number; profitMinor: number | null;
   wholesale?: { reference: string; profitUsd: number | null; complete: boolean };
+  /** Renglones vendidos: `priceMinor` reparte el importe entre ellos; `unitCostMinor` = costo guardado en la operación, si lo tiene. */
+  parts: { productId: string; title: string; quantity: number; priceMinor: number; unitCostMinor: number | null }[];
+  /** Costo de lo que se perdió en un paquete de este pedido: figura aparte, en su propia fila. */
+  lostMinor: number;
 };
 
 export async function profitReport(db: Db, period: AccountingPeriod = {}, channel: AccountingChannel = "todos") {
@@ -612,6 +616,7 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     const known = items.map((item) => applied.find((cost) => cost.refId === item.id));
     return items.length && known.every((cost) => cost) ? items.reduce((sum, item, i) => sum + known[i]!.unitCostMinor * item.quantity, 0) : null;
   };
+  const unitCost = (id: number, applied: typeof costs) => applied.find((c) => c.refId === id)?.unitCostMinor ?? null;
   const rows: ProfitRow[] = saleRows.map(({ s, day }) => {
     const items = lines.filter((line) => line.saleId === s.id);
     const cost = totalCost(items, costs);
@@ -629,6 +634,8 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
       revenueMinor: revenue, grossMinor: items.reduce((sum, l) => sum + l.unitPriceMinor * l.quantity, 0), discountMinor: items.reduce((sum, l) => sum + l.discountMinor, 0),
       costMinor: cost, costPending: cost === null, commissionMinor: tracked ? 0 : commission, collectedMinor: collected, outstandingMinor: outstanding,
       profitMinor: cost === null ? null : s.totalMinor - cost - commission,
+      parts: items.map((l) => ({ productId: l.productId, title: l.title, quantity: l.quantity, priceMinor: l.unitPriceMinor * l.quantity - l.discountMinor, unitCostMinor: unitCost(l.id, costs) })),
+      lostMinor: linked ? lostCost(linked.link.inquiryId) : 0,
       ...(tracked ? wholesaleFields(track, linked?.rate ?? null, commission) : {}),
     };
   });
@@ -641,13 +648,16 @@ export async function profitReport(db: Db, period: AccountingPeriod = {}, channe
     rows.push({ kind: "pedido", channel: t.kind === "mayorista" ? "mayorista" : "minorista", ref: t.inquiryId, at: t.createdAt, day, label: `${t.kind === "mayorista" ? "Mayorista" : "Encargo"}${name ? ` · ${name}` : ""}`,
       revenueMinor: revenue, grossMinor: revenue, discountMinor: 0, costMinor: cost, costPending: cost === null, commissionMinor: 0, collectedMinor: collected,
       outstandingMinor: Math.max(0, revenue - settledFor(t.inquiryId)), profitMinor: cost === null ? null : revenue - cost,
+      parts: orderLines.filter((l) => l.inquiryId === t.inquiryId).map((l) => ({ productId: l.productId, title: l.title, quantity: l.quantity,
+        priceMinor: l.unitPriceUsdMinor && rate ? Math.round(l.unitPriceUsdMinor * l.quantity * rate / RATE_SCALE) : l.lineSubtotalMinor ?? 0, unitCostMinor: unitCost(l.id, orderCosts) })),
+      lostMinor: lostCost(t.inquiryId),
       ...(t.kind === "mayorista" ? wholesaleFields(t, rate) : {}),
     });
   }
   if (channel !== "minorista") for (const loss of losses) {
     const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(loss.occurredAt);
     if ((period.from && day < period.from) || (period.to && day > period.to)) continue;
-    rows.push({ kind: "perdida", channel: "mayorista", ref: loss.id, at: loss.occurredAt, day, label: `Pérdida de paquete · ${loss.inquiryId} · ${loss.reason}`, revenueMinor: 0, grossMinor: 0, discountMinor: 0, costMinor: loss.costArsMinor, costPending: false, commissionMinor: 0, collectedMinor: 0, outstandingMinor: 0, profitMinor: -loss.costArsMinor, wholesale: { reference: loss.inquiryId, profitUsd: loss.costCurrency === "USD" ? -loss.costOriginalMinor : null, complete: true } });
+    rows.push({ kind: "perdida", parts: [], lostMinor: 0, channel: "mayorista", ref: loss.id, at: loss.occurredAt, day, label: `Pérdida de paquete · ${loss.inquiryId} · ${loss.reason}`, revenueMinor: 0, grossMinor: 0, discountMinor: 0, costMinor: loss.costArsMinor, costPending: false, commissionMinor: 0, collectedMinor: 0, outstandingMinor: 0, profitMinor: -loss.costArsMinor, wholesale: { reference: loss.inquiryId, profitUsd: loss.costCurrency === "USD" ? -loss.costOriginalMinor : null, complete: true } });
   }
   rows.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at);
   return summarizeProfitRows(rows);

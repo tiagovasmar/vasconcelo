@@ -1,5 +1,10 @@
 # Estado del proyecto
 
+## 28/12/2026 (9) · Ganancia con el costo de lo vendido
+
+- «Facturado − tarjeta» mezclaba meses: la mercadería de una venta de diciembre pagada en noviembre no se restaba, y la comprada para stock o para el mes siguiente sí; además faltaba lo pagado con otra tarjeta u otro medio. Ahora: vendido − costo de lo vendido − gastos generales y publicidad con tarjeta (`src/features/contabilidad/ganancia.ts`).
+- Orden del costo: el real completo de la operación, el guardado en el renglón, el promedio de las compras (si falta envío o impuestos, ese concepto se estima con la calculadora) y, solo sin compras, el costo a mano: varios son referencias de noviembre que duplican lo pagado. Lo estimado y lo cargado a mano se rotulan aproximados. Sin costo de compra, lo vendido se aparta y se listan los productos. Inicio, Contabilidad y KPIs usan la misma función. Sin migración.
+
 ## 28/12/2026 (8) · Inicio: comprar lo que pidieron los clientes
 
 - «Qué necesita atención» muestra por cliente los productos **señados hace 2 días o más que todavía no se compraron**, con «Comprar» y «Armar lista con todo» (abren «Armar lista» con esos pedidos elegidos). Los días van desde que se cubrió la seña. Los pedidos sin seña registrada quedan plegados. `unboughtOrders` en `src/features/admin/pendientes.ts`; plazo en `PENDING_RULES.buyDays`.

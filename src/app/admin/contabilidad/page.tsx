@@ -5,7 +5,7 @@ import { AdminExpenses } from "@/components/admin-expenses";
 import { AccountingLedgerSummary } from "@/components/accounting-ledger-summary";
 import { averageCosts, profitReport } from "@/features/costos/service";
 import { listProductCosts } from "@/features/costos/product-costs";
-import { cashSpending } from "@/features/contabilidad/ganancia";
+import { generalProfit, otherCardExpenses, productUnitCosts } from "@/features/contabilidad/ganancia";
 import { accountingOverview } from "@/features/contabilidad/service";
 import { spendingGroups, spendingReport } from "@/features/contabilidad/spending";
 import { currentAccountingMonth, parseAccountingPeriod } from "@/features/contabilidad/period";
@@ -46,7 +46,7 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
   const periodTitle = !filtered ? "Resultado histórico" : byDates ? `Resultado del ${ddmm(period.from)} al ${ddmm(period.to)}` : `Resultado de ${monthLabel.format(new Date(`${period.from}T00:00:00Z`))}`;
   const db = getDb(); const products = catalog.products.filter((p) => !p.retired);
   const ids = products.map((p) => p.id);
-  const [cash, report, overview, spending, costs, manualCosts] = await Promise.all([cashSpending(db, period), profitReport(db, period), accountingOverview(db, period), spendingReport(db, period), averageCosts(db, ids), listProductCosts(db, ids)]);
+  const [unitCosts, otherSpent, report, overview, spending, costs, manualCosts] = await Promise.all([productUnitCosts(db), otherCardExpenses(db, period), profitReport(db, period), accountingOverview(db, period), spendingReport(db, period), averageCosts(db, ids), listProductCosts(db, ids)]);
   const columns = [["products","Mercadería"],["shipping","Envíos"],["customs","Impuestos"],["other","Otros y comisiones"],["total","Total"]] as const;
   const costGroups = spendingGroups(spending.recordedCosts);
   const recordedTotal = costGroups.reduce((sum, group) => sum + group.total, 0);
@@ -71,8 +71,8 @@ export default async function Contabilidad({ searchParams }: { searchParams: Pro
     {error && <p role="alert" className="mt-3 text-vermilion">{error} Se muestra el historial completo.</p>}
     <section className="mt-4 rounded-xl border border-ink/15 bg-white p-4" aria-labelledby="h-resultado">
       <h2 id="h-resultado" className="mb-3 font-semibold">{periodTitle}</h2>
-      <AdminAccountingSummary report={report} spending={cash} />
-      {report.totals.lostCostMinor > 0 && <p className="mt-3 font-semibold text-vermilion" data-testid="perdidas-contabilidad">Pérdidas de paquetes: {formatARS(report.totals.lostCostMinor)}. No se restan de esta ganancia ni generan otro pago.</p>}
+      <AdminAccountingSummary report={report} general={generalProfit(report.rows, unitCosts, otherSpent)} />
+      {report.totals.lostCostMinor > 0 && <p className="mt-3 font-semibold text-vermilion" data-testid="perdidas-contabilidad">Pérdidas de paquetes: {formatARS(report.totals.lostCostMinor)}. Ya están restadas de esta ganancia y no generan otro pago.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {([["Registrar venta", "/admin/ventas"], ["Cargar gasto", "/admin/contabilidad/movimientos#registrar"], ["Gastos de todos los meses", "/admin/contabilidad/movimientos#recurrentes"]] as const).map(([label, href]) =>
           <Link key={href} href={href} prefetch={false} className="inline-flex min-h-11 items-center rounded-md border border-ink/25 px-3 text-sm font-semibold hover:border-emerald">{label}</Link>)}
