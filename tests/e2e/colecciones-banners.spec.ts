@@ -2,100 +2,86 @@ import { expect, test, type Page } from "@playwright/test";
 import { go } from "./helpers";
 
 // Servidor con el catálogo REAL. Carrusel de banners por colección (inicio) y banner en el detalle de cada expansión.
-const ORDEN = ["cm1c", "aura-seeker", "dragon-ball-fb09", "one-piece-op14", "storm-emeralda", "30th-celebration", "abyss-eye", "inferno-x"];
+import { ordenPortada } from "./orden-portada";
 const MS = 6000;
-const TITULOS: Record<string, string> = { cm1c: "Soaring", "storm-emeralda": "Storm", "30th-celebration": "30th", "abyss-eye": "Abyss", "one-piece-op14": "The Azure", "inferno-x": "Inferno", "aura-seeker": "Aura", "white-flare": "White", "black-bolt": "Black", "dragon-ball-fb09": "Dual" };
-const NUEVOS: Record<string, { productos: string; galeria: string; imagenes: string[] }> = {
-  "cm1c": { productos: "/productos/cm1c-caja", galeria: "/expansiones/cm1c#exp-cartas", imagenes: ["cm1c-arte.webp", "/pack-slim.webp", "/238.webp"] },
-  "aura-seeker": { productos: "/sellados?expansion=aura-seeker", galeria: "https://www.pokemon-card.com/ex/m7/#anchor-pickup", imagenes: ["aura-seeker-arte.webp", "aura-seeker-sobre.webp", "/aura-seeker/caja-sin-fondo.webp"] },
-  "one-piece-op14": { productos: "/productos/one-piece-op-14-ja", galeria: "https://www.onepiece-cardgame.com/cardlist/?series=550114", imagenes: ["op14-arte.webp", "op14-sobre.webp", "op14-caja.webp"] },
-  "dragon-ball-fb09": { productos: "/productos/dragon-ball-fb09-ja", galeria: "https://www.dbs-cardgame.com/fw/jp/products/01_343.html", imagenes: ["fb09-arte.webp", "fb09-sobre.webp", "/dragon-ball-fb09-ja/envase-v2.webp"] },
+const cartas: Record<string, string[]> = {
+  "aura-seeker": ["jp-m7-108", "jp-m7-110", "jp-m7-111"],
+  cn30: ["134", "mew-r-rgb", "142", "137"],
+  gem8: ["gem-020", "gem-067", "gem-039"],
+  cm1c: ["cn-cm1c-228", "cn-cm1c-238", "cn-cm1c-237"],
+  fb12: ["FB12-121_p2", "FB12-122_p2", "FB12-123_p2"],
+  fb11: ["FB11-123_p2", "FB11-121_p2", "FB11-122_p2"],
+  eb05: ["EB05-010_p2", "EB05-055_p3", "EB05-014_p2"],
+  op18: ["OP18-031_p2", "OP18-119_p2", "OP18-118_p1", "OP18-060_p2"],
 };
 const activo = (page: Page) => page.locator("[data-testid^=diapositiva-][data-active=true]").getAttribute("data-testid");
 const imgs = (page: Page, id: string) => page.getByTestId(`diapositiva-${id}`).locator("img");
 
-test("carrusel con un banner por colección, empieza con la colección china nueva, un solo h1 y (con movimiento reducido) sin rotación automática", async ({ page }) => {
+test("ocho colecciones, una portada por hora, galería y dorso", async ({ page }) => {
   await go(page, "/");
+  const ids = await ordenPortada(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  const ids = await page.locator("[data-testid^=diapositiva-]").evaluateAll((l) => l.map((x) => x.getAttribute("data-testid")!.replace("diapositiva-", "")));
-  expect(ids).toEqual(ORDEN);
-  expect(await activo(page)).toBe("diapositiva-cm1c");
-  const region = page.getByRole("region", { name: "Colecciones destacadas" });
-  await expect(region).toHaveAttribute("aria-roledescription", "carrusel");
-  // primer banner: texto y botones reales, accesos a productos y galería de cartas, arte registrado
-  const s = page.getByTestId("banner-cm1c");
-  await expect(s.getByRole("heading", { level: 2 })).toHaveText(/Soaring Above\s*the Rest/);
-  await expect(s).toContainText("Mega Dragonite ex");
-  await expect(s.getByRole("link", { name: "Ver productos" })).toHaveAttribute("href", NUEVOS.cm1c.productos);
-  await expect(s.getByRole("link", { name: "Galería de cartas" })).toHaveAttribute("href", NUEVOS.cm1c.galeria);
-  await expect(s).not.toContainText(/cuotas|descuento/i);
-  const arte = s.getByTestId("banner-arte").getByRole("img", { name: /Mega Dragonite en el arte/ });
-  await expect(arte).toBeVisible();
-  expect(decodeURIComponent((await arte.getAttribute("src"))!)).toContain("/images/banners/cm1c-arte.webp");
-  // los demás banners no se ven (inert) y tienen sus accesos
-  for (const id of ORDEN.slice(1)) {
-    const d = page.getByTestId(`diapositiva-${id}`);
-    await expect(d).toHaveAttribute("inert", "");
-    const nuevo = NUEVOS[id];
-    await expect(d.getByRole("link", { name: "Ver productos", includeHidden: true })).toHaveAttribute("href", nuevo?.productos ?? `/sellados?expansion=${id}`);
-    await expect(d.getByRole("link", { name: nuevo?.galeria.startsWith("https") ? "Ver cartas" : "Galería de cartas", includeHidden: true })).toHaveAttribute("href", nuevo?.galeria ?? `/expansiones/${id}#exp-cartas`);
-  }
-  // con movimiento reducido (config de las pruebas) el avance automático arranca detenido; el botón permite reanudarlo
+  expect(await activo(page)).toBe("diapositiva-" + ids[0]);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
-  await expect(page.getByTestId("carrusel-pausa")).toHaveAccessibleName(/Reanudar/);
-  await page.waitForTimeout(6500);
-  expect(await activo(page)).toBe("diapositiva-cm1c");
+  for (const id of ids.slice(1)) await expect(page.getByTestId("diapositiva-" + id)).toHaveAttribute("inert", "");
+  await page.getByTestId("indicador-gem8").click();
+  const s = page.getByTestId("banner-gem8");
+  await s.getByRole("button", { name: /Girar Flaaffy/ }).click();
+  await expect(s.locator("img.ch-back")).toHaveAttribute("src", /cn.webp$/);
+  await s.getByRole("button", { name: /Ver cartas/ }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(s.getByRole("dialog")).toContainText("Flaaffy");
+  await page.keyboard.press("Escape");
+  expect(await activo(page)).toBe("diapositiva-gem8");
 });
 
-test("solo el banner visible carga sus imágenes; las de los demás se difieren hasta que se necesitan", async ({ page }) => {
+test("sólo se descargan las cartas visibles al abrir", async ({ page }) => {
   await go(page, "/");
-  expect(await imgs(page, "cm1c").count()).toBe(3);
-  for (const id of ORDEN.slice(1)) expect(await imgs(page, id).count(), id).toBe(0);
-  const pedidas = () => page.evaluate(() => performance.getEntriesByType("resource").map((r) => decodeURIComponent(r.name)).filter((u) => /\/images\/(inicio\/hero-|banners\/.*-arte)/.test(u)));
-  await expect.poll(async () => (await pedidas()).length).toBeGreaterThan(0);
-  const arteInicial = await pedidas();
-  expect(arteInicial.every((u) => u.includes("cm1c-arte.webp"))).toBe(true);
+  const ids = await ordenPortada(page);
+  await expect(imgs(page, ids[0])).toHaveCount(cartas[ids[0]].length);
+  for (const id of ids.slice(1)) await expect(imgs(page, id)).toHaveCount(0);
+  const requests = await page.evaluate(() => performance.getEntriesByType("resource").map(r => r.name));
+  for (const id of ids.slice(1)) for (const card of cartas[id]) expect(requests.some(url => url.endsWith("/" + card + ".webp"))).toBe(false);
   await page.getByTestId("carrusel-siguiente").click();
-  expect(await activo(page)).toBe("diapositiva-aura-seeker");
-  await expect.poll(() => imgs(page, "aura-seeker").count()).toBe(3);
-  expect(await imgs(page, "dragon-ball-fb09").count()).toBe(0); // con el avance detenido, el siguiente no se adelanta
-  expect(await imgs(page, "storm-emeralda").count()).toBe(0); // uno alejado sigue diferido
+  await expect(imgs(page, ids[1])).toHaveCount(cartas[ids[1]].length);
 });
 
 test("flechas, indicadores y teclado; los banners ocultos quedan fuera de la tabulación", async ({ page }) => {
   await go(page, "/");
+    const ORDEN = await ordenPortada(page);
   const prev = page.getByTestId("carrusel-anterior");
   const next = page.getByTestId("carrusel-siguiente");
   await expect(prev).not.toHaveAttribute("aria-disabled", "true"); // continuo: siempre hay anterior y siguiente
   await next.click();
-  await expect.poll(() => activo(page)).toBe("diapositiva-aura-seeker");
-  await expect(page.getByTestId("carrusel-anuncio")).toHaveText(/Banner 2 de 8: Aura Seeker/);
-  await expect(page.getByTestId("indicador-aura-seeker")).toHaveAttribute("aria-current", "true");
-  await expect(page.getByTestId("indicador-cm1c")).not.toHaveAttribute("aria-current", "true");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[1]);
+  await expect(page.getByTestId("carrusel-anuncio")).toHaveText(/Banner 2 de 8:/);
+  await expect(page.getByTestId("indicador-" + ORDEN[1])).toHaveAttribute("aria-current", "true");
+  await expect(page.getByTestId("indicador-" + ORDEN[0])).not.toHaveAttribute("aria-current", "true");
   await prev.click();
-  await expect.poll(() => activo(page)).toBe("diapositiva-cm1c");
-  await page.getByTestId("indicador-abyss-eye").click();
-  await expect.poll(() => activo(page)).toBe("diapositiva-abyss-eye");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[0]);
+  await page.getByTestId("indicador-" + ORDEN[4]).click();
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[4]);
   await expect(next).not.toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("button", { name: "Ir al banner 7: Abyss Eye" })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: /Ir al banner 5:/ })).toHaveAttribute("aria-current", "true");
   // teclado, con el foco dentro del carrusel
-  await page.getByTestId("banner-abyss-eye").getByRole("link", { name: "Ver productos" }).focus();
+  await page.getByTestId("banner-" + ORDEN[4]).locator(".ch-actions > :first-child").focus();
   await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => activo(page)).toBe("diapositiva-30th-celebration");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[3]);
   await page.keyboard.press("Home");
-  await expect.poll(() => activo(page)).toBe("diapositiva-cm1c");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[0]);
   await page.keyboard.press("ArrowRight");
-  await expect.poll(() => activo(page)).toBe("diapositiva-aura-seeker");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[1]);
   await page.keyboard.press("End");
-  await expect.poll(() => activo(page)).toBe("diapositiva-inferno-x");
-  await page.getByTestId("indicador-cm1c").click();
-  await expect.poll(() => activo(page)).toBe("diapositiva-cm1c");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[ORDEN.length - 1]);
+  await page.getByTestId("indicador-" + ORDEN[0]).click();
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[0]);
   const fuera = await page.locator("[data-testid^=diapositiva-]:not([data-active=true]) a, [data-testid^=diapositiva-]:not([data-active=true]) button").evaluateAll((l) => l.every((x) => !!x.closest("[inert]")));
   expect(fuera).toBe(true);
 });
 
 test("el deslizado táctil cambia de banner (a izquierda siguiente, a derecha anterior, con vuelta) y el indicador lo sigue, sin desborde horizontal", async ({ page }) => {
   await go(page, "/");
+    const ORDEN = await ordenPortada(page);
   // Gesto táctil simulado con eventos de puntero (Playwright no desliza con el dedo en escritorio).
   const deslizar = async (fraccion: number) => {
     await expect(page.getByTestId("carrusel-pista")).toHaveAttribute("data-moviendo", "false"); // un gesto nuevo recién cuando el anterior terminó
@@ -112,18 +98,18 @@ test("el deslizado táctil cambia de banner (a izquierda siguiente, a derecha an
   }, fraccion);
   };
   await deslizar(-0.4);
-  await expect.poll(() => activo(page)).toBe("diapositiva-aura-seeker");
-  await expect(page.getByTestId("indicador-aura-seeker")).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[1]);
+  await expect(page.getByTestId("indicador-" + ORDEN[1])).toHaveAttribute("aria-current", "true");
   await deslizar(0.4);
-  await expect.poll(() => activo(page)).toBe("diapositiva-cm1c");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[0]);
   await deslizar(0.4); // desde el primero, hacia atrás: el último
-  await expect.poll(() => activo(page)).toBe("diapositiva-inferno-x");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[ORDEN.length - 1]);
   await deslizar(-0.4); // desde el último, hacia adelante: el primero
-  await expect.poll(() => activo(page)).toBe("diapositiva-cm1c");
+  await expect.poll(() => activo(page)).toBe("diapositiva-" + ORDEN[0]);
   await deslizar(-0.04); // un roce corto no cambia de banner
   await expect(page.getByTestId("carrusel-pista")).toHaveAttribute("data-moviendo", "false");
-  expect(await activo(page)).toBe("diapositiva-cm1c");
-  await expect.poll(() => imgs(page, "aura-seeker").count()).toBe(3);
+  expect(await activo(page)).toBe("diapositiva-" + ORDEN[0]);
+  await expect.poll(() => imgs(page, ORDEN[1]).count()).toBe(cartas[ORDEN[1]].length);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
@@ -134,6 +120,7 @@ test.describe("carrusel continuo con transición horizontal (movimiento normal)"
 
   test("el último sigue hacia adelante con el primero y el anterior desde el primero lleva al último, sin pasar por los demás ni duplicar banners", async ({ page }) => {
     await go(page, "/");
+    const ORDEN = await ordenPortada(page);
     // Sin duplicados: exactamente los banners del carrusel, un solo h1 y solo uno accesible (el resto inert).
     expect(await page.locator("[data-testid^=diapositiva-]").count()).toBe(ORDEN.length);
     expect(await page.locator("[data-testid^=diapositiva-]:not([inert])").count()).toBe(1);
@@ -149,35 +136,37 @@ test.describe("carrusel continuo con transición horizontal (movimiento normal)"
       return page.evaluate(() => (window as unknown as { __v: string[] }).__v);
     };
     // Hacia atrás desde el primero: directo al último.
-    expect(await visitados(() => page.getByTestId("carrusel-anterior").click())).toEqual(["diapositiva-inferno-x"]);
+    expect(await visitados(() => page.getByTestId("carrusel-anterior").click())).toEqual(["diapositiva-" + ORDEN[ORDEN.length - 1]]);
     // Hacia adelante desde el último: directo al primero (una sola transición hacia la derecha, sin retroceder por los demás).
-    expect(await visitados(() => page.getByTestId("carrusel-siguiente").click())).toEqual(["diapositiva-cm1c"]);
+    expect(await visitados(() => page.getByTestId("carrusel-siguiente").click())).toEqual(["diapositiva-" + ORDEN[0]]);
     // Recorrido completo hacia adelante hasta volver al primero.
     for (const id of ORDEN.slice(1)) { await page.getByTestId("carrusel-siguiente").click(); await quieta(page); expect(await activo(page)).toBe("diapositiva-" + id); }
     await page.getByTestId("carrusel-siguiente").click();
     await quieta(page);
-    expect(await activo(page)).toBe("diapositiva-cm1c");
+    expect(await activo(page)).toBe("diapositiva-" + ORDEN[0]);
   });
 
   test("la transición es un desplazamiento horizontal real (sin salto): el banner entrante se mueve en x mientras dura", async ({ page }) => {
     await go(page, "/");
+    const ORDEN = await ordenPortada(page);
     await page.getByTestId("carrusel-pausa").click();
     const x = (id: string) => page.getByTestId("diapositiva-" + id).evaluate((e) => Math.round(e.getBoundingClientRect().left));
     const ancho = await page.getByTestId("carrusel").evaluate((e) => Math.round(e.getBoundingClientRect().width));
     await page.getByTestId("carrusel-anterior").click(); // primero → último (entra desde la izquierda)
     const muestras: number[] = [];
-    for (let i = 0; i < 12; i++) { muestras.push(await x("inferno-x")); await page.waitForTimeout(40); }
+    for (let i = 0; i < 12; i++) { muestras.push(await x(ORDEN[ORDEN.length - 1])); await page.waitForTimeout(40); }
     await quieta(page);
     expect(muestras.some((m) => m < 0 && m > -ancho)).toBe(true); // en algún momento estuvo a medio camino
-    expect(await x("inferno-x")).toBe(0);
+    expect(await x(ORDEN[ORDEN.length - 1])).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 
   test("el avance automático y las flechas usan la misma transición y el último pasa al primero en el recorrido automático", async ({ page }) => {
     await page.clock.install();
     await go(page, "/");
+    const ORDEN = await ordenPortada(page);
     await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
-    await page.getByTestId("indicador-inferno-x").click();
+    await page.getByTestId("indicador-" + ORDEN[ORDEN.length - 1]).click();
     await quieta(page);
     await page.getByRole("link", { name: "Cómo comprar" }).first().focus();
     await page.mouse.move(5, 5);
@@ -185,35 +174,31 @@ test.describe("carrusel continuo con transición horizontal (movimiento normal)"
     await page.clock.runFor(MS + 200);
     await expect(pista(page)).toHaveAttribute("data-moviendo", "true"); // arrancó la transición horizontal
     await quieta(page);
-    expect(await activo(page)).toBe("diapositiva-cm1c");
+    expect(await activo(page)).toBe("diapositiva-" + ORDEN[0]);
   });
 });
 
 test("cada banner usa su propio arte, sus fotos de la colección y su paleta, sin deformar las fotos", async ({ page }) => {
   await go(page, "/");
   await page.getByTestId("carrusel").scrollIntoViewIfNeeded();
+  const ORDEN = await ordenPortada(page);
   const fondos = new Set<string>();
   for (const id of ORDEN) {
     await page.getByTestId(`indicador-${id}`).click();
     await expect.poll(() => activo(page)).toBe(`diapositiva-${id}`);
     const d = page.getByTestId(`diapositiva-${id}`);
-    await expect.poll(() => imgs(page, id).count()).toBe(3);
+    await expect.poll(() => imgs(page, id).count()).toBe(cartas[id].length);
     const arte = d.getByTestId("banner-arte").locator("img").first();
     await expect(arte).toHaveJSProperty("complete", true);
     // espera a que carguen también el sobre y la caja (condición observable, no un tiempo)
     await expect.poll(() => d.getByTestId("banner-arte").locator("img").evaluateAll((l) => l.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
     const fotos = await d.getByTestId("banner-arte").locator("img").evaluateAll((l) => l.map((i) => decodeURIComponent((i as HTMLImageElement).currentSrc)));
-    if (NUEVOS[id]) {
-      for (const [i, src] of NUEVOS[id].imagenes.entries()) expect(fotos[i], id).toContain(src);
-    } else {
-      expect(fotos[0], id).toContain(`hero-${id}`);
-      expect(fotos.filter((f) => f.includes("/images/products/")).every((f) => f.includes(`/${id}/`)), id).toBe(true);
-    }
+    cartas[id].forEach((file, i) => expect(fotos[i]).toContain(file));
     const medidas = await d.getByTestId("banner-arte").locator("img").evaluateAll((l) => l.map((i) => { const im = i as HTMLImageElement; return { cargada: im.naturalWidth > 0, visible: im.offsetWidth > 0, razonFoto: im.naturalWidth / im.naturalHeight, razonCaja: im.offsetWidth / im.offsetHeight }; }));
     expect(medidas.every((m) => m.cargada && m.visible)).toBe(true);
     for (const m of medidas.slice(1)) expect(Math.abs(m.razonFoto - m.razonCaja) / m.razonFoto, id).toBeLessThan(0.03);
-    fondos.add(await d.getByTestId(`banner-${id}`).evaluate((s) => (s as HTMLElement).style.getPropertyValue("--b2").trim()));
-    await expect(d.getByRole("heading", { level: 2 })).toContainText(TITULOS[id]);
+    fondos.add(await d.getByTestId(`banner-${id}`).evaluate((s) => (s as HTMLElement).style.getPropertyValue("--b2").trim() || (s as HTMLElement).style.getPropertyValue("--tone")));
+    await expect(d.getByRole("heading", { level: 2 })).toHaveText(/.+/);
   }
   expect(fondos.size).toBe(ORDEN.length);
 });

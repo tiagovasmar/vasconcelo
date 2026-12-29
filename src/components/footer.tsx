@@ -7,7 +7,7 @@ import { getWhatsappNumber } from "@/features/inquiries/config";
 const cols = [
   { title: "Tienda", links: [["/sellados", "Todos los sellados"], ["/sellados?juego=todos&disp=stock", "En stock"], ["/singles", "Singles"], ["/expansiones", "Expansiones"], ["/mayorista-directo", "Mayoristas"], ["/carrito", "Carrito"]] },
   { title: "Ayuda", links: [["/como-comprar", "Cómo comprar"], ["/como-comprar#envios", "Envíos y retiros"], ["/como-comprar#preguntas", "Preguntas frecuentes"], ["/cuenta", "Mi cuenta"]] },
-  { title: "Legal (borrador)", links: [["/privacidad", "Privacidad"], ["/condiciones", "Condiciones"]] },
+  { title: "Legal", links: [["/privacidad", "Privacidad"], ["/condiciones", "Condiciones"]] },
 ] as const;
 
 /** Pie de página. Contacto, horario y redes salen de /admin/tienda: un campo vacío simplemente no se muestra. */

@@ -37,6 +37,7 @@ export type HeroPhoto = { src: string; alt: string };
 /** `minUsd`: pedido mínimo en USD (centavos), que se SUMA al mínimo de cajas del panel. La venta mayorista es únicamente por encargo. */
 type Policy = { cancellation: string; payment: string; pickup: string; senaPercent: number; minUsd: number };
 
+const gameOf=(c:DirectCard)=>c.group?.startsWith("pokemon-")?"pokemon":c.group;
 const GROUPS: Array<{ id: DirectGroup; label: string; short: string }> = [
   { id: "pokemon-ja", label: "Pokémon japonés", short: "Pokémon JP" },
   { id: "pokemon-zh", label: "Pokémon chino", short: "Pokémon CN" },
@@ -90,7 +91,8 @@ type Done = { kind: "pedido"; reference: string; trackingPath: string; whatsappU
 type Errors = Record<string, string>;
 
 export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, policy, preview = false, whatsappUrl = null, fx = null }: { fx?: EffectiveRate | null; brand: string; open: boolean; cards: DirectCard[]; hero: HeroPhoto[]; rules: WholesaleRules | null; rate10k: number | null; policy: Policy; preview?: boolean; whatsappUrl?: string | null }) {
-  const [game, setGame] = useState<"todos" | DirectGroup>("todos");
+  const [game, setGame] = useState<string>("todos");
+  const [language,setLanguage]=useState("");
   const [category, setCategory] = useState<"todas" | DirectCategory>("todas");
   const [collection, setCollection] = useState("");
   const [search, setSearch] = useState("");
@@ -229,7 +231,8 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
   }, [sheet]);
 
   /* Filtros: juego → categoría → colección → búsqueda. Los contadores muestran lo que queda con los filtros anteriores. */
-  const byGame = useMemo(() => cards.filter((c) => game === "todos" || c.group === game), [cards, game]);
+  const gameCards=useMemo(()=>cards.filter(c=>game==="todos" || gameOf(c)===game),[cards,game]);
+  const byGame=useMemo(()=>gameCards.filter(c=>!language||c.language===language),[gameCards,language]);
   const byCategory = useMemo(() => byGame.filter((c) => category === "todas" || c.category === category), [byGame, category]);
   const collections = useMemo(() => {
     const out = new Map<string, { series: string; order: number; names: Map<string, { n: number; code: string | null }> }>();
@@ -249,10 +252,10 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
     for (const c of shown) { const s = out.find((x) => x.series === c.series); if (s) s.items.push(c); else out.push({ series: c.series, items: [c] }); }
     return out;
   }, [shown]);
-  const groups = GROUPS.filter((g) => cards.some((c) => c.group === g.id));
+  const groups = [{id:"pokemon",label:"Pokémon"},...GROUPS.slice(2)].filter(g=>cards.some(c=>gameOf(c)===g.id));
   const categories = CATEGORIES.filter((k) => byGame.some((c) => c.category === k.id));
   const index = useMemo(() => new Map(cards.map((c, i) => [c.productId, i + 1])), [cards]);
-  const clearFilters = () => { setGame("todos"); setCategory("todas"); setCollection(""); setSearch(""); };
+  const clearFilters = () => { setGame("todos"); setLanguage(""); setCategory("todas"); setCollection(""); setSearch(""); };
 
   const minText = minBoxes !== null ? `${plural(minBoxes, "caja", "cajas")} y ${usd(policy.minUsd)}` : usd(policy.minUsd);
   const pct = policy.senaPercent;
@@ -265,7 +268,8 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-2.5 sm:px-8">
           <Link href="/" aria-label="Vasconcelo, inicio"><StoreSignature name={brand} subtitle="Mayoristas" /></Link>
           <nav aria-label="Secciones" className="flex items-center gap-1 text-sm font-semibold">
-            <a href="#como-funciona" className="hidden min-h-10 items-center px-3 hover:text-gold sm:inline-flex">Cómo funciona</a>
+            {!checkout&&open&&<><a className="hidden px-3 lg:block" href="#catalogo">Catálogo</a><a className="hidden px-3 lg:block" href="#calculadora">Calculadora</a></>}
+            <a href="#como-funciona" onClick={()=>{if(checkout)closeCheckout()}} className="hidden min-h-10 items-center px-3 hover:text-gold sm:inline-flex">Cómo funciona</a>
             <a href="#preguntas" className="hidden min-h-10 items-center px-3 hover:text-gold sm:inline-flex">Preguntas</a>
             {last && !done
               ? <Link href={last.trackingPath} className="inline-flex min-h-11 items-center rounded-md border border-gold/60 px-2 text-xs font-bold text-gold" data-testid="ultimo-pedido">Mi pedido {last.reference}</Link>
@@ -280,16 +284,16 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[.5] [background:radial-gradient(60%_80%_at_85%_40%,rgba(212,184,114,.28),transparent_60%),repeating-linear-gradient(115deg,rgba(243,240,231,.045)_0_2px,transparent_2px_26px)]" />
         <div className="relative mx-auto grid max-w-[1280px] gap-4 px-4 pb-6 pt-6 sm:px-8 md:grid-cols-[1.05fr_.95fr] md:items-center md:gap-8 md:pb-12 md:pt-12">
           <div className="min-w-0">
-            <p className="eyebrow text-gold">Pokémon · One Piece · Dragon Ball</p>
+            <p className="eyebrow text-gold">Distribución mayorista en Argentina</p>
             <h1 className="display mt-2 text-[clamp(2.9rem,13vw,4.6rem)] leading-[1.02] md:text-[clamp(3.2rem,5.6vw,5rem)]">
-              <span className="block text-gold">Armá tu pedido</span>
-              <span className="block">mayorista</span>
+              <span className="block">Cajas de TCG</span>
+              <span className="block text-gold">por mayor</span>
             </h1>
-            <p className="mt-4 max-w-xl text-[1.05rem] leading-snug text-paper/90 sm:text-lg">Combiná cajas japonesas y chinas de distintos juegos. Reservá con el {pct}% y pagá el saldo al recibir.</p>
-            <p className="trade-notice" data-testid="solo-por-encargo"><b>Solo por encargo.</b> Pedimos las cajas al proveedor al confirmar la seña. Sin entrega inmediata.</p>
+            <p className="mt-4 max-w-xl text-[1.05rem] leading-snug text-paper/90 sm:text-lg">Armá tu surtido de Pokémon, One Piece y Dragon Ball. Combiná <b>{minText}</b> como mínimo y reservá con el <b>{pct}%</b>.</p>
+            <p className="trade-notice" data-testid="solo-por-encargo"><b>Solo por encargo.</b> {mayorista.delay.text} desde {mayorista.delay.from}.</p>
             <div className="mt-5 flex flex-wrap gap-2">
               <a href="#catalogo" className="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-gold px-4 text-sm font-extrabold text-ink shadow-[0_5px_0_rgba(0,0,0,.28)] transition hover:-translate-y-0.5 hover:bg-paper" data-testid="cta-catalogo">Ver cajas y precios <span aria-hidden="true">→</span></a>
-              <a href="#como-funciona" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-paper/40 px-3 text-sm font-bold hover:bg-paper/10">Ver la seña</a>
+              <a href={open?"#calculadora":"#como-funciona"} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-paper/40 px-3 text-sm font-bold hover:bg-paper/10">{open?"Calcular ganancia":"Cómo comprar"}</a>
             </div>
 
           </div>
@@ -308,6 +312,7 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
                   );
                 })}
               </div>
+              <div className="absolute top-0 right-0 z-40 grid aspect-square w-[26%] rotate-12 place-content-center rounded-full bg-gold text-center text-xs font-bold text-ink shadow-lg">Reservá con<b className="display text-3xl sm:text-5xl">{pct}%</b>del total</div>
               <div className="relative -mt-1 h-3 rounded-full bg-[radial-gradient(closest-side,rgba(0,0,0,.45),transparent)]" />
               <div className="mx-auto h-[3px] w-[92%] rounded-full bg-gold/70" />
             </div>
@@ -317,9 +322,9 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         <dl className="trade-facts" data-testid="datos-clave">
           {[
             ["Mínimo", minText, "Combiná distintos juegos"],
-            ["Precios", "En dólares", "Desde 10 cajas, consultanos"],
+            ["Precios finales", "En dólares", "Importación incluida"],
             ["Seña", `${pct}% del total`, "Por transferencia"],
-            ["Entrega", mayorista.delay.text, `Desde ${mayorista.delay.from}`],
+            ["Entrega", "A todo el país", "Envío local aparte"],
           ].map(([k, v, d], i) => (
             <div key={k} className="min-w-0">
               <dt className="eyebrow text-[.6rem] text-gold"><span className="sr-only">0{i + 1}</span>{k}</dt>
@@ -330,39 +335,11 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         </dl>
       </header>
 
-      {/* Cómo funciona y la seña */}
-      <section id="como-funciona" aria-labelledby="como-titulo" className="scroll-mt-2 border-b border-ink/10 bg-paper">
-        <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-8 md:py-12">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 id="como-titulo" className="display text-[clamp(2rem,7vw,3.4rem)] normal-case">Cómo es el pedido</h2>
-            <p className="text-sm font-semibold text-emerald">Sin cuenta · Coordinamos por WhatsApp</p>
-          </div>
-          <ol className="mt-6 grid gap-px overflow-hidden rounded-xl border border-ink/15 bg-ink/15 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ["Armá el surtido", `Elegí cajas de distintas colecciones y juegos. El mínimo es de ${minText} en total.`],
-              ["Finalizá la compra", "Dejás tu nombre, tu teléfono y elegís envío, retiro o punto de encuentro. La dirección y el horario se coordinan por WhatsApp."],
-              [`Reservá con el ${pct}%`, `Te confirmamos disponibilidad y monto por WhatsApp. Recién ahí transferís la seña y subís el comprobante desde tu seguimiento.`],
-              ["Pagá el resto al recibir", `El ${100 - pct}% restante se paga cuando llega el pedido, antes del envío o al retirar.`],
-            ].map(([t, d], i) => (
-              <li key={t} className="flex gap-4 bg-white p-4 sm:block sm:p-5">
-                <p className="display w-12 shrink-0 text-[2.6rem] leading-none text-transparent [-webkit-text-stroke:1.5px_var(--color-emerald)] sm:w-auto sm:text-5xl">0{i + 1}</p>
-                <div><p className="text-base font-extrabold sm:mt-3 sm:text-lg">{t}</p>
-                <p className="mt-0.5 text-sm text-ink/75 sm:mt-1">{d}</p></div>
-              </li>
-            ))}
-          </ol>
-          <div className="deposit-panel" data-testid="explicacion-sena">
-            <div><h3 className="display text-3xl text-gold">Cómo funciona la seña</h3>
-              <p>El {pct}% se descuenta del total confirmado. Transferí en pesos con la cotización del día de la confirmación y subí el comprobante al seguimiento para que lo revisemos.</p>
-            </div>
-            <div className="deposit-example">
-              <p>Ejemplo de pedido <strong>USD 1.000</strong></p>
-              <div aria-hidden="true" style={{background: "linear-gradient(to right,#edcc81 "+pct+"%,#ffffff40 "+pct+"%)"}}/>
-              <dl><div><dt>Seña en pesos</dt><dd>USD {pct*10}</dd></div><div><dt>Saldo al recibir</dt><dd>USD {1000-pct*10}</dd></div></dl>
-            </div>
-          </div>
-        </div>
-      </section>
+      {open && <Resale cards={cards} qty={qty} units={units} combined={rules?.combine==="pedido"} preview={preview} add={(id,n)=>{
+        setLine(id,(qty[id]??0)+n);
+        trackMeta("AddToCart",{content_ids:[id],content_type:"product",num_items:n});
+        document.getElementById("catalogo")?.scrollIntoView();
+      }}/>}
       </>}
 
       {open && checkout ? (
@@ -451,15 +428,18 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
             <div className="sticky top-0 z-20 -mx-4 mt-3 border-b border-ink/10 bg-paper/95 px-4 py-2 backdrop-blur sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0">
               <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]" role="group" aria-label="Juego e idioma">
                 {[{ id: "todos" as const, label: "Todo", short: "Todo" }, ...groups].map((g) => {
-                  const n = g.id === "todos" ? cards.length : cards.filter((c) => c.group === g.id).length;
+                  const n = g.id === "todos" ? cards.length : cards.filter((c) => gameOf(c) === g.id).length;
                   return (
-                    <button key={g.id} type="button" aria-pressed={game === g.id} onClick={() => { setGame(g.id); setCategory("todas"); setCollection(""); }}
+                    <button key={g.id} type="button" aria-pressed={game === g.id} onClick={() => { setGame(g.id); setLanguage(""); setCategory("todas"); setCollection(""); }}
                       className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-bold ring-1 transition ${game === g.id ? "bg-ink text-paper ring-ink" : "bg-white text-ink ring-ink/20 hover:ring-ink/50"}`} data-testid={`filtro-${g.id}`}>
                       {g.label}<span className={`text-xs tabular-nums ${game === g.id ? "text-gold" : "text-ink/50"}`}>{n}</span>
                     </button>
                   );
                 })}
               </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Idioma">
+              <b>Idioma</b>{[["","Todos"],...new Map(gameCards.map(c=>[c.language,c.languageName]))].map(([id,name])=><button key={id} type="button" className="min-h-10 rounded-full border border-ink/20 px-3 aria-pressed:bg-emerald aria-pressed:text-white" aria-pressed={language===id} onClick={()=>{setLanguage(id);setCollection("");setCategory("todas")}}>{name}</button>)}
             </div>
             <div className="mt-2" data-testid="filtros-mayorista">
               {categories.length > 1 && (
@@ -582,6 +562,41 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
         </main>
       )}
 
+      {!checkout && <>
+      {/* Cómo funciona y la seña */}
+      <section id="como-funciona" aria-labelledby="como-titulo" className="scroll-mt-2 border-b border-ink/10 bg-paper">
+        <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-8 md:py-12">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 id="como-titulo" className="display text-[clamp(2rem,7vw,3.4rem)] normal-case">Cómo es el pedido</h2>
+            <p className="text-sm font-semibold text-emerald">Sin cuenta · Coordinamos por WhatsApp</p>
+          </div>
+          <ol className="mt-6 grid gap-px overflow-hidden rounded-xl border border-ink/15 bg-ink/15 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ["Armá el surtido", `Elegí cajas de distintas colecciones y juegos. El mínimo es de ${minText} en total.`],
+              ["Finalizá la compra", "Dejás tu nombre, tu teléfono y elegís envío, retiro o punto de encuentro. La dirección y el horario se coordinan por WhatsApp."],
+              [`Reservá con el ${pct}%`, `Te confirmamos disponibilidad y monto por WhatsApp. Recién ahí transferís la seña y subís el comprobante desde tu seguimiento.`],
+              ["Pagá el resto al recibir", `El ${100 - pct}% restante se paga cuando llega el pedido, antes del envío o al retirar.`],
+            ].map(([t, d], i) => (
+              <li key={t} className="flex gap-4 bg-white p-4 sm:block sm:p-5">
+                <p className="display w-12 shrink-0 text-[2.6rem] leading-none text-transparent [-webkit-text-stroke:1.5px_var(--color-emerald)] sm:w-auto sm:text-5xl">0{i + 1}</p>
+                <div><p className="text-base font-extrabold sm:mt-3 sm:text-lg">{t}</p>
+                <p className="mt-0.5 text-sm text-ink/75 sm:mt-1">{d}</p></div>
+              </li>
+            ))}
+          </ol>
+          <div className="deposit-panel" data-testid="explicacion-sena">
+            <div><h3 className="display text-3xl text-gold">Cómo funciona la seña</h3>
+              <p>El {pct}% se descuenta del total confirmado. Transferí en pesos con la cotización del día de la confirmación y subí el comprobante al seguimiento para que lo revisemos.</p>
+            </div>
+            <div className="deposit-example">
+              <p>Ejemplo de pedido <strong>USD 1.000</strong></p>
+              <div aria-hidden="true" style={{background: "linear-gradient(to right,#edcc81 "+pct+"%,#ffffff40 "+pct+"%)"}}/>
+              <dl><div><dt>Seña en pesos</dt><dd>USD {pct*10}</dd></div><div><dt>Saldo al recibir</dt><dd>USD {1000-pct*10}</dd></div></dl>
+            </div>
+          </div>
+        </div>
+      </section>
+      </>}
       {/* Preguntas frecuentes */}
       <section id="preguntas" aria-labelledby="faq-titulo" className="mt-12 scroll-mt-2 border-t border-ink/10 bg-white">
         <div className="mx-auto grid max-w-[1280px] gap-6 px-4 py-10 sm:px-8 md:grid-cols-[.8fr_1.2fr] md:gap-12 md:py-14">
@@ -640,6 +655,9 @@ export function DirectWholesale({ brand, open, cards, hero, rules, rate10k, poli
 /** Preguntas frecuentes: solo reglas ya definidas por el dueño (mínimo, seña, saldo, entrega, pagos, cancelación). Lo no definido no se promete. */
 function faq({ minText, pct, policy }: { minText: string; pct: number; policy: Policy }): Array<[string, React.ReactNode]> {
   return [
+    ["¿Qué incluye el precio?", "Los precios finales incluyen la importación. El envío local hasta tu domicilio se cotiza aparte."],
+    ["¿Puedo combinar juegos e idiomas?", "Sí. Las cajas Slim también cuentan para el mínimo de cajas. Los sobres sueltos y productos especiales solo suman al importe."],
+    ["¿Cómo sigo mi pedido?", "Con tu enlace privado podés ver el estado del pedido, consultar pagos y subir comprobantes."],
     ["¿Qué es la seña y cuándo la pago?", <>Es el <b>{pct}% del total</b> y reserva tu pedido. Primero te confirmamos disponibilidad y monto por WhatsApp; recién ahí ves en tu seguimiento la seña exacta en pesos, el alias y el titular, y <b>subís el comprobante desde tu seguimiento</b>. La seña queda confirmada cuando vemos la transferencia acreditada: mientras tanto, el pago está en revisión.</>],
     ["¿La seña se suma al precio?", <>No. Se <b>descuenta del total</b>. Ejemplo: en un pedido de USD 1.000 pagás USD 100 de seña (en pesos) al confirmar y USD 900 al recibir.</>],
     ["¿Por qué los precios están en dólares? ¿Cómo pago?", <>Los precios mayoristas se fijan en USD. Pagás <b>en pesos</b>: la seña se calcula con la cotización del día en que confirmamos tu pedido y queda a la vista en tu seguimiento. {policy.payment}</>],
@@ -903,3 +921,42 @@ const TradeCard = memo(function TradeCard({c, n, basis, number, preview, setLine
     </li>
   );
 });
+
+function Resale({cards,qty,units,combined,preview,add}:{cards:DirectCard[];qty:Record<string,number>;units:number;combined:boolean;preview:boolean;add:(id:string,n:number)=>void}) {
+  const options=cards.filter(c=>c.priceState==="publicado"&&c.tiers.length&&c.countsForMinimum);
+  const [id,select]=useState("aura-seeker-caja");
+  const [amount,change]=useState("3");
+  const [resale,price]=useState("");
+  const card=options.find(c=>c.productId===id)??options[0];
+  if(!card)return null;
+  const n=Number(amount), current=qty[card.productId]??0;
+  const tier=cardTier(card,(combined?units:current)+n);
+  const unit=tier?.unitUsdMinor??0;
+  const example=Math.ceil(unit*1.3/100);
+  const sale=Math.round(Number(resale||example)*100);
+  const valid=!!tier&&Number.isInteger(n)&&n>0&&n+current<=9999&&sale>0&&sale<=100000000;
+  const revenue=n*sale,profit=revenue-n*unit;
+  return <section id="calculadora" className="bg-[#062f27] text-paper">
+    <div className="mx-auto grid max-w-[1280px] items-center gap-6 px-4 py-9 sm:px-8 md:grid-cols-[1fr_1.25fr] md:gap-12 md:py-14">
+      <div><p className="eyebrow text-gold">Calculadora de reventa</p>
+        <h2 className="display my-3 text-4xl sm:text-5xl">¿Cuánto podrías ganar?</h2>
+        <p>Elegí una caja y probá tu precio de venta. El costo unitario se ajusta según la cantidad {combined?"del pedido":"de ese producto"}.</p>
+        <p className="mt-4 text-sm text-gold">Sin cuenta · Seguimiento privado · Atención por WhatsApp</p>
+      </div>
+      <div className="min-w-0">
+        <div className="sim-fields grid grid-cols-2 gap-3 text-sm font-bold">
+          <label className="col-span-2 min-w-0">Producto<select value={card.productId} onChange={e=>{select(e.target.value);price("")}}>
+            {[...new Set(options.map(c=>c.series))].map(series=><optgroup label={series} key={series}>{options.filter(c=>c.series===series).map(c=><option key={c.productId} value={c.productId}>{c.title} · {c.languageName} {c.variant}</option>)}</optgroup>)}
+          </select></label>
+          <label>Unidades a sumar<input type="number" min="1" max={9999-current} value={amount} onChange={e=>change(e.target.value)}/></label>
+          <label>Reventa c/u (USD)<input type="number" min="0.01" step="0.01" placeholder={String(example)} value={resale} onChange={e=>price(e.target.value)}/></label>
+        </div>
+        <div aria-live="polite" className="my-4 rounded-xl bg-white/10 p-4 text-sm">
+        {valid?[["Costo unitario",usd(unit)],["Costo de productos",usd(unit*n)],["Facturación estimada",usd(revenue)],["Ganancia bruta",usd(profit)],["Margen bruto",(100*profit/revenue).toLocaleString("es-AR",{maximumFractionDigits:1})+" %"]].map(([k,v])=><p key={k} className="flex justify-between gap-1 py-1 nth-4:text-gold"><span>{k}</span><b>{v}</b></p>):"Revisá la cantidad y el precio. El primer tramo empieza en "+card.tiers[0].minQty+" unidades."}
+        </div>
+        <p className="text-xs text-paper/80">Simulación para las unidades nuevas al tramo resultante. {resale===""&&"Usamos un precio de reventa de ejemplo. "}Excluye envío local, impuestos y comisiones de venta.</p>
+        <button className="mt-4 w-full rounded-lg bg-gold p-3 font-bold text-ink disabled:opacity-50" disabled={preview||!valid} onClick={()=>add(card.productId,n)}>Agregar a mi pedido</button>
+      </div>
+    </div>
+  </section>;
+}

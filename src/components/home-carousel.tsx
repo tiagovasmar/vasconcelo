@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { Banner } from "@/content/banners";
+import { ChaseBanner, hasChase } from "./chase-banner";
 import { CollectionBanner } from "./collection-banner";
 
 /** Milisegundos entre banners cuando el avance automático está activo. */
@@ -35,6 +36,7 @@ const later = (cb: () => void) => {
  */
 export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; autoplay?: boolean }) {
   const n = banners.length;
+  const [visible, setVisible] = useState(true);
   const [index, setIndex] = useState(0);
   // Desplazamiento en curso: banner de destino y sentido (1 = hacia adelante, -1 = hacia atrás).
   const [move, setMove] = useState<Move | null>(null);
@@ -98,7 +100,14 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
   const prev = useCallback(() => start((index - 1 + n) % n, -1, true), [start, index, n]);
   const goTo = useCallback((i: number) => { if (i !== index) start(i, i > index ? 1 : -1, true); }, [start, index]);
 
-  const running = autoplay && n > 1 && !paused && !hover && !focusIn && !hidden && !move;
+  useEffect(() => {
+    if (!region.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(region.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const running = visible && autoplay && n > 1 && !paused && !hover && !focusIn && !hidden && !move;
   // Un solo temporizador por banner: cualquier cambio de banner (manual o automático) lo reinicia y el cleanup lo limpia al desmontar.
   useEffect(() => {
     if (!running) return;
@@ -172,7 +181,7 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
   const ctl = "slide-control";
   const near3 = () => near(index);
   return (
-    <div ref={region} tabIndex={-1} role="region" aria-roledescription="carrusel" aria-label="Colecciones destacadas" className="relative outline-none" onKeyDown={onKeyDown} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)} onFocusCapture={() => { near3(); setFocusIn(true); }} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false); }} onTouchStart={near3} data-testid="carrusel" data-autoplay={running ? "on" : "off"}>
+    <div ref={region} tabIndex={-1} role="region" aria-roledescription="carrusel" aria-label="Colecciones destacadas" className="relative outline-none" onKeyDown={onKeyDown} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)} onFocusCapture={() => { setFocusIn(true); }} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false); }} data-testid="carrusel" data-autoplay={running ? "on" : "off"}>
       <div className="touch-pan-y overflow-hidden" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={onClickCapture}>
         <div
           ref={track}
@@ -184,7 +193,8 @@ export function HomeCarousel({ banners, autoplay = true }: { banners: Banner[]; 
         >
           {banners.map((b, i) => (
             <div key={b.expansionId} role="group" aria-roledescription="diapositiva" aria-label={`${i + 1} de ${n}: ${b.title}`} className="w-full shrink-0" style={{ order: orderOf(i) }} inert={i !== index} data-testid={`diapositiva-${b.expansionId}`} data-active={i === index}>
-              <CollectionBanner banner={b} as="h2" priority={i === 0} loadImages={loaded.includes(i)} bottomSpace={n > 1} />
+              {hasChase(b) ? <ChaseBanner banner={b} load={loaded.includes(i)} priority={i === 0} controls={n > 1} /> :
+                <CollectionBanner banner={b} as="h2" priority={i === 0} loadImages={loaded.includes(i)} bottomSpace={n > 1} />}
             </div>
           ))}
         </div>

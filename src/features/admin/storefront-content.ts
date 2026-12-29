@@ -78,12 +78,12 @@ export type StoreContent = z.infer<typeof contentSchema>;
 
 /** Valores actuales de la tienda (los que estaban escritos en el código): punto de partida y respaldo de cada campo vacío. */
 export const CONTENT_DEFAULTS = {
-  announcementPrimary: "Distribuidora de productos TCG asiáticos",
+  announcementPrimary: "Pagá la mitad del envío por correo · Retiro gratis en Ramos Mejía",
   announcementSecondary: PAY_ON_DELIVERY_NOTICE,
   pickupNote: "Consultá por WhatsApp el horario para retirar y la dirección exacta.",
   shippingText: "Correo a domicilio a todo el país y moto en CABA y AMBA.",
   payOnDelivery: PAY_ON_DELIVERY_NOTICE,
-  paymentMethodsText: "Transferencia, efectivo o tarjeta en 3 cuotas sin interés en compras con al menos una caja.",
+  paymentMethodsText: "Mercado Pago con dinero en cuenta, transferencia o efectivo a coordinar.",
   hours: "",
   ctaText: "Ver productos",
 } as const;

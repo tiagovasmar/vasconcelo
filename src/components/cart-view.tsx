@@ -242,8 +242,8 @@ export function CartView({ walletEnabled = false, shippingRates = DEFAULT_SHIPPI
               <>
                 <Link href={`/productos/${line.product.slug}`} className="font-bold leading-tight hover:underline">{line.product.title}</Link>
                 {line.product.packSize
-                  ? <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65" data-testid={`pack-${item.productId}`}>{kindLabel[line.product.kind]} · pack de {line.product.packSize} unidades (cada unidad del carrito es un pack) · SKU {line.product.sku}</p>
-                  : <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65"><LanguageBadge language={line.product.language} size="plain" /> · {kindLabel[line.product.kind]} · SKU {line.product.sku}</p>}
+                  ? <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65" data-testid={`pack-${item.productId}`}>{kindLabel[line.product.kind]} · pack de {line.product.packSize} unidades (cada unidad del carrito es un pack)</p>
+                  : <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink/65"><LanguageBadge language={line.product.language} size="plain" /> · {kindLabel[line.product.kind]}</p>}
               </>
             ) : (
               <>

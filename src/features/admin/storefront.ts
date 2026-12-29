@@ -2,7 +2,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { cache } from "react";
 import { z } from "zod";
-import { banners } from "@/content/banners";
+import { banners, featuredBannerIds } from "@/content/banners";
 import { catalog } from "@/content/catalog";
 import { store } from "@/content/store";
 import { getDb, type Db } from "@/db/client";
@@ -43,7 +43,8 @@ const homeDefaults = {
   carousel: true, collections: true, featured: true, community: true, buyingGuide: true, wholesale: true,
 };
 const bannerIds = banners.map((banner) => banner.expansionId);
-const carouselDefaults = { order: bannerIds, hidden: [], autoplay: true, placement: "top" as const };
+const previousBanners = bannerIds.filter(id => !featuredBannerIds.includes(id));
+const carouselDefaults = { order: bannerIds, hidden: previousBanners, autoplay: true, placement: "top" as const };
 const bannerIdList = z.array(z.string().min(1).max(100)).max(100);
 const configSchema = z.object({
   instagram: z.string().trim().max(300).refine((s) => !s || instagramProfile(s) !== null, "Ingresá el @usuario o el enlace HTTPS del perfil de Instagram."),
@@ -76,12 +77,15 @@ const defaults: StorefrontConfig = { instagram: "vasconcelo.tcg", upcomingEnable
 
 export function normalizeCarousel(carousel: StorefrontConfig["homeCarousel"]) {
   // Un banner nuevo entra en su lugar del orden de fábrica (los que van adelante de todo quedan adelante), no al final de lo que ordenó el dueño.
-  const order = [...new Set(carousel.order)].filter((id) => bannerIds.includes(id));
+  // Aplicar la selección inicial sólo a configuraciones anteriores a esta tanda.
+  const legacy = !carousel.order.some(id => ["cn30", "fb12", "fb11", "eb05", "op18"].includes(id));
+  const hidden = legacy ? [...carousel.hidden, ...previousBanners] : carousel.hidden;
+  const order = [...new Set(legacy ? [...featuredBannerIds, ...carousel.order] : carousel.order)].filter((id) => bannerIds.includes(id));
   bannerIds.forEach((id, i) => { if (!order.includes(id)) order.splice(i ? order.indexOf(bannerIds[i - 1]) + 1 : 0, 0, id); });
   return {
     ...carousel,
     order,
-    hidden: [...new Set(carousel.hidden)].filter((id) => bannerIds.includes(id)),
+    hidden: [...new Set(hidden)].filter((id) => bannerIds.includes(id)),
   };
 }
 

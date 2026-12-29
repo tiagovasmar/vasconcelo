@@ -38,7 +38,7 @@ export async function Listado({ sp }: { sp: SinglesParams }) {
       <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8 sm:py-10">
         <p className="eyebrow text-vermilion">Cartas individuales</p>
         <h1 className="display mt-2 text-[clamp(2.2rem,7vw,4.6rem)] leading-[.95]">Singles</h1>
-        <p className="mt-3 max-w-2xl text-base text-ink/80">Cada publicación es un ejemplar único: comprás exactamente la carta de las fotos, con su certificadora y su calificación. Si es una carta gradeada, podés verificar el número de certificación en el sitio de la empresa.</p>
+        <p className="mt-3 max-w-2xl text-base text-ink/80">Cada publicación es un ejemplar único: consultá en la ficha si la foto es del ejemplar o de referencia, con su certificadora y su calificación. Si es una carta gradeada, podés verificar el número de certificación en el sitio de la empresa.</p>
 
         <form action="/singles" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" role="search" aria-label="Filtrar singles">
           <div className="col-span-2 sm:col-span-3 lg:col-span-2">

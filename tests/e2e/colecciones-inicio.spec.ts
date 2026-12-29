@@ -1,10 +1,12 @@
+import { ordenPortada } from "./orden-portada";
 import { expect, test } from "@playwright/test";
 import { go } from "./helpers";
 import { esperarConteo, publicados } from "./catalogo-real";
 
-// Servidor con el catálogo REAL. Inicio: categorías primero, después las ocho expansiones.
+// Servidor con el catálogo REAL. Inicio: accesos por juego y selección antes de los formatos desplegables.
 test("inicio: Cajas y Sobres abren el catálogo filtrado; Packs es «Próximamente» y no enlaza", async ({ page }) => {
   await go(page, "/");
+  await page.getByText("Explorar más colecciones, formatos y ayuda", { exact: true }).click();
   const cat = page.locator("section[aria-labelledby=cat-title]");
   await expect(cat.getByTestId("categoria-cajas")).toHaveAttribute("href", "/sellados?formato=caja");
   await expect(cat.getByTestId("categoria-sobres")).toHaveAttribute("href", "/sellados?formato=sobre");
@@ -12,22 +14,31 @@ test("inicio: Cajas y Sobres abren el catálogo filtrado; Packs es «Próximamen
   await expect(packs).toContainText("Próximamente");
   expect(await packs.evaluate((n) => n.tagName)).not.toBe("A");
   await expect(cat.locator("a[href*='formato=pack']")).toHaveCount(0);
-  // el orden: banner, categorías, cartas destacadas, colecciones (japonesas y chinas juntas); ya no hay una sección china aparte
+  // el orden: banner, juegos, selección, comunidad y más colecciones; ya no hay una sección china aparte
   const order = await page.$$eval("main section[aria-labelledby]", (s) => s.map((x) => x.getAttribute("aria-labelledby")!));
-  expect(order.find((id) => id.startsWith("banner-title-"))).toBe("banner-title-cm1c");
-  expect(order.filter((x) => !x.startsWith("banner-title"))).toEqual(["whatsapp-group-title", "inicio-juegos", "cat-title", "cards-title", "collections-title", "feat-title", "how-title"]); // sin stock, singles ni próximos ingresos, esas secciones no salen
+  expect(order.find((id) => id.startsWith("banner-title-"))).toBe("banner-title-" + (await ordenPortada(page))[0]);
+  expect(order.filter((x) => !x.startsWith("banner-title"))).toEqual(["inicio-juegos", "feat-title", "whatsapp-group-title", "cat-title", "cards-title", "collections-title", "how-title"]); // sin stock, singles ni próximos ingresos, esas secciones no salen
   expect(order).not.toContain("zh-title");
+  const games = page.getByTestId("home-juegos");
+  await expect(games.getByRole("heading")).toHaveText("Elegí tu juego");
+  await expect(games.getByRole("link")).toHaveCount(3);
+  await expect(games.getByTestId("home-juego-pokemon")).toHaveAttribute("href", "/sellados");
+  for (const game of ["one-piece", "dragon-ball"]) {
+    await expect(games.getByTestId("home-juego-" + game)).toHaveAttribute("href", "/sellados?juego=" + game);
+  }
 
   await cat.getByTestId("categoria-cajas").click();
   await expect(page).toHaveURL(/formato=caja/);
   await esperarConteo(page, publicados((p) => p.kind === "box").length);
   await go(page, "/");
+  await page.getByText("Explorar más colecciones, formatos y ayuda", { exact: true }).click();
   await page.locator("section[aria-labelledby=cat-title]").getByTestId("categoria-sobres").click();
   await esperarConteo(page, publicados((p) => p.kind === "booster").length);
 });
 
 test("inicio: las colecciones (8 japonesas y 4 chinas) enlazan a sus productos", async ({ page }) => {
   await go(page, "/");
+  await page.getByText("Explorar más colecciones, formatos y ayuda", { exact: true }).click();
   const sec = page.locator("section[aria-labelledby=collections-title]");
   const links = sec.locator("ul a");
   await expect(links).toHaveCount(12);
@@ -40,6 +51,7 @@ test("inicio: las colecciones (8 japonesas y 4 chinas) enlazan a sus productos",
 
 test("inicio: Cajas y Sobres con colecciones distintas, mismo peso y sin deformar; Packs como franja sin enlace", async ({ page }) => {
   await go(page, "/");
+  await page.getByText("Explorar más colecciones, formatos y ayuda", { exact: true }).click();
   // las fotos se piden de forma diferida: se acerca la sección y se espera a que carguen
   await page.getByTestId("categoria-cajas").scrollIntoViewIfNeeded();
   await expect.poll(() => page.locator("[data-testid=categoria-cajas] img, [data-testid=categoria-sobres] img").evaluateAll((l) => l.length > 0 && l.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
@@ -69,6 +81,7 @@ test("inicio: Cajas y Sobres con colecciones distintas, mismo peso y sin deforma
 
 test("inicio: las cartas destacadas se agrandan al enfocarlas y llevan a la galería", async ({ page, isMobile }) => {
   await go(page, "/");
+  await page.getByText("Explorar más colecciones, formatos y ayuda", { exact: true }).click();
   const lista = page.getByTestId("cartas-destacadas");
   const cartas = lista.getByRole("link");
   await expect(cartas).toHaveCount(3);

@@ -377,3 +377,28 @@ html[data-cart-drawer] { overflow: hidden; }
 
 /* El aviso de privacidad se apoya encima de la barra inferior de compra del celular: nunca la tapa. */
 @media (max-width:1023px){body:has([data-bottom-bar]) [data-testid=meta-consent]{bottom:calc(6.25rem + env(safe-area-inset-bottom))}}
+.retail .ch-links{background:transparent;color:#112620;margin:0 auto;padding:28px 0 0;width:92%;max-width:1260px}
+.retail .ch-links a{color:white}
+.retail :is([data-testid=home-en-stock],[data-testid=home-singles],[data-testid=home-proximamente],[aria-labelledby=feat-title])>div{max-width:1324px}
+.retail [data-testid=home-en-stock]{background:transparent}
+.retail [data-testid=home-proximamente]{background:#eceade}
+.retail [data-testid=home-singles]{background:radial-gradient(at top right,#145448,#041e1c);color:white}
+.retail [data-testid=home-singles] :is(.kicker,.link-arrow){color:#efd38f}
+.retail [data-testid=home-singles] ul{color:#112620}
+.retail [data-testid=home-singles] article{overflow:hidden;border-radius:16px}
+.retail [data-testid=home-singles] article>a{background:linear-gradient(135deg,#263334,#081412)}
+.retail :is(#singles-title,#feat-title,#stock-title,#upcoming-title){font:400 clamp(28px,3vw,44px)/1.12 var(--font-display);letter-spacing:0;text-transform:uppercase}
+.finder button[aria-pressed]{border:1px solid #abb9b1;border-radius:30px;padding:10px 15px;font-weight:700}
+.finder button[aria-pressed=true]{background:#083f34;color:white}
+.sim-fields :is(input,select){display:block;margin-top:6px;background:white;color:#122920;font-size:16px;width:100%;min-width:0;padding:12px;border-radius:8px}
+.trade-hero .trade-facts{background:#faf8ef;color:#12342a}
+.trade-hero .trade-facts>div{border-color:#103c3233}
+.trade-hero .trade-facts dt{color:#886120}
+.trade-hero .trade-facts dd:last-child{color:#325c51}
+.trade-hero h1{font-size:clamp(46px,6vw,92px)}
+.trade-hero .trade-art{isolation:isolate}
+@media(min-width:900px){
+.retail [data-testid=home-en-stock]>div:has(ul>li:last-child:nth-child(-n+2)){display:grid;grid-template-columns:1fr 1.5fr;align-items:center;gap:35px}
+.retail [data-testid=home-en-stock]>div:has(ul>li:last-child:nth-child(-n+2)) ul{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}
+}
+@media(max-width:760px){.trade-hero h1{font-size:clamp(46px,13vw,72px)}.retail .ch-links{padding-top:18px}}

@@ -7,5 +7,5 @@ export function SiteChrome({ header, footer, cart, assistant, children }: { head
   const pathname = usePathname();
   // La landing mayorista directa (enlace de anuncios) tiene su propio encabezado: sin menú, pie ni carrito minorista.
   const standalone = pathname === "/admin" || pathname?.startsWith("/admin/") || pathname === "/mayorista-directo";
-  return <>{!standalone && header}{children}{!standalone && footer}{!standalone && cart}{!standalone && assistant}</>;
+  return <>{!standalone && header}{children}{!standalone && footer}{!standalone && cart}{!standalone && pathname !== "/carrito" && assistant}</>;
 }

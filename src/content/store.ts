@@ -3,7 +3,7 @@ import { paymentMethods, PICKUP_ADDRESS } from "./checkout-options";
 /** Configuración única de la tienda. Todo lo marcado como demo se reemplaza antes de vender. */
 export const store = {
   name: "Vasconcelo",
-  descriptor: "POKÉMON TCG",
+  descriptor: "TCG STORE",
   isDemo: true,
   locale: "es-AR",
   currency: "ARS",

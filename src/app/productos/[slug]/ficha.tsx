@@ -172,10 +172,11 @@ export async function Ficha({ slug, allowPreview = false }: { slug: string; allo
             </aside>}
             <ProductFacts product={product} expansions={expansions} className="mt-3" />
             {(state === "available" || !offers.length) && <AddToCartPanel productId={product.id} title={product.title} imageSrc={product.images[0] && hasAsset(product.images[0].src) ? product.images[0].src : null} priceMinor={product.priceMinor ?? 0} max={maxFor(product)} state={state} stockKnown={isInStock(product)} orderOnly={Boolean(product.orderOnly)} packSize={product.packSize ?? null} addons={addons} />}
-            {(incoming || offers.length > 0) && <aside className="my-4 rounded-xl border border-emerald/30 bg-emerald/10 p-4 text-sm">
+            {(incoming || offers.length > 0) && <aside id="reservar" className="my-4 scroll-mt-28 rounded-xl border border-emerald/30 bg-emerald/10 p-4 text-sm">
               <p><strong>{incoming ? (incoming.traveling || offers.length ? "En camino" : "Próximamente") : "Preventa"}</strong>. El próximo ingreso todavía no está disponible para entrega inmediata.</p>
               {(incoming?.fromPurchase || offers.length > 0) && <p className="mt-2 font-semibold">{upcomingArrivalLabel(product.id, incoming?.availableAt)}</p>}
               {offers.map((offer) => <PreorderForm key={offer.parcelId} {...offer} productPath={`/productos/${product.slug}`} />)}
+              {incoming && !offers.length && <a href={ask("Hola, me interesa reservar " + product.title + " (" + product.sku + "). ¿Me confirmás disponibilidad, precio y fecha estimada?")} target="_blank" rel="noreferrer" className="mt-3 block rounded-lg bg-emerald p-3 text-center font-bold text-white">Consultar reserva por WhatsApp ↗</a>}
               {incoming && <Link href="/proximamente" className="mt-2 inline-block font-semibold underline">Ver próximamente</Link>}
             </aside>}
             {state === "soldout" && !product.retired && <div className="mt-3 rounded-lg border border-emerald/20 bg-emerald/5 p-3">

@@ -8,8 +8,8 @@ import { CartLink } from "./cart-widgets";
 import { MobileMenu } from "./mobile-menu";
 
 const nav = [
-  { href: "/", label: "Inicio" },
-  { href: "/sellados", label: "Explorar" },
+  { href: "/proximamente", label: "En camino" },
+  { href: "/sellados?juego=todos", label: "Catálogo" },
   { href: "/sellados?juego=todos&disp=stock", label: "En stock" },
   { href: "/singles", label: "Singles" },
   { href: "/expansiones", label: "Expansiones" },
@@ -19,7 +19,7 @@ const nav = [
 ];
 
 export async function Header() {
-  // «Próximamente» salió del menú superior (pedido del dueño, 05/12); la página sigue en /proximamente y en el inicio.
+
   const links = nav;
   const content = await storeContentOnce();
   const { announcement } = content;

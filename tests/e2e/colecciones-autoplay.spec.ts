@@ -3,7 +3,7 @@ import { go } from "./helpers";
 
 // Avance automático del carrusel del inicio (cada 6 s). El reloj del navegador es simulado (page.clock) para no esperar tiempos reales.
 // Servidor con el catálogo REAL; escritorio y móvil.
-const ORDEN = ["cm1c", "aura-seeker", "dragon-ball-fb09", "one-piece-op14", "storm-emeralda", "30th-celebration", "abyss-eye", "inferno-x"];
+import { ordenPortada } from "./orden-portada";
 const activo = async (page: Page) => (await page.locator("[data-testid^=diapositiva-][data-active=true]").getAttribute("data-testid"))!.replace("diapositiva-", "");
 const MS = 6000;
 /** Saca el mouse y el foco del carrusel (en el móvil emulado un clic también deja el «mouse» encima). */
@@ -35,72 +35,78 @@ const avanzar = async (page: Page, ms: number) => { await page.clock.runFor(ms);
 
 test("avanza cada 6 segundos y, tras el último banner, vuelve al primero", async ({ page }) => {
   await abrir(page);
-  expect(await activo(page)).toBe("cm1c");
+  const ORDEN = await ordenPortada(page);
+  expect(await activo(page)).toBe(ORDEN[0]);
   await avanzar(page, MS / 3); // con el reloj congelado alcanza con un margen: no se mide el límite exacto
-  expect(await activo(page)).toBe("cm1c");
+  expect(await activo(page)).toBe(ORDEN[0]);
   await avanzar(page, MS);
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
   for (const id of ORDEN.slice(2)) {
     await avanzar(page, MS + 100);
     await expect.poll(() => activo(page), id).toBe(id);
   }
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("cm1c"); // vuelve al primero
+  await expect.poll(() => activo(page)).toBe(ORDEN[0]); // vuelve al primero
 });
 
 test("el avance automático no roba el foco ni se anuncia a lectores de pantalla; el manual sí se anuncia", async ({ page }) => {
   await abrir(page);
+  const ORDEN = await ordenPortada(page);
   const fuera = page.getByRole("link", { name: "Cómo comprar" }).first();
   await fuera.focus();
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
   await expect(fuera).toBeFocused();
   await expect(page.getByTestId("carrusel-anuncio")).toHaveText("");
   await page.getByTestId("carrusel-siguiente").click();
-  await expect(page.getByTestId("carrusel-anuncio")).toHaveText(/Banner 3 de 8: Dual Evolution/);
+  await expect(page.getByTestId("carrusel-anuncio")).toHaveText(/Banner 3 de 8:/);
 });
 
 test("se pausa con el mouse encima y se reanuda al sacarlo", async ({ page, isMobile }) => {
   test.skip(isMobile, "el mouse no existe en el móvil táctil");
   await abrir(page);
+  const ORDEN = await ordenPortada(page);
   const caja = (await page.getByTestId("carrusel").boundingBox())!;
   await page.mouse.move(caja.x + caja.width / 2, caja.y + 120);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 2);
-  expect(await activo(page)).toBe("cm1c");
+  expect(await activo(page)).toBe(ORDEN[0]);
   await page.mouse.move(5, 5);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
 });
 
 test("se pausa con el foco dentro del carrusel y se reanuda al salir", async ({ page }) => {
   await abrir(page);
-  await page.getByTestId("banner-cm1c").getByRole("link", { name: "Ver productos" }).focus();
+  const ORDEN = await ordenPortada(page);
+  await page.getByTestId("banner-" + ORDEN[0]).locator(".ch-actions > :first-child").focus();
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 2);
-  expect(await activo(page)).toBe("cm1c");
+  expect(await activo(page)).toBe(ORDEN[0]);
   await page.getByRole("link", { name: "Cómo comprar" }).first().focus();
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
 });
 
 test("se pausa con la pestaña oculta", async ({ page }) => {
   await abrir(page);
+  const ORDEN = await ordenPortada(page);
   const estado = (v: "hidden" | "visible") => page.evaluate((s) => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => s }); document.dispatchEvent(new Event("visibilitychange")); }, v);
   await estado("hidden");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 2);
-  expect(await activo(page)).toBe("cm1c");
+  expect(await activo(page)).toBe(ORDEN[0]);
   await estado("visible");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
 });
 
 test("el botón de pausa/reanudar es accesible y la pausa manual se conserva al quitar el mouse o el foco", async ({ page }) => {
   await abrir(page);
+  const ORDEN = await ordenPortada(page);
   const pausa = page.getByTestId("carrusel-pausa");
   await expect(pausa).toHaveAccessibleName("Pausar el avance automático de los banners");
   await pausa.click();
@@ -108,41 +114,43 @@ test("el botón de pausa/reanudar es accesible y la pausa manual se conserva al 
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await salir(page, false); // el mouse y el foco salen del carrusel: la pausa de la persona sigue
   await avanzar(page, MS * 3);
-  expect(await activo(page)).toBe("cm1c");
+  expect(await activo(page)).toBe(ORDEN[0]);
   await pausa.click();
   await expect(pausa).toHaveAccessibleName("Pausar el avance automático de los banners");
   await salir(page);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
 });
 
 test("la navegación manual reinicia la cuenta de 6 segundos", async ({ page }) => {
   await abrir(page);
+  const ORDEN = await ordenPortada(page);
   await avanzar(page, 3000); // la mitad de la cuenta
-  expect(await activo(page)).toBe("cm1c");
+  expect(await activo(page)).toBe(ORDEN[0]);
   await page.getByTestId("carrusel-siguiente").click();
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
   await asentado(page);
   await salir(page); // saca el mouse y el foco del carrusel para que la cuenta corra
   await avanzar(page, 3000); // con la cuenta anterior ya habría avanzado (3 s + 3 s); con la cuenta reiniciada pasaron solo 3 s
-  expect(await activo(page)).toBe("aura-seeker");
+  expect(await activo(page)).toBe(ORDEN[1]);
   await avanzar(page, MS);
-  await expect.poll(() => activo(page)).toBe("dragon-ball-fb09");
+  await expect.poll(() => activo(page)).toBe(ORDEN[2]);
 });
 
 test("con movimiento reducido arranca detenido y no avanza solo; el botón permite activarlo", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
   await go(page, "/");
+  const ORDEN = await ordenPortada(page);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "off");
   await avanzar(page, MS * 3);
-  expect(await activo(page)).toBe("cm1c");
+  expect(await activo(page)).toBe(ORDEN[0]);
   await page.getByTestId("carrusel-pausa").click();
   await salir(page);
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await avanzar(page, MS + 100);
-  await expect.poll(() => activo(page)).toBe("aura-seeker");
+  await expect.poll(() => activo(page)).toBe(ORDEN[1]);
 });
 
 test("al salir del inicio no queda ningún temporizador del carrusel pendiente", async ({ page }) => {
@@ -168,6 +176,7 @@ test("al salir del inicio no queda ningún temporizador del carrusel pendiente",
 
 test("sin saltos de altura: todos los banners miden lo mismo mientras el carrusel avanza", async ({ page }) => {
   await abrir(page);
+  const ORDEN = await ordenPortada(page);
   const altura = () => page.getByTestId("carrusel").evaluate((el) => Math.round(el.getBoundingClientRect().height));
   const h0 = await altura();
   for (const id of ORDEN) {

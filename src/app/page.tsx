@@ -2,12 +2,13 @@ import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { sales, saleLines } from "@/db/schema";
 import Link from "next/link";
-import { catalogGames, catalogHref, gameLabel } from "@/content/games";
-import { GameIcon } from "@/components/game-icons";
 import { SafeImage } from "@/components/safe-image";
 import { ArrowIcon, CartIcon, ChatIcon, CubeIcon, InstagramIcon } from "@/components/icons";
+import { GameTiles } from "@/components/chase-banner";
 import { HomeCarousel } from "@/components/home-carousel";
-import { banners } from "@/content/banners";
+import { BoxFinder } from "@/components/box-finder";
+import { Price } from "@/components/price";
+import { banners, hourlyOrder } from "@/content/banners";
 import { ProductCard } from "@/components/product-card";
 import { FxNote } from "@/components/fx-note";
 import { ProductImage } from "@/components/product-image";
@@ -45,8 +46,9 @@ function ArrowLink({ href, children, className = "" }: { href: string; children:
   return <Link href={href} className={`link-arrow ${className}`}>{children}<span className="chip" aria-hidden="true"><ArrowIcon className="h-3.5 w-3.5" /></span></Link>;
 }
 
-/** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
-export const revalidate = 86400;
+/** Precio, stock y visibilidad salen de la base (panel /admin): la portada se regenera cada hora y al invalidar la caché. */
+export const revalidate = 3600;
+
 
 async function bestSellers() {
   const units = sql<number>`sum(${saleLines.quantity})`;
@@ -69,16 +71,25 @@ export default async function Home() {
   const byId = new Map(enStock.map(p => [p.id, p]));
   const popular = ranking.flatMap(({ id }) => byId.get(id) ?? []).slice(0, 4);
   const singles = filterSingles(allSingles, {}); // las disponibles primero y después las más nuevas
-  const upcoming = allProducts.filter((product) => incoming.has(product.id));
+  const upcoming = allProducts.filter(product => incoming.has(product.id)).sort((a,b)=>Number(incoming.get(b.id)?.traveling)-Number(incoming.get(a.id)?.traveling));
+  const boxes = allProducts.flatMap(p => p.kind==="box" && p.priceMinor && (byId.has(p.id)||incoming.has(p.id)) ? [{
+    title:p.title,slug:p.slug,price:p.priceMinor,stock:byId.has(p.id),photo:p.images[0]?.src,
+    game:({"pokemon":"Pokémon","one-piece":"One Piece","dragon-ball":"Dragon Ball","lorcana":"Lorcana"} as Record<string,string>)[p.game??"pokemon"]??p.game??"Pokémon",
+    lang:({ja:"Japonés",zh:"Chino simplificado","zh-TW":"Chino tradicional",en:"Inglés",es:"Español"} as Record<string,string>)[p.language]??p.language
+  }] : []);
   // Un banner por colección que exista en el catálogo.
   const bannersById = new Map(banners.map((banner) => [banner.expansionId, banner]));
-  const slides = homeSections.carousel ? homeCarousel.order.flatMap((id) => {
+  const availableSlides = homeSections.carousel ? homeCarousel.order.flatMap((id) => {
     const banner = bannersById.get(id);
     if (!banner || homeCarousel.hidden.includes(id)) return [];
+    if (banner.preview) return [applyBannerContent(banner, content)];
     if (!banner.productId) return expansions.some((e) => e.id === banner.expansionId) ? [applyBannerContent(banner, content)] : [];
     const product = allProducts.find((p) => p.id === banner.productId);
+    if (!product && id === "cm1c") return [applyBannerContent({ ...banner, preview: true, officialGallery: "https://www.pokemon.cn/tcg/24995.html" }, content)];
+    if (!product && banner.officialGallery && banner.art.src.startsWith("/images/banners/chase/")) return [applyBannerContent({ ...banner, preview: true }, content)];
     return product ? [applyBannerContent({ ...banner, productHref: `/productos/${product.slug}` }, content)] : [];
   }) : [];
+  const slides = hourlyOrder(availableSlides);
   // Cajas: Inferno X y MEGA Dream ex. Sobres: Black Bolt y White Flare. (Con respaldo por formato si faltara alguna.)
   const fill = (kind: Product["kind"], ids: string[], n: number) => {
     const chosen = pickFor(products, kind, ids);
@@ -119,15 +130,73 @@ export default async function Home() {
   const cards = rare.length === 3 ? rare : withImage.slice(0, 3);
   const stage = "flex h-40 items-center justify-center gap-3 tile-soft px-3 py-3 sm:h-60 sm:gap-6 sm:px-6 sm:py-4";
   const foot = "flex items-center justify-between gap-2 border-t border-gold/50 bg-paper p-3 sm:p-4";
-  const carousel = slides.length > 0 && <HomeCarousel key={slides.map((banner) => banner.expansionId).join(",")} banners={slides} autoplay={homeCarousel.autoplay} />;
+  const gameCounts = (["pokemon", "one-piece", "dragon-ball"] as const).map(game => ({
+    game,
+    total: allProducts.filter(p => (p.game ?? "pokemon") === game).length,
+    stock: enStock.filter(p => (p.game ?? "pokemon") === game).length,
+  }));
+  const carousel = <>
+    {slides.length > 0 &&
+    <HomeCarousel key={slides.map((banner) => banner.expansionId).join(",")} banners={slides} autoplay={homeCarousel.autoplay} />}
+    {homeSections.games && <GameTiles counts={gameCounts} />}
+  </>;
   return (
-    <div className="home-motion">
+    <div className="home-motion retail">
       <h1 className="sr-only">Productos sellados de Pokémon, One Piece, Dragon Ball y Disney Lorcana</h1>
-      {homeSections.inStock && enStock.length > 0 && <Link href="/sellados?juego=todos&disp=stock" data-testid="stock-inmediato" className="flex min-h-11 items-center justify-center gap-2 bg-gold px-3 py-2 text-center text-xs font-bold text-ink transition-colors hover:bg-paper sm:text-sm">
-        <span className="size-2 rounded-full bg-emerald" />{enStock.length} {enStock.length === 1 ? "producto disponible" : "productos disponibles"} · Ver stock para entrega inmediata <ArrowIcon className="size-4 shrink-0" />
-      </Link>}
       {homeCarousel.placement === "top" && carousel}
-      {/* Grupo de WhatsApp e Instagram justo debajo del banner (pedido del dueño, 05/12): invita a sumarse antes de recorrer el catálogo. */}
+      {homeSections.inStock && (enStock.length > 0 ? (
+        <section aria-labelledby="stock-title" className="border-b border-ink/10 bg-white" data-testid="home-en-stock">
+          <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div><p className="eyebrow kicker text-emerald">Disponible para retirar</p><h2 id="stock-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Entrega inmediata</h2></div>
+              <ArrowLink href="/sellados?juego=todos&disp=stock">Ver todo lo que hay en stock ({enStock.length})</ArrowLink>
+            </div>
+            <ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{enStock.slice(0, 8).map((p, i) => <li key={p.id} className={i >= 4 ? "max-lg:hidden" : undefined}><ProductCard product={p} /></li>)}</ul>
+          </div>
+        </section>
+      ) : (
+        <section aria-label="En stock" className="border-b border-ink/10 bg-white" data-testid="home-en-stock-vacio">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-4 py-2 text-xs sm:py-3 sm:text-sm sm:px-8">
+            <p className="text-ink/75"><b className="font-semibold text-ink">En stock:</b> todavía no hay unidades confirmadas. Mirá el catálogo.</p>
+            <Link href="/sellados?juego=todos&disp=stock" className="font-semibold underline hover:text-emerald">Ver En stock</Link>
+          </div>
+        </section>
+      ))}
+
+      {homeSections.upcoming && upcoming.length > 0 && <section aria-labelledby="upcoming-title" className="border-b border-ink/10 bg-white" data-testid="home-proximamente">
+        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div><p className="eyebrow kicker text-emerald">En camino a Argentina</p><h2 id="upcoming-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Próximos ingresos</h2></div>
+            <ArrowLink href="/proximamente">Ver todos los próximos ingresos ({upcoming.length})</ArrowLink>
+          </div>
+          <p className="mt-3 text-sm text-ink/75">Elegí un producto para reservar o consultar disponibilidad.</p>
+          <ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">
+            {upcoming.slice(0,4).map((product) => <li key={product.id} className="min-w-0 overflow-hidden rounded-xl border border-ink/15 bg-white">
+              <Link prefetch={false} href={`/productos/${product.slug}#reservar`} className="group flex h-full flex-col">
+                <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-paper-2 p-3"><ProductImage product={product} className="h-full w-full object-contain" sizes="(min-width:1024px) 320px, 45vw" /></div>
+                <div className="flex flex-1 flex-col p-3 sm:p-4">
+                  <span className="self-start rounded-full bg-emerald px-2.5 py-1 text-xs font-semibold text-white">{incoming.get(product.id)?.traveling ? "En camino" : "Próximamente"}</span>
+                  <h3 className="mt-3 break-words text-sm font-semibold sm:text-base">{product.title}</h3>
+                  {incoming.get(product.id)?.fromPurchase && <p className="mt-2 text-sm text-ink/75">{upcomingArrivalLabel(product.id, incoming.get(product.id)?.availableAt)}</p>}
+                  <div className="mt-auto pt-3"><Price product={product}/><span className="mt-3 block rounded-lg bg-emerald py-3 text-center text-sm font-bold text-white">Reservar →</span></div>
+                </div>
+              </Link>
+            </li>)}
+          </ul>
+        </div>
+      </section>}
+      {homeSections.featured && <section className="border-t border-ink/10 bg-paper" aria-labelledby="feat-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow kicker text-emerald">Nuestras favoritas</p><h2 id="feat-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Selección Vasconcelo</h2></div><ArrowLink href="/sellados?juego=todos">Ver todos los productos</ArrowLink></div><FxNote className="mt-4" /><ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{featured.map((p) => <li key={p.id}><ProductCard product={p} upcoming={incoming.has(p.id)} /></li>)}</ul></div></section>}
+      {homeSections.singles && singles.length > 0 && <section aria-labelledby="singles-title" className="border-b border-ink/10 bg-white" data-testid="home-singles">
+        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div><p className="eyebrow kicker text-emerald">Cartas individuales</p><h2 id="singles-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Vitrina de singles</h2></div>
+            <ArrowLink href="/singles">Ver todos los singles ({singles.length})</ArrowLink>
+          </div>
+          <p className="mt-3 text-sm text-paper/90">Consultá en cada ficha si la foto es de referencia o del ejemplar.</p>
+          <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">{singles.slice(0, 4).map(item => <li key={item.product.id} className="min-w-0"><SingleCard item={item} /></li>)}</ul>
+        </div>
+      </section>}
+      <BoxFinder boxes={boxes}/>
       {homeSections.community && <section aria-labelledby="whatsapp-group-title" className="community-band text-paper" data-testid="grupo-whatsapp">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
           <div className="flex min-w-0 items-start gap-3">
@@ -148,88 +217,15 @@ export default async function Home() {
           </div>
         </div>
       </section>}
-      {homeSections.games && <section className="border-b border-ink/10 bg-white" aria-labelledby="inicio-juegos" data-testid="home-juegos">
-        <div className="mx-auto max-w-[1440px] px-4 py-4 sm:px-8 sm:py-6">
-          <h2 id="inicio-juegos" className="text-lg font-extrabold sm:text-xl">Comprá por juego</h2>
-          <ul className="mt-3 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-            {catalogGames.map((game) => {
-              const all = allProducts.filter((p) => (p.game ?? "pokemon") === game);
-              const stock = enStock.filter((p) => (p.game ?? "pokemon") === game).length;
-              return (
-                <li key={game}>
-                  <Link href={catalogHref(game)} className="group flex min-h-[4.5rem] items-center gap-2.5 rounded-xl border border-ink/15 bg-paper px-2.5 py-2.5 transition hover:border-emerald hover:bg-emerald hover:text-white sm:gap-3 sm:px-4 sm:py-3" data-testid={`home-juego-${game}`}>
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white shadow-sm sm:h-14 sm:w-14"><GameIcon game={game} className="h-8 w-8 transition group-hover:scale-110 sm:h-10 sm:w-10" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-1.5 text-[.95rem] font-extrabold leading-tight sm:text-lg">{gameLabel[game]}<ArrowIcon className="h-4 w-4 shrink-0 text-emerald group-hover:text-gold max-sm:hidden" /></span>
-                      <span className="mt-0.5 block text-xs text-ink/70 group-hover:text-white/85 sm:text-sm">{all.length} {all.length === 1 ? "producto" : "productos"}{stock ? ` · ${stock} en stock` : ""}</span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </section>}
-
-      {homeSections.inStock && (enStock.length > 0 ? (
-        <section aria-labelledby="stock-title" className="border-b border-ink/10 bg-white" data-testid="home-en-stock">
-          <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-              <div><p className="eyebrow kicker text-emerald">Para entrega inmediata</p><h2 id="stock-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">En stock.</h2></div>
-              <ArrowLink href="/sellados?juego=todos&disp=stock">Ver todo lo que hay en stock ({enStock.length})</ArrowLink>
-            </div>
-            <ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{enStock.slice(0, 8).map((p, i) => <li key={p.id} className={i >= 4 ? "max-lg:hidden" : undefined}><ProductCard product={p} /></li>)}</ul>
-          </div>
-        </section>
-      ) : (
-        <section aria-label="En stock" className="border-b border-ink/10 bg-white" data-testid="home-en-stock-vacio">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-4 py-2 text-xs sm:py-3 sm:text-sm sm:px-8">
-            <p className="text-ink/75"><b className="font-semibold text-ink">En stock:</b> todavía no hay unidades confirmadas. Mirá el catálogo.</p>
-            <Link href="/sellados?juego=todos&disp=stock" className="font-semibold underline hover:text-emerald">Ver En stock</Link>
-          </div>
-        </section>
-      ))}
-
+      {homeSections.buyingGuide && <section className="mx-auto max-w-[1280px] px-4 py-10 sm:px-8"><h2 className="display mb-5 text-4xl">Preguntas frecuentes</h2>
+        {[["¿Qué significa en camino?","La mercadería todavía no llegó. Abrí la ficha para ver la fecha estimada y las opciones de reserva."],["¿Cómo puedo pagar?",contact.paymentMethodsText],["¿Cómo recibo mi compra?",contact.shippingText],["¿Dónde retiro?",contact.pickupAddress],["¿Las fotos son del ejemplar exacto?","En cada ficha indicamos si la foto es de referencia. Podés pedir fotos antes de confirmar."]].map(([q,a])=><details key={q} className="border-b border-ink/15 py-4"><summary className="cursor-pointer font-bold">{q}</summary><p className="pt-2">{a}</p></details>)}</section>}
+      {(homeSections.formats || homeSections.cards || homeSections.collections || homeSections.buyingGuide || (homeSections.inStock && popular.length>0)) && <details className="bg-paper"><summary className="cursor-pointer py-6 text-center font-bold">Explorar más colecciones, formatos y ayuda</summary>
       {homeSections.inStock && popular.length > 0 && <section data-testid="mas-vendidos" aria-labelledby="top-sales" className="border-b border-ink/10 bg-paper">
         <div className="mx-auto max-w-[1440px] px-4 pb-10 pt-8 sm:px-8 sm:pb-16 sm:pt-11">
           <p className="eyebrow kicker text-emerald">En stock · Por unidades vendidas</p>
           <h2 id="top-sales" className="title-rule mt-2 text-2xl font-semibold sm:text-3xl">Los más vendidos</h2>
           <ol className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">{popular.map((p, index) =>
             <li key={p.id} className="flex min-w-0 flex-col"><span className="mb-3 self-start rounded-md bg-emerald px-2 text-sm font-bold text-gold">#{index + 1}</span><div className="min-h-0 flex-1"><ProductCard product={p} lowPriority /></div></li>)}</ol>
-        </div>
-      </section>}
-
-      {homeSections.singles && singles.length > 0 && <section aria-labelledby="singles-title" className="border-b border-ink/10 bg-white" data-testid="home-singles">
-        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-            <div><p className="eyebrow kicker text-emerald">Cartas individuales</p><h2 id="singles-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Singles.</h2></div>
-            <ArrowLink href="/singles">Ver todos los singles ({singles.length})</ArrowLink>
-          </div>
-          <p className="mt-3 text-sm text-ink/75">Cada carta es un ejemplar único: comprás exactamente la de la foto.</p>
-          <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">{singles.slice(0, 8).map((item, i) => <li key={item.product.id} className={`min-w-0 ${i >= 4 ? "max-lg:hidden" : ""}`}><SingleCard item={item} /></li>)}</ul>
-        </div>
-      </section>}
-
-      {homeSections.upcoming && upcoming.length > 0 && <section aria-labelledby="upcoming-title" className="border-b border-ink/10 bg-white" data-testid="home-proximamente">
-        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-11">
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-            <div><p className="eyebrow kicker text-emerald">Nuestros próximos ingresos</p><h2 id="upcoming-title" className="title-rule mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Próximamente.</h2></div>
-            <ArrowLink href="/proximamente">Ver todos los próximos ingresos ({upcoming.length})</ArrowLink>
-          </div>
-          <p className="mt-3 text-sm text-ink/75">Conocé los próximos ingresos de la tienda.</p>
-          <ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">
-            {upcoming.map((product) => <li key={product.id} className="min-w-0 overflow-hidden rounded-xl border border-ink/15 bg-white">
-              <Link href={`/productos/${product.slug}`} className="group flex h-full flex-col">
-                <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-paper-2 p-3"><ProductImage product={product} className="h-full w-full object-contain" sizes="(min-width:1024px) 320px, 45vw" /></div>
-                <div className="flex flex-1 flex-col p-3 sm:p-4">
-                  <span className="self-start rounded-full bg-emerald px-2.5 py-1 text-xs font-semibold text-white">{incoming.get(product.id)?.traveling ? "En camino" : "Próximamente"}</span>
-                  <h3 className="mt-3 break-words text-sm font-semibold sm:text-base">{product.title}</h3>
-                  {incoming.get(product.id)?.fromPurchase && <p className="mt-2 text-sm text-ink/75">{upcomingArrivalLabel(product.id, incoming.get(product.id)?.availableAt)}</p>}
-                  <span className="mt-4 text-sm font-semibold underline">Ver producto ↗</span>
-                </div>
-              </Link>
-            </li>)}
-          </ul>
         </div>
       </section>}
 
@@ -307,7 +303,7 @@ export default async function Home() {
         </div>
       </section>}
 
-      {homeCarousel.placement === "after-cards" && carousel}
+
 
       {homeSections.collections && <section className="bg-white" aria-labelledby="collections-title">
         <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14">
@@ -321,9 +317,9 @@ export default async function Home() {
         </div>
       </section>}
 
-      {homeSections.featured && <section className="border-t border-ink/10 bg-paper" aria-labelledby="feat-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow kicker text-emerald">En el catálogo</p><h2 id="feat-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Para tu próxima apertura.</h2></div><ArrowLink href="/sellados">Ver todos los productos</ArrowLink></div><FxNote className="mt-4" /><ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">{featured.map((p) => <li key={p.id}><ProductCard product={p} upcoming={incoming.has(p.id)} /></li>)}</ul></div></section>}
-
       {homeSections.buyingGuide && <section className="bg-paper" aria-labelledby="how-title"><div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 sm:py-14"><p className="eyebrow kicker text-emerald">Simple, de principio a fin</p><h2 id="how-title" className="title-rule mt-3 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Comprá en tres pasos.</h2><ol className="mt-7 grid gap-4 md:grid-cols-3">{[{ icon: <CartIcon />, title: "Elegí tus productos", text: "Agregá al carrito lo que está en stock." }, { icon: <ChatIcon />, title: "Finalizá y pagá", text: "Con Mercado Pago, por transferencia o en efectivo." }, { icon: <CubeIcon />, title: "Recibí tu próxima apertura", text: "Correo a domicilio, moto en CABA y AMBA o retiro en Av. Rivadavia 14600. Por correo pagás solo la mitad del envío." }].map((s, i) => <li key={s.title} className="rounded-xl border border-ink/10 bg-white p-5"><div className="flex items-center justify-between text-emerald">{s.icon}<span className="text-xs font-semibold">0{i + 1}</span></div><h3 className="mt-4 text-lg font-bold">{s.title}</h3><p className="mt-2 text-sm leading-relaxed text-ink/70">{s.text}</p></li>)}</ol><div className="mt-6"><p className="mt-3 text-xs text-ink/65">El pago se confirma cuando verificamos la transferencia. <Link href="/como-comprar" className="underline">Cómo comprar</Link></p></div></div></section>}
+      </details>}
+      {homeCarousel.placement === "after-cards" && carousel}
     </div>
   );
 }

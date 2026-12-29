@@ -15,6 +15,7 @@ export type Banner = {
   gameLabel?: string;
   /** Idioma de la edición que muestra la cabecera (sin dato, japonesa). */
   edition?: "china";
+  preview?: boolean;
   productId?: string;
   productHref?: string;
   /** Texto y destino del botón principal editados en /admin/tienda (vacío = «Ver productos» y la colección). */
@@ -80,7 +81,7 @@ const expansionBanners: Banner[] = [
 
 const auraSeeker: Banner = {
   expansionId: "aura-seeker", slug: "aura-seeker", title: "Aura Seeker", code: "M7",
-  hero: "Mega Lucario Z ex", ghost: "AURA SEEKER", tagline: "La expansión japonesa de Mega Lucario Z ex, en caja sellada de 30 sobres.",
+  hero: "Mega Lucario Z ex", ghost: "AURA SEEKER", tagline: "Descubrí las tres Mega Evoluciones Z en versión SAR.",
   officialGallery: "https://www.pokemon-card.com/ex/m7/#anchor-pickup",
   layout: { flip: false, tilt: 0 },
   palette: { b1: "#06101b", b2: "#113556", b3: "#070e24", glow: "rgba(52,207,255,.39)", glow2: "rgba(247,56,149,.3)", slab: "rgba(23,88,137,.55)", bolt: "#82deff", bolt2: "#ff62aa" },
@@ -119,7 +120,7 @@ const dualEvolution: Banner = {
 /** Primera expansión MEGA en chino simplificado (22/12/2026). «Soaring Above the Rest» es el nombre que usa la comunidad, no uno oficial en inglés. */
 const soaringAboveTheRest: Banner = {
   expansionId: "cm1c", slug: "cm1c", productId: "cm1c-caja", edition: "china", title: "Soaring Above the Rest", code: "CM1C",
-  hero: "Mega Dragonite ex", ghost: "SOARING ABOVE", tagline: "La primera expansión MEGA en chino simplificado, en caja Slim de 15 sobres. Estreno en China: 15 de enero de 2027.",
+  hero: "Mega Dragonite ex", ghost: "SOARING ABOVE", tagline: "Cartas de Mega Dream ex y una sorpresa de la edición china, Mega Mawile ex.",
   layout: { flip: true, tilt: 0 },
   palette: { b1: "#04140f", b2: "#0d5a4c", b3: "#1a0a18", glow: "rgba(60,220,180,.38)", glow2: "rgba(255,110,180,.3)", slab: "rgba(16,120,100,.5)", bolt: "#ffd873", bolt2: "#ff7fbd" },
   // Arte del anuncio oficial de Pokémon China: https://www.pokemon.cn/tcg/24995.html. Sobre y carta: ver fotos-cm1c-fusion.json.
@@ -128,18 +129,39 @@ const soaringAboveTheRest: Banner = {
   box: { src: "/images/products/vasconcelo-dic/238.webp", alt: "Carta Mega Dragonite ex SAR de CM1C", width: 420, height: 586 },
 };
 
-/**
- * Carrusel del inicio (pedido del dueño, 05/12/2026; la colección china nueva va primero desde el 22/12/2026): Aura Seeker, después Dual Evolution y The Azure Sea’s Seven, y luego las demás
- * colecciones. White Flare y Black Bolt ya no van en el carrusel (su banner sigue en el detalle de la expansión, vía `getBanner`).
- */
+// Las colecciones anteriores siguen disponibles para reactivarlas desde el panel.
 const fueraDelCarrusel = new Set(["heat-wave-arena", "mega-dream-ex", "white-flare", "black-bolt"]);
+function preview(id: string, code: string, title: string, tagline: string, hero: string, officialGallery: string, edition?: "china"): Banner {
+  return {
+    expansionId: id, slug: id, code, title, tagline, hero, officialGallery, edition, preview: true,
+    ghost: title, layout: auraSeeker.layout, palette: auraSeeker.palette,
+    art: { src: `/images/banners/chase/${id}.webp`, width: 330, height: 213, alt: hero },
+  };
+}
+
 export const banners: Banner[] = [
+  { ...preview("cn30", "30th", "30th Celebration", "Mew R/RGB, Mewtwo ex, Lugia y Charizard en la edición del 30.º aniversario.", "Mewtwo ex", "https://campaign-30th.pokemon.cn/", "china"), productId: "zh-30-zhounian-caja", preview: false },
+  preview("gem8", "Vol. 8", "Gem Pack 8", "Meowth, Flaaffy y Meloetta en la nueva edición china.", "Flaaffy", "https://www.pokemon.cn/tcg/product/25063.html", "china"),
   soaringAboveTheRest,
+  { ...preview("fb12", "FB12", "Reach the God", "Goku, Vegeta y Beerus en tres versiones Secret Rare paralelas.", "Son Goku", "https://www.dbs-cardgame.com/fw/jp/cardlist/?search=true&category%5B0%5D=584012"), gameLabel: "Dragon Ball", productId: "dragon-ball-fb12-ja", preview: false },
+  { ...preview("fb11", "FB11", "Brightness of Hope", "Goku, Bardock y Shallet en una misma colección de Fusion World.", "Son Goku", "https://www.dbs-cardgame.com/fw/jp/cardlist/?search=true&category%5B0%5D=584011"), gameLabel: "Dragon Ball", productId: "dragon-ball-fb11-ja", preview: false },
+  { ...preview("eb05", "EB-05", "Heroines Edition Vol. 2", "Nami, Nico Robin y Shirahoshi protagonizan esta selección de cartas.", "Nami", "https://www.onepiece-cardgame.com/cardlist/?series=550205"), gameLabel: "One Piece", productId: "one-piece-eb-05-ja", preview: false },
+  { ...preview("op18", "OP-18", "The Dominance of God", "Descubrí las ilustraciones de Shamrock, Robin, Luffy y Gunko.", "Shamrock", "https://www.onepiece-cardgame.com/cardlist/?series=550118"), gameLabel: "One Piece", productId: "one-piece-op-18-ja", preview: false },
   auraSeeker,
+  preview("m7a", "M7a", "Mega × Mega Parade", "Cuatro cartas del adelanto japonés, con Mega Rayquaza ex a la cabeza.", "Mega Rayquaza ex", "https://billsarchive.com/mega-x-mega-parade.html"),
   dualEvolution,
   azureSeasSeven,
   ...expansionBanners.filter((b) => !fueraDelCarrusel.has(b.expansionId)),
 ];
+
+export const featuredBannerIds = ["cn30", "gem8", "cm1c", "fb12", "fb11", "eb05", "op18", "aura-seeker"];
+
+// El servidor elige el primero antes de entregar el HTML. Sólo se rotan banners visibles.
+export function hourlyOrder<T>(slides: T[], nowMs: number = Date.now()): T[] {
+  if (slides.length < 2) return slides;
+  const first = Math.floor(nowMs / 3_600_000) % slides.length;
+  return [...slides.slice(first), ...slides.slice(0, first)];
+}
 
 export const getBanner = (expansionId: string): Banner | undefined =>
   [auraSeeker, soaringAboveTheRest].find((b) => b.expansionId === expansionId) ?? expansionBanners.find((b) => b.expansionId === expansionId);

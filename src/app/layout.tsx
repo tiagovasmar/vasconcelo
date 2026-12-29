@@ -23,7 +23,7 @@ const figtree = localFont({ src: "../../node_modules/@fontsource-variable/figtre
 export const metadata: Metadata = {
   title: { default: `${store.name} · ${store.descriptor}`, template: `%s · ${store.name}` },
   description:
-    "Sobres, cajas, kits de mazo y sets Pokémon TCG sellados en ediciones japonesas y en chino simplificado. Armá tu carrito y coordiná por WhatsApp. Sitio en construcción: precios y disponibilidad a confirmar.",
+    "Cajas, sobres y cartas individuales de Pokémon, One Piece y Dragon Ball en Argentina. Encontrá productos en stock y próximos ingresos.",
 };
 export const viewport: Viewport = { themeColor: "#121715", width: "device-width", initialScale: 1 };
 

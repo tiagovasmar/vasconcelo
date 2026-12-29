@@ -8,7 +8,7 @@ const sinDesborde = async (page: Page) => expect(await page.evaluate(() => docum
 const CON_PRECIO = ["zh-kit-mengleigu-ex", "white-flare-caja", "black-bolt-caja", "black-bolt-sobre", "mega-dream-ex-caja", "30th-celebration-caja", "storm-caja", "storm-sobre", "abyss-eye-caja", "inferno-x-caja", "heat-wave-arena-caja", "zh-gongzhu-rongguang-sobre-5", "zh-caja-ogerpon-agua"];
 test.beforeAll(() => cargarPrecios(CON_PRECIO));
 test.afterAll(() => quitarPrecios(CON_PRECIO));
-const IDS = ["cm1c", "aura-seeker", "dragon-ball-fb09", "one-piece-op14", "storm-emeralda", "30th-celebration", "abyss-eye", "inferno-x"];
+import { colecciones as IDS, ordenPortada } from "./orden-portada";
 // Alturas medidas ANTES de la tanda (390 → 688 px, 320 → 661 px, 430 → 650 px) y tope nuevo (reducción de 15–25 %, sin recortar textos).
 const TOPES: Array<[number, number, number]> = [[320, 720, 540], [390, 844, 560], [430, 844, 580]];
 
@@ -24,7 +24,7 @@ for (const [ancho, alto, tope] of TOPES) {
         const c = document.querySelector("[data-testid=carrusel]")!;
         const d = document.querySelector("[data-active=true]")!;
         const cortado = [...d.querySelectorAll("h2, p, a")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
-        const controles = [...c.querySelectorAll("button")].map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, w: r.width, h: r.height, ind: !!b.closest("ul") }; });
+        const controles = [...c.querySelectorAll("button:not([inert] button)")].map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, w: r.width, h: r.height, ind: !!b.closest("ul") }; });
         return { alto: Math.round(c.getBoundingClientRect().height), cortado, controles, ancho: innerWidth };
       });
       alturas.add(m.alto);
@@ -44,7 +44,8 @@ for (const [ancho, alto, tope] of TOPES) {
 test("los dos botones del banner siguen siendo «Ver productos» y «Ver cartas» (nombre accesible completo) y caben en una fila en celular", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await go(page, "/");
-  const b = page.getByTestId("banner-aura-seeker");
+  await page.getByTestId("indicador-fb12").click();
+  const b = page.getByTestId("banner-fb12");
   const ver = b.getByRole("link", { name: "Ver productos" });
   const gal = b.getByRole("link", { name: "Ver cartas" });
   const [r1, r2] = await Promise.all([ver.boundingBox(), gal.boundingBox()]);
@@ -58,7 +59,7 @@ test("el avance automático, la pausa y el botón siguen funcionando con el bann
   await go(page, "/");
   await expect(page.getByTestId("carrusel")).toHaveAttribute("data-autoplay", "on");
   await page.clock.runFor(6100);
-  await expect.poll(() => page.locator("[data-active=true]").getAttribute("data-testid")).toBe("diapositiva-aura-seeker");
+  await expect.poll(() => page.locator("[data-active=true]").getAttribute("data-testid")).toBe("diapositiva-" + (await ordenPortada(page))[1]);
   await page.getByTestId("carrusel-pausa").click();
   await expect(page.getByTestId("carrusel-pausa")).toHaveAccessibleName(/Reanudar/);
 });

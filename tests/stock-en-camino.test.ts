@@ -102,9 +102,9 @@ it("quita una compra del stock en camino, conserva las demás y la vuelve a cont
 });
 
 it("un banner nuevo entra en su lugar aunque el dueño ya haya guardado un orden", () => {
-  const saved = banners.map((b) => b.expansionId).filter((id) => id !== "cm1c").reverse();
+  const saved = banners.map((b) => b.expansionId).filter((id) => id !== "cn30").reverse();
   const { order } = normalizeCarousel({ order: saved, hidden: [], autoplay: true, placement: "top" });
-  expect(order).toEqual(["cm1c", ...saved]);
+  expect(order).toEqual(["cn30", ...saved]);
 });
 
 describe("singles en camino", () => {
