@@ -7,10 +7,23 @@ const BORDE = "Cloudflare-CDN-Cache-Control";
 /** 5 minutos fresca; después se entrega igual y se rehace por detrás. Un cambio del panel la borra en el acto (open-next.config.ts). */
 const PAGINA = "public, max-age=300, stale-while-revalidate=86400";
 
+const PRIVADA = /^\/(admin|api|cuenta|carrito|compra|pedido|seguimiento)(\/|$)/;
+const RASTREO = /^(utm_\w+|fbclid|gclid|gbraid|wbraid|ttclid|igsh|igshid|mibextid)$/i;
+
+/**
+ * Enlaces de Instagram y anuncios: traen códigos distintos en cada visita (`fbclid`, `utm_…`) y ninguna encontraría la copia guardada.
+ * Devuelve la dirección sin ellos, solo si no trae nada más. El navegador conserva la dirección original: ahí los lee la página.
+ */
+export function sinRastreo(req: Request): string | null {
+  const url = new URL(req.url), claves = [...url.searchParams.keys()];
+  if ((req.method !== "GET" && req.method !== "HEAD") || !claves.length || PRIVADA.test(url.pathname) || req.headers.has("RSC") || !claves.every((k) => RASTREO.test(k))) return null;
+  return url.origin + url.pathname;
+}
+
 export function esPaginaPublica(req: Request, res: Response): boolean {
   const { pathname, hostname } = new URL(req.url);
   return (req.method === "GET" || req.method === "HEAD") && res.status === 200 && res.headers.get("x-opennext-cache") === "HIT" && !res.headers.has("Set-Cookie")
-    && !/^\/(admin|api|cuenta|carrito|compra|pedido|seguimiento)(\/|$)/.test(pathname) && !hostname.endsWith(".workers.dev");
+    && !PRIVADA.test(pathname) && !hostname.endsWith(".workers.dev");
 }
 
 /** `sePuedeBorrar`: sin forma de borrar las copias al cambiar un precio, no se guarda ninguna (por ejemplo, en el motor local). */

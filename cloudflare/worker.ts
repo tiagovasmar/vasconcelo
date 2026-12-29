@@ -1,7 +1,7 @@
 import "./silencio";
 import { createHmac } from "node:crypto";
 import { cache } from "cloudflare:workers";
-import { marcarBorde } from "./borde";
+import { marcarBorde, sinRastreo } from "./borde";
 import { direccionUnica } from "./direccion";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- el archivo existe solo después de compilar
 // @ts-ignore Lo genera `opennextjs-cloudflare build`.
@@ -34,7 +34,7 @@ const sePuedeBorrar = () => typeof (cache as { purge?: unknown } | undefined)?.p
   }
 };
 
-type Env = { ASSETS: { fetch(r: Request | URL | string): Promise<Response> }; BETTER_AUTH_SECRET: string; BETTER_AUTH_URL: string } & Record<string, unknown>;
+type Env = { ASSETS: { fetch(r: Request | URL | string): Promise<Response> }; WORKER_SELF_REFERENCE: { fetch(r: Request): Promise<Response> }; BETTER_AUTH_SECRET: string; BETTER_AUTH_URL: string } & Record<string, unknown>;
 type Ctx = { waitUntil(p: Promise<unknown>): void; passThroughOnException(): void };
 
 /** Horario (UTC, igual que wrangler.jsonc) → tarea de src/app/api/tareas/[tarea]. */
@@ -66,6 +66,14 @@ const worker = {
     const url = new URL(req.url);
     const otra = direccionUnica(req);
     if (otra) return new Response(null, { status: otra.status, headers: { Location: otra.headers.get("Location")!, "Cloudflare-CDN-Cache-Control": "no-store" } });
+    const limpia = sinRastreo(req);
+    if (limpia) {
+      // Se pide a la propia tienda para recibir la copia guardada. Esta respuesta no se guarda: la dirección no se repite.
+      const res = await env.WORKER_SELF_REFERENCE.fetch(new Request(limpia, { method: req.method, headers: req.headers, redirect: "manual" }));
+      const out = new Response(res.body, res);
+      out.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
+      return out;
+    }
     if (url.pathname === "/_next/image") return (await foto(url, req, env, ctx))!;
     // La IP del visitante la informa Cloudflare. Se pisa el encabezado que ya lee la tienda: si llegara escrito desde afuera, permitiría saltear los límites de uso.
     const headers = new Headers(req.headers), ip = req.headers.get("cf-connecting-ip");

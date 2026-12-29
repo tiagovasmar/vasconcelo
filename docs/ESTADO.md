@@ -2,7 +2,7 @@
 
 ## 28/12/2026 (7) · Secciones mayoristas más rápidas
 
-- `/mayorista-directo` se guarda cerca del visitante como las demás páginas públicas. La cookie de invitado ahora la entrega la cotización, que siempre ocurre antes de poder pedir. Las visitas con parámetros propios de un anuncio (`fbclid`, UTM) no comparten copia.
+- `/mayorista-directo` se guarda cerca del visitante como las demás páginas públicas. La cookie de invitado ahora la entrega la cotización, que siempre ocurre antes de poder pedir. Los enlaces de Instagram y anuncios (`fbclid`, UTM) reciben esa misma copia (`sinRastreo` en `cloudflare/borde.ts`).
 - Panel: hasta 5 consultas a la base a la vez por visita (antes, de a una). Beneficia a todas las pantallas que ya las pedían juntas. La lista de pedidos dejó de encadenar las suyas y «Precios mayoristas» manda solo los datos (774 → 220 KB).
 - Medido con la base de prueba y 10 ms de demora agregada por ida: pedidos 854 → 316 ms, precios 276 → 113, mayoristas 400 → 149, solicitudes 232 → 107, lista de compra 423 → 172.
 - Vitest de mayoristas, pedidos, compras y copias: 178/178. Sin migración.

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { marcarBorde } from "../cloudflare/borde";
+import { marcarBorde, sinRastreo } from "../cloudflare/borde";
 
 const O = "https://vasconcelo.shop", CDN = "Cloudflare-CDN-Cache-Control";
 const pasar = (u: string, h: Record<string, string> = { "x-opennext-cache": "HIT" }, status = 200, method = "GET", sePuedeBorrar = true) => {
@@ -31,4 +31,12 @@ it("si las copias no se pueden borrar, no se guarda ninguna", () => {
 it("las fotos subidas conservan su indicación y las que faltan no se guardan", () => {
   expect(pasar(O + "/images/uploads/a.webp", { "Cache-Control": "public, max-age=31536000, immutable" }).get(CDN)).toBeNull();
   expect(pasar(O + "/images/uploads/a.webp", { "Cache-Control": "public, max-age=30" }, 404).get(CDN)).toBe("no-store");
+});
+it("los enlaces de Instagram usan la misma copia, sin tocar filtros, páginas privadas ni navegación interna", () => {
+  const limpia = (u: string, i?: RequestInit) => sinRastreo(new Request(O + u, i));
+  expect(limpia("/mayorista-directo?utm_source=instagram&utm_medium=reel&fbclid=abc")).toBe(O + "/mayorista-directo");
+  expect(limpia("/?igsh=x")).toBe(O + "/");
+  for (const u of ["/mayorista-directo", "/sellados?disp=stock", "/sellados?q=caja&fbclid=a", "/carrito?fbclid=a", "/pedido/TT-1?utm_source=a", "/admin?fbclid=a", "/api/x?fbclid=a"]) expect(limpia(u)).toBeNull();
+  expect(limpia("/?fbclid=a", { method: "POST" })).toBeNull();
+  expect(limpia("/?fbclid=a", { headers: { RSC: "1" } })).toBeNull();
 });
