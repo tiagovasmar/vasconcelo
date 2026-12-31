@@ -1,3 +1,4 @@
+import { defaultDispatchBasis } from "./order-assignments";
 import { purchaseNames } from "./purchase-names";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -246,6 +247,7 @@ export async function addLinesToShipment(db: Db | Tx, body: unknown, actor: Acto
       total += line.quantity;
     }
     await tx.insert(importDispatchOperations).values({ operationKey: v.operationKey, contentHash, shipmentId: shipment.id, quantity: total, createdAt: now, actorEmail: actor.email });
+    await defaultDispatchBasis(tx,shipment.id,actor.email,now);
     return { shipmentId: shipment.id, quantity: total, replayed: false };
   });
 }
@@ -273,6 +275,7 @@ async function addLinesToMiami(tx: Tx, shipment: typeof shipments.$inferSelect, 
     total += line.quantity;
   }
   await tx.insert(importDispatchOperations).values({ operationKey, contentHash, shipmentId: shipment.id, quantity: total, createdAt: now, actorEmail: actor.email });
+  await defaultDispatchBasis(tx,shipment.id,actor.email,now);
   return { shipmentId: shipment.id, quantity: total, replayed: false };
 }
 

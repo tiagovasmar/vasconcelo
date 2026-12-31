@@ -368,7 +368,12 @@ async function dispatchedCosts(tx: Tx, itemIds: number[], email: string, now: nu
   const legs = await tx.selectDistinct({ shipment: importTransitParcels.shipmentId }).from(importTransitParcels).where(inArray(importTransitParcels.itemId, itemIds));
   // El cierre y el resultado del pedido usan exactamente los mismos centavos, incluso entre compras y monedas distintas.
   const { shipmentSplits } = await import("@/features/importaciones/order-assignments");
-  const splits = await shipmentSplits(tx, [...own, ...legs].map(r => r.shipment));
+  const dispatchIds = [...new Set([...own, ...legs].map(r => r.shipment))].sort();
+  // Leer el reparto bajo el mismo bloqueo que usa la edición de medidas.
+  for (const id of dispatchIds) await lockKey(tx, "setting:dispatch_sizes:" + id);
+  const splits = await shipmentSplits(tx, dispatchIds);
+  if ([...splits.values()].some(s => s.invalidBasis))
+    return fail(409, "stale", "Cambió el contenido del despacho. Revisá las medidas y la declaración antes de cerrar.");
   if (!own.some(r => {
     const s = splits.get(r.shipment);
     return s && (s.freightMinor !== null || s.customsMinor !== null);

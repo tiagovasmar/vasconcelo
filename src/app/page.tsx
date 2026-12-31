@@ -191,10 +191,11 @@ export default async function Home() {
           </div>
           <p className="mt-3 text-sm text-ink/75">Elegí un producto para reservar o consultar disponibilidad.</p>
           <ul className="mt-5 grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">
-            {upcoming.slice(0,4).map((product) => <li key={product.id} className="min-w-0 overflow-hidden rounded-xl border border-ink/15 bg-white">
+            {upcoming.map((product,index) => <li key={product.id} className={`min-w-0 overflow-hidden rounded-xl border border-ink/15 bg-white ${index>=4?"hidden lg:block":""}`}>
               <Link prefetch={false} href={`/productos/${product.slug}#reservar`} className="group flex h-full flex-col">
                 <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-paper-2 p-3"><ProductImage product={product} className="h-full w-full object-contain" sizes="(min-width:1024px) 320px, 45vw" /></div>
                 <div className="flex flex-1 flex-col p-3 sm:p-4">
+                  {incoming.get(product.id)?.low && <span className="mb-1 self-start rounded-full bg-gold px-2 py-1 text-xs font-bold">Bajo stock</span>}
                   <span className="self-start rounded-full bg-emerald px-2.5 py-1 text-xs font-semibold text-white">{incoming.get(product.id)?.traveling ? "En camino" : "Próximamente"}</span>
                   <h3 className="mt-3 break-words text-sm font-semibold sm:text-base">{product.title}</h3>
                   {incoming.get(product.id)?.fromPurchase && <p className="mt-2 text-sm text-ink/75">{upcomingArrivalLabel(product.id, incoming.get(product.id)?.availableAt)}</p>}

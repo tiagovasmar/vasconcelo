@@ -1,3 +1,5 @@
+import { DispatchBasisEditor } from "./dispatch-basis-editor";
+import { groupedUnits } from "@/features/costos/dispatch-basis";
 import { loadSizes, sizeInfo, type SizeMap } from "@/features/costos/product-size";
 import { ProductSizeInput } from "@/components/product-size-input";
 import { DispatchTracking } from "@/components/admin-dispatch-tracking";
@@ -249,6 +251,11 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
 
 /** Reparto del envío y de los impuestos entre las unidades que viajan: por producto y por destino (pedidos, stock propio, ventas), con la verificación de la suma. */
 export function SplitTable({ split, titles, sizes }: { split: ShipmentSplit; titles?: Map<string, string>; sizes?: SizeMap }) {
+  const saved = new Map(split.basis?.items.map(i=>[i.productId,i]));
+  const items = Array.from(groupedUnits(split.rows),([productId,units])=>({
+    productId,units,dims:saved.get(productId)?.dims??null,declared:saved.get(productId)?.declared??null
+  }));
+  const volume = !split.invalidBasis && !!items[0]?.dims;
   const { byProduct, byOwner } = summarizeSplit(split, titles);
   const cell = (minor: number | null) => minor === null ? "Pendiente" : formatARS(minor);
   const table = (title: string, rows: Array<{ label: string; units: number; freight: number | null; customs: number | null; href?: string | null }>, testId: string) => <div>
@@ -263,14 +270,20 @@ export function SplitTable({ split, titles, sizes }: { split: ShipmentSplit; tit
     </table>
   </div>;
   return <div className="space-y-3" data-testid="reparto-despacho">
-    <p className="text-xs text-ink/75">El envío se reparte según el tamaño de cada producto. Los impuestos se reparten según el valor de la mercadería en pesos. Los despachos antiguos sin costos de compra usan unidades si falta una base comparable.</p>
+    <p className="text-xs text-ink/75">Envío por {volume?"volumen exterior":"tamaño estimado en cartas"} · Impuestos por {split.basis?.total&&!split.invalidBasis?"valor declarado":"costo de compra o unidades si falta costo"}.</p>
+    {split.invalidBasis && <p role="alert">Cambió el contenido. Se usa el reparto anterior por estimación hasta que revises y guardes las medidas y la declaración.</p>}
+    {!split.locked&&!volume&&split.suggestion&&<p className="rounded bg-gold/20 p-2 text-sm">{split.suggestion.items.filter(i=>!i.dims).length
+      ? "Faltan medidas de "+split.suggestion.items.filter(i=>!i.dims).length+" productos. Traé las medidas de la biblioteca y completá las restantes para repartir por volumen."
+      : "Ya hay medidas para todos los productos. Podés traerlas de la biblioteca y guardar este reparto."}</p>}
+    {split.automatic&&<p className="text-xs">Estimado con la biblioteca. Verificá las medidas y los valores con la declaración antes de cerrar.</p>}
+    <DispatchBasisEditor key={JSON.stringify([split.shipmentId,split.basisVersion,items])} id={split.shipmentId} suggestion={split.suggestion} automatic={split.automatic} initial={{items,total:split.basis?.total??null}} labels={items.map(i=>titles?.get(i.productId)??i.productId)} version={split.basisVersion??0} locked={!!split.locked} freight={split.freightMinor} usd={split.freightUsdMinor}/>
     {table("Por destino", byOwner, "reparto-por-destino")}
     {table("Por producto", byProduct, "reparto-por-producto")}
-    <DispatchOption label="Tamaño de cada producto" testId="tamanos">
+    {!volume && !split.locked && <DispatchOption label="Tamaño estimado en cartas" testId="tamanos">
       <p className="mb-2 text-xs text-ink/75">Se mide en cartas: una caja de 30 sobres de 5 cartas vale 150. Los «estimados» conviene corregirlos: poné a cuántas cartas equivale. Vale para todos los despachos abiertos.</p>
       <ul className="divide-y divide-ink/10">{[...new Set(split.rows.map((r) => r.productId))].map((id) => <li key={id} className="py-2">
         <ProductSizeInput productId={id} title={titles?.get(id) ?? id} {...sizeInfo(id, sizes)} /></li>)}</ul>
-    </DispatchOption>
+    </DispatchOption>}
     <p className="text-xs" data-testid="reparto-verificacion">
       Verificación: envío {split.freightMinor === null ? "pendiente" : `${formatARS(split.freightCheck ?? 0)} repartidos de ${formatARS(split.freightMinor)} cargados ${split.freightCheck === split.freightMinor ? "✓" : "✗"}`}
       {" · "}impuestos {split.customsMinor === null ? "pendientes" : `${formatARS(split.customsCheck ?? 0)} repartidos de ${formatARS(split.customsMinor)} cargados ${split.customsCheck === split.customsMinor ? "✓" : "✗"}`}

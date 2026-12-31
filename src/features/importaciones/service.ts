@@ -683,8 +683,9 @@ export async function incomingProducts(db: Db, productId?: string, now = Date.no
   const traveling = sql<number>`(coalesce((select sum(p.quantity) from import_parcels p join shipments s on s.id = p.shipment_id
     where p.allocation_id = ${importAllocations.id} and s.status in ('enviado_proveedor', 'recibido_origen', 'en_transito')), 0) + ${expired})::int`;
   const remaining = sql<number>`(${importAllocations.quantity} - ${reconciled} + ${expired})::int`;
-  const availableAt = sql<number | null>`(select min(s.available_at) from import_parcels p join shipments s on s.id = p.shipment_id
-    where p.allocation_id = ${importAllocations.id} and p.quantity > p.released_stock + p.missing + p.damaged and s.available_at > ${now})`.mapWith(Number);
+  const availableAt = sql<number | null>`(select min(greatest(s.available_at, eta.value::bigint)) from import_parcels p join shipments s on s.id = p.shipment_id
+    left join admin_settings eta on eta.key = 'dispatch_eta:' || s.id and s.leg='argentina' and s.status<>'recibido_argentina'
+    where p.allocation_id = ${importAllocations.id} and p.quantity > p.released_stock + p.missing + p.damaged and greatest(s.available_at, eta.value::bigint) > ${now})`.mapWith(Number);
   const rows = await db.select({ productId: costPurchaseItems.productId, quantity: remaining, traveling, availableAt })
     .from(importAllocations).innerJoin(costPurchaseItems, eq(importAllocations.itemId, costPurchaseItems.id))
     .innerJoin(costPurchases, eq(costPurchaseItems.purchaseId, costPurchases.id))

@@ -8,7 +8,7 @@ import { loadOverrides } from "@/features/catalog/overrides";
 import { renamePurchase } from "@/features/importaciones/purchase-names";
 import { applyLineCost, listPurchases, createPurchase, profitReport } from "@/features/costos/service";
 import { assignOwnStock, stockAssignmentView, createDispatchFromLines, dispatchablePurchases, receiveDispatchLines } from "@/features/importaciones/dispatch-lines";
-import { assignPurchaseUnits, orderLinkedCosts, shipmentSplits, summarizeSplit, unassignPurchaseUnits } from "@/features/importaciones/order-assignments";
+import { saveDispatchBasis, assignPurchaseUnits, orderLinkedCosts, shipmentSplits, summarizeSplit, unassignPurchaseUnits } from "@/features/importaciones/order-assignments";
 import { deletePurchase, purchaseDependencies } from "@/features/importaciones/purchase-delete";
 import { groupShoppingList, shoppingListOrders } from "@/features/importaciones/shopping-list";
 import { updateShipmentCosts, updateShipmentStatus } from "@/features/pedidos/envios";
@@ -373,7 +373,11 @@ describe("Aviso de costo pendiente", () => {
   });
 });
 
-it("envío por tamaño e impuestos por valor, con el mismo reparto al cerrar y promediar", async () => {
+it("sin dimensiones, envío por tamaño e impuestos por valor, con el mismo reparto al cerrar y promediar", async ({onTestFinished}) => {
+  const {boxes}=await import("@/features/costos/box-library");
+  const saved=boxes[SOBRE];
+  delete boxes[SOBRE];
+  onTestFinished(()=>{boxes[SOBRE]=saved;});
   const p=await purchase([{productId:CAJA,quantity:1,unitPriceOriginalMinor:80000},{productId:SOBRE,quantity:2,unitPriceOriginalMinor:10000}]);
   const sh=await createDispatchFromLines(db,{label:"Reparto por valor",idempotencyKey:key(),lines:[{itemId:p.item(0),quantity:1,expectedPending:1},{itemId:p.item(1),quantity:2,expectedPending:2}]},actor,T);
   await updateShipmentCosts(db,sh.id,{freightMinor:3200,customsMinor:5000},T);
@@ -408,4 +412,49 @@ it("inicio: los días se cuentan desde que se completó la seña, no desde que s
   await confirmPayment(db, o.id, { kind: "sena", method: "transferencia", amountMinor: 3_000_000, paidAt: T + 4 * DAY, idempotencyKey: key() }, actor, T + 4 * DAY);
   expect(await unboughtOrders(db, T + 5 * DAY)).toEqual([]);
   expect(await unboughtOrders(db, T + 6 * DAY)).toMatchObject([{ inquiryId: o.id, days: 2, deposit: true }]);
+});
+
+it("reparte por volumen y declaración y respeta el cierre", async()=>{
+  const p=await purchase([{productId:CAJA,quantity:1,unitPriceOriginalMinor:80000},{productId:SOBRE,quantity:2,unitPriceOriginalMinor:10000}]);
+  const sh=await createDispatchFromLines(db,{label:"Reparto por valor",idempotencyKey:key(),lines:[{itemId:p.item(0),quantity:1,expectedPending:1},{itemId:p.item(1),quantity:2,expectedPending:2}]},actor,T);
+  await updateShipmentCosts(db,sh.id,{freightMinor:3200,customsMinor:5000},T);
+
+  const basis={total:4800,items:[
+    {productId:CAJA,units:1,dims:[200,100,100],declared:2400},
+    {productId:SOBRE,units:2,dims:[100,100,100],declared:1200}
+  ]};
+  const save=(version:number,total=4800)=>saveDispatchBasis(db,{shipmentId:sh.id,version,basis:{...basis,total}},actor.email);
+  const initial=(await shipmentSplits(db,[sh.id])).get(sh.id)!;
+  expect(initial.automatic).toBe(true);
+  expect(initial.rows.find(r=>r.productId===CAJA)?.freightMinor).toBe(2829);
+  await expect(save(initial.basisVersion!,46500)).rejects.toThrow();
+  const {version}=await save(initial.basisVersion!);
+  await expect(save(initial.basisVersion!)).rejects.toThrow();
+  const split=(await shipmentSplits(db,[sh.id])).get(sh.id)!;
+  expect(split.rows.find(r=>r.productId===CAJA)).toMatchObject({freightMinor:1600,customsMinor:2500});
+  expect(split.rows.find(r=>r.productId===SOBRE)).toMatchObject({freightMinor:1600,customsMinor:2500});
+  await updateShipmentStatus(db,sh.id,{status:"enviado_proveedor",occurredAt:T,idempotencyKey:key()},actor,T);
+  const {confirmPurchase,averageCosts}=await import("@/features/costos/service");
+  await confirmPurchase(db,p.id,actor,T);
+  await expect(save(version)).rejects.toThrow();
+  expect((await averageCosts(db,[CAJA])).get(CAJA)).toBe(84100);
+});
+
+it("aplica la biblioteca, conserva el despacho y reutiliza la medida corregida",async({onTestFinished})=>{
+ const productId=CAJA;
+ const {boxes}=await import("@/features/costos/box-library");
+ const previous=boxes[CAJA];
+ boxes[CAJA]=boxes["mega-dream-ex-caja"];
+ onTestFinished(()=>{if(previous) boxes[CAJA]=previous; else delete boxes[CAJA];});
+ async function make(){
+  const p=await purchase([{productId,quantity:2}]);
+  const sh=await createDispatchFromLines(db,{label:"Biblioteca",idempotencyKey:key(),lines:[{itemId:p.item(0),quantity:2,expectedPending:2}]},actor,T);
+  return (await shipmentSplits(db,[sh.id])).get(sh.id)!;
+ }
+ const one=await make(),two=await make();
+ expect(one.basis).toMatchObject({total:2400,items:[{dims:[139,74,43]}]});
+ const basis={...one.basis,items:[{productId,units:2,dims:[140,75,44],declared:1200}]};
+ await saveDispatchBasis(db,{shipmentId:one.shipmentId,version:one.basisVersion,basis,remember:true},actor.email);
+ expect((await make()).basis).toEqual(basis);
+ expect((await shipmentSplits(db,[two.shipmentId])).get(two.shipmentId)?.basis).toEqual(two.basis);
 });

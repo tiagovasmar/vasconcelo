@@ -135,9 +135,9 @@ describe("Japón → Miami → Argentina", () => {
     const split2 = (await shipmentSplits(db, [d.id])).get(d.id)!;
     expect([split2.units, split2.freightCheck, split2.freightMinor, split2.customsCheck]).toEqual([11, 11_000_000, 11_000_000, 0]);
 
-    // El costo del pedido suma su parte de los dos tramos. El envío va por tamaño: caja 150, sobre 5 → 450 de 1.070.
+    // El costo del pedido suma su parte de los dos tramos. El segundo tramo reparte por volumen de 7 cajas y 4 sobres.
     const costs = (await orderLinkedCosts(db, [a.id])).get(a.id)!;
-    expect(costs.rows[0]).toMatchObject({ quantity: 3, unshipped: 0, freightMinor: 3_294_000 + 4_626_168, customsMinor: 1_647_000 });
+    expect(costs.rows[0]).toMatchObject({ quantity: 3, unshipped: 0, freightMinor: 3_294_000 + 4_544_208, customsMinor: 1_647_000 });
     expect(costs.rows[0].travel.map((t) => t.label)).toEqual(["Japón → Miami 1 (prueba) (a Miami)", "Miami → Argentina (prueba)"]);
 
     // Un envío a Miami nunca registra la llegada a Argentina.
@@ -236,7 +236,11 @@ describe("Miami → Argentina por kilo desde el envío a Miami, tamaños y ranki
     expect(await customs()).toBe(0);
   });
 
-  it("el tamaño corregido cambia el reparto abierto y queda fijo al cerrar", async () => {
+  it("sin medidas de biblioteca, el tamaño corregido cambia el reparto abierto y queda fijo al cerrar", async ({onTestFinished}) => {
+    const {boxes}=await import("@/features/costos/box-library");
+    const saved=boxes[SOBRE];
+    delete boxes[SOBRE];
+    onTestFinished(()=>{boxes[SOBRE]=saved;});
     expect([defaultSize(CAJA).cards, defaultSize(SOBRE).cards, defaultSize("interno-gengar-pcg-10-s12a").cards]).toEqual([150, 5, 20]);
     const { confirmPurchase } = await import("@/features/costos/service");
     const p = await purchase(yen([{ productId: CAJA, quantity: 1, unitPriceOriginalMinor: 1_000_000 }, { productId: SOBRE, quantity: 2, unitPriceOriginalMinor: 60_000 }]));

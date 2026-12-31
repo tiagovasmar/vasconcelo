@@ -1,3 +1,5 @@
+import { DispatchDates } from "@/components/dispatch-dates";
+import { dispatchDates } from "@/features/importaciones/dispatch-eta";
 import { formatARS } from "@/lib/format";
 import { formatUSD } from "@/features/fx/convert";
 import { localDay } from "@/features/metricas/model";
@@ -42,7 +44,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const month = typeof params.mes === "string" && months.includes(params.mes) ? params.mes : currentMonth;
   const isCurrent = month === currentMonth, period = monthPeriod(month);
   const today = todayKey();
-  const [counts, attention, report, alerts, unbought, unitCosts, otherSpent, top, { toCollect, totals: owed }] = await Promise.all([pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), unboughtOrders(db), productUnitCosts(db), otherCardExpenses(db, period), topProducts(db, history, today), salesListing(db, {}, {}, history)]);
+  const [dates, counts, attention, report, alerts, unbought, unitCosts, otherSpent, top, { toCollect, totals: owed }] = await Promise.all([dispatchDates(db), pendingCounts(db), adminAttention(db), profitReport(db, period), operationalAlerts(db), unboughtOrders(db), productUnitCosts(db), otherCardExpenses(db, period), topProducts(db, history, today), salesListing(db, {}, {}, history)]);
   const gain = generalProfit(report.rows, unitCosts, otherSpent);
   const { receipt, ready, purchase, failed } = attention;
   const todayRows = history.rows.filter(r => r.day === today);
@@ -74,6 +76,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <Link href="/admin/ventas" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald px-3 text-sm font-bold text-white shadow-sm hover:bg-ink sm:px-5"><span aria-hidden className="text-xl">+</span>Registrar venta</Link>
       </div>
       <ArrivalCounts dispatches={counts} />
+      <DispatchDates rows={dates} today={today}/>
       <section aria-label="Resumen de ventas" className="mt-4 grid gap-3 md:grid-cols-[1.1fr_1fr]">
         <Link href={`/admin/ventas/todas?mes=${month}`} prefetch={false} className="flex items-end justify-between gap-4 rounded-xl bg-gradient-to-br from-emerald to-[#062e26] p-5 text-white sm:p-6">
           <div className="my-auto">

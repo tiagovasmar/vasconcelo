@@ -1,3 +1,5 @@
+import { libraryKey,loadBoxes,suggestedBasis } from "@/features/costos/box-library";
+import { basisSchema, dispatchWeights, type Suggestion, type Basis } from "@/features/costos/dispatch-basis";
 import { frozenDispatchSizes, loadSizes, sizeOf } from "@/features/costos/product-size";
 import { ownStockCosts } from "@/features/pedidos/stock-lines";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -56,6 +58,7 @@ export type SplitUnit = {
   freightMinor: number | null; customsMinor: number | null;
 };
 export type ShipmentSplit = {
+  suggestion?: Suggestion; automatic?:boolean; basis?: Basis; basisVersion?: number; locked?: boolean; invalidBasis?: boolean;
   shipmentId: string; label: string; status: string; units: number; leg: string;
   freightMinor: number | null; freightUsdMinor: number | null; customsMinor: number | null;
   rows: SplitUnit[];
@@ -100,7 +103,10 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
   const transitPurchases = [...new Set(transitItems.map((i) => i.purchaseId))];
   const taxed = new Set(transitPurchases.length ? (await q.selectDistinct({ id: costExpenses.purchaseId }).from(costExpenses)
     .where(and(inArray(costExpenses.purchaseId, transitPurchases), eq(costExpenses.kind, "impuestos"), sql`${costExpenses.amountMinor} > 0`))).map((r) => r.id) : []);
-  const [sizes, frozen] = await Promise.all([loadSizes(q), frozenDispatchSizes(q, ids)]);
+  const productIds = [...new Set([...parcels.map(r=>r.productId),...legacy.map(r=>r.line.productId),...transitItems.map(r=>r.productId)])];
+  const [library,sizes, frozen, saved] = await Promise.all([loadBoxes(q,productIds),loadSizes(q), frozenDispatchSizes(q, ids),
+    q.select().from(adminSettings).where(inArray(adminSettings.key,ids.map(id=>"dispatch_basis:"+id)))]);
+  const settings = new Map(saved.map(x=>[x.key,x]));
   for (const s of list) {
     const rows: SplitUnit[] = [
       ...parcels.filter((r) => r.parcel.shipmentId === s.id).map((r): SplitUnit => ({
@@ -129,17 +135,23 @@ export async function shipmentSplits(q: Q, shipmentIds?: string[]): Promise<Map<
     const units = rows.reduce((n, r) => n + r.quantity, 0);
     const weights = rows.map((r) => r.quantity);
     // El envío va por tamaño (cantidad × tamaño del producto); con costos cerrados se usan los tamaños de ese momento.
-    const volumes = rows.map((r) => r.quantity * sizeOf(r.productId, frozen.get(s.id) ?? sizes));
+    const setting = settings.get("dispatch_basis:"+s.id);
+    const stored = setting ? JSON.parse(setting.value) : null;
+    const suggestion=suggestedBasis(rows,library,s.leg==="argentina");
+    const basis = stored ? basisSchema.parse(stored) : undefined;
+    const actual = basis && dispatchWeights(rows,basis);
+    const volumes = actual?.volume ?? rows.map((r) => r.quantity * sizeOf(r.productId, frozen.get(s.id) ?? sizes));
     if (units > 0 && s.freightMinor !== null) allocateProportional(s.freightMinor, volumes).forEach((share, i) => { rows[i].freightMinor = share; });
     // Los despachos heredados pueden incluir líneas sin compra asociada. No mezclar pesos con cantidades.
     const bases = rows.map(row => {
       const c = row.itemId === null ? null : values.get(row.itemId);
       return c ? itemBaseCostMinor(c, c.price, row.quantity) : null;
     });
-    const taxWeights = bases.every((v): v is number => v !== null) && bases.some(v => v > 0) ? bases : weights;
+    const taxWeights = actual?.taxes ?? (bases.every((v): v is number => v !== null) && bases.some(v => v > 0) ? bases : weights);
     if (units > 0 && customsMinor !== null) allocateProportional(customsMinor, taxWeights).forEach((share, i) => { rows[i].customsMinor = share; });
     const sum = (f: (r: SplitUnit) => number | null) => rows.reduce((n, r) => n + (f(r) ?? 0), 0);
     out.set(s.id, {
+      suggestion,automatic:stored?.automatic===true,basis, basisVersion: setting?.updatedAt ?? 0, locked: frozen.has(s.id), invalidBasis: !!basis && !actual,
       shipmentId: s.id, label: s.label, status: s.status, units, leg: s.leg, freightMinor: s.freightMinor, freightUsdMinor: s.freightUsdMinor, customsMinor, rows,
       freightCheck: s.freightMinor === null || !units ? null : sum((r) => r.freightMinor), customsCheck: customsMinor === null || !units ? null : sum((r) => r.customsMinor),
     });
@@ -586,4 +598,47 @@ export async function orderAssignmentView(db: Db, inquiryId: string, now = Date.
       };
     }),
   };
+}
+
+export async function saveDispatchBasis(db: Db, body: unknown, email: string) {
+  const parsed = z.object({shipmentId:z.string().min(1), version:z.number().int().nonnegative(), remember:z.boolean().optional(),basis:basisSchema}).safeParse(body);
+  if (!parsed.success) throw new SaleError(400,"invalid_input","Revisá las medidas y los valores declarados.");
+  const {shipmentId,version,basis} = parsed.data;
+  return db.transaction(async tx=>{
+    await lockKey(tx,"shipment:"+shipmentId);
+    await lockKey(tx,"setting:dispatch_sizes:"+shipmentId);
+    const split = (await shipmentSplits(tx,[shipmentId])).get(shipmentId);
+    if (!split || split.locked || version!==split.basisVersion) throw new SaleError(409,"stale","El despacho cambió o tiene costos cerrados. Recargá la página.");
+    if (!dispatchWeights(split.rows,basis)) throw new SaleError(400,"invalid_input","Revisá las cantidades, las medidas y el total declarado.");
+    if(parsed.data.remember){
+      for(const item of [...basis.items].sort((a,b)=>a.productId.localeCompare(b.productId))){
+        if(!item.dims) continue;
+        const original=split.suggestion?.items.find(i=>i.productId===item.productId);
+        if(original?.dims?.every((v,index)=>v===item.dims![index])) continue;
+        const values={value:JSON.stringify(item.dims),updatedAt:Date.now(),updatedByEmail:email};
+        await tx.insert(adminSettings).values({key:libraryKey(item.productId),...values}).onConflictDoUpdate({target:adminSettings.key,set:values});
+      }
+    }
+    const values = {value:JSON.stringify(basis),updatedAt:Math.max(Date.now(),version+1),updatedByEmail:email};
+    await tx.insert(adminSettings).values({key:"dispatch_basis:"+shipmentId,...values}).onConflictDoUpdate({target:adminSettings.key,set:values});
+    return {ok:true,version:values.updatedAt};
+  });
+}
+
+// Al armar un despacho guardamos una copia, de modo que corregir la biblioteca
+// en otro despacho nunca altere el costo de éste.
+export async function defaultDispatchBasis(tx:Tx,id:string,email:string,now:number){
+  await lockKey(tx,"setting:dispatch_sizes:"+id);
+  const split=(await shipmentSplits(tx,[id])).get(id);
+  if(!split?.suggestion||split.locked||(split.basis&&!split.automatic)||!split.units)return;
+  const {items,total}=split.suggestion;
+  const measured=items.every(i=>i.dims);
+  const key="dispatch_basis:"+id;
+  if(!measured&&!total){
+    if(split.automatic) await tx.delete(adminSettings).where(eq(adminSettings.key,key));
+    return;
+  }
+  const value=JSON.stringify({automatic:true,total,items:items.map(i=>({productId:i.productId,units:i.units,dims:measured?i.dims:null,declared:total?i.declared:null}))});
+  const values={value,updatedAt:Math.max(now,(split.basisVersion??0)+1),updatedByEmail:email};
+  await tx.insert(adminSettings).values({key,...values}).onConflictDoUpdate({target:adminSettings.key,set:values});
 }

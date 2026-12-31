@@ -120,3 +120,17 @@ describe("«Próximamente» de la tienda: solo lo que no es de nadie", () => {
     expect(await free()).toBe(14);
   });
 });
+
+it("la llegada estimada no libera stock y se retira al vencer", async()=>{
+  const {saveEta,dispatchDates}=await import("@/features/importaciones/dispatch-eta");
+  const p=await purchase(2);
+  await assignStockSource(db,{itemId:p.itemId,shipmentId:null,productId:CAJA,expected:0,free:2,target:2});
+  const sh=await createDispatchFromLines(db,{label:"Llegada",idempotencyKey:key(),lines:[{itemId:p.itemId,quantity:2,expectedPending:2}]},actor,T);
+  const input={id:sh.id,date:"2031-04-09",version:null};
+  await saveEta(db,input,actor.email,T);
+  await expect(saveEta(db,input,actor.email,T)).rejects.toThrow();
+  expect((await dispatchDates(db)).find(r=>r.id===sh.id)?.date).toBe(input.date);
+  const end=Date.parse("2031-04-09T23:59:59.999-03:00");
+  expect((await freeIncomingProducts(db,CAJA,T)).get(CAJA)).toMatchObject({quantity:2,availableAt:end});
+  expect((await freeIncomingProducts(db,CAJA,end+1)).get(CAJA)).toMatchObject({quantity:2,availableAt:null});
+});
