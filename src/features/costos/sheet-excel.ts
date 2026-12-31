@@ -2,14 +2,14 @@ import ExcelJS from "exceljs";
 import type { IncomingProfit } from "@/features/importaciones/incoming-profit";
 import type { AverageRow } from "./average-sheet";
 import { COST_PARTS, PART_LABEL, type CostLine, type CostLines } from "./cost-lines";
-import { timesPair, type Pair } from "./pairs";
+import { addPairs, timesPair, type Pair } from "./pairs";
 import { costNote, type profitView } from "./sheet-views";
 
 type Cell = string | number | Date | null;
 type Kind = "text" | "int" | "usd" | "ars" | "pct" | "date";
 type Column = { header: string; kind: Kind; width?: number; sum?: boolean };
 type Sheet = { name: string; columns: Column[]; rows: Cell[][] };
-const FORMAT: Record<Kind, string | undefined> = { text: undefined, int: "0", usd: '"USD" #,##0.00', ars: '"$" #,##0', pct: '0" %"', date: "dd/mm/yyyy" };
+const FORMAT: Record<Kind, string | undefined> = { text: undefined, int: "0", usd: '"USD" #,##0.00', ars: '"$" #,##0', pct: '0.00" %"', date: "dd/mm/yyyy" };
 const WIDTH: Record<Kind, number> = { text: 22, int: 10, usd: 15, ars: 16, pct: 10, date: 12 };
 const list = new Intl.ListFormat("es");
 
@@ -80,7 +80,7 @@ const costSheets = (rows: AverageRow[]): Sheet[] => [{ name: "Costos", columns: 
   ], rows: rows.map((r) => {
     const bought = r.purchases.length > 0, change = r.history.entries[0]?.change;
     return [r.title, r.sku, GROUP[r.group], r.units, r.completeUnits, ...(bought ? lineCells(r.lines) : lineColumns.map(() => null)), ...amounts(bought && !r.lines.goods.missing ? r.total : null, bought ? "Falta cotización" : ""),
-      !bought ? "Sin compras" : r.complete ? r.completeUnits < r.units ? `Completo en ${r.completeUnits} de ${r.units} unidades` : "Completo" : `Hasta ahora, falta ${list.format(r.missing)}`,
+      !bought ? "Sin compras" : r.complete ? r.completeUnits < r.units ? `Completo en ${r.completeUnits} de ${r.units} unidades` : "Completo" : r.estimated ? "Estimado: falta pagar el envío a Argentina" : `Hasta ahora, falta ${list.format(r.missing)}`,
       ...amounts(r.manual), ...amounts(r.price, "Sin precio"), ...amounts(r.profit), r.margin === null ? null : Math.round(r.margin), change ? Math.round(change.pct) : null, r.history.review ? "Sí" : null];
   }) }, { name: "Historial de compras", columns: [
     { header: "Producto", kind: "text", width: 46 }, { header: "SKU", kind: "text" }, { header: "Compra", kind: "text", width: 34 }, { header: "Fecha", kind: "date" }, { header: "Unidades", kind: "int" },
@@ -88,15 +88,23 @@ const costSheets = (rows: AverageRow[]): Sheet[] => [{ name: "Costos", columns: 
   ], rows: rows.flatMap((r) => r.history.entries.map((p): Cell[] => [r.title, r.sku, p.title, day(p.at), p.units, ...amounts(p.goods, "Falta cotización"), ...amounts(p.goods && p.total, "Falta cotización"), p.complete ? "Completo" : "Hasta ahora",
     p.change ? Math.round(p.change.pct) : null, p.change ? p.change.basis === "total" ? "Costo final" : "Precio de compra" : null])) }];
 
-export function profitWorkbook(rows: ReturnType<typeof profitView>, rate10k: number | null, { goal, off }: { goal: number; off: number }, now = Date.now()) {
+export function profitWorkbook(rows: ReturnType<typeof profitView>, rate10k: number | null, { goal, off }: { goal: number; off: number }, now = Date.now(), samurai: ReturnType<typeof profitView> = []) {
   // Todo en un archivo: rentabilidad, desglose del costo e historial de compras de los mismos productos.
   const averages = [...new Set(rows.flatMap((r) => r.average ?? []))];
   return workbook([{ name: "Precios y rentabilidad", columns: [
     { header: "Producto", kind: "text", width: 46 }, { header: "SKU", kind: "text" }, { header: "Stock", kind: "int" }, ...money("Costo c/u"), { header: "De dónde sale el costo", kind: "text", width: 34 },
-    ...money(off > 0 ? `Venta con ${off} % menos` : "Precio de venta"), ...money("Ganancia c/u"), { header: "Margen", kind: "pct" }, { header: "Precio sugerido (USD)", kind: "usd" }, ...money("Costo del stock", true), ...money("Ganancia del stock", true),
+    ...money(off > 0 ? `Venta con ${off} % menos` : "Precio de venta"), ...money("Ganancia c/u"), { header: "Margen", kind: "pct" }, {header:"Piso sin comisión (USD)",kind:"usd",width:24}, {header:"Descuento máximo",kind:"pct",width:23}, { header: "Precio sugerido (USD)", kind: "usd" }, ...money("Costo del stock", true), ...money("Ganancia del stock", true),
   ], rows: rows.map((r) => {
     const stock = Math.max(0, r.stock ?? 0);
-    return [r.title, r.sku, r.stock, ...amounts(r.cost), r.basis ? costNote(r) : r.missing.length ? `Falta ${list.format(r.missing)}` : "Sin costo", ...amounts(r.price, "Sin precio"), ...amounts(r.profit), r.margin === null ? null : Math.round(r.margin),
-      r.suggested === null ? null : r.suggested / 100, ...amounts(r.cost && timesPair(r.cost, stock)), ...amounts(r.profit && timesPair(r.profit, stock))];
-  }) }, ...costSheets(averages)], [...base(rate10k, now), COST_NOTE, ["Margen objetivo", `${goal} %`], ["Descuento probado", `${off} %`]]);
+    return [r.title, r.sku, r.stock, ...amounts(r.cost), r.basis ? costNote(r) : r.missing.length ? `Falta ${list.format(r.missing)}` : "Sin costo", ...amounts(r.price, "Sin precio"), ...amounts(r.profit), r.margin === null ? null : Number(r.margin.toFixed(2)),
+      r.limits ? r.limits.floor / 100 : null, r.limits?.discount ?? null, r.suggested === null ? null : r.suggested / 100, ...amounts(r.cost && timesPair(r.cost, stock)), ...amounts(r.profit && timesPair(r.profit, stock))];
+  }) }, ...(samurai.length ? [{ name: "Samurai", columns: [
+    { header: "Producto", kind: "text", width: 46 }, { header: "SKU", kind: "text" }, { header: "Unidades compradas", kind: "int" }, ...money("Precio de compra"), ...money("Comisión y otros"), ...money("Envío a EE. UU."), ...money("Impuestos de EE. UU."),
+    ...money("Pagado a Samurai"), ...money("Envío a Argentina por kilo"), ...money("Costo c/u"), { header: "Estado del costo", kind: "text", width: 40 },
+  ], rows: samurai.flatMap((r): Cell[][] => {
+    const b = r.bought, s = b?.samurai;
+    if (!b || !s) return [];
+    return [[r.title, r.sku, r.average?.units ?? null, ...amounts(b.lines.goods.value, "Falta cotización"), ...amounts(addPairs(...[b.lines.commission.value, b.lines.other.value].flatMap((v) => v ?? []))), ...amounts(s.usFreight), ...amounts(b.lines.customs.value),
+      ...amounts(b.lines.goods.missing ? null : s.landed, "Falta cotización"), ...amounts(s.argentina.value, "Falta"), ...amounts(b.lines.goods.missing ? null : b.total, "Falta cotización"), r.basis ? costNote(r) : `Falta ${list.format(r.missing)}`]];
+  }) } satisfies Sheet] : []), ...costSheets(averages)], [...base(rate10k, now), COST_NOTE, ["Margen objetivo", `${goal} %`], ["Descuento probado", `${off} %`]]);
 }

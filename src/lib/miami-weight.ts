@@ -1,3 +1,5 @@
+/** Lo que paga el dueño por kilo de Estados Unidos a Argentina, si no cargó otra tarifa. */
+export const DEFAULT_USD_CENTS_PER_KG = 3800;
 export type WeightRate = { grams: number; cents: number };
 
 export function weightRate(kg: string, price: string): WeightRate | null {

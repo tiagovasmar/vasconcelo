@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { profitProducts } from "@/features/costos/profit";
+import { profitView, profitGoal } from "@/features/costos/sheet-views";
 import { DispatchDates } from "@/components/dispatch-dates";
 import { dispatchDates } from "@/features/importaciones/dispatch-eta";
 import { formatARS } from "@/lib/format";
@@ -27,6 +30,17 @@ export const dynamic = "force-dynamic";
 
 function todayKey() {
   return localDay(Date.now());
+}
+
+async function LossAlert() {
+  const {rows} = await profitProducts(getDb());
+  const losses = profitView(rows, {q:"",mode:"perdida",...profitGoal("57","0")}).filter(r => (r.stock ?? 0)>0 && !r.incoming);
+  if (!losses.length) return null;
+  const confirmed = losses.filter(r => r.confirmed).length;
+  return <Link href="/admin/productos/costos?ver=perdida" prefetch={false} className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+    <span><strong>Riesgo de pérdida en stock · {losses.length}</strong> · {confirmed} con costo completo · {losses.length-confirmed} por verificar<br/>{losses[0].title} · {formatUSD(-losses[0].profit!.usd!)} de pérdida por unidad</span>
+    <strong className="underline">Revisar márgenes →</strong>
+  </Link>;
 }
 
 export default async function AdminHome({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -75,6 +89,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <div className="max-sm:order-last max-sm:w-full sm:ml-auto"><AdminMonthPicker month={month} months={months} path="/admin" /></div>
         <Link href="/admin/ventas" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald px-3 text-sm font-bold text-white shadow-sm hover:bg-ink sm:px-5"><span aria-hidden className="text-xl">+</span>Registrar venta</Link>
       </div>
+      <Suspense fallback={null}><LossAlert /></Suspense>
       <ArrivalCounts dispatches={counts} />
       <DispatchDates rows={dates} today={today}/>
       <section aria-label="Resumen de ventas" className="mt-4 grid gap-3 md:grid-cols-[1.1fr_1fr]">

@@ -88,7 +88,7 @@ export async function incomingProfit(db: Db, assumed: Assumed = {}, assumedCards
       invested = invested && loaded && addPairs(invested, timesPair(addPairs(...loaded), n));
       return { itemId: r.itemId, purchaseId: r.purchaseId, purchase: r.purchase, shipmentId: r.shipmentId, units: n, trips: at, cost };
     });
-    const { lines, total: cost, complete } = averageLines(sources, { freight: reference(guess.shippingUsdMinor ?? ref?.shippingMinor), customs: reference(guess.customsUsdMinor ?? ref?.customsMinor) });
+    const { lines, total: cost, complete } = averageLines(sources, { freight: reference(guess.shippingUsdMinor ?? ref?.shippingMinor), customs: reference(guess.customsUsdMinor ?? ref?.customsMinor), perKilo: guess.shippingUsdMinor == null });
     const usesReference = lines.freight.estimated || lines.customs.estimated;
     const investedTotal = invested as Pair | null;
     const soFarMinor = investedTotal && Math.round(investedTotal.ars / units), estimatedMinor = complete ? Math.round(cost.ars) : null;

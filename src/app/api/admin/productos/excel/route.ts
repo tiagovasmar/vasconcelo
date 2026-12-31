@@ -22,10 +22,10 @@ export async function GET(req: Request) {
     const { rows, rate10k } = await averageCostSheet(db);
     [file, name] = [await costsWorkbook(filterCosts(rows, costParams(params)), rate10k), "costos"];
   } else if (params.planilla === "rentabilidad") {
-    const goals = profitGoal(params.objetivo ?? "57", params.descuento ?? "0");
+    const goals = profitGoal(params.objetivo ?? "57", params.descuento ?? "0", params.riesgo ?? "20");
     if (!goals.valid) return Response.json({ code: "invalid", message: "El margen o el descuento no son válidos." }, { status: 400 });
-    const { rows, rate } = await profitProducts(db);
-    [file, name] = [await profitWorkbook(profitView(rows, { q: params.q ?? "", mode: profitMode(params.ver), ...goals }), rate, goals), "costos-y-rentabilidad"];
+    const { rows, samurai, rate } = await profitProducts(db), filters = { q: params.q ?? "", mode: profitMode(params.ver), ...goals };
+    [file, name] = [await profitWorkbook(profitView(rows, filters), rate, goals, Date.now(), profitView(samurai, filters)), "costos-y-rentabilidad"];
   } else return Response.json({ code: "invalid", message: "Esa planilla no existe." }, { status: 400 });
   return new Response(new Uint8Array(file), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "Content-Disposition": `attachment; filename="${name}-${localDay(Date.now())}.xlsx"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });

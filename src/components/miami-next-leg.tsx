@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { freightCents, weightRate, type WeightRate } from "@/lib/miami-weight";
+import { DEFAULT_USD_CENTS_PER_KG, freightCents, weightRate, type WeightRate } from "@/lib/miami-weight";
 import { AdminForm } from "./admin-form";
 
 export type WaitingItem = { itemId: number; title: string; quantity: number };
@@ -28,7 +28,7 @@ export function MiamiNextLeg({ id, waiting, saved, another = false }: { id: stri
       fixed={{ action: "miami_next", shipmentId: id, dispatch: arrived, ...(arrived ? { lines: waiting.map((w) => ({ itemId: w.itemId, quantity: Number(quantities[w.itemId]) || 0 })) } : {}) }}
       fields={[
         { name: "kg", label: "Peso (kg)", required: true, placeholder: "Ej. 2,5", defaultValue: saved && !another ? String(saved.grams / 1000).replace(".", ",") : "" },
-        { name: "price", label: "Precio por kg", currency: "USD", required: true, defaultValue: String((saved?.cents ?? 4000) / 100).replace(".", ",") },
+        { name: "price", label: "Precio por kg", currency: "USD", required: true, defaultValue: String((saved?.cents ?? DEFAULT_USD_CENTS_PER_KG) / 100).replace(".", ",") },
         { name: "freightRateText", label: "Pesos por USD", currency: "ARS", placeholder: "Cotización de la tienda", defaultValue: saved?.rateText ?? "" },
       ]} preview={(v) => {
         const w = weightRate(String(v.kg).trim(), String(v.price).trim());

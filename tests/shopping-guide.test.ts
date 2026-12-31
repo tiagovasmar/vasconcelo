@@ -1,5 +1,6 @@
 import {expect,it,onTestFinished} from "vitest";
 import { catalog } from "@/content/catalog";
+import { saveBuyLink } from "@/features/importaciones/buy-links";
 import { createPurchase } from "@/features/costos/service";
 import { languageGroup, orderAge, shoppingGuide, supplierHistory } from "@/features/importaciones/shopping-guide";
 import { shoppingListOrders, type ShoppingOrder } from "@/features/importaciones/shopping-list";
@@ -37,11 +38,12 @@ it("con la base: idioma, foto, proveedor habitual y antigüedad de cada pedido; 
     purchasedAt:now-daysAgo*day,currency:"ARS",idempotencyKey:key(),items:[{productId,quantity:2,unitPriceOriginalMinor:1_000_000}],expenses:[],suggestions},actor,now-daysAgo*day,{managedImport:true});
   const viejo=await order(ja,20), nuevo=await order(zh,2);
   await buy("Samurai",ja,40); await buy("Samurai",ja,30); await buy("Otro",ja,3);
+  await saveBuyLink(db,{productId:ja,link:"https://item.taobao.com/item.htm?id=1"},actor.email);
   const orders=await shoppingListOrders(db);
   const {ages,details}=await shoppingGuide(db,orders,now);
   expect([ages.get(viejo),ages.get(nuevo)]).toEqual([20,2]);
-  expect(details.get(ja)).toMatchObject({group:0,supplier:"Samurai",photo:expect.any(String)});
-  expect(details.get(zh)).toMatchObject({group:1,supplier:undefined,photo:expect.any(String)});
+  expect(details.get(ja)).toMatchObject({group:0,supplier:"Samurai",link:"https://item.taobao.com/item.htm?id=1",photo:expect.any(String)});
+  expect(details.get(zh)).toMatchObject({group:1,supplier:undefined,link:undefined,photo:expect.any(String)});
   // Sin pedidos no falla.
   expect((await shoppingGuide(db,[],now)).details.size).toBe(0);
 });

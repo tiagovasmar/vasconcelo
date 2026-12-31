@@ -5,6 +5,7 @@ import { costPurchases, costPurchaseItems, importAllocations } from "@/db/schema
 import { recordArchiveFilter } from "@/features/admin/record-archives";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { calendarDaysBetween } from "@/features/pedidos/estado-mayorista";
+import { loadBuyLinks } from "./buy-links";
 import type { ShoppingOrder } from "./shopping-list";
 
 type History = { productId:string; purchaseId:string; supplier:string; at:number; number:number; lineId:number|null };
@@ -42,13 +43,14 @@ export const languageGroup = (lang?:string) => lang==="ja" ? 0 : lang==="zh" || 
 
 export async function shoppingGuide(db:Db, orders:ShoppingOrder[], now=Date.now()) {
   const ids = [...new Set(orders.flatMap(o=>o.lines.map(l=>l.productId)))];
-  const [history,galleries] = await Promise.all([
+  const [history,galleries,links] = await Promise.all([
     db.select({productId:costPurchaseItems.productId,purchaseId:costPurchases.id,supplier:costPurchases.supplier,
       at:costPurchases.purchasedAt,number:costPurchases.number,lineId:importAllocations.orderLineId})
       .from(costPurchaseItems).innerJoin(costPurchases,eq(costPurchases.id,costPurchaseItems.purchaseId))
       .leftJoin(importAllocations,and(eq(importAllocations.itemId,costPurchaseItems.id),sql`${importAllocations.quantity} > 0`))
       .where(and(inArray(costPurchaseItems.productId,ids),recordArchiveFilter("purchase",sql`${costPurchases.id}`))),
     loadGalleries(db),
+    loadBuyLinks(db,ids),
   ]);
   const purchaseDates = new Map(history.map(r=>[r.purchaseId,r.at]));
   const lineDates = new Map<number,number>();
@@ -59,7 +61,7 @@ export async function shoppingGuide(db:Db, orders:ShoppingOrder[], now=Date.now(
   const details = new Map(ids.map(id=>{
     const product = catalogById.get(id);
     const photos = parseGallery(galleries.get(id)) ?? product?.images;
-    return [id,{photo:photos?.[0]?.src,language:product?.language,group:languageGroup(product?.language),supplier:suppliers.get(id)}];
+    return [id,{photo:photos?.[0]?.src,language:product?.language,group:languageGroup(product?.language),supplier:suppliers.get(id),link:links.get(id)}];
   }));
   return { ages, details };
 }

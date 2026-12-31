@@ -1,6 +1,7 @@
 import { languageLabel } from "@/content/labels";
 import { shoppingGuide } from "@/features/importaciones/shopping-guide";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
+import { AdminBuyLink } from "@/components/admin-buy-link";
 import { Sheet } from "@/components/admin-sheet";
 import Link from "next/link";
 import { getDb } from "@/db/client";
@@ -34,16 +35,17 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
     <AdminOrderProductPhoto title={title} src={details.get(id)?.photo} size={size}/>
     <div className="min-w-0"><strong>{title}</strong>{sub && <small className="break-all font-mono">{sub}</small>}</div>
   </div></th>;
-  const guideCells = (id:string)=>{
+  const guideCells = (id:string,title:string)=>{
     const d = details.get(id);
     return <>
       <td data-label="Idioma" data-text data-idioma={bands[d?.group ?? 2]}><span>{d?.language && d.language!=="na" ? languageLabel[d.language] : "Otro"}</span></td>
       <td data-label="Proveedor habitual" data-text>{d?.supplier ? <span>{d.supplier}</span> : <span className="sheet-empty">Sin historial de compra</span>}</td>
+      <td data-label="Link de compra" data-text><AdminBuyLink productId={id} title={title} url={d?.link}/></td>
     </>;
   };
-  const orderList = (list:typeof pendingOrders,label:string) => <Sheet label={label} className="" head={["Producto","Idioma","Proveedor habitual","Falta comprar","Comprado sin asignar"]}>
+  const orderList = (list:typeof pendingOrders,label:string) => <Sheet label={label} className="" head={["Producto","Idioma","Proveedor habitual","Link de compra","Falta comprar","Comprado sin asignar"]}>
     {list.map(o=><tbody key={o.inquiryId}>
-      <tr className="sheet-band" data-band="pedido"><th scope="rowgroup" colSpan={5}>
+      <tr className="sheet-band" data-band="pedido"><th scope="rowgroup" colSpan={6}>
         <label className="flex cursor-pointer items-center gap-3 max-lg:min-h-11">
           <input type="checkbox" name="pedido" value={o.inquiryId} defaultChecked={selected.includes(o.inquiryId)} className="size-5 shrink-0 accent-emerald" data-testid={`elegir-${o.inquiryId}`} />
           <span className="min-w-0 flex-1"><b>{o.name ?? "Sin nombre"}</b> · <span className="font-mono text-xs">{o.inquiryId}</span> · {o.kind === "mayorista" ? "Mayorista" : "Encargo"} · {dateOf(o.createdAt)}</span>
@@ -51,7 +53,7 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
         </label>
       </th></tr>
       {o.lines.filter(l=>l.missing>0 || l.inPurchase>0).sort(byLanguage).map(l=><tr key={l.lineId}>
-        {nameCell(l.productId,l.title,36)}{guideCells(l.productId)}
+        {nameCell(l.productId,l.title,36)}{guideCells(l.productId,l.title)}
         <td data-label="Falta comprar">{l.missing ? <strong>{l.missing}</strong> : <span className="sheet-empty">—</span>}</td>
         <td data-label="Comprado sin asignar">{l.inPurchase || <span className="sheet-empty">—</span>}</td>
       </tr>)}
@@ -85,18 +87,18 @@ export async function AdminShoppingList({ selected, draft }: { selected: string[
         {chosen.length < selected.length && <p className="mt-1 text-sm text-vermilion">Algunos pedidos elegidos ya se entregaron, se cancelaron o no tienen mercadería pendiente: no se incluyen.</p>}
         {products.length === 0 ? <p className="mt-2 text-sm">Los pedidos elegidos no tienen faltantes: lo que piden ya está asignado o comprado.</p> : <>
           <p className="mt-1 text-sm text-ink/75">Solo el faltante: si ya compraste o asignaste parte de una línea, se descuenta.</p>
-          <Sheet label="Lo que tenés que comprar" head={["Producto","Idioma","Proveedor habitual","A comprar","Para qué pedido"]}>
+          <Sheet label="Lo que tenés que comprar" head={["Producto","Idioma","Proveedor habitual","Link de compra","A comprar","Para qué pedido"]}>
             {[...sections].map(([group,items])=><tbody key={group}>
-              <tr className="sheet-band" data-band={bands[group]}><th scope="rowgroup" colSpan={5}><span className="flex justify-between gap-3"><b>{labels[group]}</b><b>{items.reduce((n,p)=>n+p.total,0)} u.</b></span></th></tr>
+              <tr className="sheet-band" data-band={bands[group]}><th scope="rowgroup" colSpan={6}><span className="flex justify-between gap-3"><b>{labels[group]}</b><b>{items.reduce((n,p)=>n+p.total,0)} u.</b></span></th></tr>
               {items.map(p=><tr key={p.productId} data-testid="lista-renglon">
-                {nameCell(p.productId,p.title,44,p.sku)}{guideCells(p.productId)}
+                {nameCell(p.productId,p.title,44,p.sku)}{guideCells(p.productId,p.title)}
                 <td data-label="A comprar"><strong className="text-base">{p.total}</strong></td>
                 <td data-label="Para qué pedido" data-text="wide"><ul>{p.orders.map((o) => <li key={o.lineId}>
                   <b className="tabular-nums">{o.missing}</b> · <Link href={`/admin/pedidos/${o.inquiryId}`} className="underline">{o.name ?? o.inquiryId}</Link> <span className="text-xs text-ink/70">({o.inquiryId}{o.covered + o.inPurchase > 0 ? ` · pidió ${o.quantity}, ya ${o.covered} asignadas${o.inPurchase ? ` y ${o.inPurchase} en compra sin asignar` : ""}` : ""})</span>
                 </li>)}</ul></td>
               </tr>)}
             </tbody>)}
-            <tfoot><tr><th scope="row">Total</th><td data-wide /><td data-wide /><td data-label="A comprar"><strong className="text-base">{products.reduce((n,p)=>n+p.total,0)}</strong></td>
+            <tfoot><tr><th scope="row">Total</th><td data-wide /><td data-wide /><td data-wide /><td data-label="A comprar"><strong className="text-base">{products.reduce((n,p)=>n+p.total,0)}</strong></td>
               <td data-label="Resumen" data-text><span>{products.length} {products.length === 1 ? "producto" : "productos"} · {chosen.length} {chosen.length === 1 ? "pedido" : "pedidos"}</span></td></tr></tfoot>
           </Sheet>
           {!draft && <Link href={qs("&borrador=1#borrador")} className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-emerald px-4 text-sm font-semibold text-paper" data-testid="crear-borrador">Ya compré: crear la compra con esta lista</Link>}

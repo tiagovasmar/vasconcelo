@@ -276,3 +276,18 @@ Se sacó del menú de Compras por pedido del dueño. Asignar stock y vender una 
 - `/admin/productos/costos` reúne «Costos» y «Precios y rentabilidad»: desglose del costo, costo promedio, precio, ganancia, margen y sugerido. «+» abre el historial por compra. Probar un margen o un descuento no cambia precios. El enlace viejo redirige.
 - El Excel trae tres hojas: rentabilidad, costos e historial de compras.
 - **Calculadora:** se elige un producto y su precio de compra, y estima comisión, envío e impuestos con las compras completas ya cargadas. No guarda nada. Código: `src/features/costos/estimador.ts`.
+
+## Costos: Samurai aparte del resto (31/12/2026)
+
+- **Regla del dueño:** lo pagado a Samurai ya incluye el producto, el envío y los impuestos hasta Estados Unidos. Después solo se paga el envío a Argentina, con una tarifa única por kilo y sin impuestos aparte.
+- `/admin/productos/costos` tiene dos planillas. **Comprado en Samurai:** «Pagado a Samurai (hasta EE. UU.)» + «Envío a Argentina (por kilo)» = costo. **El resto:** las columnas de siempre. Se reconoce por el proveedor («Samurai…» o «SAMURASWORDSHOP», `src/features/costos/samurai.ts`).
+- Un producto comprado en los dos lados figura en ambas, cada una con el costo de sus compras y el aviso «También comprado en…». Los totales de arriba lo cuentan una sola vez, con el promedio de todas.
+- **El envío del despacho se suma al de la factura, no lo reemplaza** (en las demás compras sí lo reemplaza). Si el tramo a Miami repite el envío de la factura (hasta 5 % de diferencia) no se suma dos veces; si es otro importe, es el envío por kilo a Argentina cargado en ese tramo.
+- **Envío a Argentina sin pagar:** se estima con la tarifa por kilo (USD 38, dato del dueño; se edita en la misma pantalla) × un peso aproximado según el tamaño: 2,5 g por carta con embalaje, unos 0,38 kg por caja de 30 sobres. El peso sale del único envío real cargado (15 cajas, USD 210), suponiendo que se pagó a USD 38. Dice «aprox.» y no cuenta como costo completo. Al cargar el importe del despacho pasa a ser el exacto.
+- El Excel suma la hoja «Samurai». Stock en camino usa el mismo cálculo. Solo lee: no cambia compras, despachos ni precios.
+- **Pendiente:** el cierre de costos de una compra y el costo que ve el pedido mayorista (`dispatchedCosts`, `orderLinkedCosts`) todavía descartan el envío y los impuestos de la factura cuando el despacho a Argentina tiene importes. En Samurai eso deja el costo más bajo que el real.
+
+## Link de compra en «Armar lista» (31/12/2026)
+
+- Cada producto tiene una columna «Link de compra»: «Poner link», y una vez guardado «Comprar» (abre otra pestaña) y «Editar». Es un link por producto: se ve en todos los pedidos que lo incluyen. Vacío lo borra.
+- Acepta el texto que copian Taobao y Tmall y toma la dirección de adentro. Solo http y https. Se guarda en `admin_settings` (`link_compra:<producto>`), sin migración; es privado del panel. Código: `src/features/importaciones/buy-links.ts`.

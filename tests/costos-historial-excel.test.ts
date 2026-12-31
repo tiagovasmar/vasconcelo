@@ -1,3 +1,4 @@
+import { adminSettings } from "@/db/schema";
 import ExcelJS from "exceljs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalog } from "@/content/catalog";
@@ -50,6 +51,22 @@ describe("Descarga en Excel", () => {
     await purchase(T, 1, 7_000, [cost("envio", 1_000_000)]);
     await purchase(T + DAY, 2, 8_000, [cost("envio", 2_000_000), cost("impuestos", 1_000_000)]);
     await purchase(T + 2 * DAY, 1, 10_000, [cost("envio", 1_000_000), cost("impuestos", 500_000)]);
+  });
+
+  it("prioriza costos completos y aplica la oferta antes de simular descuentos", async () => {
+    await db.insert(adminSettings).values({key: "store_offers", value: JSON.stringify({[CAJA]: {currency:"usd",priceMinor:10000,baseMinor:20000,until:"2099-12-31",pct:50,at:T}}),updatedAt:T,updatedByEmail:actor.email});
+    const { rows } = await profitProducts(db);
+    const storm = rows.find(r => r.id === CAJA)!;
+    expect(storm.price?.usd).toBe(10000);
+    expect(storm.offerUntil).toBe("2099-12-31");
+    const complete = {...storm, average: {...storm.average!, completeUnits:4}, cost:usd(8100)};
+    const sample = [storm,complete,{...complete,cost:usd(8000)},{...complete,cost:null},{...complete,basis:"manual" as const,cost:usd(12000)}];
+    const options = {q:"storm",mode:"riesgo" as const,...profitGoal("57","0")};
+    const view = profitView(sample,options);
+    expect(view.map(r=>r.confirmed)).toEqual([true,false,false]);
+    expect(view.map(r=>r.cost?.usd)).toEqual([8100,12000,storm.cost?.usd]);
+    expect(profitView(sample,{...options,...profitGoal("57","0","15")})).toHaveLength(2);
+    expect(profitView(sample,{...options,...profitGoal("57","10")})).toHaveLength(4);
   });
 
   it("Costos: importes numéricos, faltantes escritos y el historial en otra hoja", async () => {

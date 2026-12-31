@@ -12,7 +12,7 @@ export function estimateSamples(rows: AverageRow[], sizes: SizeMap): EstimateSam
     const product = byId.get(r.productId);
     const goods = r.lines.goods.value?.usd;
     if (r.group !== "sellados" || !product || !r.units || r.lines.goods.missing || !goods) return [];
-    const amount = (part: CostPart) => r.lines[part].missing ? null : r.lines[part].value?.usd ?? null;
+    const amount = (part: CostPart) => r.lines[part].missing || r.lines[part].estimated ? null : r.lines[part].value?.usd ?? null;
     return [{ productId: r.productId, kind: product.kind, language: product.language, size: sizeOf(r.productId, sizes), units: r.completeUnits || r.units,
       goods, commission: amount("commission"), other: amount("other"), freight: amount("freight"), customs: amount("customs") }];
   });

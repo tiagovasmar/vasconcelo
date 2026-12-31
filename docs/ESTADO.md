@@ -1,12 +1,20 @@
 # Estado del proyecto
 
+## 31/12/2026 (2) · Costos: Samurai aparte, y link de compra en Armar lista
+
+- Reglas en las dos últimas secciones de [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md). Sin migración.
+- Se guardaron junto con los cambios de Codex en la misma pantalla (márgenes peligrosos, piso y descuento máximo, stock inmovilizado, por colección, histórico, liquidación y aviso de pérdida en el Inicio), que estaban sin commit.
+- El envío a Argentina de Samurai que falta pagar se estima a USD 38 por kilo (editable en la pantalla); al cargar el despacho queda el exacto.
+- Vitest completo: 132 archivos. Con tres tandas a la vez, 39 pruebas de 12 archivos vencieron por tiempo; repetidas con menos carga pasaron todas. tsc y eslint limpios. Pantallas revisadas con datos ficticios a 1366 y 375 px. No se corrieron las e2e ni se vio con las compras reales.
+- El dueño autorizó publicar (31/12/2026, «publica todo»).
+- **Pendiente:** el cierre de costos y el costo del pedido mayorista descartan el envío y los impuestos de la factura de Samurai cuando el despacho a Argentina tiene importes.
+
 ## 31/12/2026 · Armar lista por idioma, con foto y proveedor (sin publicar)
 
 - Lo empezó Codex y se terminó acá. Reglas en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md). Sin migración.
 - Probado: tsc y eslint de los archivos tocados limpios; vitest `shopping-guide` (4), `compras-listas-asignaciones`, `cubrir-con-stock-mayorista` y `stock-en-mayorista` pasan. Pantalla revisada con datos ficticios a 1366 y 375 px, sin desborde ni fotos rotas. No se corrieron la batería completa, las e2e ni la compilación de producción.
 - Después el dueño pidió verla «más tipo Excel»: las dos partes pasaron a planilla.
 - **Orden de los pedidos mayoristas activos** (lo empezó Codex): ver la última sección de [PEDIDOS.md](PEDIDOS.md). Vitest `grupos-activos` y `estado-mayorista` pasan; pantalla revisada con pedidos ficticios sin pedir, sin despachar, entregado con saldo y finalizado. Los demás grupos se probaron solo con las pruebas de reglas.
-- En la misma copia quedan **sin commit** los cambios de Codex en costos e ideas de rentabilidad: no se tocaron ni se revisaron acá.
 
 ## 29/12/2026 (3) · Precios mayoristas a la vista
 

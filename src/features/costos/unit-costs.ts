@@ -1,7 +1,9 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importTransitParcels, shipments } from "@/db/schema";
-import { loadSizes } from "@/features/costos/product-size";
+import { loadSizes, sizeOf } from "@/features/costos/product-size";
+import { estimatedGrams, isSamurai } from "@/features/costos/samurai";
+import { getKiloRate } from "@/features/costos/samurai-rate";
 import { expenseShares, itemBaseCostMinor } from "@/features/costos/service";
 import { RATE_SCALE } from "@/features/fx/convert";
 import { addPairs, pair, type Pair } from "@/features/costos/pairs";
@@ -13,6 +15,8 @@ export type UnitBreakdown = {
   /** Lo ya cargado del tramo a Miami (envío e impuestos), y si a ese tramo le falta el importe del envío. */
   miami: Pair; miamiPending: boolean;
   freight: Pair | null; customs: Pair | null;
+  /** Compra a Samurai: `miami` y `customs` son el envío y los impuestos a EE.UU. ya incluidos en lo pagado, y `freight` es solo el envío a Argentina por kilo. */
+  samurai?: { /** Envío a Argentina estimado: peso aproximado según el tamaño × tarifa por kilo. */ estimate: Pair; grams: number };
 };
 export const sourceKey = (itemId: number, shipmentId: string | null) => `${itemId}:${shipmentId ?? ""}`;
 
@@ -22,9 +26,10 @@ export const sourceKey = (itemId: number, shipmentId: string | null) => `${itemI
  */
 export async function unitCosts(db: Db, rows: { itemId: number; purchaseId: string; shipmentId: string | null }[], currentRate10k: number | null) {
   const out = new Map<string, UnitBreakdown>();
-  const purchaseIds = [...new Set(rows.map((r) => r.purchaseId))];
-  if (!purchaseIds.length) return out;
-  const purchases = await db.select().from(costPurchases).where(inArray(costPurchases.id, purchaseIds));
+  const wanted = [...new Set(rows.map((r) => r.purchaseId))];
+  if (!wanted.length) return out;
+  const purchases = await db.select().from(costPurchases).where(inArray(costPurchases.id, wanted));
+  const purchaseIds = wanted, kiloCents = await getKiloRate(db);
   const items = await db.select().from(costPurchaseItems).where(inArray(costPurchaseItems.purchaseId, purchaseIds)).orderBy(costPurchaseItems.id);
   const expenses = await db.select().from(costExpenses).where(inArray(costExpenses.purchaseId, purchaseIds)).orderBy(costExpenses.id);
   const shares = expenses.length ? await db.select().from(costExpenseShares).where(inArray(costExpenseShares.expenseId, expenses.map((e) => e.id))) : [];
@@ -56,6 +61,14 @@ export async function unitCosts(db: Db, rows: { itemId: number; purchaseId: stri
     return s.loaded && s.units ? pair(s.ars / s.units, dispatchRate(shipmentId, field, fallback)) : null;
   };
 
+  /** Lo pagado de más en el tramo a Miami de una compra a Samurai: es el envío por kilo a Argentina cargado en ese tramo. Si repite el envío de la factura, no se suma otra vez. */
+  const extraLegs = (item: (typeof items)[number], invoice: Pair | null, rate: number | null) => legs.filter((l) => l.itemId === item.id).flatMap((l) => {
+    const s = splitOf(l.shipmentId, item.id, "freightMinor");
+    if (!s.loaded || !s.units) return [];
+    const each = s.ars / s.units;
+    return invoice && Math.abs(each - invoice.ars) <= invoice.ars * 0.05 ? [] : [pair(each, dispatchRate(l.shipmentId, "freightMinor", rate))];
+  });
+
   for (const row of rows) {
     const p = purchases.find((x) => x.id === row.purchaseId)!;
     const own = items.filter((i) => i.purchaseId === p.id);
@@ -73,6 +86,24 @@ export async function unitCosts(db: Db, rows: { itemId: number; purchaseId: stri
     }
     const unit = (n: number) => pair(n / item.quantity, rate);
     const ofItem = parcels.filter((r) => r.itemId === item.id);
+    if (isSamurai(p.supplier)) {
+      const goods = noRate ? null : unit(base[k]), commission = unit(spent.comisiones_compra), other = unit(spent.otros);
+      const invoice = spent.envio === null ? null : unit(spent.envio);
+      const extra = extraLegs(item, invoice, rate);
+      // Sin envío en la factura y con precio en otra moneda, el tramo a Miami es el envío a EE.UU.; con precio en dólares todo incluido, es el envío a Argentina.
+      const legIsUs = invoice === null && p.currency !== "USD";
+      const legSum = addPairs(...extra);
+      const usTaxes = spent.impuestos !== null ? unit(spent.impuestos) : addPairs(pair(0, rate), ...legs.filter((l) => l.itemId === item.id).flatMap((l) => share(l.shipmentId, item.id, "customsMinor", rate) ?? []));
+      const miami = invoice ?? (legIsUs ? addPairs(pair(0, rate), legSum) : pair(0, rate));
+      const own = row.shipmentId ? share(row.shipmentId, item.id, "freightMinor", rate) : null;
+      const toArgentina = !legIsUs && extra.length ? addPairs(legSum, ...(own ? [own] : [])) : own;
+      // Un despacho viejo a Argentina con impuestos propios los conserva: es plata pagada.
+      const local = row.shipmentId ? share(row.shipmentId, item.id, "customsMinor", rate) : null;
+      const customs = local ? addPairs(usTaxes, local) : usTaxes;
+      const grams = estimatedGrams(sizeOf(item.productId, sizes)), usd = grams * kiloCents / 1000, today = currentRate10k ?? rate;
+      out.set(sourceKey(row.itemId, row.shipmentId), { goods, commission, other, miami, miamiPending: false, customs, freight: toArgentina, samurai: { grams, estimate: { usd, ars: today ? usd * today / RATE_SCALE : 0 } } });
+      continue;
+    }
     const inDispatch = parcels.some((r) => own.some((i) => i.id === r.itemId) && [splits.get(r.shipmentId)?.freightMinor, splits.get(r.shipmentId)?.customsMinor].some((v) => v != null));
     let miami = pair(0, rate), miamiPending = false;
     for (const leg of legs.filter((l) => l.itemId === item.id)) {
