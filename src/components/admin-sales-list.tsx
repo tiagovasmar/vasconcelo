@@ -78,12 +78,12 @@ export function AdminSalesList({ sales, products }: { sales: SaleView[]; product
             ]} submit="Confirmar cobro" ok="Venta confirmada." />
           </details>}
           {s.status === "anulada" ? (
-            <p className="mt-1 text-xs text-vermilion">Anulada el {s.voidedAt ? when(s.voidedAt) : ""} por {s.voidedByEmail}: {s.voidReason}. {s.stockFromImport ? "Se liberaron las unidades de la importación." : "El stock se devolvió."}</p>
+            <p className="mt-1 text-xs text-vermilion">Anulada el {s.voidedAt ? when(s.voidedAt) : ""} por {s.voidedByEmail}: {s.voidReason}. {s.stockFromImport ? "Se liberaron las unidades en camino y volvió al stock lo que había salido de ahí." : "El stock se devolvió."}</p>
           ) : open === s.id ? (
             <div className="mt-3 rounded-lg bg-paper p-3">
               <label htmlFor={`motivo-${s.id}`} className="block text-[.7rem] font-bold uppercase tracking-[.12em] text-ink/70">Motivo de la anulación</label>
               <input id={`motivo-${s.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoComplete="off" className="mt-1 block min-h-11 w-full rounded-md border border-ink/40 bg-white px-3 text-base" data-testid="motivo-anulacion" />
-              <p className="mt-1 text-xs text-ink/65">{s.stockFromImport ? "Libera las unidades reservadas en la importación." : "Devuelve el stock de esta venta."} La venta queda anulada.</p>
+              <p className="mt-1 text-xs text-ink/65">{s.stockFromImport ? "Libera las unidades en camino y devuelve al stock lo que salió de ahí." : "Devuelve el stock de esta venta."} La venta queda anulada.</p>
               {error && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">{error}</p>}
               <div className="mt-2 flex gap-3">
                 <button type="button" onClick={() => anular(s.id)} disabled={busy} className="min-h-11 rounded-lg bg-vermilion px-4 text-sm font-semibold text-white disabled:opacity-50" data-testid="confirmar-anulacion">{busy ? "Anulando…" : s.status === "agendada" ? "Cancelar entrega" : "Anular venta"}</button>

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalog } from "@/content/catalog";
-import { costPurchaseItems, importAllocations, productOverrides, singleUnits } from "@/db/schema";
+import { costPurchaseItems, importAllocations, productOverrides, singleUnits, stockMovements } from "@/db/schema";
+import { saveProductChange } from "@/features/catalog/overrides";
 import { createPurchase } from "@/features/costos/service";
 import { createDispatchFromLines } from "@/features/importaciones/dispatch-lines";
 import { incomingUnits, sellIncoming } from "@/features/importaciones/incoming-sale";
@@ -100,5 +101,55 @@ describe("venta de mercadería en camino", () => {
     await completeScheduledSale(db, id, { paymentMethod: "efectivo", soldAt: Date.now() });
     expect(await loadSale(db, id)).toMatchObject({ status: "registrada" });
     expect(await stock()).toBe(before + 1);
+  });
+
+  describe("junto con productos que ya están en stock (31/12/2026)", () => {
+    const SOBRE = "storm-sobre";
+    const setStock = async (id: string, quantity: number) => { await saveProductChange(db, catalog.products, id, { expectedVersion: 0, stock: quantity }, actor); };
+    const stockOf = async (id: string) => (await db.select().from(productOverrides).where(eq(productOverrides.productId, id)))[0].stockQuantity;
+    const mixed = (extra = {}) => ({ customerContact: "Cliente de prueba", idempotencyKey: key(), items: [
+      { productId: CAJA, quantity: 1, unitPriceMinor: 10_000 }, { productId: SOBRE, quantity: 1, fromStock: 1, unitPriceMinor: 4_800 }], usdRate10k: 15_000_000, ...extra });
+
+    it("descuenta solo lo que sale del stock, suma un solo total y no se duplica", async () => {
+      const p = await purchase(2, 2); await setStock(CAJA, 5); await setStock(SOBRE, 1);
+      const sh = await createDispatchFromLines(db, { label: "Prueba", idempotencyKey: key(), lines: [{ itemId: p.itemId, quantity: 2, expectedPending: 2 }] }, actor, T);
+      const body = mixed(), { id } = await sellIncoming(db, body, actor);
+      expect(await sellIncoming(db, body, actor)).toEqual({ id, replayed: true });
+      expect([await stockOf(CAJA), await stockOf(SOBRE), (await incomingUnits(db)).get(CAJA)]).toEqual([5, 0, 1]);
+      expect(await loadSale(db, id)).toMatchObject({ status: "agendada", totalUsdMinor: 14_800, totalMinor: 22_200_000 });
+      expect((await db.select().from(stockMovements).where(eq(stockMovements.saleId, id))).map((m) => [m.productId, m.delta])).toEqual([[SOBRE, -1]]);
+      // Se cobra cuando llega lo que falta; la unidad de stock no pide recepción.
+      await expect(completeScheduledSale(db, id, { paymentMethod: "efectivo", soldAt: Date.now() })).rejects.toMatchObject({ code: "order_rule" });
+      await receivePurchase(db, { purchaseId: p.id, shipmentId: sh.id, idempotencyKey: key() }, actor);
+      await completeScheduledSale(db, id, { paymentMethod: "efectivo", soldAt: Date.now() });
+      expect(await loadSale(db, id)).toMatchObject({ status: "registrada" });
+      expect([await stockOf(CAJA), await stockOf(SOBRE)]).toEqual([6, 0]);
+    });
+
+    it("al anular, lo del stock vuelve al stock y lo que viene en camino a la compra", async () => {
+      await purchase(2, 2); await setStock(CAJA, 5); await setStock(SOBRE, 1);
+      const { id } = await sellIncoming(db, mixed(), actor);
+      await voidSale(db, id, "Prueba de anulación", actor);
+      expect([await stockOf(CAJA), await stockOf(SOBRE), (await incomingUnits(db)).get(CAJA)]).toEqual([5, 1, 2]);
+      await expect(voidSale(db, id, "Otra vez", actor)).rejects.toMatchObject({ code: "already_voided" });
+      expect(await stockOf(SOBRE)).toBe(1);
+    });
+
+    it("un mismo producto puede salir de los dos lados y anular devuelve cada parte a su lugar", async () => {
+      await purchase(2, 2); await setStock(CAJA, 1);
+      const { id } = await sellIncoming(db, { ...mixed(), items: [{ productId: CAJA, quantity: 3, fromStock: 1, unitPriceMinor: 10_000 }] }, actor);
+      expect([await stockOf(CAJA), (await incomingUnits(db)).get(CAJA) ?? 0]).toEqual([0, 0]);
+      await voidSale(db, id, "Prueba de anulación", actor);
+      expect([await stockOf(CAJA), (await incomingUnits(db)).get(CAJA)]).toEqual([1, 2]);
+    });
+
+    it("si falta stock no se guarda nada, y una venta que es toda de stock va por el otro lado", async () => {
+      await purchase(2, 2); await setStock(SOBRE, 0);
+      await expect(sellIncoming(db, mixed(), actor)).rejects.toMatchObject({ code: "insufficient_stock" });
+      expect((await incomingUnits(db)).get(CAJA)).toBe(2);
+      expect((await db.select().from(importAllocations)).some((a) => a.destination === "vendido")).toBe(false);
+      await expect(sellIncoming(db, { ...mixed(), items: [{ productId: SOBRE, quantity: 1, fromStock: 1, unitPriceMinor: 4_800 }] }, actor)).rejects.toMatchObject({ code: "invalid_input" });
+      await expect(sellIncoming(db, { ...mixed(), items: [{ productId: CAJA, quantity: 1, fromStock: 2, unitPriceMinor: 4_800 }] }, actor)).rejects.toMatchObject({ code: "invalid_input" });
+    });
   });
 });

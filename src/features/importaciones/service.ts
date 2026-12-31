@@ -1,3 +1,4 @@
+import { productsOf, takeStock } from "@/features/sales/service";
 import { activeExpense } from "@/features/contabilidad/active-expense";
 import { registerExpenseInCurrency } from "@/features/contabilidad/moneda";
 import { noticeForOrder } from "@/features/avisos/outbox";
@@ -13,7 +14,7 @@ import type { Db } from "@/db/client";
 import { lockKey, type Tx } from "@/db/lock";
 import {
   accountingExpenses, internalArticles, singleUnits, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importDocuments, importParcels,
-  importReceipts, importReservations, inquiries, inquiryLines, inquirySales, orderEvents, orderTracks, saleLines, sales, shipmentItems, shipments,
+  importReceipts, importReservations, productOverrides, inquiries, inquiryLines, inquirySales, orderEvents, orderTracks, saleLines, sales, shipmentItems, shipments,
 } from "@/db/schema";
 import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived } from "@/features/admin/record-archives";
@@ -156,9 +157,12 @@ export async function createImportCustomerSale(db: Db, body: unknown, actor: Act
 }
 
 /** Aparta unidades entrantes de una o varias compras para una venta. No toca el stock de la tienda. `resaleOnly`: solo stock propio, nunca unidades sin destino. */
-export async function reserveImportUnits(db: Db, v: Omit<z.infer<typeof CustomerSale>, "purchaseId" | "kind"> & { purchaseIds: string[]; contentHash: string; note: string | null; resaleOnly?: boolean }, actor: Actor, now: number) {
+export async function reserveImportUnits(db: Db, v: Omit<z.infer<typeof CustomerSale>, "purchaseId" | "kind"> & { purchaseIds: string[]; contentHash: string; note: string | null; resaleOnly?: boolean; /** Productos de la misma venta que salen del stock de la tienda: se descuentan al anotarla. */ stock?: Array<{ productId: string; quantity: number; unitPriceMinor: number }> }, actor: Actor, now: number) {
   const { contentHash } = v;
-  const amounts = saleAmountsInPesos([...v.items].sort((a, b) => a.itemId - b.itemId).map((line) => ({ ...line, discountMinor: 0 })), v.usdRate10k);
+  const amounts = saleAmountsInPesos([
+    ...[...v.items].sort((a, b) => a.itemId - b.itemId).map((line) => ({ itemId: line.itemId as number | null, productId: "", quantity: line.quantity, unitPriceMinor: line.unitPriceMinor, discountMinor: 0 })),
+    ...[...v.stock ?? []].sort((a, b) => a.productId.localeCompare(b.productId)).map((line) => ({ itemId: null, ...line, discountMinor: 0 })),
+  ], v.usdRate10k);
   const rate = v.usdRate10k ?? (await getEffectiveRate(db, now)).rate10k;
   return db.transaction(async (tx) => {
     await lockKey(tx, `sale:${v.idempotencyKey}`);
@@ -188,6 +192,7 @@ export async function reserveImportUnits(db: Db, v: Omit<z.infer<typeof Customer
       createdAt: now, createdByUserId: actor.id, createdByEmail: actor.email,
     });
     for (const line of amounts.items) {
+      if (line.itemId === null) continue;
       const item = items.find((candidate) => candidate.id === line.itemId);
       if (!item) return missing("Uno de los artículos no pertenece a esta compra.");
       const [internal] = isInternalProduct(item.productId) ? await tx.select().from(internalArticles).where(eq(internalArticles.id, item.productId)) : [];
@@ -229,6 +234,18 @@ export async function reserveImportUnits(db: Db, v: Omit<z.infer<typeof Customer
       }
       if (scope && remaining) return conflict("Actualizá el stock antes de reservar.");
       if (reservedByShipment.size) await tx.insert(importParcels).values([...reservedByShipment].map(([shipmentId, quantity]) => ({ allocationId: reserved.id, shipmentId, quantity })));
+    }
+    const fromStock = amounts.items.filter((line) => line.itemId === null);
+    if (fromStock.length) {
+      const products = await productsOf(tx, fromStock.map((line) => line.productId));
+      for (const line of fromStock) await lockKey(tx, `override:${line.productId}`);
+      for (const line of fromStock) {
+        const p = products.get(line.productId)!;
+        const [row] = await tx.select().from(productOverrides).where(eq(productOverrides.productId, p.id));
+        const { title } = await takeStock(tx, p, row, line.quantity, saleId, `Reserva de stock · ${saleId}`, actor, now);
+        await tx.insert(saleLines).values({ saleId, productId: p.id, sku: p.sku, title, language: p.language, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor,
+          unitPriceUsdMinor: line.unitPriceUsdMinor, lineTotalMinor: line.lineTotalMinor, baseCurrency: "ARS", packSize: p.packSize ?? null });
+      }
     }
     return { id: saleId, replayed: false };
   });

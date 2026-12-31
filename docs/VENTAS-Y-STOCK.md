@@ -42,7 +42,10 @@ Migración `drizzle/0001_ventas_y_movimientos_de_stock.sql`: tablas `sales`, `sa
 - Alcanza a **cualquier producto ya despachado** (pedido del dueño, 26/12/2026): al armar un despacho, lo que no es de un pedido queda como stock propio, esté o no publicado en «Próximamente». También cuenta el stock propio asignado y todavía sin despachar.
 - No se ofrece lo asignado a pedidos ni lo que no se despachó y no tiene destino.
 - Incluye artículos internos (accesorios, cartas sin publicar) mientras vienen en camino. Las cartas publicadas se venden con su propia ficha y se descuentan de esta cuenta: no se pueden vender dos veces.
-- Una venta es toda de stock o toda en camino. Lleva precio por unidad y nombre o contacto del cliente. No tiene descuento por línea: se carga el precio acordado.
+- **Stock y en camino en una misma venta** (pedido del dueño, 31/12/2026): cada producto dice de dónde sale. Lo que no viene en camino sale del stock; si un producto está de los dos lados, se elige «Ya la tengo» o «Viene en camino», y lo que no alcanza de un lado se completa con el otro.
+  - Lo del stock se descuenta al anotar la venta y queda reservado. El cobro se confirma por el total, cuando llegó lo que faltaba.
+  - Anular devuelve cada unidad a su lugar, una sola vez. Las cantidades no se editan después: se anula y se vuelve a anotar.
+- La venta en camino lleva precio por unidad y nombre o contacto del cliente. No tiene descuento por línea: se carga el precio acordado.
 - Las unidades quedan apartadas en la compra (de la más vieja a la más nueva, repartidas si hace falta) y el stock no cambia. Figura en «Reservas»; el cobro se confirma ahí cuando las unidades llegaron y se revisaron. Al llegar, lo vendido no entra al stock.
 - Anularla devuelve las unidades al stock en camino con visibilidad «No mostrar»: para anunciarlas de nuevo se cambia en la compra.
 - Los singles siguen como antes: se venden aunque no hayan llegado y descuentan su única unidad.

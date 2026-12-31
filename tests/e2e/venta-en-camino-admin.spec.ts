@@ -66,4 +66,20 @@ test("anota la venta de una caja en camino desde el celular sin tocar el stock",
   await page.getByLabel("Buscar producto").fill(CAJA);
   await expect(page.getByTestId(`agregar-venta-${CAJA}`)).toContainText("stock 0");
   await expect(page.getByTestId(`agregar-venta-${CAJA}`)).toContainText("1 en camino");
+
+  // Pedido del dueño (31/12/2026): en la misma venta, uno que viene en camino y otro que ya está en stock.
+  const SOBRE = "storm-sobre";
+  await setProduct(page, ORIGIN, "admin", SOBRE, { usdMinor: 1000, rate: "1500", stock: 1 });
+  await go(page, `${ORIGIN}/admin/ventas`);
+  for (const id of [CAJA, SOBRE]) { await page.getByLabel("Buscar producto").fill(id); await page.getByTestId(`agregar-venta-${id}`).click(); await page.locator(`#precio-${id}`).fill("20000"); }
+  await expect(page.getByTestId(`venta-origen-${CAJA}`)).toContainText("Viene en camino");
+  await expect(page.getByTestId(`venta-origen-${SOBRE}`)).toContainText("Sale de tu stock");
+  await page.getByLabel("Cliente o contacto").fill("Cliente mixto");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByTestId("form-venta").screenshot({ path: test.info().outputPath("venta-mixta.png") });
+  await page.getByTestId("revisar-venta").click();
+  await expect(page.getByTestId("venta-registrada")).toContainText("Lo de tu stock ya se descontó");
+  await page.getByTestId("nueva-venta").click();
+  await page.getByLabel("Buscar producto").fill(SOBRE);
+  await expect(page.getByTestId(`agregar-venta-${SOBRE}`)).toContainText("stock 0");
 });

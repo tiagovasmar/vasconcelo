@@ -15,7 +15,7 @@ import { formatRate, formatUSD, parseRateInput, parseUsdInput, toRate10k, usdToA
 import type { SalePreview } from "@/features/sales/service";
 
 export type SaleProduct = { id: string; sku: string; title: string; language: string; stock: number | null; priceMinor: number | null; low: boolean; orderOnly: boolean; /** Unidades por pack (accesorios): el stock se cuenta en packs. */ packSize?: number | null; /** Single publicado que todavía no llegó. */ incoming?: boolean; /** Unidades del stock propio que vienen en camino y todavía no son de nadie. */ incomingUnits?: number };
-type Line = { productId: string; quantity: string; price: string; /** Descuento TOTAL de la línea en pesos (de la consulta: ya calculado; la venta no vuelve a aplicar promociones). */ discount: string; /** Descuento y cantidad de origen (consulta) para ajustar el descuento en proporción si se cambia la cantidad. */ origin?: { discount: number; quantity: number }; touched?: boolean };
+type Line = { productId: string; quantity: string; price: string; /** Descuento TOTAL de la línea en pesos (de la consulta: ya calculado; la venta no vuelve a aplicar promociones). */ discount: string; /** Descuento y cantidad de origen (consulta) para ajustar el descuento en proporción si se cambia la cantidad. */ origin?: { discount: number; quantity: number }; touched?: boolean; /** En una venta en camino, de dónde sale primero esta línea cuando hay de los dos lados. */ from?: "stock" | "camino" };
 /** Consulta que se está convirtiendo en venta: la venta, el descuento de stock y el vínculo se guardan juntos. Las líneas vienen precargadas y se pueden editar. */
 export type InquiryPrefill = { id: string; customerId?: string | null; name: string; payment: string; lines: Array<{ productId: string; quantity: number; unitPriceMinor: number; discountMinor?: number }> };
 
@@ -63,6 +63,14 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   // Unidades en camino: se apartan en la compra, sin tocar el stock, y se cobran al entregar. Se elige solo si un producto no tiene stock y viene en camino.
   const canTransit = !inquiry && lines.some((l) => products.find((p) => p.id === l.productId)?.incomingUnits);
   const transit = canTransit && (origin ? origin === "camino" : lines.some((l) => { const p = products.find((x) => x.id === l.productId); return Boolean(p?.incomingUnits) && !p?.stock; }));
+  /** Reparto de una línea entre el stock y lo que viene en camino. Lo que no alcanza de un lado se completa con el otro. */
+  const sourcesOf = (l: Line, quantity: number) => {
+    const p = products.find((x) => x.id === l.productId);
+    const incoming = p?.incomingUnits ?? 0, inStock = Math.max(0, p?.stock ?? 0);
+    const from = l.from ?? (incoming ? "camino" : "stock");
+    return { incoming, inStock, from, fromStock: from === "stock" ? Math.min(quantity, inStock) : Math.min(inStock, Math.max(0, quantity - incoming)) };
+  };
+  const mixed = transit && lines.some((l) => sourcesOf(l, Number(l.quantity) || 0).fromStock > 0);
   const externalCard = !inquiry && !scheduled && !transit && payment.startsWith("tarjeta");
   const receivedMinor = externalCard ? (isUsd ? parseAmount(received) : parseMoney(received)) : null;
   const [note, setNote] = useState("");
@@ -71,7 +79,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const [preview, setPreview] = useState<SalePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ id: string; replayed: boolean; total: number; totalUsd: number | null; transit?: boolean } | null>(null);
+  const [done, setDone] = useState<{ id: string; replayed: boolean; total: number; totalUsd: number | null; transit?: boolean; mixed?: boolean } | null>(null);
   const key = useRef(newKey());
   const submitting = useRef(false);
   const scaledDiscount = (x: (typeof lines)[number], n:number) => x.origin && x.origin.discount > 0 && !x.touched && n >= 1 ? String(Math.min(Math.round((x.origin.discount * n) / x.origin.quantity / 100), (pesos(x.price) ?? 0) * n)) : x.discount;
@@ -127,18 +135,19 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
     if (submitting.current) return;
     if (isUsd && !usdRate10k) { setError("Ingresá una cotización válida en pesos por dólar."); return; }
     if (!formOk) { setError(parsed.length === 0 ? "Elegí al menos un producto." : "Revisá la cantidad y el precio de cada producto."); return; }
-    const missing = parsed.find((l) => l.qty! > (byId.get(l.productId)?.incomingUnits ?? 0));
-    if (missing) { const p = byId.get(missing.productId)!; setError(`De «${p.title}» hay ${p.incomingUnits ?? 0} en camino libres. Lo que ya tenés en stock va en otra venta.`); return; }
+    const missing = parsed.find((l) => { const s = sourcesOf(l, l.qty!); return l.qty! > s.incoming + s.inStock; });
+    if (missing) { const s = sourcesOf(missing, missing.qty!); setError(`De «${byId.get(missing.productId)!.title}» hay ${s.inStock} en tu stock y ${s.incoming} en camino.`); return; }
+    if (parsed.every((l) => sourcesOf(l, l.qty!).fromStock === l.qty)) { setError("Todo sale de tu stock: elegí «De mi stock» arriba para registrar la venta."); return; }
     if (contactText().length < 2) { setError("Ingresá el nombre o contacto del cliente."); return; }
     submitting.current = true; setBusy(true); setError("");
     try {
       const { customerId, customer: person } = customer;
       const res = await fetch("/api/admin/compras", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         action: "incoming_sale", ...(customerId ? { customerId } : person?.name?.trim() ? { customer: person } : {}), customerContact: contactText(),
-        items: parsed.map((l) => ({ productId: l.productId, quantity: l.qty, unitPriceMinor: l.unit })), usdRate10k: usdRate10k ?? undefined, note: note.trim() || undefined, idempotencyKey: key.current }) });
+        items: parsed.map((l) => { const { fromStock } = sourcesOf(l, l.qty!); return { productId: l.productId, quantity: l.qty, ...(fromStock ? { fromStock } : {}), unitPriceMinor: l.unit }; }), usdRate10k: usdRate10k ?? undefined, note: note.trim() || undefined, idempotencyKey: key.current }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data?.error?.message ?? "No se pudo anotar la venta."); return; }
-      setDone({ id: data.id, replayed: Boolean(data.replayed), total: isUsd ? usdToArsExactMinor(total, usdRate10k!) : total, totalUsd: isUsd ? total : null, transit: true });
+      setDone({ id: data.id, replayed: Boolean(data.replayed), total: isUsd ? usdToArsExactMinor(total, usdRate10k!) : total, totalUsd: isUsd ? total : null, transit: true, mixed });
       setStep("hecho");
       router.refresh();
     } catch { setError("Se cortó la conexión. Tocá el botón otra vez: si ya estaba guardada, no se duplica."); } finally { submitting.current = false; setBusy(false); }
@@ -167,7 +176,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
     return (
       <div className="rounded-xl border border-emerald/40 bg-emerald/10 p-5" role="status" data-testid="venta-registrada">
         <p className="text-lg font-semibold">{done.transit ? "Venta en camino anotada" : scheduled ? "Entrega agendada" : done.replayed ? "Esa venta ya estaba registrada" : "Venta registrada"}: {done.id}</p>
-        <p className="mt-1 text-sm">Total {done.totalUsd === null ? formatARS(done.total) : `${formatUSD(done.totalUsd)} · ${formatARS(done.total)}`}. {done.transit ? "Las unidades quedaron apartadas en la compra; tu stock no cambió. Cuando lleguen, confirmá la entrega y el cobro en Reservas, más abajo." : <>El stock ya se descontó{done.replayed ? " (una sola vez)" : ""} y quedó en el historial de movimientos.</>}{!done.transit && scheduled ? " Confirmá el cobro en Entregas agendadas cuando concretes la venta." : ""}{inquiry ? " La consulta quedó como «Convertida en venta»." : ""}</p>
+        <p className="mt-1 text-sm">Total {done.totalUsd === null ? formatARS(done.total) : `${formatUSD(done.totalUsd)} · ${formatARS(done.total)}`}. {done.mixed ? "Lo de tu stock ya se descontó y lo que viene en camino quedó apartado en la compra. Cuando llegue, confirmá la entrega y el cobro en Reservas, más abajo." : done.transit ? "Las unidades quedaron apartadas en la compra; tu stock no cambió. Cuando lleguen, confirmá la entrega y el cobro en Reservas, más abajo." : <>El stock ya se descontó{done.replayed ? " (una sola vez)" : ""} y quedó en el historial de movimientos.</>}{!done.transit && scheduled ? " Confirmá el cobro en Entregas agendadas cuando concretes la venta." : ""}{inquiry ? " La consulta quedó como «Convertida en venta»." : ""}</p>
         {/* Acceso directo (A4, Marketing y contenido): historia «VENDIDO» con los productos de esta venta (opcional; no publica nada). */}
         {!done.transit && lines.length > 0 && <p className="mt-2 text-sm"><Link href={`/admin/marketing/historias?productos=${encodeURIComponent([...new Set(lines.map((l) => l.productId))].join(","))}&plantilla=estado`} className="font-semibold underline underline-offset-4" data-testid="atajo-historia-vendido">Crear historia «VENDIDO»</Link></p>}
         {inquiry ? (
@@ -233,7 +242,8 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               {lines.map((l, i) => {
                 const p = byId.get(l.productId)!;
                 const pr = parsed[i];
-                const limit = transit ? p.incomingUnits ?? 0 : p.stock;
+                const source = sourcesOf(l, pr.qty ?? 0);
+                const limit = transit ? source.incoming + source.inStock : p.stock;
                 const over = limit !== null && pr.qty !== null && pr.qty > limit;
                 return (
                   <li key={l.productId} className="rounded-lg border border-ink/15 bg-white p-3" data-testid={`venta-linea-${l.productId}`}>
@@ -272,7 +282,13 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                     </div>}
                     {!finalMode && <p className="mt-1 hidden sm:block text-xs text-ink/65">{p.priceMinor ? `Precio de lista hoy: ${formatARS(p.priceMinor)}. ` : ""}{isUsd ? "Ingresá el precio cobrado en dólares." : "Ingresá el precio en pesos enteros."}{p.packSize ? ` Cada unidad es un pack de ${p.packSize}.` : ""}</p>}
                     {p.incoming && !scheduled && <p className="mt-1 text-xs text-ink/75">Todavía no llegó. {inquiry ? "Al confirmar deja de ofrecerse en la tienda." : "Si la cobrás al entregarla, marcá «Agendar entrega y reservar stock»."}</p>}
-                    {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">{transit ? `Hay ${limit} en camino.` : `Stock insuficiente: hay ${p.stock}.`}</p>}
+                    {transit && !over && pr.qty !== null && <div className="mt-2 text-sm" data-testid={`venta-origen-${l.productId}`}>
+                      {source.incoming > 0 && source.inStock > 0 && <div className="mb-1 flex max-w-md rounded-xl bg-ink/5 p-1" role="group" aria-label={`De dónde sale ${p.title}`}>
+                        {(["stock", "camino"] as const).map((o) => <button key={o} type="button" aria-pressed={source.from === o} className="min-h-11 flex-1 rounded-lg text-sm font-bold aria-pressed:bg-emerald aria-pressed:text-white" onClick={() => change(() => setLines((ls) => ls.map((x) => x.productId === l.productId ? { ...x, from: o } : x)))}>{o === "stock" ? "Ya la tengo" : "Viene en camino"}</button>)}
+                      </div>}
+                      <p className="font-semibold text-emerald">{source.fromStock === 0 ? "Viene en camino" : source.fromStock === pr.qty ? "Sale de tu stock" : `${source.fromStock} de tu stock y ${pr.qty - source.fromStock} en camino`}</p>
+                    </div>}
+                    {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">{transit ? (source.inStock ? `Hay ${source.inStock} en tu stock y ${source.incoming} en camino.` : `Hay ${source.incoming} en camino.`) : `Stock insuficiente: hay ${p.stock}.`}</p>}
                   </li>
                 );
               })}
@@ -329,7 +345,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
             </div>
             </div>
           </details>
-          {transit && <p className="text-sm text-ink/75">Quedan apartadas para este cliente y no tocan tu stock. El cobro se confirma cuando lleguen y las entregues.</p>}
+          {transit && <p className="text-sm text-ink/75">{mixed ? "Lo de tu stock se descuenta ahora y queda apartado para este cliente. Lo que viene en camino se aparta en la compra. El cobro se confirma cuando llegue todo y lo entregues." : "Quedan apartadas para este cliente y no tocan tu stock. El cobro se confirma cuando lleguen y las entregues."}</p>}
           {!transit && <p className={scheduled ? "text-xs text-ink/65" : "sr-only"}>{scheduled ? "Al agendar, las unidades se descuentan del stock disponible. Confirmá el cobro cuando entregues." : "El total se calcula con los precios y descuentos que cargues. El stock se descuenta al confirmar la venta."}</p>}
           <button type="button" onClick={transit ? sellTransit : review} disabled={busy} className="w-full min-h-12 rounded-lg bg-emerald px-6 text-base font-semibold text-paper hover:bg-emerald-2 disabled:opacity-50" data-testid="revisar-venta">{busy ? "Preparando…" : transit ? "Anotar venta en camino" : scheduled ? "Revisar entrega" : "Revisar venta"}</button>
         </>

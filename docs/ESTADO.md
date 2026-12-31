@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+## 31/12/2026 (3) · Samurai en pedidos y cierre, y venta con stock y en camino
+
+- Publicación autorizada por el dueño («publicalo cuando termine todo»). Sin migración.
+- **Samurai:** el pedido mayorista, el cierre de la compra, Contabilidad y la tarjeta del despacho suman la factura y el envío a Argentina con una sola regla (`src/features/costos/samurai-legs.ts`). Ver [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md).
+- **Registrar venta:** una misma venta puede juntar productos del stock y en camino. Ver [VENTAS-Y-STOCK.md](VENTAS-Y-STOCK.md).
+- Vitest completo: 1.228 pruebas en 132 archivos, sin fallas. tsc y eslint limpios. 21 e2e del panel (`admin.spec`, `venta-en-camino-admin`) sobre la compilación de producción; el resto de las e2e no se corrió. Venta mixta probada en el navegador a 390 px con datos ficticios.
+- Límite conocido: si parte de un renglón de Samurai viaja por Miami con envío por kilo y además paga envío a Argentina, y otra parte va directa sin importe, el faltante puede darse por cubierto. No hay compras así.
+
 ## 31/12/2026 (2) · Costos: Samurai aparte, y link de compra en Armar lista
 
 - Reglas en las dos últimas secciones de [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md). Sin migración.
@@ -7,7 +15,7 @@
 - El envío a Argentina de Samurai que falta pagar se estima a USD 38 por kilo (editable en la pantalla); al cargar el despacho queda el exacto.
 - Vitest completo: 132 archivos. Con tres tandas a la vez, 39 pruebas de 12 archivos vencieron por tiempo; repetidas con menos carga pasaron todas. tsc y eslint limpios. Pantallas revisadas con datos ficticios a 1366 y 375 px. No se corrieron las e2e ni se vio con las compras reales.
 - El dueño autorizó publicar (31/12/2026, «publica todo»).
-- Corregido después (sin publicar): el pedido mayorista y el cierre de la compra suman la factura de Samurai y el envío a Argentina. El 31/12/2026 las compras de Samurai estaban todas en borrador, así que no había cierres con el costo bajo.
+- Corregido después: el pedido mayorista y el cierre de la compra suman la factura de Samurai y el envío a Argentina. El 31/12/2026 las compras de Samurai estaban todas en borrador, así que no había cierres con el costo bajo.
 
 ## 31/12/2026 · Armar lista por idioma, con foto y proveedor (sin publicar)
 

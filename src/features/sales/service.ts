@@ -138,7 +138,7 @@ const productOf = (id: string): Product => {
  * Resuelve productos del catálogo por código y singles (cartas individuales, `single-<id>`) en una sola pasada. Un single en borrador o excluido sin venta no es
  * un producto de la tienda: no se puede vender. Las entradas y ajustes manuales siguen usando `productOf` (un single no admite stock distinto de 0/1).
  */
-async function productsOf(q: Db | Tx, ids: string[]): Promise<Map<string, Product>> {
+export async function productsOf(q: Db | Tx, ids: string[]): Promise<Map<string, Product>> {
   const singleIds = ids.filter(isSingleProductId);
   const singles = singleIds.length ? new Map((await loadSingleProducts(q, singleIds)).products.map((p) => [p.id, p])) : new Map<string, Product>();
   return new Map(ids.map((id) => {
@@ -204,6 +204,19 @@ function toView(s: typeof sales.$inferSelect, lines: Array<typeof saleLines.$inf
   };
 }
 
+/** Descuenta del stock las unidades de una línea, con su movimiento. El candado del producto (`override:`) ya tiene que estar tomado. */
+export async function takeStock(tx: Tx, p: Product, row: typeof productOverrides.$inferSelect | undefined, quantity: number, saleId: string, reason: string, actor: Actor, now: number): Promise<{ title: string }> {
+  const stock = row ? row.stockQuantity : defaultStock(p);
+  const orderOnly = row ? row.orderOnly : Boolean(p.orderOnly);
+  if (stock === null) throw new SaleError(409, "stock_pending", `El stock de «${p.title}» está pendiente: cargalo antes de vender.`, { productId: p.id });
+  if (orderOnly && stock === 0) throw new SaleError(409, "order_only", `«${p.title}» es solo por encargo y no tiene stock cargado.`, { productId: p.id });
+  if (quantity > stock) throw new SaleError(409, "insufficient_stock", `Stock insuficiente de «${p.title}»: hay ${stock} y querés vender ${quantity}.`, { productId: p.id, stock, quantity });
+  const title = row?.title ?? p.title;
+  const w = await writeStock(tx, p, row, stock - quantity, actor, `${actor.email} (${reason})`, now);
+  await tx.insert(stockMovements).values({ productId: p.id, sku: p.sku, title, kind: "venta", delta: -quantity, stockBefore: stock, stockAfter: stock - quantity, reason, saleId, userId: actor.id, userEmail: actor.email, createdAt: w.version });
+  return { title };
+}
+
 /**
  * Registra la venta y descuenta el stock en UNA transacción. Toma los candados `override:<producto>` (los mismos que usa el panel al editar un
  * producto) en orden fijo, así dos ventas o una venta y una edición simultáneas se serializan sin interbloqueos y la segunda ve el stock ya descontado.
@@ -253,15 +266,7 @@ export async function registerSale(db: Db, body: unknown, actor: Actor, ctx: { f
       for (const it of items) {
         const p = catalogProducts.find((x) => x.id === it.productId)!;
         const row = rows.get(p.id);
-        const stock = row ? row.stockQuantity : defaultStock(p);
-        const orderOnly = row ? row.orderOnly : Boolean(p.orderOnly);
-        if (stock === null) throw new SaleError(409, "stock_pending", `El stock de «${p.title}» está pendiente: cargalo antes de vender.`, { productId: p.id });
-        if (orderOnly && stock === 0) throw new SaleError(409, "order_only", `«${p.title}» es solo por encargo y no tiene stock cargado.`, { productId: p.id });
-        if (it.quantity > stock) throw new SaleError(409, "insufficient_stock", `Stock insuficiente de «${p.title}»: hay ${stock} y querés vender ${it.quantity}.`, { productId: p.id, stock, quantity: it.quantity });
-        const title = row?.title ?? p.title;
-        const reason = input.scheduledFor ? `Reserva de stock · ${id}` : `Venta ${id}`;
-        const w = await writeStock(tx, p, row, stock - it.quantity, actor, `${actor.email} (${reason})`, now);
-        await tx.insert(stockMovements).values({ productId: p.id, sku: p.sku, title, kind: "venta", delta: -it.quantity, stockBefore: stock, stockAfter: stock - it.quantity, reason, saleId: id, userId: actor.id, userEmail: actor.email, createdAt: w.version });
+        const { title } = await takeStock(tx, p, row, it.quantity, id, input.scheduledFor ? `Reserva de stock · ${id}` : `Venta ${id}`, actor, now);
         const live = current.get(p.id);
         await tx.insert(saleLines).values({ ...it, saleId: id, sku: p.sku, title, language: p.language, catalogPriceMinor: live?.priceMinor ?? null, catalogPriceUsdMinor: live?.priceUsdMinor ?? null,
           baseCurrency: (live?.priceUsdMinor ?? null) !== null ? "USD" : "ARS", packSize: p.packSize ?? null,
@@ -294,6 +299,10 @@ const ScheduledPayment = z.object({
   installments: z.number().int().min(2).max(48).nullish(),
 });
 
+/** Línea que salió del stock dentro de una venta en camino: sin unidades de una compra y con su movimiento de venta. */
+const fromStock = sql<boolean>`(not exists (select 1 from import_allocations fs where fs.sale_line_id = ${saleLines.id})
+  and exists (select 1 from stock_movements sm where sm.sale_id = ${saleLines.saleId} and sm.product_id = ${saleLines.productId} and sm.kind = 'venta'))`;
+
 export async function completeScheduledSale(db: Db, saleId: string, body: unknown, now = Date.now()) {
   const parsed = ScheduledPayment.safeParse(body);
   if (!parsed.success) throw new SaleError(400, "invalid_input", parsed.error.issues[0]?.message ?? "Revisá los datos del cobro.");
@@ -309,7 +318,7 @@ export async function completeScheduledSale(db: Db, saleId: string, body: unknow
         (sale.totalUsdMinor !== null ? sale.receivedUsdMinor : sale.receivedMinor) === (received ?? null) && sale.installments === (installments ?? null)) return { replayed: true };
     if (sale.status !== "agendada") throw new SaleError(409, "order_rule", "La entrega ya se cerró.");
     if (sale.stockFromImport) {
-      const [pending] = await tx.select({ id: saleLines.id }).from(saleLines).where(and(eq(saleLines.saleId, sale.id), sql`
+      const [pending] = await tx.select({ id: saleLines.id }).from(saleLines).where(and(eq(saleLines.saleId, sale.id), sql`not ${fromStock} and
         coalesce((select sum(p.accepted) from import_allocations a join import_parcels p on p.allocation_id = a.id
           where a.sale_line_id = ${saleLines.id}), 0) < ${saleLines.quantity}
       `)).limit(1);
@@ -370,11 +379,12 @@ async function voidOnce(db: Db, saleId: string, reason: string, actor: Actor, no
     if (!s) throw new SaleError(404, "not_found", "La venta no existe.");
     if (s.status === "anulada") throw new SaleError(409, "already_voided", "Esa venta ya está anulada.");
     const lines = await tx.select().from(saleLines).where(eq(saleLines.saleId, saleId)).orderBy(saleLines.productId);
+    // Una venta en camino puede incluir también unidades que salieron del stock: esas vuelven al stock y las otras a su compra.
+    const stockLines = s.stockFromImport ? await tx.select().from(saleLines).where(and(eq(saleLines.saleId, saleId), fromStock)).orderBy(saleLines.productId) : lines;
     if (s.stockFromImport) {
       await tx.update(importAllocations).set({ destination: "reventa", saleLineId: null, visibility: "privado" })
         .where(inArray(importAllocations.saleLineId, lines.map((line) => line.id)));
     }
-    const stockLines = s.stockFromImport ? [] : lines;
     for (const l of stockLines) await lockKey(tx, `override:${l.productId}`);
     const rows = new Map((await tx.select().from(productOverrides).where(inArray(productOverrides.productId, stockLines.map((l) => l.productId)))).map((r) => [r.productId, r]));
     const singles = new Map((await loadSingleProducts(tx, stockLines.map((l) => l.productId).filter(isSingleProductId))).products.map((p) => [p.id, p]));

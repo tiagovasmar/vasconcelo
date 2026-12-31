@@ -11,7 +11,8 @@ import { reserveImportUnits } from "./service";
 
 /**
  * Venta de unidades que todavía no llegaron, desde «Registrar venta». Todo lo que sale en un despacho y no es de un pedido queda como stock propio (reventa), así que
- * alcanza a cualquier producto despachado, artículos internos incluidos. Lo asignado a pedidos no se ofrece, y las cartas publicadas se venden con su propia ficha. Aparta las unidades en la compra, no toca el stock de la tienda y el cobro se confirma al entregar, igual que «Reservar o vender antes de que llegue».
+ * alcanza a cualquier producto despachado, artículos internos incluidos. Lo asignado a pedidos no se ofrece, y las cartas publicadas se venden con su propia ficha. Aparta las unidades en la compra, sin tocar el stock de la tienda, y el cobro se confirma al entregar, igual que «Reservar o vender antes de que llegue».
+ * La misma venta puede sumar unidades del stock (`fromStock`): esas se descuentan al anotarla y vuelven si se anula.
  */
 type Source = { productId: string; itemId: number; purchaseId: string; free: number };
 
@@ -40,7 +41,7 @@ export async function incomingUnits(db: Db): Promise<Map<string, number>> {
 const IncomingSale = z.object({
   customerId: z.string().optional(), customer: CustomerInput.optional(),
   customerContact: z.string().trim().min(2, "Ingresá el nombre o contacto del cliente.").max(150),
-  items: z.array(z.object({ productId: z.string().min(1).max(120), quantity: z.number().int().min(1).max(999), unitPriceMinor: z.number().int().positive().max(100_000_000_000) })).min(1).max(50),
+  items: z.array(z.object({ productId: z.string().min(1).max(120), quantity: z.number().int().min(1).max(999), /** Cuántas de esas unidades salen del stock de la tienda. */ fromStock: z.number().int().min(0).max(999).optional(), unitPriceMinor: z.number().int().positive().max(100_000_000_000) })).min(1).max(50),
   usdRate10k: SaleUsdRate.optional(),
   note: z.string().trim().max(300).nullish(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),
@@ -58,9 +59,13 @@ export async function sellIncoming(db: Db, body: unknown, actor: Actor, now = Da
     if (previous.hash !== contentHash) throw new SaleError(409, "idempotency_conflict", "Ya existe otra venta con esta operación.");
     return { id: previous.id, replayed: true };
   }
-  const sources = await incomingSources(db, v.items.map((i) => i.productId));
+  if (v.items.some((i) => (i.fromStock ?? 0) > i.quantity)) throw new SaleError(400, "invalid_input", "Revisá cuántas unidades salen de tu stock.");
+  const stock = v.items.flatMap((i) => i.fromStock ? [{ productId: i.productId, quantity: i.fromStock, unitPriceMinor: i.unitPriceMinor }] : []);
+  const incoming = v.items.map((i) => ({ ...i, quantity: i.quantity - (i.fromStock ?? 0) })).filter((i) => i.quantity > 0);
+  if (!incoming.length) throw new SaleError(400, "invalid_input", "Todo sale de tu stock: registrala como una venta «De mi stock».");
+  const sources = await incomingSources(db, incoming.map((i) => i.productId));
   const purchaseIds = new Set<string>();
-  const items = v.items.flatMap((line) => {
+  const items = incoming.flatMap((line) => {
     let left = line.quantity;
     const lines = sources.filter((s) => s.productId === line.productId).flatMap((s) => {
       const quantity = Math.min(left, s.free);
@@ -73,5 +78,5 @@ export async function sellIncoming(db: Db, body: unknown, actor: Actor, now = Da
     return lines;
   });
   return reserveImportUnits(db, { customerId: v.customerId, customer: v.customer, customerContact: v.customerContact, usdRate10k: v.usdRate10k, idempotencyKey, items,
-    purchaseIds: [...purchaseIds].sort(), contentHash, note: v.note || "Venta de mercadería en camino", resaleOnly: true }, actor, now);
+    purchaseIds: [...purchaseIds].sort(), contentHash, stock, note: v.note || (stock.length ? "Venta de mercadería en camino y de stock" : "Venta de mercadería en camino"), resaleOnly: true }, actor, now);
 }
