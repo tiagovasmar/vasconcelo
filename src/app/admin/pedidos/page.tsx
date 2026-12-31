@@ -1,3 +1,4 @@
+import { activeGroup, groupActiveOrders, taskTone } from "@/features/pedidos/grupos-activos";
 import { Fragment } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -17,7 +18,7 @@ import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
 import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
-import { fullyPaidAt, isFullyPaid, LOGISTICS_LABEL, preparedAndPaid, preparedAndPaidText, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, IN_TRANSIT_HINT, IN_TRANSIT_LABEL, travelingToArgentina, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
+import { fullyPaidAt, isFullyPaid, LOGISTICS_LABEL, preparedAndPaid, preparedAndPaidText, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
 import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
 import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
 import { AdminOrderPrepared } from "@/components/admin-order-prepared";
@@ -83,13 +84,12 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const paymentsByOrder = Map.groupBy(paidRows, p => p.inquiryId);
   const deliveredByOrder = new Map(deliveredRows.map(r => [r.inquiryId, Number(r.n)]));
   const linesByOrder = Map.groupBy(previewLines, line => line.inquiryId);
-  // «En camino»: los activos cuyo despacho a Argentina ya salió y no llegó van a un grupo plegable arriba de todo (solo con la vista completa).
-  const inTransit = wholesaleList && !selectedBalance ? byBalance.activos.filter((r) => travelingToArgentina(dispatches.get(r.reference) ?? [])) : [];
-  if (inTransit.length) {
-    const moved = new Set(inTransit.map((r) => r.reference));
-    const active = groups.find((g) => g.balance === "activos");
-    if (active) active.rows = active.rows.filter((r) => !moved.has(r.reference));
-  }
+  const active = groupActiveOrders(groups.find(g=>g.balance==="activos")?.rows ?? [], r=>
+    activeGroup(r, (linesByOrder.get(r.reference) ?? []).map(l=>{
+      const check = lineChecks.get(l.id);
+      return {id:l.id,quantity:l.quantity,bought:check?.bought ?? 0,fromStock:check?.fromStock ?? false};
+    }), dispatches.get(r.reference) ?? [], deliveredByOrder.get(r.reference) ?? 0));
+  const taskById = new Map(active.flatMap(g=>g.rows.map(r=>[r.reference,g] as const)));
   const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const allBalancesHref = () => {
     const params = new URLSearchParams({ tipo: "mayorista", ...(search ? { q: search } : {}), ...(stage ? { etapa: stage } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
@@ -149,22 +149,26 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                   <td data-heading={wholesaleList ? "Logística" : "Etapa"} className="p-2 align-top">{wholesaleList ? (() => {
                     const trips = dispatches.get(r.reference) ?? [];
                     // Un flete por kilo se puede presupuestar antes de que salga el bolso.
+                    const task = taskById.get(r.reference);
                     const label = logisticsLabel(r.logistics, trips);
+                    const needsQuote = r.shippingRequired && r.shippingCostMinor === null;
+                    const status = task?.id === "cobrar" && needsQuote ? "Revisar envío" : task?.title ?? LOGISTICS_LABEL[label];
                     const units = preview.reduce((n, line) => n + line.quantity, 0);
                     const deliveredUnits = deliveredByOrder.get(r.reference) ?? 0;
                     const partial = !r.cancelled && !r.deliveredAt && deliveredUnits > 0 && deliveredUnits < units
                       ? <span data-testid="entrega-parcial" className="mb-1 block w-fit rounded-full bg-gold/40 px-2 py-0.5 text-xs font-semibold text-ink">Entrega parcial · {deliveredUnits}/{units} u.</span> : null;
-                    // Pago completo: etiqueta verde FINALIZADO y debajo la entrega. Los cancelados conservan su etiqueta.
-                    if (!r.cancelled && isFullyPaid(r)) return <>
+                    // Solo queda finalizado al completar el cobro y la entrega.
+                    if (!r.cancelled && isFullyPaid(r) && r.deliveredAt != null) return <>
                       {partial}
                       <span data-testid="finalizado" className="inline-block whitespace-nowrap rounded-full bg-emerald px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-paper">FINALIZADO</span>
                       <span data-testid="entrega" data-entrega={r.deliveredAt ? "entregado" : "pendiente"} className={`mt-1 block text-xs font-semibold ${r.deliveredAt ? "text-emerald" : "text-ink/80"}`}>{r.deliveredAt ? `Entregado ${deliveredOn(r.deliveredAt)}` : "Pendiente de entrega"}</span>
                     </>;
                     return <>
                       {partial}
-                      <span data-testid="logistica" data-logistica={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[label]}`}>{LOGISTICS_LABEL[label]}</span>
+                      <span data-testid="logistica" data-logistica={task?.id ?? label} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${logisticsTone[task ? taskTone[task.id] : label]}`}>{status}</span>
+                      {!r.cancelled && !r.deliveredAt && isFullyPaid(r) && <span className="block text-xs font-semibold text-emerald">Pagado · pendiente de entrega</span>}
                       {r.cancelled && <b className="mt-1 block text-xs text-vermilion">Cancelado</b>}
-                      {!r.cancelled && r.deliveredAt && <span data-testid="entrega" data-entrega="entregado" className="mt-1 block text-xs font-semibold text-emerald">Entregado {deliveredOn(r.deliveredAt)} · saldo pendiente</span>}
+                      {!r.cancelled && r.deliveredAt && <span data-testid="entrega" data-entrega="entregado" className="mt-1 block text-xs font-semibold text-emerald">Entregado {deliveredOn(r.deliveredAt)} · {needsQuote ? "envío sin cotizar" : r.agreedMinor === null ? "total sin definir" : "saldo pendiente"}</span>}
                     </>;
                   })() : r.cancelled ? <b className="text-vermilion">Cancelado</b> : STAGE_LABEL[r.stage as Stage] ?? r.stage}</td>
                   <td data-heading="Acordado" className="p-2 text-right">{r.agreedMinor === null ? <span className="text-ink/75">A confirmar</span> : r.agreedUsdMinor === null ? formatARS(r.agreedMinor) : formatUSD(r.agreedUsdMinor)}{wholesale && r.rate10k && <span className="block text-xs text-ink/75">{formatRate(r.rate10k)} por USD</span>}</td>
@@ -173,7 +177,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                     {wholesale && !r.cancelled && (() => {
                       const total = wholesaleOrderTotal(r);
                       if (total === null) return <span className="block text-xs text-ink/75" data-testid="saldo-pendiente">{r.agreedMinor === null ? "Falta definir el importe" : "Falta cotizar el envío"}</span>;
-                      return <span className="block text-xs text-ink/75" data-testid="saldo-pendiente">Queda por pagar: {amount(remainingOrderBalance(total, r.confirmedMinor)!)}{r.shippingRequired && r.shippingCostMinor ? <> (incluye envío {formatARS(r.shippingCostMinor)})</> : null}</span>;
+                      return <span className="block text-xs text-ink/75" data-testid="saldo-pendiente">Queda por pagar: {amount(remainingOrderBalance(total, r.confirmedMinor)!)}{r.shippingRequired && r.shippingCostMinor !== null && r.shippingCostMinor > 0 ? <> (incluye envío {formatARS(r.shippingCostMinor)})</> : null}</span>;
                     })()}
                   </td>
                   <td className="p-2 text-xs">
@@ -218,10 +222,10 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
       {wholesaleList && (selectedBalance || rowCount > 0) && (
         <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Saldo del cliente">
           {selectedBalance ? <Link href={allBalancesHref()} className="font-semibold underline">Ver activos y finalizados</Link>
-            : [...(inTransit.length ? [<a key="en_camino" href="#saldo-en_camino" data-testid="saldo-en_camino" className="font-semibold underline">{IN_TRANSIT_LABEL} ({inTransit.length})</a>] : []),
-              ...groups.map(({ balance: value }) => value && (
-              <a key={value} href={`#saldo-${value}`} data-testid={`saldo-${value}`} className="font-semibold underline">{SECTION_LABEL[value]} ({value === "activos" ? byBalance[value].length - inTransit.length : byBalance[value].length})</a>
-            ))]}
+            : groups.map(({balance:value})=>value && <Fragment key={value}>
+              <a href={`#saldo-${value}`} data-testid={`saldo-${value}`} className="font-semibold underline">{SECTION_LABEL[value]} ({byBalance[value].length})</a>
+              {value==="activos" && active.map(g=><a key={g.id} href={`#saldo-${g.id}`} data-testid={`saldo-${g.id}`} className="underline">{g.title} ({g.rows.length})</a>)}
+            </Fragment>)}
         </nav>
       )}
       <p role="status" className="mt-4 text-sm text-ink/70" data-testid="pedidos-cantidad">{rowCount} {rowCount === 1 ? "pedido" : "pedidos"}</p>
@@ -231,15 +235,22 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
         <div className="mt-3 overflow-x-auto rounded-xl border border-ink/15 bg-white">
           <table className="order-grid w-full min-w-[820px] text-sm">
             <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
-            {inTransit.length > 0 && <AdminCollapsibleRows id="saldo-en_camino" testId="grupo-en_camino" title={IN_TRANSIT_LABEL} hint={IN_TRANSIT_HINT} count={inTransit.length} colSpan={6}
-              className="border-emerald/50 bg-emerald/10 text-emerald">{inTransit.map(renderRow)}</AdminCollapsibleRows>}
-            {groups.map(({ balance, rows }) => balance === "finalizados" && rows.length > 0 ? <Fragment key={balance}>
+            {groups.map(({ balance, rows }) => balance === "activos" ? <Fragment key={balance}>
+              <tbody><tr><th colSpan={6} id="saldo-activos" data-testid="grupo-activos" className="scroll-mt-4 bg-paper-2 px-3 py-3 text-left font-semibold">
+                Activos ({rows.length}) <span className="ml-2 text-xs font-normal">Por tarea pendiente · Los más antiguos primero en cada grupo</span>
+              </th></tr>{!rows.length && <tr><td colSpan={6} className="p-3 text-sm">No hay pedidos activos.</td></tr>}</tbody>
+              {active.map(g=><AdminCollapsibleRows key={`${g.id}|${search}|${stage}|${pending}|${selectedBalance}`} id={`saldo-${g.id}`} testId={`grupo-${g.id}`} title={g.title} hint={g.hint} count={g.rows.length} colSpan={6}
+                defaultOpen={g.id==="sin_pedir" || g.id==="sin_despachar" || Boolean(search || stage || pending || selectedBalance)}
+                className={g.id==="sin_pedir"?"border-vermilion/40 bg-vermilion/5":g.id==="sin_despachar"?"border-gold bg-gold/20":"border-emerald/40 bg-emerald/10 text-emerald"}>
+                {g.rows.map(renderRow)}
+              </AdminCollapsibleRows>)}
+            </Fragment> : balance === "finalizados" && rows.length > 0 ? <Fragment key={balance}>
               <tbody aria-hidden><tr><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr></tbody>
               {/* Cerrado de entrada; abierto si se buscó, se filtró o se pidió esta sección, para no esconder el resultado. */}
               <AdminCollapsibleRows key={`${search}|${stage ?? ""}|${pending ?? ""}|${selectedBalance ?? ""}`} id="saldo-finalizados" testId="grupo-finalizados" title={SECTION_LABEL.finalizados} hint={SECTION_HINT.finalizados} count={rows.length} colSpan={6}
                 defaultOpen={Boolean(search || stage || pending || selectedBalance)} className="border-emerald bg-emerald/15 uppercase tracking-wide text-emerald">{rows.map(renderRow)}</AdminCollapsibleRows>
             </Fragment> : <tbody key={balance ?? "todos"} aria-labelledby={balance ? `saldo-${balance}` : undefined}>
-              {balance && (balance !== "activos" || inTransit.length > 0) && <tr aria-hidden><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr>}
+              {balance && <tr aria-hidden><td colSpan={6} className="h-6 border-t border-ink/15 bg-paper" /></tr>}
               {balance && <tr><th scope="rowgroup" colSpan={6} id={`saldo-${balance}`} data-testid={`grupo-${balance}`} className={`scroll-mt-4 border-t-2 px-3 py-3 text-left font-semibold ${balance === "finalizados" ? "border-emerald bg-emerald/15 uppercase tracking-wide text-emerald" : balance === "cancelados" ? "border-vermilion/40 bg-vermilion/5" : "border-ink/25 bg-paper-2"}`}>
                 {SECTION_LABEL[balance]} ({rows.length})
                 <span className="ml-2 text-xs font-normal normal-case tracking-normal text-ink/75">{SECTION_HINT[balance]}</span>

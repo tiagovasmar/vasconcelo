@@ -37,6 +37,12 @@
 .sheet-mini thead th { background:#e3ebe7; font-weight:700 }
 .sheet-mini thead th + th { text-align:right }
 .sheet-mini .sheet-sum > * { background:#f6f3e4; font-weight:700 }
+/* Banda que separa grupos dentro de una planilla (idioma, pedido). */
+.sheet > tbody > .sheet-band > :first-child { position:static; max-width:none; padding:7px 10px }
+.sheet > tbody > .sheet-band[data-band=pedido] > * { background:#eef1ef }
+.sheet > tbody > tr > [data-idioma] { font-weight:600 }
+.sheet > tbody > .sheet-band[data-band=ja] > *, .sheet > tbody > tr > [data-idioma=ja] { background:#e6eafc; color:#312e81 }
+.sheet > tbody > .sheet-band[data-band=zh] > *, .sheet > tbody > tr > [data-idioma=zh] { background:#fdf0c4; color:#451a03 }
 @media (width < 64rem) {
   .sheet-wrap { max-height:none; overflow:visible; border:none; background:none }
   .sheet, .sheet > :is(tbody,tfoot), .sheet > :is(tbody,tfoot) > tr, .sheet > :is(tbody,tfoot) > tr > * { display:block; max-width:none; min-width:0 }

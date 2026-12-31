@@ -212,3 +212,12 @@ Pruebas: `tests/pedidos-plazo-entregas.test.ts`. Capturas en `docs/capturas/pedi
 - En «Productos del pedido» y en «Compras asignadas», «Usar mi stock» aparece solo si faltan comprar unidades y hay stock inmediato de ese producto. Se elige cuántas y se descuentan en la misma transacción (`src/features/pedidos/stock-cover.ts`).
 - La línea se divide: lo cubierto figura «Sale de tu stock · ya descontado» y no pide compra; el resto sigue pendiente. El precio, el total acordado y los pagos no cambian.
 - «Devolver a mi stock y comprarlo» lo deshace una sola vez, mientras no esté entregado. No se puede cubrir lo ya asignado, despachado, entregado o perdido.
+
+## Orden de los pedidos activos (31/12/2026)
+
+Pedido del dueño; **reemplaza** el grupo «En camino» arriba de todo y plegado del 17/12/2026. En `/admin/pedidos?tipo=mayorista` los activos se agrupan por lo que falta hacer, en este orden: **Sin pedir al proveedor**, **Sin despachar**, En camino a Miami, En camino, En Argentina · por revisar, Por preparar, Por entregar y Entregados · revisar cobro. Después siguen Finalizados y Cancelados.
+
+- Los dos primeros grupos arrancan abiertos y el resto plegado; al buscar o filtrar se abren todos. Dentro de cada grupo va primero el pedido más antiguo. Los grupos vacíos no aparecen.
+- Un pedido figura una sola vez, en la tarea más atrasada: si falta comprar una unidad está en «Sin pedir», aunque el resto ya viaje.
+- «FINALIZADO» solo sale con el pago completo **y** la entrega. Pagado sin entregar dice «Pagado · pendiente de entrega».
+- Solo ordena: no cambia etapa, pagos, entrega ni stock. Reglas en `src/features/pedidos/grupos-activos.ts`.

@@ -4,7 +4,9 @@
 
 - Lo empezó Codex y se terminó acá. Reglas en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md). Sin migración.
 - Probado: tsc y eslint de los archivos tocados limpios; vitest `shopping-guide` (4), `compras-listas-asignaciones`, `cubrir-con-stock-mayorista` y `stock-en-mayorista` pasan. Pantalla revisada con datos ficticios a 1366 y 375 px, sin desborde ni fotos rotas. No se corrieron la batería completa, las e2e ni la compilación de producción.
-- En la misma copia quedan **sin commit** otros cambios de Codex (grupos de pedidos activos, costos e ideas de rentabilidad): no se tocaron ni se revisaron acá.
+- Después el dueño pidió verla «más tipo Excel»: las dos partes pasaron a planilla.
+- **Orden de los pedidos mayoristas activos** (lo empezó Codex): ver la última sección de [PEDIDOS.md](PEDIDOS.md). Vitest `grupos-activos` y `estado-mayorista` pasan; pantalla revisada con pedidos ficticios sin pedir, sin despachar, entregado con saldo y finalizado. Los demás grupos se probaron solo con las pruebas de reglas.
+- En la misma copia quedan **sin commit** los cambios de Codex en costos e ideas de rentabilidad: no se tocaron ni se revisaron acá.
 
 ## 29/12/2026 (3) · Precios mayoristas a la vista
 
