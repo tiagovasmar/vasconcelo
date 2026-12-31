@@ -57,7 +57,12 @@ export async function trackedCosts(db: Db): Promise<{ since: number | null; prod
         const trip = (t: (typeof r.travel)[number]) => ({ href: `/admin/compras?vista=${t.miami ? "miami" : "despachos"}#${t.shipmentId}`, where: t.label });
         if (r.merchMinor === null) add({ what: "mercadería", ...purchase });
         if (r.unshipped > 0) add({ what: "despacho", ...purchase });
-        for (const t of r.travel) {
+        if (r.samurai) {
+          // Samurai: el envío que falta es el de Argentina (en su despacho) o algo de la propia compra; el tramo a Miami no pide importes.
+          if (r.samurai.missing === "argentina") for (const t of r.travel) { if (!t.miami && t.freightMinor === null) add({ what: "envío", ...trip(t) }); }
+          else if (r.samurai.missing) add({ what: "envío", ...purchase });
+          if (r.customsMinor === null) add({ what: "impuestos", ...purchase });
+        } else for (const t of r.travel) {
           if (r.freightMinor === null && t.freightMinor === null) add({ what: "envío", ...trip(t) });
           if (r.customsMinor === null && t.customsMinor === null) add({ what: "impuestos", ...trip(t) });
         }

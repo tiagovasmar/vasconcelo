@@ -3,7 +3,10 @@
  * paga después es el envío de Estados Unidos a Argentina, a una tarifa única por kilo y sin impuestos aparte. «SAMURASWORDSHOP» es la misma tienda, cargada
  * a mano con el precio final en dólares.
  */
-export const isSamurai = (supplier: string) => /samurai|samura\s*sword/i.test(supplier);
+export const SAMURAI_PATTERN = "samurai|samura\\s*sword";
+export const isSamurai = (supplier: string) => new RegExp(SAMURAI_PATTERN, "i").test(supplier);
+/** El tramo a Miami trae otra vez el envío de la factura (totales, hasta 5 % de diferencia): no se suma dos veces. Si no, es el envío por kilo a Argentina. */
+export const repeatsInvoice = (loaded: number, invoiced: number) => invoiced > 0 && Math.abs(loaded - invoiced) <= invoiced * 0.05;
 export type CostOrigin = "samurai" | "resto";
 
 /**

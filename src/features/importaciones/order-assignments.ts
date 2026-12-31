@@ -10,6 +10,8 @@ import {
   adminSettings, appliedCosts, costExpenseShares, costExpenses, costPurchaseItems, costPurchases, importAllocations, importParcels, importPurchaseSuggestions,
   inquiryLines, inquirySales, orderEvents, orderTracks, saleLines, sales, shipmentItems, shipments, wholesaleOrderCosts,
 } from "@/db/schema";
+import { isSamurai } from "@/features/costos/samurai";
+import { samuraiLegs } from "@/features/costos/samurai-legs";
 import { catalog } from "@/content/catalog";
 import type { Actor } from "@/features/catalog/overrides";
 import { isRecordArchived, recordArchiveFilter } from "@/features/admin/record-archives";
@@ -189,6 +191,8 @@ export type LinkedCostRow = {
   merchMinor: number | null; freightMinor: number | null; customsMinor: number | null;
   travel: Array<{ shipmentId: string; label: string; status: string; quantity: number; freightMinor: number | null; customsMinor: number | null; miami?: boolean }>;
   unshipped: number;
+  /** Compra a Samurai: envío de la factura (hasta EE. UU.) y qué envío falta cargar para completar el costo. */
+  samurai: { invoiceFreightMinor: number | null; missing: "argentina" | "eeuu" | "factura" | null } | null;
 };
 export type LinkedCosts = {
   rows: LinkedCostRow[]; units: number; orderUnits: number;
@@ -219,6 +223,7 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
     .innerJoin(shipments, eq(shipments.id, importParcels.shipmentId)).where(inArray(costPurchaseItems.purchaseId, purchaseIds)) : [];
   const legShares = allocs.length ? (await transitShares(q, { itemIds: [...new Set(allocs.map((r) => r.item.id))] })).filter((r) => r.units > 0) : [];
   const splits = await shipmentSplits(q, [...new Set([...parcels.map((r) => r.shipment.id), ...legShares.map((r) => r.shipmentId)])]);
+  const legRules = await samuraiLegs(q, splits.values());
   for (const inquiryId of inquiryIds) {
     const own = lines.filter((l) => l.inquiryId === inquiryId);
     const rows: LinkedCostRow[] = [];
@@ -227,6 +232,7 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
       const base = purchaseItems.map((i) => itemBaseCostMinor(p, i.unitPriceOriginalMinor, i.quantity));
       const k = purchaseItems.findIndex((i) => i.id === item.id);
       const dispatchedCosts = purchaseParcels.some((x) => x.purchaseId === p.id && (x.freight !== null || x.customs !== null));
+      const samurai = isSamurai(p.supplier);
       let merch: number | null = base[k];
       let extraFreight: number | null = 0;
       let extraCustoms: number | null = 0;
@@ -234,7 +240,7 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
         const saved = shares.filter((s) => s.expenseId === e.id);
         const share = e.amountMinor === null ? null : saved.length ? saved.find((s) => s.itemId === item.id)?.shareMinor ?? 0 : expenseShares(purchaseItems, base, e, sizes)[k];
         if (e.kind === "envio" || e.kind === "impuestos") {
-          if (dispatchedCosts) continue;
+          if (dispatchedCosts && !samurai) continue;
           if (e.kind === "envio") extraFreight = extraFreight === null || share === null ? null : extraFreight + share;
           else extraCustoms = extraCustoms === null || share === null ? null : extraCustoms + share;
           continue;
@@ -254,10 +260,25 @@ export async function orderLinkedCosts(q: Q, inquiryIds: string[]): Promise<Map<
       }
       const sumTravel = (f: (t: (typeof travel)[number]) => number | null) => travel.some((t) => f(t) === null) ? null : travel.reduce((n, t) => n + f(t)!, 0);
       // Sin despacho con importes, el envío y la aduana pueden venir de la compra; si no hay ninguno, quedan pendientes.
-      const freight = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.freightMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "envio") ? part(extraFreight) : null;
-      const customs = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.customsMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "impuestos") ? part(extraCustoms) : null;
+      let freight = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.freightMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "envio") ? part(extraFreight) : null;
+      let customs = dispatchedCosts ? (unshipped > 0 ? null : sumTravel((t) => t.customsMinor)) : expenses.some((e) => e.purchaseId === p.id && e.kind === "impuestos") ? part(extraCustoms) : null;
+      let samuraiInfo: LinkedCostRow["samurai"] = null;
+      if (samurai) {
+        // Samurai: lo de la factura llega hasta EE. UU. y se suma al envío a Argentina; sin ese envío, queda pendiente. No hay impuestos aparte.
+        const has = (kind: string) => expenses.some((e) => e.purchaseId === p.id && e.kind === kind);
+        const known = (list: typeof travel, f: "freightMinor" | "customsMinor") => list.reduce((n, t) => n + (t[f] ?? 0), 0), qty = (list: typeof travel) => list.reduce((n, t) => n + t.quantity, 0);
+        // Sin envío en la factura y en otra moneda, el tramo a Miami es el envío a EE. UU., no el envío por kilo a Argentina.
+        const legIsUs = !has("envio") && p.currency !== "USD";
+        const own = travel.filter((t) => !t.miami), miami = travel.filter((t) => t.miami);
+        const counted = miami.filter((t) => t.freightMinor !== null && (legIsUs || legRules.kilo.has(t.shipmentId)));
+        const missing = extraFreight === null ? "factura" : legIsUs && qty(counted) < a.quantity ? "eeuu"
+          : unshipped + qty(own.filter((t) => t.freightMinor === null)) - (legIsUs ? 0 : qty(counted)) > 0 ? "argentina" : null;
+        freight = missing ? null : part(extraFreight)! + known(counted, "freightMinor") + known(own, "freightMinor");
+        customs = extraCustoms === null ? null : (has("impuestos") ? part(extraCustoms)! : known(miami, "customsMinor")) + known(own, "customsMinor");
+        samuraiInfo = { invoiceFreightMinor: part(extraFreight), missing };
+      }
       rows.push({ allocationId: a.id, lineId: a.orderLineId!, productId: item.productId, purchaseId: p.id, purchaseLabel: purchaseTitle(p), purchaseNumber: p.number,
-        quantity: a.quantity, merchMinor: part(merch), freightMinor: freight, customsMinor: customs, travel, unshipped });
+        quantity: a.quantity, merchMinor: part(merch), freightMinor: freight, customsMinor: customs, travel, unshipped, samurai: samuraiInfo });
     }
     const units = rows.reduce((n, r) => n + r.quantity, 0);
     const orderUnits = own.reduce((n, l) => n + l.quantity, 0);
@@ -300,6 +321,8 @@ export function effectiveWholesaleCosts(manual: readonly WholesaleCost[], linked
       const amount = k === "merch" ? linked.merchMinor : k === "freight" ? linked.freightMinor : linked.customsMinor;
       if (!linked.complete[k] || amount === null) continue;
       const hasManual = active.some((c) => c.category === category);
+      // Samurai no tiene impuestos aparte: ese $0 no reemplaza ni contradice una aduana cargada a mano.
+      if (hasManual && k === "customs" && amount === 0 && linked.rows.every((r) => r.samurai)) continue;
       if (hasManual && !reconciled.includes(category)) { conflicts.push(category); continue; }
       if (hasManual) replaced.add(category);
       virtual.push({ id: `compras:${inquiryId}:${category}`, inquiryId, category, currency: "ARS", amountMinor: amount, arsMinor: amount, exchangeRateMinor: null, paidAt: now,

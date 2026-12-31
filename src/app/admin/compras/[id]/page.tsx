@@ -1,3 +1,4 @@
+import { isSamurai } from "@/features/costos/samurai";
 import { loadSizes } from "@/features/costos/product-size";
 import { StockAssignment } from "@/components/stock-assignment";
 import { stockAssignmentView } from "@/features/importaciones/dispatch-lines";
@@ -226,6 +227,7 @@ export default async function PurchaseDetail({ params }: { params: Promise<{ id:
           {e.amountMinor !== null && <ul className="space-y-1 text-sm">{p.items.map((i, j) => <li key={i.id}>{title(i.productId)} · {money(shares[k][j])}</li>)}</ul>}
         </details>)}
         {p.items.map((i, k) => <p key={i.id} className="text-sm">{title(i.productId)} · <strong>{money(i.finalUnitCostMinor ?? Math.round((base[k] + shares.reduce((n, s) => n + s[k], 0)) / i.quantity))}</strong> por unidad {draft && "(provisional)"}</p>)}
+        {draft && isSamurai(p.supplier) && <p className="text-sm text-ink/75">Compra a Samurai: esto llega hasta EE. UU. Al cerrar se suma el envío a Argentina, que se carga en <Link href={dispatches} className="underline">Despachos</Link>. No hay impuestos aparte.</p>}
         {draft && <AdminButton endpoint={EP} body={{ action: "close", purchaseId: p.id }} label="Cerrar costos" confirmText="Los costos y repartos quedan congelados. ¿Cerrar esta compra?" />}
       </section>
 

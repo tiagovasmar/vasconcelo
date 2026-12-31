@@ -285,7 +285,11 @@ Se sacó del menú de Compras por pedido del dueño. Asignar stock y vender una 
 - **El envío del despacho se suma al de la factura, no lo reemplaza** (en las demás compras sí lo reemplaza). Si el tramo a Miami repite el envío de la factura (hasta 5 % de diferencia) no se suma dos veces; si es otro importe, es el envío por kilo a Argentina cargado en ese tramo.
 - **Envío a Argentina sin pagar:** se estima con la tarifa por kilo (USD 38, dato del dueño; se edita en la misma pantalla) × un peso aproximado según el tamaño: 2,5 g por carta con embalaje, unos 0,38 kg por caja de 30 sobres. El peso sale del único envío real cargado (15 cajas, USD 210), suponiendo que se pagó a USD 38. Dice «aprox.» y no cuenta como costo completo. Al cargar el importe del despacho pasa a ser el exacto.
 - El Excel suma la hoja «Samurai». Stock en camino usa el mismo cálculo. Solo lee: no cambia compras, despachos ni precios.
-- **Pendiente:** el cierre de costos de una compra y el costo que ve el pedido mayorista (`dispatchedCosts`, `orderLinkedCosts`) todavía descartan el envío y los impuestos de la factura cuando el despacho a Argentina tiene importes. En Samurai eso deja el costo más bajo que el real.
+- **Pedido mayorista y cierre de la compra** (`orderLinkedCosts`, `dispatchedCosts`): en Samurai suman la factura (producto, envío e impuestos hasta EE. UU.) más el envío a Argentina del despacho, igual que la pantalla de Costos. Los demás proveedores siguen igual: el despacho reemplaza al envío y los impuestos de la compra.
+  - Mientras falta el envío a Argentina, el del pedido queda «Pendiente» y la compra no se puede cerrar. Ahí no se usa el estimado por kilo.
+  - Tramo a Miami (`samurai-legs.ts`, regla única): se compara el total del tramo con lo facturado por todas las unidades de Samurai que viajan en él. Si repite la factura (hasta 5 % de diferencia) o está en 0, no se suma; otro importe es el envío por kilo. Varios tramos parciales pesan por sus unidades.
+  - Contabilidad («Costos por compra») y la tarjeta del despacho usan la misma regla: cuentan la factura y el envío a Argentina. Si todo el despacho es de Samurai, no pide impuestos.
+  - Las compras ya cerradas no se recalculan.
 
 ## Link de compra en «Armar lista» (31/12/2026)
 

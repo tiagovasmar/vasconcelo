@@ -1,4 +1,5 @@
 import { freezeDispatchSizes, loadSizes, sizeOf, type SizeMap } from "./product-size";
+import { isSamurai } from "./samurai";
 import { taobaoFee } from "@/lib/taobao-fee";
 import { purchaseNames, savePurchaseName } from "@/features/importaciones/purchase-names";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -360,11 +361,12 @@ export function expenseShares(items: { quantity: number; productId: string }[], 
   return allocateProportional(expense.amountMinor, expense.allocation !== "unidades" ? base : items.map((i) => i.quantity * (expense.kind === "envio" ? sizeOf(i.productId, sizes) : 1)));
 }
 
-async function dispatchedCosts(tx: Tx, itemIds: number[], email: string, now: number) {
+async function dispatchedCosts(tx: Tx, itemIds: number[], email: string, now: number, /** Compra a Samurai, con las unidades de cada renglón: la factura se suma a los despachos en vez de ser reemplazada. */ samurai: { purchaseId: string; units: Map<number, number> } | null = null) {
+  const noKilo = (): never => fail(409, "order_rule", "Cargá el envío a Argentina en Despachos antes de cerrar los costos de esta compra a Samurai.");
   const itemIdsInPurchase = new Set(itemIds);
   const own = await tx.selectDistinct({ shipment: importParcels.shipmentId }).from(importParcels)
     .innerJoin(importAllocations, eq(importAllocations.id, importParcels.allocationId)).where(inArray(importAllocations.itemId, itemIds));
-  if (!own.length) return null;
+  if (!own.length) return samurai ? noKilo() : null;
   const legs = await tx.selectDistinct({ shipment: importTransitParcels.shipmentId }).from(importTransitParcels).where(inArray(importTransitParcels.itemId, itemIds));
   // El cierre y el resultado del pedido usan exactamente los mismos centavos, incluso entre compras y monedas distintas.
   const { shipmentSplits } = await import("@/features/importaciones/order-assignments");
@@ -374,13 +376,35 @@ async function dispatchedCosts(tx: Tx, itemIds: number[], email: string, now: nu
   const splits = await shipmentSplits(tx, dispatchIds);
   if ([...splits.values()].some(s => s.invalidBasis))
     return fail(409, "stale", "Cambió el contenido del despacho. Revisá las medidas y la declaración antes de cerrar.");
-  if (!own.some(r => {
+  if (!samurai && !own.some(r => {
     const s = splits.get(r.shipment);
     return s && (s.freightMinor !== null || s.customsMinor !== null);
   })) return null;
   await freezeDispatchSizes(tx, splits.values(), email, now);
   const byItem = new Map<number, { quantity: number; amount: number }>();
+  const pending = new Map<number, number>(), toUs = new Map<number, number>();
+  const legRules = samurai && await (await import("./samurai-legs")).samuraiLegs(tx, splits.values());
+  const legIsUs = Boolean(samurai && legRules?.legIsUs.has(samurai.purchaseId)), taxed = Boolean(samurai && legRules?.taxed.has(samurai.purchaseId));
   for (const s of splits.values()) {
+    if (samurai) {
+      if (s.status === "preparando") return fail(409, "order_rule", "Registrá la salida del despacho antes de cerrar la compra.");
+      for (const row of s.rows) {
+        if (row.itemId === null || !itemIdsInPurchase.has(row.itemId)) continue;
+        const current = byItem.get(row.itemId) ?? { quantity: 0, amount: 0 }, missing = pending.get(row.itemId) ?? 0;
+        if (s.leg === "miami") {
+          const counts = row.freightMinor !== null && (legIsUs || legRules!.kilo.has(s.shipmentId));
+          current.amount += (counts ? row.freightMinor! : 0) + (taxed ? 0 : row.customsMinor ?? 0);
+          if (counts && legIsUs) toUs.set(row.itemId, (toUs.get(row.itemId) ?? 0) + row.quantity);
+          else if (counts) pending.set(row.itemId, missing - row.quantity);
+        } else {
+          current.quantity += row.quantity;
+          current.amount += (row.freightMinor ?? 0) + (row.customsMinor ?? 0);
+          if (row.freightMinor === null) pending.set(row.itemId, missing + row.quantity);
+        }
+        byItem.set(row.itemId, current);
+      }
+      continue;
+    }
     if (s.status === "preparando" || s.freightMinor === null || (s.leg !== "miami" && s.customsMinor === null))
       return fail(409, "order_rule", "Registrá el despacho y sus importes definitivos de envío y aduana antes de cerrar la compra.");
     for (const row of s.rows) {
@@ -391,6 +415,8 @@ async function dispatchedCosts(tx: Tx, itemIds: number[], email: string, now: nu
       byItem.set(row.itemId, current);
     }
   }
+  if ([...pending.values()].some((n) => n > 0)) return noKilo();
+  if (samurai && legIsUs && itemIds.some((id) => (toUs.get(id) ?? 0) < samurai.units.get(id)!)) return fail(409, "order_rule", "Falta el envío hasta Estados Unidos: cargalo en la compra o en su envío a Miami antes de cerrar.");
   return byItem;
 }
 
@@ -404,10 +430,11 @@ export async function confirmPurchase(db: Db, id: string, actor: Actor, now = Da
     if (p.status === "confirmada") return { changed: false };
     const items = await tx.select().from(costPurchaseItems).where(eq(costPurchaseItems.purchaseId, id)).orderBy(costPurchaseItems.id);
     const allExpenses = await tx.select().from(costExpenses).where(eq(costExpenses.purchaseId, id)).orderBy(costExpenses.id);
-    const dispatched = p.managedImport ? await dispatchedCosts(tx, items.map((i) => i.id), actor.email, now) : null;
-    if (dispatched && items.some((item) => dispatched.get(item.id)?.quantity !== item.quantity)) return fail(409, "order_rule", "Asigná todas las unidades a despachos antes de cerrar los costos.");
-    const exps = dispatched ? allExpenses.filter((expense) => expense.kind !== "envio" && expense.kind !== "impuestos") : allExpenses;
     const base = items.map((i) => itemBaseCostMinor(p, i.unitPriceOriginalMinor, i.quantity));
+    const samurai = p.managedImport && isSamurai(p.supplier) ? { purchaseId: p.id, units: new Map(items.map((i) => [i.id, i.quantity])) } : null;
+    const dispatched = p.managedImport ? await dispatchedCosts(tx, items.map((i) => i.id), actor.email, now, samurai) : null;
+    if (dispatched && items.some((item) => dispatched.get(item.id)?.quantity !== item.quantity)) return fail(409, "order_rule", "Asigná todas las unidades a despachos antes de cerrar los costos.");
+    const exps = dispatched && !samurai ? allExpenses.filter((expense) => expense.kind !== "envio" && expense.kind !== "impuestos") : allExpenses;
     if (exps.some((e) => e.certainty !== "definitivo")) return fail(409, "order_rule", "Completá los gastos pendientes y estimados antes de cerrar los costos.");
     if (p.managedImport && !dispatched && ["envio", "impuestos"].some((kind) => !exps.some((e) => e.kind === kind))) return fail(409, "order_rule", "Cargá envío y aduana en Despachos, aunque el importe sea cero.");
     const destinations = p.managedImport ? await tx.select().from(importAllocations).where(inArray(importAllocations.itemId, items.map((i) => i.id))) : [];

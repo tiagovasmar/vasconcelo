@@ -14,13 +14,25 @@ type Progress = { lineId: number; title: string; quantity: number; inTransit: nu
 const money = (minor: number | null) => minor === null ? "Pendiente" : formatARS(minor);
 type Allocation = View["lines"][number]["allocations"][number];
 /** Con unidades sin despachar el envío del renglón queda «Pendiente», pero se muestra lo ya repartido por las que viajaron. */
+/** Samurai: lo que ya está en la factura y qué envío falta. */
+function samuraiSoFar(rows: Allocation[], field: "freightMinor" | "customsMinor") {
+  const waiting = field === "freightMinor" ? rows.filter((r) => r.samurai?.missing) : [];
+  if (!waiting.length) return null;
+  const invoice = waiting.reduce((n, r) => n + (r.samurai!.invoiceFreightMinor ?? 0), 0);
+  const where = waiting.some((r) => r.samurai!.missing === "argentina") ? "falta el envío a Argentina" : waiting.some((r) => r.samurai!.missing === "eeuu") ? "falta el envío a EE. UU." : "falta el envío de la factura";
+  return <span className="block text-xs font-normal text-ink/70">{invoice > 0 && `${formatARS(invoice)} de la factura · `}{where}</span>;
+}
 function soFar(a: Allocation, field: "freightMinor" | "customsMinor") {
+  const samurai = samuraiSoFar([a], field);
+  if (samurai) return samurai;
   const known = a.travel.filter((t) => t[field] !== null);
   if (!known.length) return null;
   const units = known.reduce((n, t) => n + t.quantity, 0);
   return <span className="block text-xs text-ink/70">{formatARS(known.reduce((n, t) => n + t[field]!, 0))} por {units} u. que viajaron</span>;
 }
 function totalSoFar(rows: Allocation[], field: "freightMinor" | "customsMinor") {
+  const samurai = samuraiSoFar(rows, field);
+  if (samurai) return samurai;
   const known = rows.flatMap((r) => r.travel).filter((t) => t[field] !== null);
   if (!known.length) return null;
   return <span className="block text-xs font-normal text-ink/70">{formatARS(known.reduce((n, t) => n + t[field]!, 0))} por {known.reduce((n, t) => n + t.quantity, 0)} u. que viajaron</span>;
@@ -133,7 +145,7 @@ export function AdminOrderAssignments({ id, view, progress, conflicts, replaced,
             </div>} />;
         })}
       </tbody></Sheet>
-      <p className="mt-3 text-xs text-ink/70">Cálculo: mercadería = precio de compra × cotización de esa compra + su parte de los gastos de la compra, por cada unidad asignada. Envío según el tamaño de cada producto e impuestos por valor de compra en pesos (si falta el importe, figura Pendiente).</p>
+      <p className="mt-3 text-xs text-ink/70">Cálculo: mercadería = precio de compra × cotización de esa compra + su parte de los gastos de la compra, por cada unidad asignada. Envío según el tamaño de cada producto e impuestos por valor de compra en pesos (si falta el importe, figura Pendiente). En Samurai se suman el envío y los impuestos de la factura (hasta EE. UU.) y el envío a Argentina.</p>
     </section>
   );
 }

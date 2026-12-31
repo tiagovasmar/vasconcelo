@@ -1,3 +1,4 @@
+import { isSamurai } from "@/features/costos/samurai";
 import { DispatchBasisEditor } from "./dispatch-basis-editor";
 import { groupedUnits } from "@/features/costos/dispatch-basis";
 import { loadSizes, sizeInfo, type SizeMap } from "@/features/costos/product-size";
@@ -68,13 +69,18 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
     const rows = rowsByShipment.get(s.id) ?? [];
     const rowsByPurchase = Map.groupBy(rows, (row) => row.purchaseId);
     const totals = { purchase: 0, freight: 0, customs: 0 };
+    const samuraiIds = new Set(s.purchases.filter((p) => isSamurai(p.supplier)).map((p) => p.purchaseId));
+    /** Todo de Samurai: no hay impuestos aparte para cargar. */
+    const onlySamurai = rows.length > 0 && s.items.length === 0 && rows.every((row) => samuraiIds.has(row.purchaseId));
+    const customsMissing = s.customsMinor === null && !onlySamurai;
     for (const row of rows) {
       const detail = costsByItem.get(row.itemId);
       if (!detail) continue;
       const prorate = (minor: number) => minor * row.quantity / detail.item.quantity;
       totals.purchase += prorate(detail.subtotal);
       for (const expense of detail.expenses) {
-        if (expense.kind === "envio") totals.freight += prorate(expense.share);
+        if (samuraiIds.has(row.purchaseId)) totals.purchase += prorate(expense.share); // la factura llega hasta EE. UU.: no es el envío a Argentina
+        else if (expense.kind === "envio") totals.freight += prorate(expense.share);
         else if (expense.kind === "impuestos") totals.customs += prorate(expense.share);
         else totals.purchase += prorate(expense.share);
       }
@@ -82,7 +88,7 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
     const freight = s.freightMinor ?? Math.round(totals.freight);
     const customs = s.customsMinor ?? Math.round(totals.customs);
     const totalCost = Math.round(totals.purchase) + freight + customs;
-    const costsPending = (s.freightMinor === null && freight === 0) || (s.customsMinor === null && customs === 0);
+    const costsPending = (s.freightMinor === null && (freight === 0 || samuraiIds.size > 0)) || (customsMissing && customs === 0);
     const intermediateOptions = (["enviado_proveedor", "recibido_origen"] as const)
       .filter((x) => shipmentRank(x) > shipmentRank(s.status)).map((x) => ({ value: x, label: SHIPMENT_LABEL[x] }));
     const arrived = s.status === "recibido_argentina";
@@ -118,7 +124,7 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
     return (
       <DispatchCard key={s.id} id={s.id} testId="envio" title={s.label} status={received ? "Recibido" : arrived && toReview ? "Llegó · falta revisar" : SHIPMENT_LABEL[s.status as ShipmentStatus] ?? s.status}
         summary={<>{units} unidades{s.purchases.length > 0 && <> · {s.purchases.length} {s.purchases.length === 1 ? "compra" : "compras"}</>}{weight && <> · {weight.grams / 1000} kg, todo incluido</>}</>}
-        steps={STEPS} done={received ? 4 : arrived ? 2 : travelling ? 1 : 0} costPending={hasItems && (s.freightMinor === null || s.customsMinor === null)}
+        steps={STEPS} done={received ? 4 : arrived ? 2 : travelling ? 1 : 0} costPending={hasItems && (s.freightMinor === null || customsMissing)}
         tracking={{ carrier: s.carrier, number: s.trackingNumber, live: !arrived }} action={action} tabs={[
           { id: "contenido", label: "Productos", badge: String(units), content: <div>
           <ul className="divide-y divide-ink/10 text-sm" aria-label="Artículos del envío">
@@ -156,13 +162,13 @@ export async function argentinaDispatches({ selectedPurchase, showCustomerDispat
             </div>
           )}
           </div> },
-          { id: "costos", label: "Costos", badge: s.freightMinor === null || s.customsMinor === null ? "Pendiente" : undefined, content: <div>
+          { id: "costos", label: "Costos", badge: s.freightMinor === null || customsMissing ? "Pendiente" : undefined, content: <div>
           <div className="space-y-4">
             {rows.length > 0 && <><dl className="grid gap-3 text-sm sm:grid-cols-3">
               {[
-                ["Compras y comisiones", formatARS(Math.round(totals.purchase))],
-                ["Envío", s.freightMinor !== null ? legCostText(s.freightCurrency ?? (s.freightUsdMinor !== null ? "USD" : null), s.freightOriginalMinor ?? s.freightUsdMinor, s.freightMinor) : freight > 0 ? formatARS(freight) : "Pendiente"],
-                ["Impuestos y aduana", s.customsMinor !== null ? legCostText(s.customsCurrency, s.customsOriginalMinor, s.customsMinor) : customs > 0 ? formatARS(customs) : "Pendiente"],
+                [samuraiIds.size ? "Compras (Samurai: hasta EE. UU.)" : "Compras y comisiones", formatARS(Math.round(totals.purchase))],
+                ["Envío", s.freightMinor !== null ? legCostText(s.freightCurrency ?? (s.freightUsdMinor !== null ? "USD" : null), s.freightOriginalMinor ?? s.freightUsdMinor, s.freightMinor) : freight > 0 && !samuraiIds.size ? formatARS(freight) : "Pendiente"],
+                ["Impuestos y aduana", s.customsMinor !== null ? legCostText(s.customsCurrency, s.customsOriginalMinor, s.customsMinor) : customs > 0 ? formatARS(customs) : onlySamurai ? "Incluidos en Samurai" : "Pendiente"],
                 [costsPending ? "Costo conocido" : "Costo total", formatARS(totalCost)],
               ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="font-semibold">{value}</dd></div>)}
             </dl>

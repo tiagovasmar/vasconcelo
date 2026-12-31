@@ -7,7 +7,7 @@
 - El envío a Argentina de Samurai que falta pagar se estima a USD 38 por kilo (editable en la pantalla); al cargar el despacho queda el exacto.
 - Vitest completo: 132 archivos. Con tres tandas a la vez, 39 pruebas de 12 archivos vencieron por tiempo; repetidas con menos carga pasaron todas. tsc y eslint limpios. Pantallas revisadas con datos ficticios a 1366 y 375 px. No se corrieron las e2e ni se vio con las compras reales.
 - El dueño autorizó publicar (31/12/2026, «publica todo»).
-- **Pendiente:** el cierre de costos y el costo del pedido mayorista descartan el envío y los impuestos de la factura de Samurai cuando el despacho a Argentina tiene importes.
+- Corregido después (sin publicar): el pedido mayorista y el cierre de la compra suman la factura de Samurai y el envío a Argentina. El 31/12/2026 las compras de Samurai estaban todas en borrador, así que no había cierres con el costo bajo.
 
 ## 31/12/2026 · Armar lista por idioma, con foto y proveedor (sin publicar)
 

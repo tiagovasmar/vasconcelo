@@ -5,6 +5,8 @@ import { purchaseTitle } from "@/features/importaciones/purchase-number";
 import { inArray, and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { accountingExpenses, adminRecordArchives, costExpenses, costPurchaseItems, costPurchases, importAllocations, importDisbursements, importParcels, importTransitParcels, inquiries, shipmentItems, shipments, wholesaleOrderCosts } from "@/db/schema";
+import { SAMURAI_PATTERN } from "@/features/costos/samurai";
+import { samuraiLegs } from "@/features/costos/samurai-legs";
 import { divRound, itemBaseCostMinor } from "@/features/costos/service";
 import { RATE_SCALE } from "@/features/fx/convert";
 import { accountingDateFilter, accountingDay, type AccountingPeriod } from "./period";
@@ -72,7 +74,8 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
     sql`not ${deletedPurchase}`,
   );
   // El envío y los impuestos de una compra que viaja en un despacho (a Argentina o a Miami) con esos importes cargados se cuentan en el despacho, no en la compra.
-  const coveredByDispatch = sql`(exists (
+  // Samurai es la excepción: su factura llega hasta EE. UU. y el despacho a Argentina es otro gasto, así que se cuentan los dos.
+  const coveredByDispatch = sql`(${costPurchases.supplier} !~* ${SAMURAI_PATTERN} and (exists (
     select 1 from ${importParcels}
     join ${importAllocations} on ${importAllocations.id} = ${importParcels.allocationId}
     join ${costPurchaseItems} on ${costPurchaseItems.id} = ${importAllocations.itemId}
@@ -87,7 +90,7 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
     where ${costPurchaseItems.purchaseId} = ${costPurchases.id}
       and ((${costExpenses.kind} = 'envio' and ${shipments.freightMinor} is not null)
         or (${costExpenses.kind} = 'impuestos' and ${shipments.customsMinor} is not null))
-  ))`;
+  )))`;
 
   const [orderDispatches, expenses, wholesaleCosts, purchaseItems, purchaseExtras] = await Promise.all([
     db.select({
@@ -165,7 +168,9 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
   }
 
   const splits = orderDispatches.length ? await shipmentSplits(db, orderDispatches.map(d => d.id)) : null;
+  const legRules = await samuraiLegs(db, splits?.values() ?? []);
   for (const dispatch of orderDispatches) {
+    const miami = splits?.get(dispatch.id)?.leg === "miami";
     const rows = splits?.get(dispatch.id)?.rows ?? [];
     for (const [key, field, total] of [["shipping", "freightMinor", dispatch.freight], ["customs", "customsMinor", dispatch.customs]] as const) {
       if (total === null) continue;
@@ -173,7 +178,9 @@ export async function spendingReport(db: Db, period: AccountingPeriod) {
       for (const row of rows) {
         if (!row.purchaseId || !row[field]) continue;
         const part = row[field] ?? 0;
-        record(row.purchaseId, key, part);
+        // El tramo a Miami que repite la factura de Samurai ya está contado en la compra.
+        const repeated = miami && legRules.purchases.has(row.purchaseId) && (field === "freightMinor" ? !legRules.legIsUs.has(row.purchaseId) && !legRules.kilo.has(dispatch.id) : legRules.taxed.has(row.purchaseId));
+        if (!repeated) record(row.purchaseId, key, part);
         remainder -= part;
       }
       if (remainder) record("", key, remainder);

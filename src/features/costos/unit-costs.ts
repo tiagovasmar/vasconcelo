@@ -3,6 +3,7 @@ import type { Db } from "@/db/client";
 import { costExpenses, costExpenseShares, costPurchaseItems, costPurchases, importAllocations, importParcels, importTransitParcels, shipments } from "@/db/schema";
 import { loadSizes, sizeOf } from "@/features/costos/product-size";
 import { estimatedGrams, isSamurai } from "@/features/costos/samurai";
+import { samuraiLegs } from "@/features/costos/samurai-legs";
 import { getKiloRate } from "@/features/costos/samurai-rate";
 import { expenseShares, itemBaseCostMinor } from "@/features/costos/service";
 import { RATE_SCALE } from "@/features/fx/convert";
@@ -61,13 +62,7 @@ export async function unitCosts(db: Db, rows: { itemId: number; purchaseId: stri
     return s.loaded && s.units ? pair(s.ars / s.units, dispatchRate(shipmentId, field, fallback)) : null;
   };
 
-  /** Lo pagado de más en el tramo a Miami de una compra a Samurai: es el envío por kilo a Argentina cargado en ese tramo. Si repite el envío de la factura, no se suma otra vez. */
-  const extraLegs = (item: (typeof items)[number], invoice: Pair | null, rate: number | null) => legs.filter((l) => l.itemId === item.id).flatMap((l) => {
-    const s = splitOf(l.shipmentId, item.id, "freightMinor");
-    if (!s.loaded || !s.units) return [];
-    const each = s.ars / s.units;
-    return invoice && Math.abs(each - invoice.ars) <= invoice.ars * 0.05 ? [] : [pair(each, dispatchRate(l.shipmentId, "freightMinor", rate))];
-  });
+  const legRules = await samuraiLegs(db, splits.values());
 
   for (const row of rows) {
     const p = purchases.find((x) => x.id === row.purchaseId)!;
@@ -89,19 +84,22 @@ export async function unitCosts(db: Db, rows: { itemId: number; purchaseId: stri
     if (isSamurai(p.supplier)) {
       const goods = noRate ? null : unit(base[k]), commission = unit(spent.comisiones_compra), other = unit(spent.otros);
       const invoice = spent.envio === null ? null : unit(spent.envio);
-      const extra = extraLegs(item, invoice, rate);
       // Sin envío en la factura y con precio en otra moneda, el tramo a Miami es el envío a EE.UU.; con precio en dólares todo incluido, es el envío a Argentina.
-      const legIsUs = invoice === null && p.currency !== "USD";
-      const legSum = addPairs(...extra);
-      const usTaxes = spent.impuestos !== null ? unit(spent.impuestos) : addPairs(pair(0, rate), ...legs.filter((l) => l.itemId === item.id).flatMap((l) => share(l.shipmentId, item.id, "customsMinor", rate) ?? []));
-      const miami = invoice ?? (legIsUs ? addPairs(pair(0, rate), legSum) : pair(0, rate));
+      const legIsUs = legRules.legIsUs.has(p.id) || (invoice === null && p.currency !== "USD");
+      const toMiami = legs.filter((l) => l.itemId === item.id).map((l) => ({ id: l.shipmentId, ...splitOf(l.shipmentId, item.id, "freightMinor") }));
+      const counted = toMiami.filter((l) => l.loaded && l.units && (legIsUs || legRules.kilo.has(l.id))), countedUnits = counted.reduce((n, l) => n + l.units, 0);
+      // Cada tramo pesa por las unidades que llevó: así varios tramos parciales no se suman como si todas hubieran pasado por todos.
+      const legSum = addPairs(pair(0, rate), ...counted.map((l) => pair(l.ars / item.quantity, dispatchRate(l.id, "freightMinor", rate))));
+      const usTaxes = spent.impuestos !== null ? unit(spent.impuestos) : addPairs(pair(0, rate), ...toMiami.map((l) => pair(splitOf(l.id, item.id, "customsMinor").ars / item.quantity, dispatchRate(l.id, "customsMinor", rate))));
+      const miami = invoice ?? (legIsUs ? legSum : pair(0, rate)), miamiPending = legIsUs && countedUnits < item.quantity;
       const own = row.shipmentId ? share(row.shipmentId, item.id, "freightMinor", rate) : null;
-      const toArgentina = !legIsUs && extra.length ? addPairs(legSum, ...(own ? [own] : [])) : own;
+      const ownUnits = ofItem.map((r) => splitOf(r.shipmentId, item.id, "freightMinor")).reduce((n, r) => n + (r.loaded ? r.units : 0), 0);
+      const toArgentina = legIsUs || !counted.length ? own : own ? addPairs(legSum, own) : countedUnits + ownUnits >= item.quantity ? legSum : null;
       // Un despacho viejo a Argentina con impuestos propios los conserva: es plata pagada.
       const local = row.shipmentId ? share(row.shipmentId, item.id, "customsMinor", rate) : null;
       const customs = local ? addPairs(usTaxes, local) : usTaxes;
       const grams = estimatedGrams(sizeOf(item.productId, sizes)), usd = grams * kiloCents / 1000, today = currentRate10k ?? rate;
-      out.set(sourceKey(row.itemId, row.shipmentId), { goods, commission, other, miami, miamiPending: false, customs, freight: toArgentina, samurai: { grams, estimate: { usd, ars: today ? usd * today / RATE_SCALE : 0 } } });
+      out.set(sourceKey(row.itemId, row.shipmentId), { goods, commission, other, miami, miamiPending, customs, freight: toArgentina, samurai: { grams, estimate: { usd, ars: today ? usd * today / RATE_SCALE : 0 } } });
       continue;
     }
     const inDispatch = parcels.some((r) => own.some((i) => i.id === r.itemId) && [splits.get(r.shipmentId)?.freightMinor, splits.get(r.shipmentId)?.customsMinor].some((v) => v != null));

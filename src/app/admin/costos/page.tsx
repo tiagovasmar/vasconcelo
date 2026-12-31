@@ -53,7 +53,7 @@ export default async function AdminCostos({ searchParams }: { searchParams: Prom
                   <td className="py-1.5 pr-2"><Link href={r.wholesale ? `/admin/pedidos/${r.wholesale.reference}#compras-asignadas` : r.kind === "venta" ? "/admin/ventas" : `/admin/pedidos/${r.ref}`} className="font-mono text-xs underline">{r.ref}</Link> <span className="text-xs text-ink/75">{r.day}</span><span className="block text-xs text-ink/75">{r.label}</span></td>
                   <td className="pr-2 text-right tabular-nums">{formatARS(r.revenueMinor)}</td>
                   <td className="pr-2 text-right tabular-nums">{r.discountMinor ? formatARS(r.discountMinor) : "—"}</td>
-                  <td className="pr-2 text-right tabular-nums">{r.costMinor === null ? <b className="text-vermilion">Costo pendiente</b> : formatARS(r.costMinor)}</td>
+                  <td className="pr-2 text-right tabular-nums">{r.costMinor === null ? <b className="text-vermilion">Costo pendiente</b> : <>{formatARS(r.costMinor)}{r.wholesale && !r.wholesale.complete && <span className="block text-xs text-ink/75">Hasta ahora: falta un costo</span>}</>}</td>
                   <td className="pr-2 text-right tabular-nums">{r.commissionMinor ? formatARS(r.commissionMinor) : "—"}</td>
                   <td className="pr-2 text-right tabular-nums">{r.collectedMinor === null ? <span className="text-ink/75">Sin registro</span> : formatARS(r.collectedMinor)}</td>
                   <td className="text-right font-semibold tabular-nums">{r.wholesale?.profitUsd != null ? <>{formatUSD(r.wholesale.profitUsd)}{!r.wholesale.complete && <span className="block text-xs font-normal">Preliminar</span>}</> : r.profitMinor === null ? "—" : formatARS(r.profitMinor)}</td>

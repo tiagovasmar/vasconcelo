@@ -16,7 +16,7 @@ function partsOf({ cost: c }: CostPiece, guess: Guess): CostLines {
   const known = (value: Pair | null): CostLine => ({ value, missing: value === null, estimated: false });
   let freight: CostLine;
   if (c.freight) freight = { value: addPairs(c.freight, c.miami), missing: c.miamiPending, estimated: false };
-  else if (guess.perKilo && c.samurai) freight = { value: addPairs(c.miami, c.samurai.estimate), missing: false, estimated: true };
+  else if (guess.perKilo && c.samurai) freight = { value: addPairs(c.miami, c.samurai.estimate), missing: c.miamiPending, estimated: true };
   else if (guess.freight) freight = { value: guess.freight.ars >= c.miami.ars ? guess.freight : c.miami, missing: false, estimated: true };
   else freight = { value: c.miami.ars ? c.miami : null, missing: true, estimated: false };
   return { goods: known(c.goods), commission: known(c.commission), other: known(c.other), freight,

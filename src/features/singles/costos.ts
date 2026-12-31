@@ -1,3 +1,4 @@
+import { isSamurai } from "@/features/costos/samurai";
 import { loadSizes } from "@/features/costos/product-size";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -86,8 +87,9 @@ export async function singleCosts(q: Db | Tx, states: SingleState[], currentRate
         total += sh;
         breakdown.push({ label: expenseLabel(e), arsMinor: unit(sh) });
       }
-      if (!exps.some((e) => e.kind === "envio")) missing.push("Envío internacional y tramos del despacho (todavía sin repartir)");
-      if (!exps.some((e) => e.kind === "impuestos")) missing.push("Impuestos y aduana (todavía sin repartir)");
+      if (isSamurai(p.supplier)) missing.push("Envío a Argentina (se suma al cerrar la compra)");
+      else if (!exps.some((e) => e.kind === "envio")) missing.push("Envío internacional y tramos del despacho (todavía sin repartir)");
+      if (!isSamurai(p.supplier) && !exps.some((e) => e.kind === "impuestos")) missing.push("Impuestos y aduana (todavía sin repartir)");
       final = unit(total);
     }
     out.set(s.row.id, {
