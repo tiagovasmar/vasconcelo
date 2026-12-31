@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## 31/12/2026 · Armar lista por idioma, con foto y proveedor (sin publicar)
+
+- Lo empezó Codex y se terminó acá. Reglas en [COMPRAS-IMPORTACIONES.md](COMPRAS-IMPORTACIONES.md). Sin migración.
+- Probado: tsc y eslint de los archivos tocados limpios; vitest `shopping-guide` (4), `compras-listas-asignaciones`, `cubrir-con-stock-mayorista` y `stock-en-mayorista` pasan. Pantalla revisada con datos ficticios a 1366 y 375 px, sin desborde ni fotos rotas. No se corrieron la batería completa, las e2e ni la compilación de producción.
+- En la misma copia quedan **sin commit** otros cambios de Codex (grupos de pedidos activos, costos e ideas de rentabilidad): no se tocaron ni se revisaron acá.
+
 ## 29/12/2026 (3) · Precios mayoristas a la vista
 
 - El dueño no encontraba dónde cambiar los precios mayoristas: en el celular «Precios» quedaba fuera de la barra. Ahora es la segunda pestaña de Mayorista y la pantalla Pedidos tiene el botón «Precios mayoristas» (reemplaza al de «Compartir catálogo», que sigue en el menú y en Precios). Sin cambios en cómo se guardan los precios.
