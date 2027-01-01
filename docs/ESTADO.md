@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+## 01/01/2027 · Registrar venta: se mezcla sin elegir el origen
+
+- Pedido del dueño («pone para q se pueda mezclar»). Se sacó el selector; reglas en [VENTAS-Y-STOCK.md](VENTAS-Y-STOCK.md). Solo cambia el formulario, sin migración.
+
 ## 31/12/2026 (3) · Samurai en pedidos y cierre, y venta con stock y en camino
 
 - Publicación autorizada por el dueño («publicalo cuando termine todo»). Sin migración.

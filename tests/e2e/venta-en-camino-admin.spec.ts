@@ -50,7 +50,7 @@ test("anota la venta de una caja en camino desde el celular sin tocar el stock",
   await page.getByLabel("Buscar producto").fill(CAJA);
   await expect(page.getByTestId(`agregar-venta-${CAJA}`)).toContainText("2 en camino");
   await page.getByTestId(`agregar-venta-${CAJA}`).click();
-  await expect(page.getByRole("button", { name: "En camino", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId(`venta-origen-${CAJA}`)).toContainText("Viene en camino");
   await page.locator(`#precio-${CAJA}`).fill("150000");
   await page.getByTestId(`venta-cantidad-${CAJA}`).fill("3");
   await expect(page.getByText("Hay 2 en camino.")).toBeVisible();
@@ -74,6 +74,7 @@ test("anota la venta de una caja en camino desde el celular sin tocar el stock",
   for (const id of [CAJA, SOBRE]) { await page.getByLabel("Buscar producto").fill(id); await page.getByTestId(`agregar-venta-${id}`).click(); await page.locator(`#precio-${id}`).fill("20000"); }
   await expect(page.getByTestId(`venta-origen-${CAJA}`)).toContainText("Viene en camino");
   await expect(page.getByTestId(`venta-origen-${SOBRE}`)).toContainText("Sale de tu stock");
+  await expect(page.getByRole("button", { name: "De mi stock" })).toHaveCount(0);
   await page.getByLabel("Cliente o contacto").fill("Cliente mixto");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByTestId("form-venta").screenshot({ path: test.info().outputPath("venta-mixta.png") });
@@ -82,4 +83,30 @@ test("anota la venta de una caja en camino desde el celular sin tocar el stock",
   await page.getByTestId("nueva-venta").click();
   await page.getByLabel("Buscar producto").fill(SOBRE);
   await expect(page.getByTestId(`agregar-venta-${SOBRE}`)).toContainText("stock 0");
+
+  // 01/01/2027: sin elegir nada, primero sale del stock (venta común) y lo que falta viene en camino.
+  const { id: otra } = await post({ action: "create", supplier: "Agente (prueba)", reference: "EN-CAMINO-2", purchasedAt: Date.now() - 86_400_000, currency: "RMB", rateToArs10k: 2_000_000, rmbPerUsd10k: 72_000, usdToArs10k: 14_400_000,
+    items: [{ productId: CAJA, quantity: 2, unitPriceOriginalMinor: 50_000 }], expenses: [], idempotencyKey: key() });
+  const db = testDb("admin");
+  const item = (await db`select id from cost_purchase_items where purchase_id = ${otra}`.finally(() => db.end()))[0].id as number;
+  await post({ action: "stock_source", itemId: item, productId: CAJA, shipmentId: null, expected: 0, free: 2, target: 2 });
+  await setProduct(page, ORIGIN, "admin", CAJA, { usdMinor: 10000, rate: "1500", stock: 1 });
+  await go(page, `${ORIGIN}/admin/ventas`);
+  await page.getByLabel("Buscar producto").fill(CAJA);
+  await page.getByTestId(`agregar-venta-${CAJA}`).click();
+  const source = page.getByTestId(`venta-origen-${CAJA}`);
+  await expect(source).toContainText("Sale de tu stock");
+  await expect(page.getByRole("button", { name: "Total final" })).toBeVisible();
+  await page.getByTestId(`venta-cantidad-${CAJA}`).fill("2");
+  await expect(source).toContainText("1 de tu stock y 1 en camino");
+  await page.getByTestId(`venta-cantidad-${CAJA}`).fill("1");
+  await source.getByRole("button", { name: "Viene en camino" }).click();
+  await expect(page.getByTestId("form-venta")).toContainText("no tocan tu stock");
+  await source.getByRole("button", { name: "Ya la tengo" }).click();
+  await page.getByTestId(`venta-cantidad-${CAJA}`).fill("2");
+  await page.locator(`#precio-${CAJA}`).fill("20000");
+  await page.getByLabel("Cliente o contacto").fill("Cliente dos lados");
+  await page.getByTestId("form-venta").screenshot({ path: test.info().outputPath("venta-dos-lados.png") });
+  await page.getByTestId("revisar-venta").click();
+  await expect(page.getByTestId("venta-registrada")).toContainText("Lo de tu stock ya se descontó");
 });

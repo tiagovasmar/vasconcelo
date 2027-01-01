@@ -62,7 +62,7 @@ export async function sellIncoming(db: Db, body: unknown, actor: Actor, now = Da
   if (v.items.some((i) => (i.fromStock ?? 0) > i.quantity)) throw new SaleError(400, "invalid_input", "Revisá cuántas unidades salen de tu stock.");
   const stock = v.items.flatMap((i) => i.fromStock ? [{ productId: i.productId, quantity: i.fromStock, unitPriceMinor: i.unitPriceMinor }] : []);
   const incoming = v.items.map((i) => ({ ...i, quantity: i.quantity - (i.fromStock ?? 0) })).filter((i) => i.quantity > 0);
-  if (!incoming.length) throw new SaleError(400, "invalid_input", "Todo sale de tu stock: registrala como una venta «De mi stock».");
+  if (!incoming.length) throw new SaleError(400, "invalid_input", "Todo sale de tu stock: registrala como una venta común.");
   const sources = await incomingSources(db, incoming.map((i) => i.productId));
   const purchaseIds = new Set<string>();
   const items = incoming.flatMap((line) => {

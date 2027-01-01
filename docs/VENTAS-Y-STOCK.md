@@ -38,11 +38,11 @@ Migración `drizzle/0001_ventas_y_movimientos_de_stock.sql`: tablas `sales`, `sa
 
 ## Vender lo que está en camino (26/12/2026)
 
-- En «Registrar venta», cada producto muestra cuántas unidades vienen en camino. Si no tiene stock y viene en camino, se elige sola la opción «En camino»; si tiene las dos cosas, se elige con los botones «De mi stock» y «En camino».
+- En «Registrar venta», cada producto muestra cuántas unidades vienen en camino. No hay que elegir nada: el origen se resuelve por producto (ver más abajo).
 - Alcanza a **cualquier producto ya despachado** (pedido del dueño, 26/12/2026): al armar un despacho, lo que no es de un pedido queda como stock propio, esté o no publicado en «Próximamente». También cuenta el stock propio asignado y todavía sin despachar.
 - No se ofrece lo asignado a pedidos ni lo que no se despachó y no tiene destino.
 - Incluye artículos internos (accesorios, cartas sin publicar) mientras vienen en camino. Las cartas publicadas se venden con su propia ficha y se descuentan de esta cuenta: no se pueden vender dos veces.
-- **Stock y en camino en una misma venta** (pedido del dueño, 31/12/2026): cada producto dice de dónde sale. Lo que no viene en camino sale del stock; si un producto está de los dos lados, se elige «Ya la tengo» o «Viene en camino», y lo que no alcanza de un lado se completa con el otro.
+- **Stock y en camino en una misma venta** (pedido del dueño, 31/12/2026): desde el 01/01/2027 no hay que elegir «De mi stock» o «En camino»: cada producto toma primero el stock y lo que falta, de lo que viene en camino. Si está de los dos lados, se puede elegir «Ya la tengo» o «Viene en camino». Si no usa nada en camino, es una venta común.
   - Lo del stock se descuenta al anotar la venta y queda reservado. El cobro se confirma por el total, cuando llegó lo que faltaba.
   - Anular devuelve cada unidad a su lugar, una sola vez. Las cantidades no se editan después: se anula y se vuelve a anotar.
 - La venta en camino lleva precio por unidad y nombre o contacto del cliente. No tiene descuento por línea: se carga el precio acordado.

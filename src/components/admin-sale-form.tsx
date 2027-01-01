@@ -15,7 +15,7 @@ import { formatRate, formatUSD, parseRateInput, parseUsdInput, toRate10k, usdToA
 import type { SalePreview } from "@/features/sales/service";
 
 export type SaleProduct = { id: string; sku: string; title: string; language: string; stock: number | null; priceMinor: number | null; low: boolean; orderOnly: boolean; /** Unidades por pack (accesorios): el stock se cuenta en packs. */ packSize?: number | null; /** Single publicado que todavía no llegó. */ incoming?: boolean; /** Unidades del stock propio que vienen en camino y todavía no son de nadie. */ incomingUnits?: number };
-type Line = { productId: string; quantity: string; price: string; /** Descuento TOTAL de la línea en pesos (de la consulta: ya calculado; la venta no vuelve a aplicar promociones). */ discount: string; /** Descuento y cantidad de origen (consulta) para ajustar el descuento en proporción si se cambia la cantidad. */ origin?: { discount: number; quantity: number }; touched?: boolean; /** En una venta en camino, de dónde sale primero esta línea cuando hay de los dos lados. */ from?: "stock" | "camino" };
+type Line = { productId: string; quantity: string; price: string; /** Descuento TOTAL de la línea en pesos (de la consulta: ya calculado; la venta no vuelve a aplicar promociones). */ discount: string; /** Descuento y cantidad de origen (consulta) para ajustar el descuento en proporción si se cambia la cantidad. */ origin?: { discount: number; quantity: number }; touched?: boolean; /** De dónde sale primero esta línea cuando hay en stock y en camino (sin elegir: del stock). */ from?: "stock" | "camino" };
 /** Consulta que se está convirtiendo en venta: la venta, el descuento de stock y el vínculo se guardan juntos. Las líneas vienen precargadas y se pueden editar. */
 export type InquiryPrefill = { id: string; customerId?: string | null; name: string; payment: string; lines: Array<{ productId: string; quantity: number; unitPriceMinor: number; discountMinor?: number }> };
 
@@ -38,7 +38,6 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   const [soldOn, setSoldOn] = useState(todayYmd);
   const [scheduled, setScheduled] = useState(false);
   const [contact, setContact] = useState("");
-  const [origin, setOrigin] = useState<"stock" | "camino" | null>(null);
   const [received, setReceived] = useState("");
   const [installments, setInstallments] = useState("");
   const [currency, setCurrency] = useState<"ARS" | "USD">("ARS");
@@ -60,16 +59,18 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
     { id: "tarjeta", label: "Tarjeta · un pago" },
     { id: "tarjeta-cuotas", label: "Tarjeta · cuotas" },
   ];
-  // Unidades en camino: se apartan en la compra, sin tocar el stock, y se cobran al entregar. Se elige solo si un producto no tiene stock y viene en camino.
-  const canTransit = !inquiry && lines.some((l) => products.find((p) => p.id === l.productId)?.incomingUnits);
-  const transit = canTransit && (origin ? origin === "camino" : lines.some((l) => { const p = products.find((x) => x.id === l.productId); return Boolean(p?.incomingUnits) && !p?.stock; }));
-  /** Reparto de una línea entre el stock y lo que viene en camino. Lo que no alcanza de un lado se completa con el otro. */
+  /**
+   * Una venta mezcla stock y mercadería en camino sin elegir nada antes: cada producto toma primero lo que hay en stock y lo que falta, de lo que viene en camino.
+   * Si hay de los dos lados, se puede elegir de cuál sale. Con al menos una unidad en camino la venta queda reservada y se cobra al entregar.
+   */
   const sourcesOf = (l: Line, quantity: number) => {
     const p = products.find((x) => x.id === l.productId);
-    const incoming = p?.incomingUnits ?? 0, inStock = Math.max(0, p?.stock ?? 0);
-    const from = l.from ?? (incoming ? "camino" : "stock");
-    return { incoming, inStock, from, fromStock: from === "stock" ? Math.min(quantity, inStock) : Math.min(inStock, Math.max(0, quantity - incoming)) };
+    const incoming = inquiry ? 0 : p?.incomingUnits ?? 0, inStock = Math.max(0, p?.stock ?? 0);
+    const from = incoming && l.from === "camino" ? "camino" : "stock";
+    const fromStock = from === "stock" ? Math.min(quantity, inStock) : Math.min(inStock, Math.max(0, quantity - incoming));
+    return { incoming, inStock, from, fromStock, usesIncoming: incoming > 0 && quantity > fromStock };
   };
+  const transit = lines.some((l) => sourcesOf(l, Number(l.quantity) || 0).usesIncoming);
   const mixed = transit && lines.some((l) => sourcesOf(l, Number(l.quantity) || 0).fromStock > 0);
   const externalCard = !inquiry && !scheduled && !transit && payment.startsWith("tarjeta");
   const receivedMinor = externalCard ? (isUsd ? parseAmount(received) : parseMoney(received)) : null;
@@ -137,7 +138,6 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
     if (!formOk) { setError(parsed.length === 0 ? "Elegí al menos un producto." : "Revisá la cantidad y el precio de cada producto."); return; }
     const missing = parsed.find((l) => { const s = sourcesOf(l, l.qty!); return l.qty! > s.incoming + s.inStock; });
     if (missing) { const s = sourcesOf(missing, missing.qty!); setError(`De «${byId.get(missing.productId)!.title}» hay ${s.inStock} en tu stock y ${s.incoming} en camino.`); return; }
-    if (parsed.every((l) => sourcesOf(l, l.qty!).fromStock === l.qty)) { setError("Todo sale de tu stock: elegí «De mi stock» arriba para registrar la venta."); return; }
     if (contactText().length < 2) { setError("Ingresá el nombre o contacto del cliente."); return; }
     submitting.current = true; setBusy(true); setError("");
     try {
@@ -169,7 +169,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
   }
 
   function reset() {
-    setCustomer({}); setAgreed(null); setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setOrigin(null); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
+    setCustomer({}); setAgreed(null); setLines([]); setPayment(""); setSoldOn(todayYmd()); setScheduled(false); setContact(""); setReceived(""); setInstallments(""); setNote(""); setQ(""); setPreview(null); setDone(null); setError(""); setStep("armar"); setCurrency("ARS"); setRateText(""); key.current = newKey();
   }
 
   if (step === "hecho" && done) {
@@ -228,9 +228,6 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
               <MoneyField currency="ARS"><input value={rateText} onChange={(event) => change(() => setRateText(event.target.value))} placeholder={defaultRate10k ? formatRate(defaultRate10k) : "Ingresá la cotización"} className={inputCls} inputMode="decimal" /></MoneyField>
             </label>}
           </div>}
-          {canTransit && <div className="flex w-full rounded-xl bg-ink/5 p-1" role="group" aria-label="De dónde sale la mercadería">
-            {(["stock", "camino"] as const).map((o) => <button key={o} type="button" aria-pressed={transit === (o === "camino")} className="min-h-11 flex-1 rounded-lg text-sm font-bold aria-pressed:bg-emerald aria-pressed:text-white" onClick={() => change(() => setOrigin(o))}>{o === "stock" ? "De mi stock" : "En camino"}</button>)}
-          </div>}
           {!transit && <div className="flex flex-1 rounded-xl bg-ink/5 p-1" role="group" aria-label="Cómo cargar el precio">
             {["Por unidad", "Total final"].map((title,i) => <button key={title} type="button" aria-pressed={finalMode === Boolean(i)} className="min-h-11 flex-1 rounded-lg text-sm font-bold aria-pressed:bg-emerald aria-pressed:text-white" onClick={() => change(() => setAgreed(i ? agreed ?? "" : null))}>{title}</button>)}
           </div>}
@@ -243,7 +240,7 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                 const p = byId.get(l.productId)!;
                 const pr = parsed[i];
                 const source = sourcesOf(l, pr.qty ?? 0);
-                const limit = transit ? source.incoming + source.inStock : p.stock;
+                const limit = source.incoming ? source.incoming + source.inStock : p.stock;
                 const over = limit !== null && pr.qty !== null && pr.qty > limit;
                 return (
                   <li key={l.productId} className="rounded-lg border border-ink/15 bg-white p-3" data-testid={`venta-linea-${l.productId}`}>
@@ -282,19 +279,20 @@ export function AdminSaleForm({ products, inquiry, defaultRate10k }: { products:
                     </div>}
                     {!finalMode && <p className="mt-1 hidden sm:block text-xs text-ink/65">{p.priceMinor ? `Precio de lista hoy: ${formatARS(p.priceMinor)}. ` : ""}{isUsd ? "Ingresá el precio cobrado en dólares." : "Ingresá el precio en pesos enteros."}{p.packSize ? ` Cada unidad es un pack de ${p.packSize}.` : ""}</p>}
                     {p.incoming && !scheduled && <p className="mt-1 text-xs text-ink/75">Todavía no llegó. {inquiry ? "Al confirmar deja de ofrecerse en la tienda." : "Si la cobrás al entregarla, marcá «Agendar entrega y reservar stock»."}</p>}
-                    {transit && !over && pr.qty !== null && <div className="mt-2 text-sm" data-testid={`venta-origen-${l.productId}`}>
+                    {(transit || (source.incoming > 0 && source.inStock > 0)) && !over && pr.qty !== null && <div className="mt-2 text-sm" data-testid={`venta-origen-${l.productId}`}>
                       {source.incoming > 0 && source.inStock > 0 && <div className="mb-1 flex max-w-md rounded-xl bg-ink/5 p-1" role="group" aria-label={`De dónde sale ${p.title}`}>
                         {(["stock", "camino"] as const).map((o) => <button key={o} type="button" aria-pressed={source.from === o} className="min-h-11 flex-1 rounded-lg text-sm font-bold aria-pressed:bg-emerald aria-pressed:text-white" onClick={() => change(() => setLines((ls) => ls.map((x) => x.productId === l.productId ? { ...x, from: o } : x)))}>{o === "stock" ? "Ya la tengo" : "Viene en camino"}</button>)}
                       </div>}
                       <p className="font-semibold text-emerald">{source.fromStock === 0 ? "Viene en camino" : source.fromStock === pr.qty ? "Sale de tu stock" : `${source.fromStock} de tu stock y ${pr.qty - source.fromStock} en camino`}</p>
                     </div>}
-                    {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">{transit ? (source.inStock ? `Hay ${source.inStock} en tu stock y ${source.incoming} en camino.` : `Hay ${source.incoming} en camino.`) : `Stock insuficiente: hay ${p.stock}.`}</p>}
+                    {over && <p role="alert" className="mt-1 text-sm font-semibold text-vermilion">{source.incoming ? (source.inStock ? `Hay ${source.inStock} en tu stock y ${source.incoming} en camino.` : `Hay ${source.incoming} en camino.`) : `Stock insuficiente: hay ${p.stock}.`}</p>}
                   </li>
                 );
               })}
             </ul>
           )}
 
+          {transit && (agreed !== null || lines.some((l) => parseAmount(l.discount || "0"))) && <p role="status" className="rounded-lg bg-gold/30 p-3 text-sm font-semibold">Con productos en camino se usa el precio por unidad: poné el precio ya con el descuento incluido.</p>}
           {finalMode && <div className="rounded-xl bg-emerald/10 p-3">
             <label htmlFor="venta-final" className="font-bold">Total cobrado ({currency})</label>
             <MoneyField currency={currency}><input className={inputCls} id="venta-final" inputMode={inputMode} value={agreed} placeholder="Importe con descuento incluido" onChange={e => change(() => setAgreed(moneyInput(e.target.value)))} /></MoneyField>
