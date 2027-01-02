@@ -535,6 +535,8 @@ export type AdminOrderRow = {
   deliveredAt: number | null;
   /** «Pedido preparado» marcado por el dueño (null = sin preparar). Independiente del pago. */
   preparedAt: number | null;
+  /** Pedido de la landing del que todavía no se confirmó la recepción por WhatsApp. */
+  awaitingWhatsapp: boolean;
   /** Hechos logísticos internos (solo pedidos mayoristas; el resto queda en falso). */
   logistics: LogisticsFacts;
 };
@@ -605,6 +607,8 @@ function wholesaleRequestFilters() {
       pending: sql`${isRequest} and not (${needsWhatsapp}) and ${orderTracks.cancelledAt} is null`,
       whatsapp: sql`${isRequest} and ${needsWhatsapp} and ${orderTracks.cancelledAt} is null`,
       rejected: sql`${isRequest} and ${orderTracks.cancelledAt} is not null`,
+      /** Sin aprobar: las dos bandejas que cuenta el menú (por aprobar y esperando WhatsApp). */
+      unapproved: sql`${isRequest} and ${orderTracks.cancelledAt} is null`,
     },
   };
 }
@@ -621,12 +625,12 @@ export async function countWholesaleRequests(db: Db) {
   return { pending, whatsapp, total: pending + whatsapp };
 }
 
-export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean; review?: "pending" | "rejected" | "whatsapp" } = {}): Promise<AdminOrderRow[]> {
+export async function listOrders(db: Db, opts: { kind?: string; stage?: string; search?: string; pending?: "comprobantes" | "retiro"; limit?: number; archived?: boolean; review?: "pending" | "rejected" | "whatsapp" | "unapproved" } = {}): Promise<AdminOrderRow[]> {
   const query = opts.search?.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&");
   const pattern = query ? `%${query}%` : null;
   const { isRequest, review: reviewFilter } = wholesaleRequestFilters();
   const visibility = opts.review ? reviewFilter[opts.review] : sql`not ${isRequest}`;
-  const rows = await db.select({ t: orderTracks, name: inquiries.contactName, phone: inquiries.contactPhone, rate10k: inquiries.fxRate10k, createdAt: inquiries.createdAt, deliveryJson: inquiries.deliveryJson }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
+  const rows = await db.select({ t: orderTracks, name: inquiries.contactName, phone: inquiries.contactPhone, status: inquiries.status, rate10k: inquiries.fxRate10k, createdAt: inquiries.createdAt, deliveryJson: inquiries.deliveryJson }).from(orderTracks).innerJoin(inquiries, eq(inquiries.id, orderTracks.inquiryId))
     .where(and(
       visibility,
       recordArchiveFilter("wholesale", sql`${orderTracks.inquiryId}`, opts.archived),
@@ -650,9 +654,9 @@ export async function listOrders(db: Db, opts: { kind?: string; stage?: string; 
   const directIds = new Set(direct.map((d) => d.id));
   const by = <T extends { id: string | null; n: unknown }>(a: T[], id: string) => Number(a.find((x) => x.id === id)?.n ?? 0);
   const homeDelivery = (json: string) => { try { return (JSON.parse(json) as { method?: string }).method === "envio"; } catch { return false; } };
-  return rows.map(({ t, name, phone, rate10k, createdAt, deliveryJson }) => ({
+  return rows.map(({ t, name, phone, status, rate10k, createdAt, deliveryJson }) => ({
     reference: t.inquiryId, kind: t.kind as TrackKind, stage: t.stage, cancelled: t.cancelledAt !== null, createdAt, name,
-    phone, rate10k, carrier: t.customerCarrier, tracking: t.customerTrackingNumber, agreedMinor: t.agreedMinor, agreedUsdMinor: t.agreedUsdMinor,
+    phone, awaitingWhatsapp: awaitingWholesaleWhatsapp(status), rate10k, carrier: t.customerCarrier, tracking: t.customerTrackingNumber, agreedMinor: t.agreedMinor, agreedUsdMinor: t.agreedUsdMinor,
     confirmedMinor: by(pays, t.inquiryId), pendingReceipts: by(recs, t.inquiryId), openIncidents: by(incs, t.inquiryId), failedNotices: by(notices, t.inquiryId),
     shippingCostMinor: t.shippingCostMinor, shippingRequired: directIds.has(t.inquiryId) && homeDelivery(deliveryJson), deliveredAt: t.customerDeliveredAt, preparedAt: t.preparedAt,
     logistics: withStage(logistics.get(t.inquiryId) ?? { ...NO_LOGISTICS }, t.kind, t.stage),

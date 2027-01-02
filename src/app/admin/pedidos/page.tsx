@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { catalog } from "@/content/catalog";
-import { inquiryLines, lineDeliveries, orderPayments } from "@/db/schema";
+import { inquiries, inquiryLines, lineDeliveries, orderPayments } from "@/db/schema";
 import { getDb } from "@/db/client";
 import { remainingOrderBalance, senaFor, senaUsdFor, STAGE_LABEL, stagesFor, type Stage } from "@/features/pedidos/etapas";
 import { orderUsdEquivalent } from "@/features/pedidos/mayorista-costos";
@@ -17,12 +17,15 @@ import { AdminRecordDelete } from "@/components/admin-record-delete";
 import { AdminOrderProductPhoto } from "@/components/admin-order-product-photo";
 import { wholesaleLineOrderStatus } from "@/features/pedidos/wholesale-line-checks";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
-import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
+import { formatWholesaleLinePrice, wholesaleLinePrice, wholesaleRequestQuote } from "@/features/pedidos/wholesale-line-prices";
 import { fullyPaidAt, isFullyPaid, LOGISTICS_LABEL, preparedAndPaid, preparedAndPaidText, logisticsLabel, SECTION_HINT, SECTION_LABEL, SECTION_ORDER, wholesaleOrderTotal, wholesaleSection, type LogisticsLabel, type WholesaleSection } from "@/features/pedidos/estado-mayorista";
 import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
 import { AdminDispatchLinks } from "@/components/admin-dispatch-links";
 import { AdminOrderPrepared } from "@/components/admin-order-prepared";
 import { AdminCollapsibleRows } from "@/components/admin-collapsible-rows";
+import "@/components/admin-sheet.css";
+import { AdminSheetRow } from "@/components/admin-sheet-row";
+import { AdminWholesaleReview } from "@/components/admin-wholesale-review";
 import { boughtProgress } from "@/features/pedidos/wholesale-line-checks";
 
 export const dynamic = "force-dynamic";
@@ -65,21 +68,25 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
   const groups = wholesaleList
     ? (selectedBalance ? [selectedBalance] : SECTION_ORDER.filter((section) => section !== "cancelados" || byBalance.cancelados.length > 0)).map((balance) => ({ balance, rows: byBalance[balance] }))
     : [{ balance: null, rows: allRows }];
+  // Sin aprobar: van arriba de los activos, con otro color. No tienen importe acordado, así que no suman en ninguna cuenta hasta que el dueño los aprueba.
+  const unapproved = wholesaleList && (!selectedBalance || selectedBalance === "activos") ? await listOrders(db, { kind, search, stage, pending, archived, review: "unapproved" }) : [];
+  const unapprovedIds = unapproved.map(row => row.reference);
   const rowCount = selectedBalance ? byBalance[selectedBalance].length : allRows.length;
   const wholesaleIds = groups.flatMap(group => group.rows.filter(row => row.kind === "mayorista").map(row => row.reference));
+  const listedIds = [...unapprovedIds, ...wholesaleIds];
   // Lo que no depende entre sí va junto: la pantalla espera la consulta más lenta, no la suma de todas.
   // Pagos confirmados (para la fecha en que se completó el saldo) y unidades entregadas por pedido (entregas parciales).
-  const [[previewLines, lineChecks], galleries, paidRows, deliveredRows, dispatches] = wholesaleIds.length > 0 ? await Promise.all([
+  const [[previewLines, lineChecks], galleries, paidRows, deliveredRows, dispatches] = listedIds.length > 0 ? await Promise.all([
     db.select({ id: inquiryLines.id, inquiryId: inquiryLines.inquiryId, title: inquiryLines.title, quantity: inquiryLines.quantity, productId: inquiryLines.productId,
       unitPriceUsdMinor: inquiryLines.unitPriceUsdMinor, unitPriceMinor: inquiryLines.unitPriceMinor, lineSubtotalMinor: inquiryLines.lineSubtotalMinor })
-      .from(inquiryLines).where(inArray(inquiryLines.inquiryId, wholesaleIds)).orderBy(inquiryLines.id)
+      .from(inquiryLines).where(inArray(inquiryLines.inquiryId, listedIds)).orderBy(inquiryLines.id)
       .then(async (lines) => [lines, await wholesaleLineOrderStatus(db, lines.map(line => ({ id: line.id, quantity: line.quantity })))] as const),
     loadGalleries(db),
     db.select({ inquiryId: orderPayments.inquiryId, amountMinor: orderPayments.amountMinor, paidAt: orderPayments.paidAt, createdAt: orderPayments.createdAt })
-      .from(orderPayments).where(and(inArray(orderPayments.inquiryId, wholesaleIds), eq(orderPayments.status, "confirmado"))),
+      .from(orderPayments).where(and(inArray(orderPayments.inquiryId, listedIds), eq(orderPayments.status, "confirmado"))),
     db.select({ inquiryId: lineDeliveries.inquiryId, n: sql<number>`sum(${lineDeliveries.quantity})::int` }).from(lineDeliveries)
-      .where(inArray(lineDeliveries.inquiryId, wholesaleIds)).groupBy(lineDeliveries.inquiryId),
-    orderDispatchLinks(db, wholesaleIds),
+      .where(inArray(lineDeliveries.inquiryId, listedIds)).groupBy(lineDeliveries.inquiryId),
+    orderDispatchLinks(db, listedIds),
   ]) : [[[], new Map()], new Map(), [], [], new Map()] as const;
   const paymentsByOrder = Map.groupBy(paidRows, p => p.inquiryId);
   const deliveredByOrder = new Map(deliveredRows.map(r => [r.inquiryId, Number(r.n)]));
@@ -90,10 +97,54 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
       return {id:l.id,quantity:l.quantity,bought:check?.bought ?? 0,fromStock:check?.fromStock ?? false};
     }), dispatches.get(r.reference) ?? [], deliveredByOrder.get(r.reference) ?? 0));
   const taskById = new Map(active.flatMap(g=>g.rows.map(r=>[r.reference,g] as const)));
+  const requests = new Map((unapprovedIds.length ? await db.select({ id: inquiries.id, customerId: inquiries.customerId, subtotalMinor: inquiries.subtotalMinor, discountMinor: inquiries.discountMinor,
+    comboDiscountMinor: inquiries.comboDiscountMinor, promotionDiscountMinor: inquiries.promotionDiscountMinor }).from(inquiries).where(inArray(inquiries.id, unapprovedIds)) : []).map(row => [row.id, row]));
   const productImages = new Map(catalog.products.map(product => [product.id, product.images[0]?.src]));
   const allBalancesHref = () => {
     const params = new URLSearchParams({ tipo: "mayorista", ...(search ? { q: search } : {}), ...(stage ? { etapa: stage } : {}), ...(pending ? { pendiente: pending } : {}), ...(archived ? { eliminados: "1" } : {}) });
     return `/admin/pedidos?${params}`;
+  };
+  const productPreview = (preview: typeof previewLines) => (
+    <ul className="space-y-1" aria-label="Productos del pedido">
+      {preview.slice(0, 3).map(line => {
+        const price = wholesaleLinePrice(line);
+        const gallery = parseGallery(galleries.get(line.productId));
+        return <li key={line.id} className="flex items-center gap-2 text-xs">
+          <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(line.productId)} title={line.title} size={28} />
+          <span className="min-w-0">
+            <span className="line-clamp-2" title={line.title}><b>{line.quantity}×</b> {line.title}</span>
+            {price && <b className="block tabular-nums">{formatWholesaleLinePrice(price.subtotal, price.currency)}</b>}
+          </span>
+        </li>;
+      })}
+    </ul>
+  );
+  const renderUnapproved = (r: (typeof allRows)[number]) => {
+    const order = requests.get(r.reference);
+    if (!order) return null;
+    const preview = linesByOrder.get(r.reference) ?? [];
+    const quote = wholesaleRequestQuote(order, preview);
+    const asked = quote.usdQuoted ? formatUSD(quote.productsUsd) : quote.quotedArs > 0 ? formatARS(quote.quotedArs) : null;
+    const products = preview.map(line => `${line.quantity}× ${line.title}`).join(" · ");
+    // Fila compacta: dos renglones en la compu. Las fotos y el precio de cada producto están en la ficha.
+    return <AdminSheetRow key={r.reference} name={`${r.name ?? "Sin nombre"}, ${r.reference}`} columns={6} headSpan={3} testId="pedido-fila" data={{ "data-sin-aprobar": r.awaitingWhatsapp ? "whatsapp" : "pendiente" }}
+      openLabel={archived ? undefined : r.awaitingWhatsapp ? "Confirmar WhatsApp" : "Revisar y aprobar"}
+      head={<>
+        <div className="flex flex-wrap items-center gap-x-2 text-sm">
+          <span data-testid="sin-aprobar" className="rounded-full bg-vermilion px-2 text-xs font-bold text-white">Sin aprobar</span>
+          <Link href={`/admin/pedidos/${r.reference}`} className="font-mono font-semibold underline">{r.reference}</Link>
+          <span>{r.name ?? "Sin nombre"}</span>
+          <span className="text-xs text-ink/75">{[r.phone, when(r.createdAt)].filter(Boolean).join(" · ")}</span>
+        </div>
+        {products && <p className="truncate text-xs text-ink/75" title={products} data-testid="pedido-productos-preview">{products}</p>}
+        {asked && <p className="text-xs font-semibold tabular-nums lg:hidden">Pidió por {asked}</p>}
+      </>}
+      cells={<>
+        <td data-heading="Acordado" className="p-2 text-right" data-testid="importe-pedido">{asked && <b className="block tabular-nums">{asked}</b>}<span className="text-xs text-ink/75">A confirmar</span></td>
+        <td data-heading="Cobrado" className="p-2 text-right text-ink/75">—</td>
+        <td data-final={archived ? "restaurar" : "ficha"} className="p-2 text-xs">{archived ? <AdminRecordDelete kind="wholesale" recordId={r.reference} archived /> : <Link href={`/admin/pedidos/${r.reference}`} className="font-semibold underline">Ver ficha</Link>}</td>
+      </>}
+      detail={archived ? <p className="text-sm">Restauralo para poder aprobarlo.</p> : <div data-testid="revision-en-lista"><AdminWholesaleReview id={r.reference} quote={quote} rate={r.rate10k} awaitingWhatsapp={r.awaitingWhatsapp} customerId={order.customerId} /></div>} />;
   };
   const renderRow = (r: (typeof allRows)[number]) => {
                 const wholesale = r.kind === "mayorista";
@@ -114,19 +165,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
                     <span className="block text-xs text-ink/75">{r.name ?? "Sin nombre"} · {when(r.createdAt)}</span>
                     {wholesale && r.phone && <span className="block text-xs text-ink/75">{r.phone}</span>}
                     {preview.length > 0 && <div className="mt-2 max-w-64" data-testid="pedido-productos-preview">
-                      <ul className="space-y-1" aria-label="Productos del pedido">
-                        {preview.slice(0, 3).map(line => {
-                          const price = wholesaleLinePrice(line);
-                          const gallery = parseGallery(galleries.get(line.productId));
-                          return <li key={line.id} className="flex items-center gap-2 text-xs">
-                            <AdminOrderProductPhoto src={gallery ? gallery[0]?.src : productImages.get(line.productId)} title={line.title} size={28} />
-                            <span className="min-w-0">
-                              <span className="line-clamp-2" title={line.title}><b>{line.quantity}×</b> {line.title}</span>
-                              {price && <b className="block tabular-nums">{formatWholesaleLinePrice(price.subtotal, price.currency)}</b>}
-                            </span>
-                          </li>;
-                        })}
-                      </ul>
+                      {productPreview(preview)}
                       <Link href={`/admin/pedidos/${r.reference}#productos`} className="mt-1 inline-block text-xs font-semibold text-ink/75 underline">
                         {preview.length > 3 ? `+${preview.length - 3} más · ` : ""}{bought.bought}/{bought.total} u. compradas ({bought.percent}%)
                       </Link>
@@ -202,7 +241,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
           {!archived && <Link href="/admin/compras?vista=despachos&clientes=1#despacho-mayorista" className="inline-flex min-h-11 items-center rounded-md border border-ink/30 px-4 text-sm font-semibold">Agrupar en un despacho</Link>}
         </div>}
       </div>
-      <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná los pedidos aprobados y los que cargaste manualmente." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al aprobar una solicitud mayorista o desde el detalle de cualquier consulta."}</p>
+      <p className="mt-2 max-w-3xl text-sm text-ink/75">{kind === "mayorista" ? "Gestioná los pedidos aprobados y los que cargaste manualmente. Los que llegaron y todavía no aprobaste están arriba de los activos, marcados «Sin aprobar»." : "Un pedido es una consulta con seguimiento: se abre al confirmar una venta, al aprobar una solicitud mayorista o desde el detalle de cualquier consulta."}</p>
       <p className="mt-3 text-sm"><Link href={archived ? "/admin/pedidos?tipo=mayorista" : "/admin/pedidos?tipo=mayorista&eliminados=1"} className="font-semibold underline">{archived ? "Volver a pedidos mayoristas" : "Ver pedidos mayoristas eliminados"}</Link></p>
       {archived && <p className="mt-2 text-sm text-ink/75">Eliminados de la lista principal. Se conservan sus pagos, ventas y seguimiento. Podés restaurarlos.</p>}
       {pending && <p className="mt-3 text-sm"><strong>{pending === "retiro" ? "Listos para retirar" : "Comprobantes por revisar"}</strong> · <Link href={kind ? `/admin/pedidos?tipo=${kind}` : "/admin/pedidos"} className="underline">Quitar filtro</Link></p>}
@@ -219,7 +258,7 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
           {(search || stage) && <Link href={archived ? "/admin/pedidos?tipo=mayorista&eliminados=1" : "/admin/pedidos?tipo=mayorista"} className="self-center text-sm underline">Limpiar filtros</Link>}
         </form>
       )}
-      {wholesaleList && (selectedBalance || rowCount > 0) && (
+      {wholesaleList && (selectedBalance || rowCount > 0 || unapproved.length > 0) && (
         <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Saldo del cliente">
           {selectedBalance ? <Link href={allBalancesHref()} className="font-semibold underline">Ver activos y finalizados</Link>
             : groups.map(({balance:value})=>value && <Fragment key={value}>
@@ -228,8 +267,8 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
             </Fragment>)}
         </nav>
       )}
-      <p role="status" className="mt-4 text-sm text-ink/70" data-testid="pedidos-cantidad">{rowCount} {rowCount === 1 ? "pedido" : "pedidos"}</p>
-      {rowCount === 0 ? (
+      <p role="status" className="mt-4 text-sm text-ink/70" data-testid="pedidos-cantidad">{rowCount} {rowCount === 1 ? "pedido" : "pedidos"}{unapproved.length > 0 && <> · <b className="text-vermilion" data-testid="sin-aprobar-cantidad">{unapproved.length} sin aprobar</b></>}</p>
+      {rowCount + unapproved.length === 0 ? (
         <p className="mt-4 rounded-xl border border-dashed border-ink/40 bg-white/60 p-8 text-center text-ink/70">{search || stage || pending ? "No encontramos pedidos con esos filtros." : archived ? "No hay pedidos mayoristas eliminados." : kind === "mayorista" ? "Todavía no hay pedidos mayoristas. Podés cargar el primero con «Nuevo pedido mayorista»." : <>Todavía no hay pedidos con seguimiento. Abrí uno desde <Link href="/admin/consultas" className="underline">Consultas</Link>.</>}</p>
       ) : (
         <div className="mt-3 overflow-x-auto rounded-xl border border-ink/15 bg-white">
@@ -237,8 +276,8 @@ export default async function AdminPedidos({ searchParams }: { searchParams: Pro
             <thead><tr className="bg-paper-2 text-left text-xs uppercase tracking-wide"><th className="p-2">Pedido</th><th className="p-2">{kind === "mayorista" ? "Seguimiento" : "Tipo"}</th><th className="p-2">{wholesaleList ? "Logística" : "Etapa"}</th><th className="p-2 text-right">Acordado</th><th className="p-2 text-right">Cobrado</th><th className="p-2">Pendientes</th></tr></thead>
             {groups.map(({ balance, rows }) => balance === "activos" ? <Fragment key={balance}>
               <tbody><tr><th colSpan={6} id="saldo-activos" data-testid="grupo-activos" className="scroll-mt-4 bg-paper-2 px-3 py-3 text-left font-semibold">
-                Activos ({rows.length}) <span className="ml-2 text-xs font-normal">Por tarea pendiente · Los más antiguos primero en cada grupo</span>
-              </th></tr>{!rows.length && <tr><td colSpan={6} className="p-3 text-sm">No hay pedidos activos.</td></tr>}</tbody>
+                Activos ({rows.length}){unapproved.length > 0 && <span className="text-vermilion"> + {unapproved.length} sin aprobar</span>} <span className="ml-2 text-xs font-normal">Por tarea pendiente · Los más antiguos primero en cada grupo</span>
+              </th></tr>{unapproved.map(renderUnapproved)}{!rows.length && !unapproved.length && <tr><td colSpan={6} className="p-3 text-sm">No hay pedidos activos.</td></tr>}</tbody>
               {active.map(g=><AdminCollapsibleRows key={`${g.id}|${search}|${stage}|${pending}|${selectedBalance}`} id={`saldo-${g.id}`} testId={`grupo-${g.id}`} title={g.title} hint={g.hint} count={g.rows.length} colSpan={6}
                 defaultOpen={g.id==="sin_pedir" || g.id==="sin_despachar" || Boolean(search || stage || pending || selectedBalance)}
                 className={g.id==="sin_pedir"?"border-vermilion/40 bg-vermilion/5":g.id==="sin_despachar"?"border-gold bg-gold/20":"border-emerald/40 bg-emerald/10 text-emerald"}>

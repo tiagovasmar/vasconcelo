@@ -1,5 +1,10 @@
 # Estado del proyecto
 
+## 02/01/2027 · Pedidos mayoristas sin aprobar en la lista
+
+- Pedido del dueño, que autorizó publicarlo («Sí, publicalo»). Van arriba de los activos, en una fila compacta rojiza, y se aprueban o rechazan desde ahí. Reglas en la última sección de [PEDIDOS.md](PEDIDOS.md). Sin migración.
+- tsc y eslint de los archivos tocados limpios; 12 e2e de `pedidos.spec` (1 omitida de antes). Vitest: 133 archivos; 6 fallaron al correr todo junto con la compilación (los errores vistos eran vencimientos de 30 s) y pasaron al repetirlos aparte. Restaurar una solicitud eliminada no tiene prueba propia.
+
 ## 01/01/2027 · Registrar venta: se mezcla sin elegir el origen
 
 - Pedido del dueño («pone para q se pueda mezclar»). Se sacó el selector; reglas en [VENTAS-Y-STOCK.md](VENTAS-Y-STOCK.md). Solo cambia el formulario, sin migración.

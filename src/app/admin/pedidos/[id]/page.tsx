@@ -19,6 +19,7 @@ import { AdminWholesaleTracking } from "@/components/admin-wholesale-order";
 import { AdminOrderAssignments } from "@/components/admin-order-assignments";
 import { effectiveWholesaleCosts, orderAssignmentView, reconciledCategories } from "@/features/importaciones/order-assignments";
 import { AdminButton, AdminForm } from "@/components/admin-form";
+import { AdminWholesaleReview } from "@/components/admin-wholesale-review";
 import { getDb } from "@/db/client";
 import { when } from "@/features/consultas/ui";
 import { shipmentProgressLabel, STAGE_LABEL, stagesFor, type Stage, type TrackKind } from "@/features/pedidos/etapas";
@@ -53,7 +54,7 @@ import { orderDispatchLinks } from "@/features/importaciones/order-dispatches";
 import { isFullyPaid } from "@/features/pedidos/estado-mayorista";
 import { listAllProducts } from "@/features/catalog/data";
 import { loadGalleries, parseGallery } from "@/features/catalog/overrides";
-import { formatWholesaleLinePrice, wholesaleLinePrice } from "@/features/pedidos/wholesale-line-prices";
+import { formatWholesaleLinePrice, wholesaleLinePrice, wholesaleRequestQuote } from "@/features/pedidos/wholesale-line-prices";
 
 export const dynamic = "force-dynamic";
 
@@ -73,7 +74,6 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
   const ep = `/api/admin/pedidos/${id}`;
   const kind = (track?.kind ?? "stock") as TrackKind;
   const requestsHref = "/admin/mayoristas/solicitud-de-pedido";
-  const quotedArs = i.subtotalMinor - i.discountMinor - i.comboDiscountMinor - i.promotionDiscountMinor;
   const wholesale = kind === "mayorista";
   // Las consultas que no dependen entre sí van juntas: la pantalla espera la más lenta, no la suma.
   const [archived, lossRecords, attribution, avg, reconciledById] = await Promise.all([
@@ -134,7 +134,8 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
     else unpricedLines++;
   }
   /** Solicitud cotizada en dólares (lista mayorista en USD, sin líneas en pesos): se aprueba en USD y los pesos quedan como referencia. */
-  const usdQuoted = productSubtotal.USD > 0 && productSubtotal.ARS === 0;
+  const requestQuote = wholesaleRequestQuote(i, savedPrices);
+  const { usdQuoted, quotedArs } = requestQuote;
   const productSubtotalLabel = [
     productSubtotal.USD && formatWholesaleLinePrice(productSubtotal.USD, "USD"),
     productSubtotal.ARS && formatWholesaleLinePrice(productSubtotal.ARS, "ARS"),
@@ -405,43 +406,7 @@ export default async function AdminPedidoDetalle({ params }: { params: Promise<{
       </section>}
       {review && <section className={card} data-testid="revision-solicitud-mayorista">
         <h2 className={h2}>{track?.cancelledAt ? "Solicitud rechazada" : awaitingWhatsapp ? "Esperando WhatsApp" : "Revisar solicitud"}</h2>
-        {awaitingWhatsapp && !track?.cancelledAt && <div className="mt-3 space-y-3">
-          <p className="text-sm text-ink/75">Buscá este número de pedido en WhatsApp y confirmá la recepción desde acá.</p>
-          <AdminButton endpoint={ep} body={{ action: "wholesale_whatsapp_received" }} label="Recibí el pedido por WhatsApp" ok="Recepción confirmada." confirmText="¿Recibiste por WhatsApp el mensaje con esta referencia?" />
-        </div>}
-        {!track?.cancelledAt && <>
-          {!awaitingWhatsapp && <>
-          {i.customerId && <Link href={`/admin/clientes/${i.customerId}`} className="mt-2 inline-block text-sm font-semibold underline">Ver perfil del cliente</Link>}
-          <p className="mt-2 text-sm text-ink/75">Confirmá el total de los productos. Al aprobar, la solicitud pasa a Pedidos mayoristas y se habilita la seña del 10%.</p>
-          {(() => {
-            const usdDefault = i.subtotalMinor > 0 && productSubtotal.USD > 0 ? String(Math.round(productSubtotal.USD * quotedArs / i.subtotalMinor) / 100) : "";
-            const pesosForm = (testId?: string) => <AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
-              name: "agreedMinor", label: "Total acordado de productos en pesos", type: "pesos", required: true,
-              defaultValue: quotedArs > 0 ? String(Math.round(quotedArs / 100)) : "",
-            }]} submit={testId ? "Aprobar solicitud" : "Aprobar en pesos"} ok="Solicitud aprobada." idempotent={false} testId={testId} />;
-            const usdForm = (testId?: string) => <AdminForm endpoint={ep} compact fixed={{ action: "approve_wholesale_request" }} fields={[{
-              name: "agreedUsdMinor", label: "Total acordado de productos en USD", type: "usd", required: true, defaultValue: usdDefault,
-              help: `Se usa la cotización del pedido de ${formatRate(wholesaleRate!)} por USD${quotedArs > 0 ? ` (pedido ≈ ${formatARS(quotedArs)})` : ""}.`,
-            }]} submit={testId ? "Aprobar solicitud" : "Aprobar en USD"} ok="Solicitud aprobada." idempotent={false} testId={testId} />;
-            if (usdQuoted && wholesaleRate) return <>
-              <p className="mt-3 rounded-md bg-paper-2 px-3 py-2 text-sm tabular-nums" data-testid="total-solicitud-usd">Total pedido: <b>{formatUSD(productSubtotal.USD)}</b>{quotedArs > 0 && <> · ≈ {formatARS(quotedArs)}</>}</p>
-              <div className="mt-3">{usdForm("aprobar-solicitud")}</div>
-              <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold underline">Aprobar con total en pesos</summary><div className="mt-2">{pesosForm()}</div></details>
-            </>;
-            return <>
-              <div className="mt-3">{pesosForm("aprobar-solicitud")}</div>
-              {wholesaleRate && <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold underline">Aprobar con total en USD</summary><div className="mt-2">{usdForm()}</div></details>}
-            </>;
-          })()}
-          </>}
-          <details className="mt-4">
-            <summary className="cursor-pointer text-sm font-semibold text-vermilion underline">Rechazar solicitud</summary>
-            <div className="mt-2"><AdminForm endpoint={ep} compact fixed={{ action: "reject_wholesale_request" }} fields={[
-              { name: "reason", label: "Motivo interno", required: true, maxLength: 300 },
-              { name: "publicText", label: "Mensaje para el cliente", optional: true, maxLength: 300 },
-            ]} submit="Confirmar rechazo" ok="Solicitud rechazada." confirmText="¿Rechazar definitivamente esta solicitud?" testId="rechazar-solicitud" /></div>
-          </details>
-        </>}
+        {!track?.cancelledAt && <AdminWholesaleReview id={id} quote={requestQuote} rate={wholesaleRate} awaitingWhatsapp={awaitingWhatsapp} customerId={i.customerId} />}
       </section>}
       {!attribution && i.orderKind !== "mayorista" && <p className="mt-1 text-sm" data-testid="admin-entrega-pago"><b>Entrega:</b> {(() => { try { return deliveryText(i.deliveryJson) || i.deliveryMethod; } catch { return i.deliveryMethod; } })()} · <b>Pago:</b> {paymentLabelOf(i.paymentPreference)}{pendingReceipts.length > 0 && <> · <b className="text-vermilion">{pendingReceipts.length === 1 ? "1 comprobante en revisión" : `${pendingReceipts.length} comprobantes en revisión`}</b></>}</p>}
       {events.filter((e) => e.internalText?.startsWith(WALLET_REVIEW)).map((e) => <p key={e.id} className="mt-2 border-l-4 border-vermilion bg-vermilion/10 p-3 text-sm" data-testid="admin-mercadopago-revisar"><b>Mercado Pago, para revisar.</b> {e.internalText!.slice(e.internalText!.indexOf(": ") + 2)}</p>)}

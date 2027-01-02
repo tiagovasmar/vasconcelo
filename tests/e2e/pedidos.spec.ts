@@ -442,11 +442,33 @@ test("checkout directo exige WhatsApp y registra la seña después de la recepci
   await ownerPage.getByRole("navigation", { name: "Gestión mayorista" }).getByRole("link", { name: "Solicitud de pedido", exact: true }).click();
   await expect(ownerPage.getByText(reference, { exact: false })).toHaveCount(0);
   await ownerPage.getByRole("link", { name: "Esperando WhatsApp" }).click();
-  await ownerPage.getByTestId("solicitudes-mayoristas").getByRole("link").filter({ hasText: reference }).click();
+  await expect(ownerPage.getByTestId("solicitudes-mayoristas").getByRole("link").filter({ hasText: reference })).toBeVisible();
+  // También está en la lista de pedidos, marcado «Sin aprobar», y se aprueba desde la misma fila.
+  await go(ownerPage, "/admin/pedidos?tipo=mayorista");
+  const row = ownerPage.getByTestId("pedido-fila").filter({ hasText: reference });
+  await expect(row).toHaveAttribute("data-sin-aprobar", "whatsapp");
+  await expect(row.getByTestId("sin-aprobar")).toHaveText("Sin aprobar");
   await expect(ownerPage.getByTestId("aprobar-solicitud")).toHaveCount(0);
+  for (const width of [390, 1440]) {
+    await ownerPage.setViewportSize({ width, height: 900 });
+    await ownerPage.screenshot({ path: test.info().outputPath(`sin-aprobar-cerrado-${width}.png`), fullPage: true });
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(width === 390 ? 120 : 70); // compacta: no ocupa media pantalla
+  }
+  await row.getByRole("button", { name: "Confirmar WhatsApp" }).click();
   ownerPage.once("dialog", dialog => dialog.accept());
   await ownerPage.getByRole("button", { name: "Recibí el pedido por WhatsApp" }).click();
+  await expect(row).toHaveAttribute("data-sin-aprobar", "pendiente");
+  for (const width of [360, 1440]) {
+    await ownerPage.setViewportSize({ width, height: 900 });
+    expect(await ownerPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await ownerPage.screenshot({ path: test.info().outputPath(`sin-aprobar-${width}.png`), fullPage: true });
+  }
+  const a11y = await new AxeBuilder({ page: ownerPage }).include(".order-grid").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`)).toEqual([]);
   await ownerPage.getByTestId("aprobar-solicitud").getByRole("button", { name: "Aprobar solicitud" }).click();
+  await expect(row.getByTestId("sin-aprobar")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await row.getByRole("link", { name: reference, exact: true }).click();
   await expect(ownerPage.getByTestId("deposito-mayorista")).toContainText("45.000"); // seña del 10% de USD 300 a $1.500
   await go(ownerPage, "/admin/pedidos?tipo=mayorista&saldo=pendientes");
   await expect(ownerPage.getByRole("link", { name: reference, exact: true })).toBeVisible();
@@ -611,7 +633,7 @@ test.skip("flujo anterior con cuenta: solicitud, tramos, pedido, seña y envío 
   await otra.ctx.close();
 
   await go(ownerPage, "/admin/pedidos?tipo=mayorista");
-  await expect(ownerPage.getByRole("link", { name: ref, exact: true })).toHaveCount(0);
+  await expect(ownerPage.getByTestId("pedido-fila").filter({ hasText: ref }).getByTestId("sin-aprobar")).toBeVisible();
   await go(ownerPage, "/admin/mayoristas");
   await ownerPage.getByRole("link", { name: "Solicitud de pedido", exact: true }).click();
   await expect(ownerPage).toHaveURL(/\/admin\/mayoristas\/solicitud-de-pedido$/);

@@ -221,3 +221,11 @@ Pedido del dueño; **reemplaza** el grupo «En camino» arriba de todo y plegado
 - Un pedido figura una sola vez, en la tarea más atrasada: si falta comprar una unidad está en «Sin pedir», aunque el resto ya viaje.
 - «FINALIZADO» solo sale con el pago completo **y** la entrega. Pagado sin entregar dice «Pagado · pendiente de entrega».
 - Solo ordena: no cambia etapa, pagos, entrega ni stock. Reglas en `src/features/pedidos/grupos-activos.ts`.
+
+## Pedidos mayoristas sin aprobar en la lista (02/01/2027)
+
+- Los pedidos que llegan de la web y el dueño todavía no aprobó aparecen en **Mayorista → Pedidos**, arriba de los grupos de activos, con franja y fondo rojizos y la etiqueta «Sin aprobar». La fila es compacta (pedido del dueño): sin fotos, unos 65 px de alto en la compu y 105 en el celular. El buscador también los encuentra. No confundir con la solicitud de **cuenta** mayorista.
+- «Sin aprobar» no es un estado nuevo: es la misma condición de «Solicitud de pedido» (`wholesaleRequestFilters`: pedido web en «Solicitud recibida», sin importe acordado y sin rechazar). Incluye los que esperan WhatsApp.
+- La fila se abre y muestra el formulario de siempre (`AdminWholesaleReview`, compartido con la ficha): confirmar el WhatsApp si falta, aprobar con el total acordado o rechazar. No se aprueba sin confirmar el importe.
+- Se cuentan aparte («N pedidos · M sin aprobar») y no suman en totales, «A cobrar», ganancia, lista de compra ni stock. «Solicitud de pedido», sus rechazadas y el contador del menú siguen igual.
+- Pruebas: `tests/mayorista-directo.test.ts`, `tests/solicitud-mayorista-importe.test.ts` y el recorrido «checkout directo» de `tests/e2e/pedidos.spec.ts`.

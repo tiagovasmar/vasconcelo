@@ -67,6 +67,14 @@
   .unit-control input::-webkit-inner-spin-button { appearance:none }
 }
 
+/* Pedidos mayoristas sin aprobar: franja y fondo rojizos (además de la etiqueta con texto). */
+.order-grid tr[data-sin-aprobar] > * { background:#fbeae6 }
+.order-grid tr[data-sin-aprobar] > th { max-width:0; padding:6px 8px 6px 14px; text-align:left; font-weight:400; box-shadow:inset 6px 0 0 var(--color-vermilion) }
+.order-grid tr[data-sin-aprobar] .sheet-name { flex:1; display:flex; align-items:center; gap:10px }
+.order-grid tr[data-sin-aprobar] .sheet-name > :first-child { flex:1; min-width:0 }
+.order-grid tr[data-sin-aprobar] .sheet-open { flex:none; min-height:32px; padding:0 12px; font-size:13px; border-radius:6px; background:var(--color-vermilion); color:white; font-weight:700 }
+.order-grid tr[data-sin-aprobar] + .sheet-detail > td { padding:12px 14px; background:#fdf6f4; box-shadow:inset 6px 0 0 var(--color-vermilion) }
+
 @media (width < 64rem) {
   .panel-content .sticky.bottom-0 { bottom:calc(61px + env(safe-area-inset-bottom)) }
   .purchase-page > header > p { display:none }
@@ -79,6 +87,12 @@
   .order-grid tr[data-testid=pedido-fila] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:10px; gap:8px; border-top:5px solid var(--color-paper) }
   .order-grid td { padding:0; overflow-wrap:anywhere; min-width:0; text-align:left }
   .order-grid td:first-child, .order-grid td:last-child { grid-column:1/-1 }
+  .order-grid tr[data-testid=pedido-fila][data-sin-aprobar] { background:#fbeae6; box-shadow:inset 6px 0 0 var(--color-vermilion); padding-left:16px }
+  .order-grid tr[data-testid=pedido-fila][data-sin-aprobar] { padding-block:8px }
+  .order-grid tr[data-sin-aprobar] > th { grid-column:1/-1; max-width:none; padding:0; border:none; box-shadow:none }
+  .order-grid tr[data-sin-aprobar] > td:not([data-final=restaurar]) { display:none }
+  .order-grid tr[data-sin-aprobar]:not([data-open]) .sheet-head:has(.sheet-open) > .sheet-toggle { display:none }
+  .order-grid tr[data-sin-aprobar] .sheet-open { min-height:44px; max-width:112px; line-height:1.2 }
   .order-grid td[data-heading] { border-top:1px solid #13211b22; padding:7px 0 }
   .order-grid td[data-heading]::before { content:attr(data-heading); display:block; font-size:11px; font-weight:700; letter-spacing:.06em; color:#4e615a; text-transform:uppercase; margin-bottom:5px }
   .order-grid td:nth-child(4),.order-grid td:nth-child(5) { background:#eef5f1; border-radius:8px; border:none; padding:8px; font-weight:600 }

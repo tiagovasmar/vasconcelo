@@ -287,12 +287,16 @@ describe("pedido invitado", () => {
     const filter = { kind: "mayorista", search: r.reference };
     expect(await listOrders(db, filter)).toEqual([]);
     expect(await listOrders(db, { ...filter, review: "pending" })).toMatchObject([{ reference: r.reference }]);
+    // En la lista principal va como «Sin aprobar»: sin importe acordado, así que no suma en ningún total.
+    expect(await listOrders(db, { ...filter, review: "unapproved" })).toMatchObject([{ reference: r.reference, awaitingWhatsapp: false, agreedMinor: null, agreedUsdMinor: null, confirmedMinor: 0, cancelled: false }]);
+    expect(await listOrders(db, { ...filter, search: "nadie con este nombre", review: "unapproved" })).toEqual([]);
     const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
     const receipt = { inquiryId: r.reference, viewer: { kind: "invitado" as const }, file: pdf, originalName: "comprobante.pdf" };
     expect((await err(uploadReceipt(db, new LocalReceiptStore(), receipt))).code).toBe("order_rule");
 
     await setAgreedAmount(db, r.reference, { agreedMinor: q.totalArsMinor }, actor, Date.now(), true);
     expect(await listOrders(db, { ...filter, review: "pending" })).toEqual([]);
+    expect(await listOrders(db, { ...filter, review: "unapproved" })).toEqual([]);
     expect(await listOrders(db, filter)).toMatchObject([{ reference: r.reference, stage: "confirmado_tienda", confirmedMinor: 0 }]);
     expect((await err(cancelOrder(db, r.reference, { reason: "Sin disponibilidad", idempotencyKey: key() }, actor, Date.now(), true))).code).toBe("order_rule");
     view = (await customerOrderView(db, r.reference))!;
@@ -324,6 +328,7 @@ describe("pedido invitado", () => {
     expect(await listOrders(db, filter)).toEqual([]);
     expect(await listOrders(db, { ...filter, review: "pending" })).toEqual([]);
     expect(await listOrders(db, { ...filter, review: "whatsapp" })).toMatchObject([{ reference }]);
+    expect(await listOrders(db, { ...filter, review: "unapproved" })).toMatchObject([{ reference, awaitingWhatsapp: true }]);
     expect((await order(reference)).customerId).toBeNull();
     expect((await err(setAgreedAmount(db, reference, { agreedMinor: q.totalArsMinor }, actor, Date.now(), true))).code).toBe("order_rule");
 
@@ -356,6 +361,7 @@ describe("pedido invitado", () => {
     await cancelOrder(db, reference, { reason: "Sin disponibilidad", idempotencyKey: key() }, actor, Date.now(), true);
     expect(await listOrders(db, { ...filter, review: "pending" })).toEqual([]);
     expect(await listOrders(db, { ...filter, review: "rejected" })).toMatchObject([{ reference, cancelled: true }]);
+    expect(await listOrders(db, { ...filter, review: "unapproved" })).toEqual([]);
     expect(await listOrders(db, filter)).toEqual([]);
     expect((await err(setAgreedAmount(db, reference, { agreedMinor: q.totalArsMinor }, actor, Date.now(), true))).code).toBe("order_rule");
     const view = (await customerOrderView(db, reference))!;
@@ -439,5 +445,6 @@ describe("Contador del menú «Mayorista»", () => {
     const whatsapp = await listOrders(db, { kind: "mayorista", review: "whatsapp" });
     expect(count.total).toBe(1);
     expect([count.pending, count.whatsapp]).toEqual([pending.length, whatsapp.length]);
+    expect(await listOrders(db, { kind: "mayorista", review: "unapproved" })).toHaveLength(count.total); // el contador coincide con las filas «Sin aprobar»
   });
 });
