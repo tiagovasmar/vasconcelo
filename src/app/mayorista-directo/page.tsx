@@ -1,5 +1,6 @@
 import { storefrontOnce } from "@/features/admin/storefront";
 import type { Metadata } from "next";
+import { paraCompartir } from "@/content/vistas";
 import { DirectWholesale, type DirectCard, type HeroPhoto } from "@/components/direct-wholesale";
 import { getDb } from "@/db/client";
 import { directCatalog } from "@/features/mayorista/directo";
@@ -14,6 +15,7 @@ import { readWholesaleWhatsapp } from "@/features/mayorista/whatsapp";
  */
 export const metadata: Metadata = {
   title: "Armá tu pedido mayorista",
+  ...paraCompartir("mayorista"),
   description: "Combiná cajas japonesas y chinas para tu tienda. Elegí el surtido, reservá con el 10% y pagá el saldo al recibir.",
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   alternates: { canonical: null },

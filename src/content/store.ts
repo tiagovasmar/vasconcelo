@@ -4,6 +4,8 @@ import { paymentMethods, PICKUP_ADDRESS } from "./checkout-options";
 export const store = {
   name: "Vasconcelo",
   descriptor: "TCG STORE",
+  /** Dirección pública: completa los enlaces de las vistas previas al compartir. */
+  url: "https://vasconcelo.shop",
   isDemo: true,
   locale: "es-AR",
   currency: "ARS",

@@ -1,5 +1,6 @@
 import { MoneyField } from "@/components/money-field";
 import type { Metadata } from "next";
+import { paraCompartir } from "@/content/vistas";
 import Link from "next/link";
 import { SingleCard } from "@/components/single-card";
 import { FxNote } from "@/components/fx-note";
@@ -9,6 +10,7 @@ import { parseUsdInput } from "@/features/fx/convert";
 
 export const metadata: Metadata = {
   title: "Singles · cartas individuales",
+  ...paraCompartir("singles"),
   description: "Cartas individuales gradeadas y sin gradear: cada publicación es un ejemplar único, con su foto, certificadora y calificación.",
 };
 

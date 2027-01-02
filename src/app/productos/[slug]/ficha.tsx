@@ -5,6 +5,7 @@ import { PreorderForm } from "@/components/preorder-form";
 import { preorderOffers } from "@/features/importaciones/preorders";
 import { publicUpcoming, upcomingArrivalLabel } from "@/features/importaciones/public-upcoming";
 import type { Metadata } from "next";
+import { paraCompartir } from "@/content/vistas";
 import Link from "next/link";
 import { catalogHref, gameLabel } from "@/content/games";
 import { notFound, redirect } from "next/navigation";
@@ -45,7 +46,7 @@ import { evidenceLabel, formatProbability, ratesForProduct, sourcesFor, unitLabe
 
 export async function metadataFicha(slug: string): Promise<Metadata> {
   const p = await getProductBySlug(slug);
-  if (p) return { title: p.title, description: p.description, ...(p.addonOnly ? { robots: { index: false, follow: true } } : {}) };
+  if (p) return { title: p.title, description: p.description, ...paraCompartir(p.kind === "single" ? "singles" : "sellados", p.images[0]?.src, p.title), ...(p.addonOnly ? { robots: { index: false, follow: true } } : {}) };
   if (getRetiredProductBySlug(slug)) return { title: "Producto retirado", robots: { index: false, follow: true } };
   return { title: "Producto no encontrado" };
 }

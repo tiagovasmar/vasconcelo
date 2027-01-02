@@ -1,5 +1,6 @@
 import { resolvedContact, storeContentOnce } from "@/features/admin/storefront-content";
 import type { Metadata } from "next";
+import { paraCompartir } from "@/content/vistas";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Price } from "@/components/price";
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const item = await find((await params).slug);
   if (!item) return { title: "Carta no disponible" };
   const seo = buildSeo(item.product.title, item.product.description, store.name);
-  return { title: { absolute: seo.title }, description: seo.description, openGraph: { images: item.product.images.filter((i) => hasAsset(i.src) && i.status !== "demo").slice(0, 1).map((i) => i.src) } };
+  return { title: { absolute: seo.title }, description: seo.description, ...paraCompartir("singles", item.product.images.find((i) => hasAsset(i.src) && i.status !== "demo")?.src, item.product.title) };
 }
 
 export default async function SinglePage({ params }: { params: Promise<{ slug: string }> }) {

@@ -5,6 +5,7 @@ import { MetaPixel } from "@/components/meta-pixel";
 import localFont from "next/font/local";
 import "./globals.css";
 import { store } from "@/content/store";
+import { paraCompartir } from "@/content/vistas";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { CartDrawer } from "@/components/cart-drawer";
@@ -21,6 +22,8 @@ const anton = localFont({ src: "../../node_modules/@fontsource/anton/files/anton
 const figtree = localFont({ src: "../../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2", weight: "300 900", display: "swap", variable: "--font-figtree", adjustFontFallback: "Arial" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(store.url),
+  ...paraCompartir("inicio"),
   title: { default: `${store.name} · ${store.descriptor}`, template: `%s · ${store.name}` },
   description:
     "Cajas, sobres y cartas individuales de Pokémon, One Piece y Dragon Ball en Argentina. Encontrá productos en stock y próximos ingresos.",

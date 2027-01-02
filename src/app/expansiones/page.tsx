@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { paraCompartir } from "@/content/vistas";
 import { Fragment } from "react";
 import { languages, type Language } from "@/content/schema";
 import Link from "next/link";
@@ -11,6 +12,7 @@ import { statusText } from "@/features/catalog/labels";
 
 export const metadata: Metadata = {
   title: "Expansiones",
+  ...paraCompartir("sellados"),
   description: "Explorá las cartas de cada expansión y descubrí qué contiene cada producto.",
 };
 

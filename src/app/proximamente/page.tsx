@@ -1,3 +1,4 @@
+import { paraCompartir } from "@/content/vistas";
 import { Price } from "@/components/price";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,7 +9,7 @@ import { publicUpcoming, upcomingArrivalLabel } from "@/features/importaciones/p
 
 /** Página guardada ya armada: se rehace al cambiar algo en el panel, con cada venta y con el dólar del día (src/server/paginas.ts). 24 h es el tope de seguridad. */
 export const revalidate = 86400;
-export const metadata = { title: "Próximamente" };
+export const metadata = { title: "Próximamente", description: "Productos que están por llegar a la tienda.", ...paraCompartir("proximamente") };
 
 export default async function UpcomingPage() {
   if (!(await storefrontOnce()).upcomingEnabled) notFound();

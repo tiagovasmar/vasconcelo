@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+## 02/01/2027 (2) · Vistas previas al compartir enlaces (sin publicar)
+
+- Ver [VISTAS-PREVIAS.md](VISTAS-PREVIAS.md). Sin migración. tsc y eslint limpios, 19 pruebas de imágenes y 1 e2e sobre la compilación de producción con el catálogo real. No se repitió la suite completa. Falta verlo en WhatsApp con el sitio publicado y armar una foto del panel en Cloudflare real.
+
 ## 02/01/2027 · Pedidos mayoristas sin aprobar en la lista
 
 - Pedido del dueño, que autorizó publicarlo («Sí, publicalo»). Van arriba de los activos, en una fila compacta rojiza, y se aprueban o rechazan desde ahí. Reglas en la última sección de [PEDIDOS.md](PEDIDOS.md). Sin migración.

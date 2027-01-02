@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { paraCompartir } from "@/content/vistas";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CollectionBanner } from "@/components/collection-banner";
@@ -20,7 +21,9 @@ export const generateStaticParams = () => [];
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const e = getExpansionBySlug((await params).slug);
-  return e ? { title: e.name, description: e.summary } : { title: "Expansión no encontrada" };
+  if (!e) return { title: "Expansión no encontrada" };
+  const products = await productsForExpansion(e.id), cover = products.find((p) => p.kind === "box") ?? products[0];
+  return { title: e.name, description: e.summary, ...paraCompartir("sellados", cover?.images[0]?.src, e.name) };
 }
 
 export default async function ExpansionPage({ params }: { params: Promise<{ slug: string }> }) {

@@ -1,5 +1,6 @@
 import { MoneyField } from "@/components/money-field";
 import type { Metadata } from "next";
+import { paraCompartir } from "@/content/vistas";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FilterShell } from "@/components/filter-shell";
@@ -15,6 +16,7 @@ import { GameNavigation } from "@/components/game-navigation";
 
 export const metadata: Metadata = {
   title: "Todos los sellados",
+  ...paraCompartir("sellados"),
   description: "Sobres, cajas y mazos de Pokémon, One Piece y Dragon Ball. Buscá por nombre o código y filtrá por formato, idioma, disponibilidad y precio.",
 };
 

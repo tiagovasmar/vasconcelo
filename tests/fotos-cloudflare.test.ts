@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import workers, { abrirPng, armarPng, leerEncabezado } from "@/server/fotos-cloudflare";
+import { FONDO_VISTA } from "@/generated/fondo-vista";
 import { contextoWorkers, unaPorPedido } from "@/server/plataforma";
 
 // Cloudflare Images simulado con sharp, con las mismas reglas: orienta por EXIF y aplica los pasos en orden.
@@ -44,6 +45,14 @@ describe("motor de fotos para Cloudflare contra sharp", () => {
     }
     for (const f of ["png", "webp"] as const) expect(leerEncabezado(await sharp({ create: { width: 90, height: 70, channels: 4, background: { r: 1, g: 2, b: 3, alpha: 0.4 } } }).toFormat(f).toBuffer())).toMatchObject({ width: 90, height: 70, alpha: true });
     expect(leerEncabezado(await foto().webp({ lossless: true }).toBuffer())).toMatchObject({ width: 600, height: 800 });
+  });
+  it("arma igual la vista previa para compartir (fondo, foto achicada y centrada, JPG)", async () => {
+    const fondo = Buffer.from(FONDO_VISTA, "base64"), f = await foto(900, 1200).webp({ quality: 90 }).toBuffer();
+    const armar = async (motor: typeof sharp) => {
+      const { data, info } = await motor(f).rotate().resize({ width: 760, height: 530, fit: "inside" }).png().toBuffer({ resolveWithObject: true });
+      return motor(fondo).composite([{ input: data, left: Math.round(600 - info.width / 2), top: Math.round(305 - info.height / 2) }]).jpeg({ quality: 82 }).toBuffer();
+    };
+    await parecidas(await armar(workers as unknown as typeof sharp), await armar(sharp));
   });
   it("rechaza archivos dañados", async () => {
     await expect(workers(Buffer.from("esto no es una foto, de verdad que no lo es")).metadata()).rejects.toThrow();
