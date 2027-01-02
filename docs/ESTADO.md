@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-## 02/01/2027 (2) · Vistas previas al compartir enlaces (sin publicar)
+## 02/01/2027 (2) · Vistas previas al compartir enlaces
 
-- Ver [VISTAS-PREVIAS.md](VISTAS-PREVIAS.md). Sin migración. tsc y eslint limpios, 19 pruebas de imágenes y 1 e2e sobre la compilación de producción con el catálogo real. No se repitió la suite completa. Falta verlo en WhatsApp con el sitio publicado y armar una foto del panel en Cloudflare real.
+- Ver [VISTAS-PREVIAS.md](VISTAS-PREVIAS.md). El dueño autorizó publicarlas («Sí, publicalas»). Sin migración. tsc y eslint limpios, 19 pruebas de imágenes y 1 e2e sobre la compilación de producción con el catálogo real. No se repitió la suite completa. Falta verlo en WhatsApp con el sitio publicado y armar una foto del panel en Cloudflare real.
 
 ## 02/01/2027 · Pedidos mayoristas sin aprobar en la lista
 
